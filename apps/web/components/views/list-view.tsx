@@ -13,6 +13,7 @@ import {
 } from "react";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
+import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
 import { drawnFields } from "./card-fields";
@@ -70,18 +71,11 @@ export function ListView(props: ViewProps) {
     if (read > 0) ensure(0, read - 1);
   }, [ensure, read]);
 
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const folded = useFolds(props.placeOf?.view, parent ?? "");
   const lines = useMemo(
     () => listLines(props.rows, parent, folded),
     [props.rows, parent, folded],
   );
-  const toggle = (rowId: string) => {
-    setFolded((current) => {
-      const next = new Set(current);
-      if (!next.delete(rowId)) next.add(rowId);
-      return next;
-    });
-  };
 
   const scrollRef = useRef<HTMLDivElement>(null);
   // A line keeps its height with its row: by its place, the lines under one
@@ -166,13 +160,13 @@ export function ListView(props: ViewProps) {
       case "ArrowRight":
         // Unfolds; on a row already unfolded, goes to its first row.
         if (line.children === 0) return;
-        if (line.folded) toggle(line.row.id);
+        if (line.folded) folded.toggle(line.row.id);
         else go(index + 1);
         break;
       case "ArrowLeft": {
         // Folds; on a row with nothing to fold, goes to the row above it.
         if (line.children > 0 && !line.folded) {
-          toggle(line.row.id);
+          folded.toggle(line.row.id);
           break;
         }
         let above = index - 1;
@@ -289,7 +283,7 @@ export function ListView(props: ViewProps) {
                         line.children > 0
                           ? (event) => {
                               event.stopPropagation();
-                              toggle(line.row.id);
+                              folded.toggle(line.row.id);
                             }
                           : undefined
                       }

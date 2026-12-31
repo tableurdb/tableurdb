@@ -6,6 +6,7 @@ import {
   toDecimalString,
   isListType,
 } from "@tableurdb/core";
+import type { Folded } from "../../lib/kept-folds";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { dayField } from "../table/field-roles";
@@ -119,7 +120,7 @@ export function viewItems(input: {
   levels: readonly GroupLevel[];
   groups: Groups;
   readSoFar: readonly HeldRow[];
-  collapsed: ReadonlySet<string>;
+  collapsed: Folded;
   canAdd: boolean;
 }): GridItem[] {
   let list: GridItem[] = [];
@@ -193,7 +194,7 @@ export function hasStarts(groups: Groups): boolean {
 export function layoutFromStarts(
   groups: Groups,
   levels: readonly GroupLevel[],
-  collapsed: ReadonlySet<string>,
+  collapsed: Folded,
   maxGroups: number,
 ): GridItem[] {
   const ordered = groups.toSorted(
@@ -270,7 +271,7 @@ export function groupValuesOf(
 export function layoutFromRows(
   rows: readonly HeldRow[],
   levels: readonly GroupLevel[],
-  collapsed: ReadonlySet<string>,
+  collapsed: Folded,
   groups: Groups,
 ): GridItem[] {
   const counted = new Map(

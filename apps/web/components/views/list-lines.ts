@@ -1,4 +1,5 @@
 import { isLinkArray } from "../../lib/format";
+import type { Folded } from "../../lib/kept-folds";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { ceilingOf } from "@tableurdb/core";
 
@@ -58,7 +59,7 @@ export type ListLine = {
 export function listLines(
   rows: readonly RowItem[],
   parent: string | undefined,
-  folded: ReadonlySet<string>,
+  folded: Folded,
 ): ListLine[] {
   const known = new Set(rows.map((row) => row.id));
   const linked = new Map<string, string>();

@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { z } from "zod";
 import { browserSession, type SearchMemory } from "./remembered-search";
+import { sumOf } from "./sum-of";
 
 /** Where the tab keeps the places of its views. */
 const STORED_AS = "tableurdb_places";
@@ -98,11 +99,7 @@ export function searchCourse(
  * to the tab's store.
  */
 function nameOf({ view, reading }: PlaceOf): string {
-  let sum = 2_166_136_261;
-  for (let at = 0; at < reading.length; at += 1) {
-    sum = Math.imul(sum ^ reading.charCodeAt(at), 16_777_619);
-  }
-  return `${view}:${(sum >>> 0).toString(36)}`;
+  return `${view}:${sumOf(reading)}`;
 }
 
 /**

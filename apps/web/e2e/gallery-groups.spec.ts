@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import {
+  accessibilityViolations,
+  signUp,
+  signUpWithTable,
+  uniqueStamp,
+} from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send(page: Page, path: string, data: unknown): Promise<void> {
@@ -183,33 +188,163 @@ test("a folded group between two others is not read", async ({ page }) => {
     ["timeline", wide],
     ["grid", phone],
   ] as const) {
+    read.clear();
     await page.setViewportSize(size);
     await page.getByRole("link", { name: `Folded ${viewType}` }).click();
     await expect(
       main.getByText("To do 3", { exact: true }).first(),
     ).toBeVisible();
-    read.clear();
-    await main
-      .getByRole("button", { name: /^In progress/ })
-      .first()
-      .click();
+    const group = main.getByRole("button", { name: /^In progress/ }).first();
+    if (size === wide) {
+      read.clear();
+      await group.click();
+    }
+    // The grid's group is on a phone as it was left.
+    await expect(group).toHaveAttribute("aria-expanded", "false");
     await expect(
       main.getByText("Done 3", { exact: true }).first(),
     ).toBeVisible();
-    expect([...read].sort((a, b) => a - b)).toEqual([900]);
+    expect([...read].filter((offset) => offset !== 0)).toEqual([900]);
   }
 
   // A timeline draws the days of a folded group on its line: its rows are
   // read for that, up to a number of them.
   await page.setViewportSize(wide);
+  read.clear();
   await page.reload();
   await page.getByRole("link", { name: "Folded timeline" }).click();
   await expect(
     main.getByText("To do 3", { exact: true }).first(),
   ).toBeVisible();
-  read.clear();
   await main.getByRole("button", { name: "Collapse all" }).click();
   await expect(main.locator('[data-taken="3"]')).toHaveCount(2);
   await expect(main.getByText("Unfold to see its days")).toHaveCount(1);
-  expect([...read]).toEqual([900]);
+  expect([...read].filter((offset) => offset !== 0)).toEqual([900]);
+});
+
+// What one folds stays folded for them on this browser, however they come back
+// to the view, and is forgotten with their session. Nothing of it is written
+// in words: a group is named by what its rows hold.
+test("what is folded is found again, until one signs out", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Fold Keeper");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parent",
+    label: "Parent",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const added = await page.request.post("/trpc/rows.insertMany", {
+    data: {
+      tableId,
+      rows: [
+        { name: "Fruit", status: "To do", notes: "To do" },
+        { name: "Apple", status: "To do", notes: "To do" },
+        { name: "Leek", status: "Done", notes: "To do" },
+      ],
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  const [fruit, apple] = (
+    (await added.json()) as { result: { data: { ids: string[] } } }
+  ).result.data.ids;
+  await send(page, "rows.setLinks", {
+    tableId,
+    rowId: apple,
+    column: "parent",
+    targetIds: [fruit],
+  });
+  const by = (column: string) => ({
+    groupBy: [{ column, direction: "asc" }],
+  });
+  for (const [viewType, config] of [
+    ["grid", by("status")],
+    ["list", {}],
+  ] as const) {
+    await send(page, "catalog.createView", {
+      tableId,
+      name: `Kept ${viewType}`,
+      viewType,
+      config,
+    });
+  }
+  await page.reload();
+  const main = page.getByRole("main");
+  const show = (view: string) => page.getByRole("link", { name: view }).click();
+  const toDo = main.getByRole("button", { name: /^To do/ }).first();
+  const line = main.getByRole("treeitem", { name: /^Fruit/ });
+
+  await show("Kept grid");
+  await toDo.click();
+  await expect(toDo).toHaveAttribute("aria-expanded", "false");
+  await show("Kept list");
+  await line.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+
+  // From one view to the other, then once the page is drawn again.
+  await show("Kept grid");
+  await expect(toDo).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByText("Leek")).toBeVisible();
+  await expect(main.getByText("Apple")).toHaveCount(0);
+  await page.reload();
+  await expect(toDo).toHaveAttribute("aria-expanded", "false");
+
+  // Another field's group of the same name is another group.
+  const viewId = page.url().split("/").at(-1);
+  await send(page, "catalog.updateView", { viewId, config: by("notes") });
+  await page.reload();
+  await expect(toDo).toHaveAttribute("aria-expanded", "true");
+  await expect(main.getByText("Leek")).toBeVisible();
+  await show("Kept list");
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+
+  // A session that ends while no page is open forgets nothing: the next to
+  // sign in on this browser has folded nothing all the same, and one who comes
+  // back finds what they folded.
+  const own = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.143" },
+  });
+  const guest = await own.newPage();
+  const email = `e2e-guest-${uniqueStamp()}@example.com`;
+  await signUp(guest, {
+    email,
+    name: "Bo Guest",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  await send(page, "catalog.invite", { baseId, email, role: "viewer" });
+  await guest.goto("/");
+  await guest
+    .getByRole("region", { name: "Invitations" })
+    .getByRole("button", { name: "Accept" })
+    .click();
+  await expect(guest.getByText("You joined Lab")).toBeVisible();
+  const list = page.url();
+  const here = page.context();
+  const [first, next] = [await here.cookies(), await own.cookies()];
+  for (const [session, expanded] of [
+    [next, "true"],
+    [first, "false"],
+  ] as const) {
+    await page.goto("about:blank");
+    await here.clearCookies();
+    await here.addCookies(session);
+    await page.goto(list);
+    await expect(line).toHaveAttribute("aria-expanded", expanded);
+  }
+  await own.close();
+
+  const kept = () =>
+    page.evaluate(() => localStorage.getItem("tableurdb_folds"));
+  expect(await kept()).toContain('[["');
+  expect(await kept()).not.toContain("To do");
+  await page.getByRole("button", { name: /Fold Keeper/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  expect(await kept()).toBeNull();
 });
