@@ -863,7 +863,10 @@ export function CalendarView(
           <UndatedButton undated={undated} />
           {/* A feed takes rows out: only for whoever may. */}
           {props.viewId && grants(table.table.role, "data.export") ? (
-            <CalendarFeedButton viewId={props.viewId} />
+            <CalendarFeedButton
+              viewId={props.viewId}
+              columns={props.allColumns}
+            />
           ) : null}
         </div>
       </div>

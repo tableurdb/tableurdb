@@ -8,9 +8,20 @@
  */
 import { drawnColumns, settingsToRead } from "./views.js";
 import { randomBytes } from "node:crypto";
-import { accessEnd, hashSecret, liveAccess } from "../auth/delegated.js";
+import { enrichAttachments } from "../attachments.js";
+import {
+  accessEnd,
+  hashSecret,
+  liveAccess,
+  sqlArray,
+} from "../auth/delegated.js";
 import { resolveLocale } from "../mail-i18n.js";
-import { messageStyle, messageValues } from "../message-values.js";
+import {
+  fieldsWritten,
+  type MessageStyle,
+  messageStyle,
+  valueSaid,
+} from "../message-values.js";
 import { displayNames } from "../notify/deliver-person.js";
 import { readGateSettings } from "../settings.js";
 import {
@@ -20,7 +31,9 @@ import {
   buildICalendar,
   type CalendarEvent,
   type CalendarMoment,
+  cutTo,
   dayInZone,
+  type EngineCatalog,
   plusDays,
   effectiveTableRole,
   endField,
@@ -29,6 +42,7 @@ import {
   isLocale,
   keysIn,
   normalizeViewConfig,
+  parsePlace,
   ceilingOf,
   rowsAcross,
   startField,
@@ -41,6 +55,7 @@ import { reachOf } from "../auth/access.js";
 import type { ReadBudget } from "../read-budget.js";
 import { readerEngine } from "./acl.js";
 import { withAudit } from "./audit-context.js";
+import type { RowState } from "./engine.js";
 import { liveBase } from "./live.js";
 import { rowAddress } from "./row-address.js";
 import { readPage, type RowRecord } from "./rows.js";
@@ -55,6 +70,9 @@ const PAST_DAYS = ceilingOf("feed.past_days");
 const FUTURE_DAYS = ceilingOf("feed.future_days");
 const PAGE = 1_000;
 const PAGES = 3;
+/** The fields an event's description tells, and how much of each. */
+export const MAX_SAID = ceilingOf("feed.fields");
+const SAID_CHARS = ceilingOf("feed.value_chars");
 
 /** A view a person may subscribe to: a calendar, shared or theirs. */
 async function feedView(db: Database, viewId: string, userId: string) {
@@ -98,7 +116,7 @@ async function feedRead(
   view: { tableId: string; config: unknown; bindings: Binding[] },
   userId: string,
 ) {
-  const { engine } = await readerEngine(db, view.tableId, {
+  const { engine, rows } = await readerEngine(db, view.tableId, {
     userId,
     bindings: takingOut(view.bindings),
   });
@@ -111,7 +129,12 @@ async function feedRead(
     engine,
     (name) => !engine.access?.hidden(engine.table.id, name),
   );
-  return { engine, config, columns };
+  return {
+    engine,
+    config,
+    columns,
+    states: rows.states?.get(view.tableId) ?? [],
+  };
 }
 
 /**
@@ -143,22 +166,98 @@ function feedDay(
   );
 }
 
-/** Whether the person has a feed of the view, and since when. */
+/** What a feed says of a row besides its days and its name, by field name. */
+type FeedSays = {
+  place: string | null;
+  says: string[];
+  /** Those it may say: what its person may take out, short of all they read. */
+  fields: string[];
+};
+
+/** The fields a feed says, of those its person reads now. */
+function fieldsSaid<Column extends { id: string }>(
+  columns: readonly Column[],
+  feed: { placeField: string | null; saidFields: string[] | null },
+): { place: Column | undefined; says: Column[] } {
+  const byId = new Map(columns.map((column) => [column.id, column]));
+  return {
+    place: byId.get(feed.placeField ?? ""),
+    says: (feed.saidFields ?? []).flatMap((id) => byId.get(id) ?? []),
+  };
+}
+
+/** Whether the person has a feed of the view, since when, and what it says. */
 export async function calendarFeedOf(
   db: Database,
   userId: string,
   viewId: string,
-): Promise<{ createdAt: Date; lastUsedAt: Date | null } | null> {
-  if (!(await feedView(db, viewId, userId))) throw new AppError("invalid_view");
+): Promise<({ createdAt: Date; lastUsedAt: Date | null } & FeedSays) | null> {
+  const view = await feedView(db, viewId, userId);
+  if (!view) throw new AppError("invalid_view");
   const row = await db
     .selectFrom("delegatedAccesses")
-    .select(["createdAt", "lastUsedAt"])
+    .select(["createdAt", "lastUsedAt", "placeField", "saidFields"])
     .where("kind", "=", "feed")
     .where("viewId", "=", viewId)
     .where("authorId", "=", userId)
     .where("revokedAt", "is", null)
     .executeTakeFirst();
-  return row ?? null;
+  if (!row) return null;
+  const { columns } = await feedRead(db, view, userId);
+  const { place, says } = fieldsSaid(columns, row);
+  return {
+    createdAt: row.createdAt,
+    lastUsedAt: row.lastUsedAt,
+    place: place?.name ?? null,
+    says: says.map(({ name }) => name),
+    fields: columns.map(({ name }) => name),
+  };
+}
+
+/**
+ * Has the person's feed of a view say other fields of each row. Kept with the
+ * address and not with the view, which others may change: nobody but whoever
+ * has it given out says what it tells.
+ */
+export async function changeCalendarFeed(
+  db: Database,
+  userId: string,
+  viewId: string,
+  change: { place?: string | null | undefined; says?: string[] | undefined },
+): Promise<void> {
+  const view = await feedView(db, viewId, userId);
+  if (!view) throw new AppError("invalid_view");
+  const { columns } = await feedRead(db, view, userId);
+  const idOf = (name: string) => {
+    const column = columns.find((held) => held.name === name);
+    if (!column) throw new AppError("unknown_column", name);
+    return column.id;
+  };
+  const { place, says } = change;
+  const next = {
+    ...(place === undefined
+      ? {}
+      : { placeField: place === null ? null : idOf(place) }),
+    ...(says === undefined
+      ? {}
+      : { saidFields: sqlArray([...new Set(says.map(idOf))], "uuid") }),
+  };
+  if (Object.keys(next).length === 0) return;
+  const changed = await withAudit(
+    db,
+    { userId, tableId: view.tableId, source: "web" },
+    (tx) =>
+      tx
+        .updateTable("delegatedAccesses")
+        .set(next)
+        .where("kind", "=", "feed")
+        .where("viewId", "=", viewId)
+        .where("authorId", "=", userId)
+        .where("revokedAt", "is", null)
+        .returning("id")
+        .executeTakeFirst(),
+  );
+  if (!changed) throw new AppError("no_row");
 }
 
 /** A new address for the person's feed of the view; the old one stops. */
@@ -242,6 +341,41 @@ function momentOf(value: unknown, kind: string): CalendarMoment | undefined {
   return kind === "date" ? { date: value.slice(0, 10) } : { instant: value };
 }
 
+/**
+ * Writes the fields of a row as a message does, each by its name, and its state
+ * by the word its circuit has for it.
+ */
+function writer(
+  engine: EngineCatalog,
+  states: readonly RowState[],
+  people: ReadonlyMap<string, string>,
+  style: MessageStyle,
+) {
+  const fields = new Map(
+    fieldsWritten(engine).map((field) => [field.name, field]),
+  );
+  const named = new Map(
+    [...people].map(([id, displayName]) => [id, { displayName }]),
+  );
+  return (row: RowRecord, name: string): string => {
+    const field = fields.get(name);
+    if (!field) return "";
+    const value = ownValue(row, name);
+    const state =
+      field.fieldType === "row_state" &&
+      states.find(({ key }) => key === value);
+    return state ? state.label : valueSaid(value, field, named, style);
+  };
+}
+
+/** At most `SAID_CHARS` of a value: a long note is read in its row. */
+function excerpt(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length > SAID_CHARS
+    ? `${cutTo(trimmed, SAID_CHARS - 1).trimEnd()}…`
+    : trimmed;
+}
+
 /** What stands for a row that has no name: its number, as on the screen. */
 function numberOf(row: RowRecord): string {
   const number = row.tableurdb_seq;
@@ -271,6 +405,8 @@ export async function calendarFeedDocument(
       "a.authorId as userId",
       "a.lastUsedAt",
       "a.dayField",
+      "a.placeField",
+      "a.saidFields",
       "u.locale",
     ])
     .where("a.kind", "=", "feed")
@@ -289,7 +425,7 @@ export async function calendarFeedDocument(
       .execute();
   }
   const read = await feedRead(db, view, feed.userId);
-  const { engine, config, columns } = read;
+  const { engine, config, columns, states } = read;
   const start = feedDay(view, read, feed);
   if (!start) return null;
   if (feed.dayField === null) {
@@ -307,6 +443,10 @@ export async function calendarFeedDocument(
     "calendar",
   );
   const title = columns.find(({ name }) => name === titleColumn)?.name;
+  const { place, says } = fieldsSaid(columns, feed);
+  const worded = [title, place?.name, ...says.map(({ name }) => name)].filter(
+    (name) => name !== undefined,
+  );
   // Nobody's browser asks: the calendar's days are the instance's.
   const { defaultLocale, defaultTimeZone: timeZone } =
     await readGateSettings(db);
@@ -325,12 +465,9 @@ export async function calendarFeedDocument(
     throw error;
   }
   const fields = [
-    ...new Set([
-      start.name,
-      ...(end ? [end.name] : []),
-      ...(title ? [title] : []),
-    ]),
+    ...new Set([start.name, ...(end ? [end.name] : []), ...worded]),
   ];
+  const holdFiles = fieldsHolding(engine, "files");
   const rows = new Map<string, RowRecord>();
   let pages = PAGES;
   for (const { from, to, direction } of [
@@ -357,15 +494,19 @@ export async function calendarFeedDocument(
         },
         { total: false, budget },
       );
+      // A file is kept by its key: its name is what is said of it.
+      await enrichAttachments(db, holdFiles, read.rows);
       for (const row of read.rows) rows.set(row.id, row);
       if (read.rows.length < PAGE) break;
     }
   }
+  const holdPeople = fieldsHolding(engine, "people");
+  const naming = worded.filter((name) => holdPeople.has(name));
   const people = await displayNames(
     db,
-    title && fieldsHolding(engine, "people").has(title)
-      ? [...rows.values()].flatMap((row) => keysIn(ownValue(row, title)))
-      : [],
+    [...rows.values()].flatMap((row) =>
+      naming.flatMap((name) => keysIn(ownValue(row, name))),
+    ),
   );
   const style = messageStyle(
     resolveLocale(
@@ -374,6 +515,7 @@ export async function calendarFeedDocument(
     ),
     timeZone,
   );
+  const written = writer(engine, states, people, style);
   const host = new URL(publicUrl).hostname;
   const zones = {
     start: start.zone ?? timeZone,
@@ -384,15 +526,26 @@ export async function calendarFeedDocument(
     if (!from) return [];
     const last = end && momentOf(ownValue(row, end.name), end.kind);
     const to = last && endLikeStart(from, last, zones);
-    const named = title
-      ? messageValues(engine, { [title]: ownValue(row, title) }, people, style)
-      : {};
+    const where = place ? excerpt(written(row, place.name)) : "";
+    const point = place && ownValue(row, place.name);
     return [
       {
         uid: `${row.id}.${view.tableId}@${host}`,
-        summary: (title && ownValue(named, title)) || numberOf(row),
+        summary: (title && written(row, title)) || numberOf(row),
         start: from,
         ...(to ? { end: to } : {}),
+        location: where,
+        // One on a map is found by a phone whatever it takes the words for.
+        place:
+          place?.fieldType === "place" && typeof point === "string"
+            ? parsePlace(point)
+            : undefined,
+        description: says
+          .flatMap(({ name, label }) => {
+            const said = excerpt(written(row, name));
+            return said ? [`${label}: ${said}`] : [];
+          })
+          .join("\n"),
         url: rowAddress(
           publicUrl,
           { id: view.tableId, baseId: view.baseId },

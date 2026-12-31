@@ -9148,6 +9148,10 @@ msgstr "Campos"
 msgid "Fields a view keeps in place"
 msgstr "Campos que uma vista mantém fixos"
 
+#: components/admin/limits-tab.tsx
+msgid "Fields an event of a calendar feed tells"
+msgstr "Campos que um evento de um feed de calendário indica"
+
 #: lib/errors.ts
 msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Há campos guardados neste esquema auxiliar: não pode ser alterado enquanto existirem"
@@ -9191,6 +9195,10 @@ msgstr "Campos que escolhem linhas ligadas por ele: {names}"
 #: lib/snapshot-report.ts
 msgid "Fields the copy does not have: {fields}"
 msgstr "Campos que a cópia não tem: {fields}"
+
+#: components/views/calendar-feed.tsx
+msgid "Fields told in each event, {most} at most"
+msgstr "Campos indicados em cada evento, {most} no máximo"
 
 #: components/table/automation-figure.tsx
 msgid "Figure"
@@ -15508,6 +15516,7 @@ msgstr "Tabela dinâmica"
 
 #: components/fields/field-meta.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-feed.tsx
 #: components/views/map-view.tsx
 msgid "Place"
 msgstr "Lugar"
@@ -24235,6 +24244,10 @@ msgstr "O que é utilizado é contado neste minuto e no anterior."
 #: components/admin/rights-at.tsx
 msgid "What it gave then is no longer on the trail."
 msgstr "O que dava então já não está no registo."
+
+#: components/admin/limits-tab.tsx
+msgid "What it tells of each of them"
+msgstr "O que diz de cada um deles"
 
 #: components/table/automation-runs.tsx
 msgid "What its scripts logged"

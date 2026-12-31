@@ -537,6 +537,15 @@ describe("a field worked out, let out by somebody else", () => {
     });
     // The fields of its cards are not told by its feed.
     expect(await redefined("spare")).toBe("ok");
+    // Those its person has it say are, as its place or in its description.
+    const say = (change: { place?: string | null; says?: string[] }) =>
+      owner().catalog.changeCalendarFeed({ viewId, ...change });
+    await say({ place: "spare" });
+    expect(await redefined("spare")).toBe("field_in_shared_filter");
+    await say({ place: null, says: ["spare"] });
+    expect(await redefined("spare")).toBe("field_in_shared_filter");
+    await say({ says: [] });
+    expect(await redefined("spare")).toBe("ok");
   });
 
   it("is let go to whoever could let the same out by the same way", async () => {

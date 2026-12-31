@@ -309,6 +309,8 @@ export const FAMILY_OF = {
   "application.address_characters": "outside",
   "feed.past_days": "reads",
   "feed.future_days": "reads",
+  "feed.fields": "reads",
+  "feed.value_chars": "reads",
   "retention.staged_snapshot_seconds": "kept",
   "retention.queued_snapshot_seconds": "kept",
   "usage.active_days": "reads",

@@ -572,6 +572,7 @@ export function drawnColumns(
           {
             ...column,
             id: own.id,
+            label: own.label,
             controlPlane: own.physical?.controlPlane === true,
             fieldType: own.fieldType,
             config: own.config,

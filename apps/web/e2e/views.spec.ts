@@ -3307,7 +3307,27 @@ test("a calendar's address is cut only once it is confirmed", async ({
   await dialog.getByRole("button", { name: "Create the address" }).click();
   await expect(address).toHaveValue(/^https:\/\//);
   const first = await address.inputValue();
-  expect((await page.request.get(first)).status()).toBe(200);
+  const says = async (of: string) =>
+    (await (await page.request.get(of)).text()).replaceAll("\r\n ", "");
+  expect(await says(first)).not.toMatch(/LOCATION|DESCRIPTION/);
+  // What each event says besides its days and its name is its person's to
+  // choose, and the address stays.
+  await dialog
+    .getByRole("combobox", { name: "Place" })
+    .selectOption({ label: "Name" });
+  await dialog.getByRole("checkbox", { name: "Status" }).check();
+  await expect
+    .poll(() => says(first))
+    .toMatch(/LOCATION:.+\r\nDESCRIPTION:Status: /);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Subscribe" }).click();
+  await expect(dialog.getByRole("checkbox", { name: "Status" })).toBeChecked();
+  await expect(dialog.getByRole("combobox", { name: "Place" })).toHaveValue(
+    "name",
+  );
+  await expect(address).toHaveCount(0);
   await dialog.getByRole("button", { name: "New address" }).click();
   const asking = page.getByRole("dialog", {
     name: "Replace this calendar address?",

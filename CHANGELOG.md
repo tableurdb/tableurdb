@@ -26,6 +26,10 @@ first.
 - **A timeline is read at a glance:** its axis says the day each week begins on, under the
   months of a quarter and of a year, and the letter of the weekday over each day of a month.
   Saturdays and Sundays are tinted, on a calendar and its link too.
+- **A calendar's address says where and what:** under "Subscribe", choose the field an
+  event's place is read in, and up to ten told in its description. Each person chooses for
+  their own address, which says nothing more until then. Calendars are asked to read it
+  again every hour.
 
 ### Changed
 
