@@ -3,14 +3,14 @@ import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { useRowDrag, useRowDrop } from "../../lib/drag";
+import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import { useWeekStart } from "../../lib/week";
 import type { RowsQuery } from "../grid/use-rows";
 import { LoadFailed } from "../shell/load-failed";
-import type { RowItem } from "../../lib/types";
+import { grants, type RowItem } from "../../lib/types";
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
@@ -35,7 +35,7 @@ import {
   endAlongHours,
   endInstant,
   instantAt,
-  landingMinute,
+  landsAt,
   pressedMinute,
 } from "./calendar-hours";
 import {
@@ -361,6 +361,7 @@ function HoursColumn({
   onCreateAt,
   onMove,
   onMoveTo,
+  landsAt,
   hours,
   ...day
 }: Omit<
@@ -380,6 +381,8 @@ function HoursColumn({
     down: number,
     from: string | undefined,
   ) => void;
+  /** The minute the row carried over this day would start at. */
+  landsAt: (at: DropPoint) => number;
   hours: boolean;
 }) {
   const topRef = useRef<HTMLDivElement>(null);
@@ -392,7 +395,7 @@ function HoursColumn({
       onMoveTo(rowId, day.day, at.down, at.byTop ? from : undefined),
     {
       enabled: hours,
-      onOver: (at) => setLanding(at ? landingMinute(at.down) : null),
+      onOver: (at) => setLanding(at ? landsAt(at) : null),
     },
   );
   return (
@@ -704,7 +707,10 @@ export function CalendarView(
         ) : null}
         <div className="ml-auto flex items-center gap-2 max-md:gap-1">
           <UndatedButton undated={undated} />
-          {props.viewId ? <CalendarFeedButton viewId={props.viewId} /> : null}
+          {/* A feed takes rows out: only for whoever may. */}
+          {props.viewId && grants(table.table.role, "data.export") ? (
+            <CalendarFeedButton viewId={props.viewId} />
+          ) : null}
         </div>
       </div>
       {props.countsFailed ? (
@@ -740,7 +746,7 @@ export function CalendarView(
                         }
                         short={narrow}
                         // On a phone anyone picks a day, to read its rows.
-                        {...((editable || narrow) && inMonth
+                        {...((editable || addable || narrow) && inMonth
                           ? { onPick: () => props.onPickDay(key) }
                           : {})}
                         onMove={move}
@@ -784,6 +790,16 @@ export function CalendarView(
                       onMoveTo={moveTo}
                       onCreate={createOn(key)}
                       onCreateAt={createAt(key)}
+                      landsAt={({ down, byTop, carried }) =>
+                        landsAt({
+                          row: props.rows.find(
+                            ({ id }) => id === carried?.rowId,
+                          ),
+                          takenOn: byTop ? carried?.list : undefined,
+                          down,
+                          start: startDay,
+                        })
+                      }
                       whole={
                         <>
                           {whole.map((row) => (

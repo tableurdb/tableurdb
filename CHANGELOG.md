@@ -23,6 +23,27 @@ first.
   Administration, "Limits and usage", "Answers to public forms": raise it when more
   people than that answer at once behind one address.
 
+### Fixed
+
+- **A calendar, a timeline and a map show at once a row someone else brings into them,**
+  and let go of one taken out: until then a row given a day of the month on the screen was
+  drawn after a reload alone.
+- **A timeline says every row that starts too soon,** though the row it comes after is
+  further down or in another period. Where both dates keep a time, two rows of one day are
+  told apart by their hours.
+- **A timeline's bar no longer ends before it starts** when its edge is dragged, **says its
+  days** when pointed at and to a screen reader, and stays the row one holds while others
+  come and go. "Today" goes back to today within the period too, another scale opens on the
+  month one was in, and a page left open overnight moves on to the new day.
+- **An evening that ends at midnight is of its own day alone** on a month and a timeline, as
+  it was along the hours.
+- **A calendar's address ends a row on the day the calendar does** where one of its dates
+  keeps a time and the other none: a phone showed the first day alone.
+- "Subscribe" is offered on a calendar to those who may take rows out, and to nobody else.
+  A row of several days carried along the hours ends at the same hour the week the clocks
+  change, and the line under a row being carried says the minute it will start at. On a
+  month, Enter adds a row for who may add rows without changing them.
+
 ## 0.43.0 - 2026-12-31
 
 **Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change

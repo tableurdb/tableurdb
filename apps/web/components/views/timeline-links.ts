@@ -1,3 +1,4 @@
+import { ownValue } from "@tableurdb/core";
 import { isLinkArray } from "../../lib/format";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { daysOf, type DayField } from "./view-days";
@@ -67,9 +68,33 @@ export function barSpan(
   return Number.isNaN(from) ? null : { from, until: last + DAY };
 }
 
-/** Whether a row starts before a row it comes after has ended. */
-export function startsEarly(row: BarSpan, after: BarSpan): boolean {
-  return row.from < after.until;
+/** An instant a row holds, in milliseconds; none where it holds no date. */
+function instantOf(row: RowItem, field: DayField | undefined): number | null {
+  const value = field && ownValue(row, field.name);
+  const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
+/**
+ * Whether a row starts before a row it comes after has ended: to the minute
+ * where both dates keep one, by whole days otherwise, as the bars are drawn.
+ */
+export function startsEarly(
+  row: RowItem,
+  after: RowItem,
+  start: DayField,
+  end: DayField | undefined,
+): boolean {
+  const own = barSpan(row, start, end);
+  const earlier = barSpan(after, start, end);
+  if (!own || !earlier) return false;
+  const starts = instantOf(row, start);
+  const started = instantOf(after, start);
+  if (!start.withTime || end?.withTime === false || starts === null) {
+    return own.from < earlier.until;
+  }
+  // One that ends before it starts, or has no end, is over once it started.
+  return starts < Math.max(started ?? starts, instantOf(after, end) ?? starts);
 }
 
 /** A line of the timeline as the arrows read it. */
@@ -80,6 +105,8 @@ export type ArrowLine = {
   span: BarSpan | null;
   /** The rows it comes after. */
   after: readonly string[];
+  /** Those of them it starts before the end of. */
+  early: ReadonlySet<string>;
 };
 
 /** An arrow from the end of a row's bar to the start of a row after it. */
@@ -117,7 +144,7 @@ export function arrowsBetween(input: {
           key: `${id}>${line.rowId}`,
           from: { x: x(earlier.span.until), y: earlier.middle },
           to: { x: x(span.from), y: line.middle },
-          early: startsEarly(span, earlier.span),
+          early: line.early.has(id),
         },
       ];
     });

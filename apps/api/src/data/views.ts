@@ -30,6 +30,7 @@ import {
   viewConfigWithin,
   type ViewType,
   viewAllowance,
+  ownZone,
 } from "@tableurdb/core";
 import { granted } from "../access/declaration.js";
 import type { Database, ViewRow } from "@tableurdb/db";
@@ -560,6 +561,8 @@ export function drawnColumns(
             ...column,
             id: own.id,
             controlPlane: own.physical?.controlPlane === true,
+            /** The zone it keeps for itself, if it does. */
+            zone: ownZone(own.config.date),
           },
         ]
       : [];

@@ -132,13 +132,52 @@ describe("bars, and the arrows between them", () => {
   });
 
   it("says a row starts early when it starts before the row it comes after ends", () => {
-    const design = { from: day("2026-03-02"), until: day("2026-03-05") };
-    expect(startsEarly({ from: day("2026-03-05"), until: 0 }, design)).toBe(
-      false,
-    );
-    expect(startsEarly({ from: day("2026-03-04"), until: 0 }, design)).toBe(
-      true,
-    );
+    const design = { id: "a", start: "2026-03-02", end: "2026-03-04" };
+    const early = (start: string | null) =>
+      startsEarly(
+        { id: "b", start } as unknown as RowItem,
+        design as unknown as RowItem,
+        { name: "start", withTime: false },
+        { name: "end", withTime: false },
+      );
+    expect(early("2026-03-05")).toBe(false);
+    expect(early("2026-03-04")).toBe(true);
+    expect(early(null)).toBe(false);
+  });
+
+  it("compares two rows of one day by their hours, where both dates keep one", () => {
+    const early = (
+      row: Record<string, string>,
+      after: Record<string, string>,
+      endKeepsTime = true,
+    ) =>
+      startsEarly(
+        { id: "b", ...row } as unknown as RowItem,
+        { id: "a", ...after } as unknown as RowItem,
+        { name: "start", withTime: true, zone: "UTC" },
+        { name: "end", withTime: endKeepsTime, zone: "UTC" },
+      );
+    const morning = {
+      start: "2026-03-03T08:00:00Z",
+      end: "2026-03-03T10:00:00Z",
+    };
+    expect(early({ start: "2026-03-03T14:00:00Z" }, morning)).toBe(false);
+    expect(early({ start: "2026-03-03T10:00:00Z" }, morning)).toBe(false);
+    expect(early({ start: "2026-03-03T09:59:00Z" }, morning)).toBe(true);
+    // Without an end, or one before its start, it is over once it started.
+    const started = { start: "2026-03-03T08:00:00Z" };
+    expect(early({ start: "2026-03-03T09:00:00Z" }, started)).toBe(false);
+    expect(early({ start: "2026-03-03T07:00:00Z" }, started)).toBe(true);
+    expect(
+      early(
+        { start: "2026-03-03T07:00:00Z" },
+        { ...started, end: "2026-03-01T08:00:00Z" },
+      ),
+    ).toBe(true);
+    // An end that is a day takes the whole of it.
+    const day = { start: "2026-03-02T08:00:00Z", end: "2026-03-03" };
+    expect(early({ start: "2026-03-03T14:00:00Z" }, day, false)).toBe(true);
+    expect(early({ start: "2026-03-04T00:00:00Z" }, day, false)).toBe(false);
   });
 
   it("draws an arrow between two lines on screen, held to the period", () => {
@@ -153,12 +192,14 @@ describe("bars, and the arrows between them", () => {
           middle: 50,
           span: { from: day("2026-03-02"), until: day("2026-03-05") },
           after: [],
+          early: new Set<string>(),
         },
         {
           rowId: "build",
           middle: 86,
           span: { from: day("2026-03-04"), until: day("2026-03-10") },
           after: ["design", "gone", "build"],
+          early: new Set(["design"]),
         },
       ],
     });

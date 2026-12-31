@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { minuteOf } from "./calendar-hours";
-import { todayOf, type DayKept } from "./view-days";
+import { minuteOf, todayOf, type DayKept } from "./view-days";
 
 /**
  * Asks the time again each minute, and as soon as the page is seen again: a

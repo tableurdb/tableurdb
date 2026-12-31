@@ -5,6 +5,7 @@ import {
   dayOf,
   daysBetween,
   daysOf,
+  minuteOf,
   type DayField,
   type DayKept,
 } from "./view-days";
@@ -27,12 +28,6 @@ const LEAST_DRAWN = 30;
 const DROP_STEP = 15;
 
 type DatedRow = Readonly<Record<string, unknown>>;
-
-/** The minute of its day that a field's cell shows for an instant. */
-export function minuteOf(value: string, kept: DayKept): number {
-  const at = parseAbsolute(value, kept.zone ?? getLocalTimeZone());
-  return at.hour * 60 + at.minute;
-}
 
 /** The instant of a day's minute, as a field that keeps a time takes it. */
 export function instantAt(day: string, minute: number, kept: DayKept): string {
@@ -82,8 +77,7 @@ export type HourSpan = { from: number; until: number };
 /**
  * The part of a day a row takes by the hour. Null for one that stands over
  * the hours: its field keeps none, it ends on a day without an hour, or it
- * lasts a day or more. A row that ends at midnight takes nothing of the day
- * that begins there.
+ * lasts a day or more. A row that ends at midnight takes its day to the end.
  */
 function hoursOn(
   row: DatedRow,
@@ -102,7 +96,8 @@ function hoursOn(
   if (Date.parse(ends) - Date.parse(value) >= WHOLE_DAY * 60_000) return null;
   return {
     from: day === days.from ? minuteOf(value, start) : 0,
-    until: day === days.to && end ? minuteOf(ends, end) : WHOLE_DAY,
+    until:
+      day === days.to && end ? minuteOf(ends, end) || WHOLE_DAY : WHOLE_DAY,
   };
 }
 
@@ -157,7 +152,7 @@ export function dayHours<Row extends DatedRow>(
     const begins = dayOf(row[start.name], start) === day;
     if (span && begins) firsts.push(span.from);
     if (!span) whole.push(row);
-    else if (span.until > 0 || begins) {
+    else {
       spans.push({
         row,
         from: Math.min(span.from, WHOLE_DAY - LEAST_DRAWN),
@@ -230,6 +225,38 @@ export function pressedMinute(down: number): number {
 }
 
 /**
+ * What is carried by its top: the row's start or, for the part of a night
+ * that a morning draws, that morning's first minute.
+ */
+function carriedTop(
+  starts: string,
+  takenOn: string | undefined,
+  start: DayField,
+): string {
+  const from = dayOf(starts, start);
+  return takenOn !== undefined && from !== null && takenOn > from
+    ? instantAt(takenOn, 0, start)
+    : starts;
+}
+
+/** The minute a row carried over a day would be dropped at. */
+export function landsAt(input: {
+  row: DatedRow | undefined;
+  takenOn?: string | undefined;
+  down: number;
+  start: DayField;
+}): number {
+  const { row, takenOn, down, start } = input;
+  const starts = row?.[start.name];
+  return landingMinute(
+    down,
+    typeof starts === "string"
+      ? minuteOf(carriedTop(starts, takenOn, start), start)
+      : undefined,
+  );
+}
+
+/**
  * What a row dropped at a minute of a day writes: its start there, and its
  * end as far from it as it was. Null when nothing moves.
  */
@@ -249,11 +276,8 @@ export function droppedAtMinute(input: {
   if (typeof value !== "string") {
     return { [start.name]: instantAt(day, landingMinute(down), start) };
   }
-  // What is carried by its top is the row's start or, for the part of a
-  // night that a morning draws, that morning's first minute.
   const from = dayOf(value, start) ?? day;
-  const later = takenOn !== undefined && takenOn > from ? takenOn : undefined;
-  const top = later ? instantAt(later, 0, start) : value;
+  const top = carriedTop(value, takenOn, start);
   const had = minuteOf(top, start);
   const minute = landingMinute(down, had);
   // Compared by the clock: the night it goes back, an hour is on the page
@@ -267,9 +291,22 @@ export function droppedAtMinute(input: {
   const values = { [start.name]: starts };
   const ends = end ? row[end.name] : undefined;
   if (end && typeof ends === "string") {
-    values[end.name] = end.withTime
-      ? moved(ends)
-      : addDays(ends, daysBetween(from, dayOf(starts, start) ?? day));
+    const days = daysBetween(from, dayOf(starts, start) ?? day);
+    if (!end.withTime) values[end.name] = addDays(ends, days);
+    // Some hours are kept as they last; days, by the clock they end at, the
+    // week the clocks change too.
+    else if (Date.parse(ends) - Date.parse(value) < WHOLE_DAY * 60_000) {
+      values[end.name] = moved(ends);
+    } else {
+      const shift = minuteOf(starts, start) - minuteOf(value, start);
+      const minutes = minuteOf(ends, end) + shift;
+      const over = Math.floor(minutes / WHOLE_DAY);
+      values[end.name] = instantAt(
+        addDays(dayOf(ends, end) ?? day, days + over),
+        minutes - over * WHOLE_DAY,
+        end,
+      );
+    }
   }
   return values;
 }

@@ -24,6 +24,7 @@ import {
   plusDays,
   effectiveTableRole,
   endField,
+  endLikeStart,
   fieldsHolding,
   isLocale,
   keysIn,
@@ -374,10 +375,15 @@ export async function calendarFeedDocument(
     timeZone,
   );
   const host = new URL(publicUrl).hostname;
+  const zones = {
+    start: start.zone ?? timeZone,
+    end: end?.zone ?? timeZone,
+  };
   const events = [...rows.values()].flatMap((row): CalendarEvent[] => {
     const from = momentOf(ownValue(row, start.name), start.kind);
     if (!from) return [];
-    const to = end && momentOf(ownValue(row, end.name), end.kind);
+    const last = end && momentOf(ownValue(row, end.name), end.kind);
+    const to = last && endLikeStart(from, last, zones);
     const named = title
       ? messageValues(engine, { [title]: ownValue(row, title) }, people, style)
       : {};

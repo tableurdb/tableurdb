@@ -89,7 +89,28 @@ export function daysOf(
   const from = dayOf(row[start.name], start);
   if (from === null) return null;
   const to = end ? dayOf(row[end.name], end) : null;
-  return { from, to: to !== null && to > from ? to : from };
+  if (!end || to === null || to <= from) return { from, to: from };
+  return { from, to: endsWithItsDay(row, start, end) ? addDays(to, -1) : to };
+}
+
+/**
+ * Whether a row of less than a day ends at midnight: an evening until then
+ * takes nothing of the day that begins there. One that lasts longer keeps its
+ * last day: a field that keeps a time may hold whole days, each at midnight.
+ */
+function endsWithItsDay(row: DatedRow, start: DayField, end: DayField) {
+  const [from, to] = [row[start.name], row[end.name]];
+  if (!start.withTime || !end.withTime) return false;
+  if (typeof from !== "string" || typeof to !== "string") return false;
+  return (
+    Date.parse(to) - Date.parse(from) < 86_400_000 && minuteOf(to, end) === 0
+  );
+}
+
+/** The minute of its day that a field's cell shows for an instant. */
+export function minuteOf(value: string, kept: DayKept): number {
+  const at = parseAbsolute(value, kept.zone ?? getLocalTimeZone());
+  return at.hour * 60 + at.minute;
 }
 
 /** Which of its days a row of several days is drawn on. */

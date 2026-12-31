@@ -7,11 +7,11 @@ import {
   HOUR_HEIGHT,
   instantAt,
   landingMinute,
-  minuteOf,
+  landsAt,
   openingHours,
   pressedMinute,
 } from "./calendar-hours";
-import { rowsByDay } from "./view-days";
+import { minuteOf, rowsByDay } from "./view-days";
 
 // Fields that keep a zone, so that the tests read alike on every machine.
 const zone = "Europe/Paris";
@@ -111,7 +111,7 @@ describe("dayHours", () => {
     expect(drawn).toBe(2);
   });
 
-  it("draws a night on both its days, and nothing of a day it only reaches", () => {
+  it("draws a night on both its days, and an evening until midnight on its own", () => {
     const night = [row("night", at(2, 22), at(3, 6))];
     expect(placed(night, "2026-07-02").timed[0]).toMatchObject({
       from: 22 * 60,
@@ -125,13 +125,9 @@ describe("dayHours", () => {
     expect(placed(night, "2026-07-02").firsts).toEqual([22 * 60]);
     expect(placed(night, "2026-07-03").firsts).toEqual([]);
     const evening = [row("evening", at(2, 22), at(3, 0))];
-    expect(placed(evening, "2026-07-03")).toEqual({
-      whole: [],
-      timed: [],
-      // Said the day before, whole: nothing is missing from this one.
-      drawn: 1,
-      firsts: [],
-    });
+    expect(placed(evening, "2026-07-02").timed).toEqual([
+      expect.objectContaining({ from: 22 * 60, until: 24 * 60 }),
+    ]);
     // Midnight itself, for a row without an end, is a moment of its day.
     expect(
       placed([row("midnight", at(2, 0))], "2026-07-02").timed,
@@ -242,6 +238,31 @@ describe("landingMinute and pressedMinute", () => {
   });
 });
 
+describe("landsAt", () => {
+  it("says the minute the drop writes: the row's own, near its own height", () => {
+    const early = row("a", at(2, 9, 10), at(2, 10));
+    const carried = { row: early, takenOn: "2026-07-02", start };
+    expect(landsAt({ ...carried, down: down(9, 13) })).toBe(9 * 60 + 10);
+    expect(landsAt({ ...carried, down: down(11, 5) })).toBe(11 * 60);
+    expect(
+      droppedAtMinute({ ...carried, day: "2026-07-03", down: down(9, 13) }),
+    ).toEqual({ starts: at(3, 9, 10) });
+  });
+
+  it("goes by the top of a night's morning, and by the quarter without a row", () => {
+    const night = row("night", at(2, 22, 10), at(3, 6));
+    expect(
+      landsAt({ row: night, takenOn: "2026-07-03", down: down(0, 5), start }),
+    ).toBe(0);
+    expect(landsAt({ row: undefined, down: down(9, 13), start })).toBe(
+      9 * 60 + 15,
+    );
+    expect(landsAt({ row: row("b", null), down: down(9, 13), start })).toBe(
+      9 * 60 + 15,
+    );
+  });
+});
+
 describe("droppedAtMinute", () => {
   it("moves a row's start, and its end as far from it as it was", () => {
     expect(
@@ -279,6 +300,29 @@ describe("droppedAtMinute", () => {
         end: { name: "ends", withTime: false },
       }),
     ).toEqual({ starts: at(5, 9), ends: "2026-07-07" });
+  });
+
+  it("moves days by the clock they end at, the night the clocks change too", () => {
+    // From a Friday at nine to the Sunday at five in the afternoon.
+    const stay = {
+      id: "a",
+      starts: "2026-03-20T08:00:00.000Z",
+      ends: "2026-03-22T16:00:00.000Z",
+    };
+    const dropped = { row: stay, start, end };
+    expect(
+      droppedAtMinute({ ...dropped, day: "2026-03-27", down: down(9) }),
+    ).toEqual({
+      starts: "2026-03-27T08:00:00.000Z",
+      ends: "2026-03-29T15:00:00.000Z",
+    });
+    // Eight hours later: it ends on the day after, at one in the morning.
+    expect(
+      droppedAtMinute({ ...dropped, day: "2026-03-13", down: down(17) }),
+    ).toEqual({
+      starts: "2026-03-13T16:00:00.000Z",
+      ends: "2026-03-16T00:00:00.000Z",
+    });
   });
 
   it("moves a night taken by its morning, by as much as that morning moves", () => {

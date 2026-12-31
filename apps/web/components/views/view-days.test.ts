@@ -217,6 +217,28 @@ describe("daysOf", () => {
     ).toEqual(oneDay);
   });
 
+  it("gives an evening that ends at midnight its own day alone", () => {
+    const zone = "Europe/Paris";
+    const from = { name: "starts", withTime: true, zone };
+    const to = { name: "ends", withTime: true, zone };
+    const days = (start: string, end: string) =>
+      daysOf(event("concert", start, end), from, to);
+    // From eight in the evening to midnight, then to a minute past.
+    expect(days("2026-03-06T19:00:00Z", "2026-03-06T23:00:00Z")).toEqual({
+      from: "2026-03-06",
+      to: "2026-03-06",
+    });
+    expect(days("2026-03-06T19:00:00Z", "2026-03-06T23:01:00Z")).toEqual({
+      from: "2026-03-06",
+      to: "2026-03-07",
+    });
+    // Whole days kept at midnight: the last one counts.
+    expect(days("2026-03-05T23:00:00Z", "2026-03-07T23:00:00Z")).toEqual({
+      from: "2026-03-06",
+      to: "2026-03-08",
+    });
+  });
+
   it("puts a row without a start on no day", () => {
     expect(
       daysOf(event("undated", null, "2026-03-06"), starts, ends),
