@@ -6,7 +6,7 @@ import { type Along, type PagePoint, usePageDrag } from "./page-drag";
 import type { DayField } from "./view-days";
 
 /** A row held by its edge, as it was when the edge was taken (ADR 0103). */
-type Held = { row: RowItem; along: Along };
+type Held = { row: RowItem; along: Along; edge: string };
 
 /** The end of a row dragged over a calendar's days, or down their hours. */
 export function useStretch(input: {
@@ -16,12 +16,12 @@ export function useStretch(input: {
   onStretch: (row: RowItem, values: Record<string, string>) => void;
 }) {
   const { start, end, onStretch } = input;
-  const written = ({ row, along }: Held, at: PagePoint | null) => {
+  const written = ({ row, along, edge }: Held, at: PagePoint | null) => {
     if (!at || !start || !end) return null;
     const { day, down } = at;
     return along === "hours" && down !== undefined
-      ? stretchedToMinute({ row, day, down, start, end })
-      : stretchedToDay({ row, day, start, end });
+      ? stretchedToMinute({ row, day, down, edge, start, end })
+      : stretchedToDay({ row, day, edge, start, end });
   };
   const { held, take } = usePageDrag<Held>((what, at) => {
     const values = written(what, at);
@@ -34,7 +34,9 @@ export function useStretch(input: {
       row: { ...held.what.row, ...written(held.what, held.at) },
       along: held.what.along,
     },
-    take: (row: RowItem, along: Along) => take({ row, along }),
+    /** Takes a row by its edge, on this day. */
+    take: (row: RowItem, along: Along, edge: string) =>
+      take({ row, along, edge }),
   };
 }
 

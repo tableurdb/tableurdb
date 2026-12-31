@@ -210,7 +210,9 @@ each row on the day of a date field; give it a second date as its "End" and
 a row is on every day from one to the other. "Scale" shows a month, a week
 or a day. A week starts on the day an administrator sets under
 **Administration**, **Settings**, for "this week" in a condition and for
-charts too: Monday, Sunday or Saturday. By the week or by the day, a date
+charts too: Monday, Sunday or Saturday. "Hide weekends" leaves a month and
+a week their five other days, and counts beside them the rows that are on a
+weekend alone: press that count to see them. By the week or by the day, a date
 and time runs down the page by its hours: drop a row where it should start,
 or press an hour twice to add one there. With an "End", drag the right edge
 of a row's last day, or its lower edge along the hours, to make it last

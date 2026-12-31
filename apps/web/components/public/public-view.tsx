@@ -600,6 +600,7 @@ export function PublicView({
                 columns={columns}
                 calendar={data.view.calendar}
                 opensAt={calendarScale(config.calendarScale)}
+                hidesWeekends={config.hideWeekends === true}
                 allowCopy={data.allowCopy}
                 titleColumn={config.titleColumn}
               />

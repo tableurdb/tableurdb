@@ -21,10 +21,12 @@ import {
   MonthPage,
   MoreOfDay,
   NAMED_ON_DAY,
+  OnWeekends,
   PeriodSteps,
   ScalePicker,
   stepToDay,
   Weekdays,
+  WeekendsChoice,
 } from "../views/calendar-parts";
 import {
   dayHours,
@@ -37,6 +39,8 @@ import {
   daysShown,
   holdsDay,
   openedOn,
+  rowsUndrawn,
+  showsWeekends,
   type CalendarScale,
 } from "../views/calendar-period";
 import {
@@ -78,6 +82,7 @@ export function PublicCalendar({
   columns,
   calendar,
   opensAt,
+  hidesWeekends,
   titleColumn,
   allowCopy,
 }: {
@@ -88,6 +93,8 @@ export function PublicCalendar({
   calendar: { start: string; end?: string | undefined; ordered: boolean };
   /** What its maker's calendar shows at once: a visitor may choose another. */
   opensAt: CalendarScale;
+  /** Whether it leaves weekends out: a visitor may show them. */
+  hidesWeekends: boolean;
   titleColumn?: string | undefined;
   allowCopy: boolean;
 }) {
@@ -105,6 +112,8 @@ export function PublicCalendar({
   const start = placedBy(calendar.start);
   const todayKey = useToday(start);
   const [scale, setScale] = useState(opensAt);
+  const [hidden, setHidden] = useState(hidesWeekends);
+  const weekends = showsWeekends(scale, hidden);
   // As on a table's calendar: a phone draws a week's days as squares, over
   // the rows of the one chosen.
   const squares = scale === "month" || (scale === "week" && narrow);
@@ -161,9 +170,9 @@ export function PublicCalendar({
       ? hour.format(new Date(value))
       : "";
   };
-  const days = daysShown(period.drawn);
+  const days = daysShown(period.drawn, weekends);
   // The day listed under the month on a phone: the one chosen, else today.
-  const chosenKey = dayToAdd(period.own, todayKey, pickedDay);
+  const chosenKey = dayToAdd(period.own, todayKey, pickedDay, weekends);
   const chosen = rowsOf(chosenKey);
   const guard = copyGuard(allowCopy);
   const chip = (
@@ -252,10 +261,14 @@ export function PublicCalendar({
         <ScalePicker
           scale={scale}
           onScale={(next) => {
+            const from = dayToAdd(period.own, todayKey, pickedDay);
             setScale(next);
-            setOpensOn(openedOn(chosenKey, next, todayKey, weekStart));
+            setOpensOn(openedOn(from, next, todayKey, weekStart));
           }}
         />
+        {scale === "day" ? null : (
+          <WeekendsChoice hidden={hidden} onHidden={setHidden} />
+        )}
         {/* Beside the period where there is room, under it on a phone. */}
         <div className="flex max-md:min-w-40 max-md:flex-1">
           <SearchField value={search.typed} onChange={search.setTyped} />
@@ -266,6 +279,11 @@ export function PublicCalendar({
             {t`The first ${{ shown: formatNumber(rows.length, locale) }} of ${{ total: formatNumber(total, locale) }} rows`}
           </span>
         ) : null}
+        <OnWeekends
+          rows={rowsUndrawn(byDay, days)}
+          atLeast={total > rows.length}
+          onShow={() => setHidden(false)}
+        />
         {search.asked && read.data && !read.isPlaceholderData && total === 0 ? (
           <span role="status" className="text-xs text-muted-foreground">
             {t`No row matches this search.`}
@@ -284,8 +302,13 @@ export function PublicCalendar({
       ) : null}
       {squares ? (
         <>
-          <Weekdays />
-          <MonthPage ref={pageRef} busy={read.isFetching} short={narrow}>
+          <Weekdays weekends={weekends} />
+          <MonthPage
+            ref={pageRef}
+            busy={read.isFetching}
+            weekends={weekends}
+            short={narrow}
+          >
             {days.map((key, index) => {
               const inMonth = holdsDay(period.own, key);
               const held = rowsOf(key);
@@ -294,6 +317,7 @@ export function PublicCalendar({
                   {...stopOf(key, index)}
                   key={key}
                   inMonth={inMonth}
+                  weekends={weekends}
                   picked={narrow && key === chosenKey}
                   short={narrow}
                   // On a phone a day is picked, to read its rows.

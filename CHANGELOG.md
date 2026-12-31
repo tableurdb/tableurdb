@@ -16,6 +16,9 @@ first.
 - **A row is drawn on a calendar:** with an "End", drag over free days, or down free hours, and
   let go: the row takes them, from the first to the last, and its panel opens to fill in the
   rest.
+- **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
+  days, wider, and says how many rows are on a weekend alone, so that none is lost from
+  sight. Its link does the same, and its visitor may show them.
 - **A calendar, a timeline and a map name their rows by the field you choose.** "Row
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events

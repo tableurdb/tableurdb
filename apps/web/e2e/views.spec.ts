@@ -2975,6 +2975,128 @@ test.describe("a calendar by the week and by the day", () => {
     await own.close();
   });
 
+  test("weekends are left out, and what they hold is counted", async ({
+    page,
+    browser,
+  }) => {
+    await signUpWithTable(page, "Wendy Weekend");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId, { fieldType: "date" });
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Fair", opens: "2026-07-10", closes: "2026-07-13" },
+        { name: "Match", opens: "2026-07-11" },
+        { name: "Review", opens: "2026-07-14" },
+        { name: "Camp", opens: "2026-07-16", closes: "2026-07-18" },
+      ],
+    });
+    // A Sunday.
+    await calendarAt(page, at(12, 11));
+    await endBy(page, "Closes");
+    const days = page.getByRole("group", { name: / 2026$/ });
+    const day = (number: number, of: Page = page) =>
+      of.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} July 2026$`),
+      });
+    await expect(days).toHaveCount(42);
+    await expect(
+      day(11).getByRole("button", { name: "Match", exact: true }),
+    ).toBeVisible();
+    const hide = page.getByRole("checkbox", { name: "Hide weekends" });
+    await hide.check();
+    await expect(days).toHaveCount(30);
+    await expect(page.getByText("Sat", { exact: true })).toHaveCount(0);
+    // Four days, of which two are drawn.
+    await expect(
+      day(10).getByRole("button", { name: "Fair, day 1 of 4" }),
+    ).toBeVisible();
+    await expect(
+      day(13).getByRole("button", { name: "Fair, day 4 of 4" }),
+    ).toBeVisible();
+    // One that ends on the Saturday is dragged by its Friday, where it stays
+    // until it is let go on another day.
+    const camp = (number: number, part: string) =>
+      day(number).getByRole("button", { name: `Camp, day ${part}` });
+    const stretch = async (from: number, to: number) => {
+      const edge = await day(from).locator("[data-stretch]").boundingBox();
+      const box = await day(to).boundingBox();
+      if (!edge || !box) throw new Error("no edge");
+      await page.mouse.move(edge.x + 2, edge.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 40, box.y + 40, { steps: 8 });
+    };
+    await stretch(17, 17);
+    await expect(camp(17, "2 of 3")).toBeVisible();
+    await page.mouse.up();
+    await expect(camp(17, "2 of 3")).toBeVisible();
+    await stretch(17, 20);
+    await page.mouse.up();
+    await expect(camp(20, "5 of 5")).toBeVisible();
+    // The keyboard enters on the Monday, and goes by weeks of five days.
+    await expect(day(13)).toHaveAttribute("tabindex", "0");
+    await day(13).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(day(20)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(day(17)).toBeFocused();
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // By the week too, not by the day; kept with the view, and its link.
+    const scale = page.getByRole("combobox", { name: "Scale" });
+    await scale.selectOption("week");
+    await expect(days).toHaveCount(5);
+    await scale.selectOption("day");
+    await expect(hide).toHaveCount(0);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(day(12)).toBeVisible();
+    // A row added this Sunday is on the Monday, where it is seen.
+    await scale.selectOption("month");
+    await page.getByRole("button", { name: "Add a row" }).first().click();
+    await expect(day(13).getByRole("button")).toHaveCount(2);
+    await page.reload();
+    await expect(days).toHaveCount(30);
+    const onWeekends = (rows: string, of: Page = page) =>
+      of.getByRole("button", { name: rows, exact: true });
+    await expect(onWeekends("1 row on a hidden weekend")).toBeVisible();
+    // Past the rows it reads, a calendar counts those of its weekends as its
+    // table does; a link says what it has read.
+    for (const crowd of [
+      Array.from({ length: 500 }, () => ({ opens: "2026-07-01" })),
+      Array.from({ length: 500 }, () => ({ opens: "2026-07-02" })),
+      Array.from({ length: 3 }, () => ({ opens: "2026-07-18" })),
+    ]) {
+      await send(page, "rows.insertMany", { tableId, rows: crowd });
+    }
+    await expect(onWeekends("4 rows on hidden weekends")).toBeVisible();
+    const made = await page.request.post("/trpc/catalog.createShare", {
+      data: { viewId: new URL(page.url()).pathname.split("/").at(-1) },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const { token } = (
+      (await made.json()) as { result: { data: { token: string } } }
+    ).result.data;
+    const own = await browser.newContext({
+      timezoneId: "Europe/Paris",
+      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.190" },
+    });
+    const visitor = await own.newPage();
+    await visitor.clock.setFixedTime(new Date(at(12, 11)));
+    await visitor.goto(`/s/${token}`);
+    const theirs = visitor.getByRole("group", { name: / 2026$/ });
+    await expect(theirs).toHaveCount(30);
+    await onWeekends("At least 1 row on a hidden weekend", visitor).click();
+    await expect(theirs).toHaveCount(42);
+    await expect(
+      day(11, visitor).getByRole("button", { name: "Match", exact: true }),
+    ).toBeVisible();
+    await own.close();
+    await page.keyboard.press("Escape");
+    await onWeekends("4 rows on hidden weekends").click();
+    await expect(hide).not.toBeChecked();
+    await expect(days).toHaveCount(42);
+  });
+
   test("lists a week's rows whole for a field of days", async ({ page }) => {
     await signUpWithTable(page, "Dora Days");
     const tableId = tableIdOf(page);

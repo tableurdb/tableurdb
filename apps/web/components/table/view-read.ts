@@ -222,8 +222,8 @@ export function prefillFromFigure(
  * What a row added from a view's bar takes so that the view shows it: a
  * calendar and a timeline place rows by a date, and a row without one is
  * in neither. A day the person has chosen when the days shown hold it,
- * otherwise today when they do, their first day otherwise. Nothing when
- * the view shows no days, or when the date it places rows by cannot be
+ * otherwise today when they do, their first day otherwise, and never one of
+ * a weekend the view leaves out. Nothing when the view shows no days, or when the date it places rows by cannot be
  * written (a formula, a field the reader may only read).
  */
 export function prefillForDays(
@@ -231,13 +231,14 @@ export function prefillForDays(
   shown: ShownDays | undefined,
   today: Date,
   preferred?: string | null,
+  weekends = true,
 ): Record<string, CellValue> {
   if (!field || !shown || !isEditableColumn(field)) return {};
   const kept = writtenDate(field);
   if (!kept) return {};
   return {
     [field.name]: dayValue(
-      dayToAdd(shown, todayOf(kept, today), preferred),
+      dayToAdd(shown, todayOf(kept, today), preferred, weekends),
       kept,
       null,
     ),

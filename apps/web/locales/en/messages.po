@@ -1905,6 +1905,14 @@ msgstr "{role}, narrowed by its rules"
 msgid "{role}, through the group {group}"
 msgstr "{role}, through the group {group}"
 
+#: components/views/calendar-parts.tsx
+msgid "{rows, plural, one {# row on a hidden weekend} other {# rows on hidden weekends}}"
+msgstr "{rows, plural, one {# row on a hidden weekend} other {# rows on hidden weekends}}"
+
+#: components/views/calendar-parts.tsx
+msgid "{rows, plural, one {At least # row on a hidden weekend} other {At least # rows on hidden weekends}}"
+msgstr "{rows, plural, one {At least # row on a hidden weekend} other {At least # rows on hidden weekends}}"
+
 #: components/dashboards/compared-figure.tsx
 msgid "{said}: better"
 msgstr "{said}: better"
@@ -10461,6 +10469,11 @@ msgstr "Hide the tips"
 #: components/table/view-tools.tsx
 msgid "Hide those found"
 msgstr "Hide those found"
+
+#: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
+msgid "Hide weekends"
+msgstr "Hide weekends"
 
 #: lib/known-text.ts
 msgid "Hiring"

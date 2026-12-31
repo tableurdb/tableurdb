@@ -4,6 +4,8 @@ import {
   calendarPeriod,
   calendarScale,
   daysShown,
+  rowsUndrawn,
+  showsWeekends,
   holdsDay,
   openedOn,
   stepPeriod,
@@ -135,5 +137,41 @@ describe("holdsDay", () => {
     expect(holdsDay(week, "2026-06-29")).toBe(true);
     expect(holdsDay(week, "2026-07-05")).toBe(true);
     expect(holdsDay(week, "2026-07-06")).toBe(false);
+  });
+});
+
+describe("a calendar that leaves weekends out", () => {
+  it("draws the five other days of its weeks, whatever day they begin on", () => {
+    for (const weekStart of ["monday", "sunday", "saturday"] as const) {
+      const { drawn } = calendarPeriod("2026-07-15", "week", weekStart);
+      expect(daysShown(drawn, false)).toEqual([
+        "2026-07-13",
+        "2026-07-14",
+        "2026-07-15",
+        "2026-07-16",
+        "2026-07-17",
+      ]);
+    }
+    const month = calendarPeriod("2026-07-15", "month", "monday").drawn;
+    expect(daysShown(month, false)).toHaveLength(30);
+  });
+
+  it("draws a day alone, though it is a Sunday", () => {
+    expect(showsWeekends("day", true)).toBe(true);
+    expect(showsWeekends("week", true)).toBe(false);
+    expect(showsWeekends("month", undefined)).toBe(true);
+  });
+
+  it("counts the rows it draws on no day, once each", () => {
+    const [alone, long, week] = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    const byDay = new Map([
+      ["2026-07-17", [long]],
+      ["2026-07-18", [alone, long]],
+      ["2026-07-19", [alone]],
+      ["2026-07-20", [week]],
+    ]);
+    const shown = { from: "2026-07-13", to: "2026-07-26" };
+    expect(rowsUndrawn(byDay, daysShown(shown, false))).toBe(1);
+    expect(rowsUndrawn(byDay, daysShown(shown))).toBe(0);
   });
 });
