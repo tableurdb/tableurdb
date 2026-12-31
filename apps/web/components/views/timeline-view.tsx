@@ -47,12 +47,13 @@ import {
 } from "./view-days";
 import {
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
   useTitleFormat,
-  ViewSetupPrompt,
   VIEW_BODY,
+  ViewChoices,
   type ViewProps,
+  ViewSetupPrompt,
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 import { intlLocale } from "../../lib/format";
@@ -213,6 +214,12 @@ export function TimelineView(
               onChange={(value) => props.onPatch({ dependencyColumn: value })}
             />
           ) : null}
+          <TitlePicker
+            label={t`Row title`}
+            value={props.config.titleColumn}
+            columns={props.columns}
+            onPatch={props.onPatch}
+          />
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             {t`Scale`}
             <Select

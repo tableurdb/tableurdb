@@ -25,13 +25,14 @@ import {
   parentColumns,
 } from "./list-lines";
 import {
-  CardFieldsPicker,
   cardColumns,
+  CardFieldsPicker,
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
+  ViewChoices,
   type ViewProps,
 } from "./view-common";
 
@@ -57,9 +58,6 @@ export function ListView(props: ViewProps) {
   const exclude = parent ? [parent] : [];
   const fields = cardColumns(props.config, props.columns, exclude);
   const cardFields = props.config.cardFields;
-  const titleChoices = props.columns.filter(
-    (column) => column.fieldType !== "attachment",
-  );
 
   // A row is placed among all the others: the view reads its rows, page
   // after page, up to the ceiling.
@@ -188,13 +186,11 @@ export function ListView(props: ViewProps) {
               onChange={(value) => props.onPatch({ parentColumn: value ?? "" })}
             />
           ) : null}
-          <ColumnPicker
+          <TitlePicker
             label={t`Row title`}
             value={titleName}
-            columns={titleChoices}
-            allowNone
-            noneLabel={t`Primary field`}
-            onChange={(value) => props.onPatch({ titleColumn: value })}
+            columns={props.columns}
+            onPatch={props.onPatch}
           />
           <CardFieldsPicker
             columns={props.columns}

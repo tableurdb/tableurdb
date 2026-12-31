@@ -5749,7 +5749,6 @@ msgstr "Impossible d’utiliser votre clé d’accès ? Utilisez un code de sec
 msgid "Card fields"
 msgstr "Champs de carte"
 
-#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 #: components/views/kanban-view.tsx
 msgid "Card title"
@@ -15601,9 +15600,7 @@ msgstr "Prix"
 
 #: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
-#: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
-#: components/views/list-view.tsx
+#: components/views/view-common.tsx
 msgid "Primary field"
 msgstr "Champ principal"
 
@@ -17150,7 +17147,10 @@ msgstr "Modèles de ligne d’une table"
 msgid "Row templates…"
 msgstr "Modèles de ligne…"
 
+#: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/map-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Row title"
 msgstr "Titre de la ligne"
 

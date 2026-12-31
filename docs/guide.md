@@ -205,27 +205,29 @@ The same rows can be a grid, a form, a kanban, a gallery, a list, a
 calendar, a timeline, or a map. A view can be personal, or locked so
 others keep the filter and the fields you set.
 
-Save a view to open that arrangement of the table again. A calendar
-places each row on the day of a date field; give it a second date as its
-"End" and a row is on every day from one to the other. "Scale" shows a
-month, a week or a day. A week starts on the day an administrator sets under
-**Administration**, **Settings**, for "this week" in a condition and for charts too:
-Monday, Sunday or Saturday. By the week or by the day, a date and time runs down
-the page by its hours: drop a row where it should start, or press an hour
-twice to add one there. A row without a date is on no day: the bar of a
-calendar and of a timeline counts those, and lists them beside the days.
-Drop one on a day to give it that date. A calendar view can give you a
-private address that a calendar application reads. "Group", in the bar of a
-grid or a gallery, puts its rows under a header for each value of a field,
-folded and unfolded by a click. "+" in a header adds a row to its group, and a
-row dropped on the header, or beside a row of the group, joins it: its fields
-take the group's values. The figure chosen under a field of a grid, on
-its last line, is told of each group too. "Columns by", in the bar of a
-kanban, says which field makes its columns: a single select, a person, or a
-link to one row. By a person, everyone of the base has a column, and a card
-dropped in one is theirs; by a link, each row your cards are linked to has one.
-A kanban draws 200 columns, those that hold cards first. "Figures" puts a
-sum, an average or a count at the head of each column, of all its rows.
+Save a view to open that arrangement of the table again. A calendar places
+each row on the day of a date field; give it a second date as its "End" and
+a row is on every day from one to the other. "Scale" shows a month, a week
+or a day. A week starts on the day an administrator sets under
+**Administration**, **Settings**, for "this week" in a condition and for
+charts too: Monday, Sunday or Saturday. By the week or by the day, a date
+and time runs down the page by its hours: drop a row where it should start,
+or press an hour twice to add one there. A row without a date is on no day:
+the bar of a calendar and of a timeline counts those, and lists them beside
+the days. Drop one on a day to give it that date. "Row title" names the rows
+of a calendar, a timeline, a map or a list by another field than the primary
+one. A calendar view can give you a private address that a calendar
+application reads. "Group", in the bar of a grid or a gallery, puts its rows
+under a header for each value of a field, folded and unfolded by a click.
+"+" in a header adds a row to its group, and a row dropped on the header, or
+beside a row of the group, joins it: its fields take the group's values. The
+figure chosen under a field of a grid, on its last line, is told of each
+group too. "Columns by", in the bar of a kanban, says which field makes its
+columns: a single select, a person, or a link to one row. By a person,
+everyone of the base has a column, and a card dropped in one is theirs; by a
+link, each row your cards are linked to has one. A kanban draws 200 columns,
+those that hold cards first. "Figures" puts a sum, an average or a count at
+the head of each column, of all its rows.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,

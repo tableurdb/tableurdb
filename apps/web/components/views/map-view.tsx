@@ -34,11 +34,12 @@ import {
 } from "./map-tiles";
 import {
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
   useTitleFormat,
-  ViewSetupPrompt,
+  ViewChoices,
   type ViewProps,
+  ViewSetupPrompt,
 } from "./view-common";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -296,6 +297,12 @@ export function MapView(props: ViewProps) {
               />
             </>
           )}
+          <TitlePicker
+            label={t`Row title`}
+            value={titleColumn}
+            columns={props.columns}
+            onPatch={props.onPatch}
+          />
         </ViewChoices>
         <span className="text-xs text-muted-foreground">
           {notice === "choose-fields"

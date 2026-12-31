@@ -5749,7 +5749,6 @@ msgstr "Cannot use your passkey? Use a backup code"
 msgid "Card fields"
 msgstr "Card fields"
 
-#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 #: components/views/kanban-view.tsx
 msgid "Card title"
@@ -15601,9 +15600,7 @@ msgstr "Price"
 
 #: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
-#: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
-#: components/views/list-view.tsx
+#: components/views/view-common.tsx
 msgid "Primary field"
 msgstr "Primary field"
 
@@ -17150,7 +17147,10 @@ msgstr "Row templates of a table"
 msgid "Row templates…"
 msgstr "Row templates…"
 
+#: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/map-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Row title"
 msgstr "Row title"
 

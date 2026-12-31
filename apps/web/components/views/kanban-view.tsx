@@ -34,16 +34,17 @@ import { LoadFailed } from "../shell/load-failed";
 import { rowStateWord } from "../fields/use-row-states";
 import { CardOpener } from "./card-opener";
 import {
+  cardColumns,
   CardFields,
   CardFieldsPicker,
-  useTitleFormat,
-  cardColumns,
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
-  ViewSetupPrompt,
+  useTitleFormat,
   VIEW_BODY,
+  ViewChoices,
   type ViewProps,
+  ViewSetupPrompt,
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 
@@ -325,9 +326,6 @@ export function KanbanView(props: ViewProps) {
   const fields = cardColumns(props.config, props.columns, exclude);
   const cardFields = props.config.cardFields;
   const titleName = props.config.titleColumn;
-  const titleChoices = props.columns.filter(
-    (column) => column.fieldType !== "attachment",
-  );
   // A field the view hides tells no figure either, as in a grid.
   const measured = props.columns.filter(
     (column) => !exclude.includes(column.name),
@@ -503,14 +501,11 @@ export function KanbanView(props: ViewProps) {
               props.onPatch({ stackColumn: value, collapsedStacks: null })
             }
           />
-          <ColumnPicker
+          <TitlePicker
             label={t`Card title`}
             value={titleName}
-            columns={titleChoices}
-            allowNone
-            // Unset, a card is named by the row's primary field.
-            noneLabel={t`Primary field`}
-            onChange={(value) => props.onPatch({ titleColumn: value })}
+            columns={props.columns}
+            onPatch={props.onPatch}
           />
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Checkbox

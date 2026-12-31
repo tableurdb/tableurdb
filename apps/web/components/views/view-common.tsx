@@ -190,7 +190,7 @@ export function ColumnPicker({
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       {label}
       <Select
-        className="h-7 w-44 text-xs"
+        className="h-7 w-40 text-xs"
         value={value ?? ""}
         onChange={(event) => onChange(event.target.value || null)}
       >
@@ -204,6 +204,31 @@ export function ColumnPicker({
         ))}
       </Select>
     </label>
+  );
+}
+
+/** The field a view's rows go by: left unset, the primary one. */
+export function TitlePicker({
+  label,
+  value,
+  columns,
+  onPatch,
+}: {
+  label: string;
+  value: string | undefined;
+  columns: readonly CatalogColumn[];
+  onPatch: (patch: { titleColumn: string | null }) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <ColumnPicker
+      label={label}
+      value={value}
+      columns={columns.filter((column) => column.fieldType !== "attachment")}
+      allowNone
+      noneLabel={t`Primary field`}
+      onChange={(titleColumn) => onPatch({ titleColumn })}
+    />
   );
 }
 

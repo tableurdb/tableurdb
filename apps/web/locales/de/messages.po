@@ -5749,7 +5749,6 @@ msgstr "Passkey nicht verfügbar? Wiederherstellungscode verwenden"
 msgid "Card fields"
 msgstr "Felder der Karte"
 
-#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 #: components/views/kanban-view.tsx
 msgid "Card title"
@@ -15601,9 +15600,7 @@ msgstr "Preis"
 
 #: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
-#: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
-#: components/views/list-view.tsx
+#: components/views/view-common.tsx
 msgid "Primary field"
 msgstr "Primärfeld"
 
@@ -17150,7 +17147,10 @@ msgstr "Zeilenvorlagen einer Tabelle"
 msgid "Row templates…"
 msgstr "Zeilenvorlagen…"
 
+#: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/map-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Row title"
 msgstr "Titel der Zeile"
 
