@@ -646,7 +646,7 @@ function OpenTable({
     onCreate:
       viewType === "form"
         ? (values: Record<string, unknown>) => addRow(values)
-        : newRow.addWith,
+        : newRow.addOne,
     tintOf,
     ...(byHand ? { onMoveRows: moveRows } : {}),
     groups: rows.groups,

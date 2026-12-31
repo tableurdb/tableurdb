@@ -1105,6 +1105,38 @@ test.describe("a list", () => {
     await expect(line("Leek")).not.toHaveAttribute("aria-expanded");
     expect(await accessibilityViolations(page)).toEqual([]);
 
+    // A line keeps its own height when those above it go: none lies over the
+    // next, one field drawn under some names and not under others.
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: ["Oats", "Rye", "Wheat"].map((name) => ({
+        name,
+        notes: "Sown in autumn",
+      })),
+    });
+    await expect(line("Wheat")).toBeVisible();
+    const overlaps = async () => {
+      const boxes = await tree
+        .getByRole("treeitem")
+        .evaluateAll((lines) =>
+          lines.map((item) => item.getBoundingClientRect().toJSON() as DOMRect),
+        );
+      return boxes
+        .toSorted((left, right) => left.top - right.top)
+        .filter(
+          ({ top }, at, all) => at > 0 && top < (all[at - 1]?.bottom ?? 0) - 1,
+        ).length;
+    };
+    const height = async (name: string) =>
+      (await line(name).boundingBox())?.height ?? 0;
+    expect(await height("Oats")).toBeGreaterThan((await height("Gala")) + 8);
+    await expect.poll(overlaps).toBe(0);
+    await line("Fruit").locator("svg").first().click();
+    await expect(line("Gala")).toHaveCount(0);
+    await expect.poll(overlaps).toBe(0);
+    await line("Fruit").locator("svg").first().click();
+    await expect(line("Gala")).toBeVisible();
+
     // Left folds a row, and says how many it holds; Right unfolds it, then
     // goes to its first row; Left on a row with nothing to fold goes up.
     await line("Fruit").focus();
@@ -1122,7 +1154,7 @@ test.describe("a list", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(line("Apple")).toBeFocused();
     await page.keyboard.press("End");
-    await expect(line("Leek")).toBeFocused();
+    await expect(line("Wheat")).toBeFocused();
 
     // The pointer folds by the arrow, and a row opens from the keyboard.
     await line("Apple").locator("svg").first().click();

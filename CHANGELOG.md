@@ -43,6 +43,21 @@ first.
   A row of several days carried along the hours ends at the same hour the week the clocks
   change, and the line under a row being carried says the minute it will start at. On a
   month, Enter adds a row for who may add rows without changing them.
+- **A card goes where it is dropped in another column of a kanban:** above or below the
+  card it is held over, between two cards, or last in the room under them. Until then it
+  went above the card, or took a place of the table's own. From the keyboard, a card put in
+  a column and beside no other is last.
+- **A row's panel offers every step out of its first state,** not the first alone: a request
+  could be accepted from there and not refused. Its history says from which state to which a
+  row was moved, where it said "transition".
+- **A kanban keeps the field of its columns from the moment it is made,** as its settings
+  show it: a list moved before another in the table no longer changes its columns, its link
+  follows, and a column folded stays so when its option is renamed. Until then a kanban
+  whose "Columns by" had not been chosen kept none.
+- A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The
+  lines of a list no longer lie over one another once a row is folded. A field chosen for
+  the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
+  written on each card as well. On a phone, a card's name takes two lines.
 
 ## 0.43.0 - 2026-12-31
 

@@ -242,8 +242,8 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await expect(dragStarted).toHaveCount(0);
 
     // A card is picked up by its handle, the stop after the card itself,
-    // carried to a stack with Tab, and dropped there with Enter. The
-    // stack keeps the keyboard.
+    // carried to a stack with Tab, and dropped there with Enter: last, as
+    // it is put beside no card. The stack keeps the keyboard.
     await page.keyboard.press("Tab");
     await expect(handle("Bravo")).toBeFocused();
     await expect(handle("Bravo")).toHaveCSS("outline-style", "solid");
@@ -254,7 +254,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
       await expect(stack("In progress")).toBeFocused({ timeout: 500 });
     }).toPass();
     await page.keyboard.press("Enter");
-    await expect.poll(() => cardsOf("In progress")).toEqual(["Bravo", "Delta"]);
+    await expect.poll(() => cardsOf("In progress")).toEqual(["Delta", "Bravo"]);
     await expect.poll(() => cardsOf("To do")).toEqual(["Alpha", "Charlie"]);
     await expect(stack("In progress")).toBeFocused();
 
@@ -288,7 +288,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await carry(page, card("Charlie"), card("Delta"), { x: 40, y: 6 });
     await expect
       .poll(() => cardsOf("In progress"))
-      .toEqual(["Bravo", "Charlie", "Delta"]);
+      .toEqual(["Charlie", "Delta", "Bravo"]);
     // The first press after a drop is taken like any other: a browser may
     // send it without the pointer's own event, which a control follows
     // from the press to its release.
@@ -300,7 +300,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await page.reload();
     await expect
       .poll(() => cardsOf("In progress"))
-      .toEqual(["Bravo", "Charlie", "Delta"]);
+      .toEqual(["Charlie", "Delta", "Bravo"]);
     await expect.poll(() => cardsOf("To do")).toEqual(["Alpha"]);
 
     // A stack that asks why a card comes in, and is not told, refuses it:
@@ -328,7 +328,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await page.keyboard.press("Enter");
     await expect
       .poll(() => cardsOf("In progress"))
-      .toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+      .toEqual(["Charlie", "Delta", "Alpha", "Bravo"]);
     expect(ordered).toHaveLength(1);
     await send(page, "catalog.updateColumn", {
       ...status,

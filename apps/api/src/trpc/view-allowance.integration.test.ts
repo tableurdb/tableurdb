@@ -676,6 +676,41 @@ describe("a member limited to some views", () => {
     expect(await read()).toEqual(["Ada North"]);
   });
 
+  it("keeps, on a kanban made by its name alone, the first list its maker reads", async () => {
+    const list = (name: string, label: string) => ({
+      name,
+      label,
+      fieldType: "single_select" as const,
+      options: ["Open", "Closed"],
+    });
+    const lists = await as(ownerToken).catalog.createTable({
+      baseId,
+      name: "Beds",
+      columns: [list("ward", "Ward"), list("state", "State")],
+    });
+    await giveOnTableOnly(db, owner, lists.id, nina, "editor");
+    await setTableAcl(db, owner, {
+      tableId: lists.id,
+      userId: nina,
+      rowFilter: null,
+      columns: [
+        { column: "ward", access: "hide" },
+        { column: "state", access: "write" },
+      ],
+    });
+    const made = async (token: string) => {
+      const view = await as(token).catalog.createView({
+        tableId: lists.id,
+        name: "Board",
+        viewType: "kanban",
+        personal: true,
+      });
+      return view.config;
+    };
+    expect(await made(ownerToken)).toEqual({ stackColumn: "ward" });
+    expect(await made(ninaToken)).toEqual({ stackColumn: "state" });
+  });
+
   it("is said where an administrator reads what someone reaches", async () => {
     await limitNina([northId]);
     const access = await effectiveAccess(db, { userId: nina, baseId });

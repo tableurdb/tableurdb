@@ -3722,6 +3722,7 @@ test("a step refused keeps what was typed, and a history names a link removed", 
         state("draft", "Draft", true),
         state("review", "In review", false),
         state("approved", "Approved", false),
+        state("shelved", "Shelved", false),
       ],
       steps: [
         {
@@ -3734,6 +3735,7 @@ test("a step refused keeps what was typed, and a history names a link removed", 
           reason: true,
           fourEyes: true,
         },
+        step("shelve", "Shelve", "draft", "shelved"),
       ],
     },
   });
@@ -3753,8 +3755,10 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   const status = panel.getByRole("region", { name: "Row status" });
   await expect(panel.getByText("No. 1", { exact: true })).toBeVisible();
 
-  // What the step wants filled is said before anything is asked or sent.
+  // Every step out of the first state is offered, not the first alone; what
+  // one wants filled is said before anything is asked or sent.
   await panel.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Shelve" })).toBeVisible();
   await page
     .getByRole("menuitem", { name: "Submit the row for review" })
     .click();
@@ -3799,6 +3803,17 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   const history = panel.getByRole("tabpanel", { name: "History" });
   await expect(history.getByText("Closing").first()).toBeVisible();
   await expect(history).not.toContainText("no longer linked");
+
+  // A step that is none of the shipped ones says its two states.
+  await call(page, "rows.transition", {
+    tableId,
+    rowId: partner,
+    transitionKey: "shelve",
+  });
+  await page.goto(`${page.url().split("?")[0]}?row=${partner}`);
+  await expect(status).toContainText("Shelved");
+  await panel.getByRole("tab", { name: "History" }).click();
+  await expect(history).toContainText("moved the row from Draft to Shelved");
 });
 
 test("a value typed is kept when the page is left at once", async ({
