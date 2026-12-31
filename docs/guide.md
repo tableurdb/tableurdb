@@ -229,7 +229,11 @@ timeline scroll under it. Grouped by person, by room or by machine, it is
 their schedule: drag a bar down to another one's lines to hand the row over,
 and sideways, in the same move, to change its days. "Collapse all" leaves a
 line for each, with the days they have taken and a number where they have
-several rows at once: a bar goes to a folded group too.
+several rows at once: a bar goes to a folded group too. "Comes after" names a
+link to rows of the same table: an arrow then goes from each row to those that
+come after it, red where one starts before the other has ended. Drop a bar
+later, and the timeline offers to move what comes after it, each after the one
+before it and for as long as it lasts, the rows the view leaves out too.
 
 On a calendar and a timeline, a row that only has its end, a delivery or a
 deadline, is on that day, with a dashed edge, and is carried by it. A row

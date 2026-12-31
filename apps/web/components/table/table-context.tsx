@@ -38,7 +38,8 @@ export type TableContextValue = {
   /**
    * Writes cell values. Resolves once the server accepted them. `seen` is
    * what an editor showed when it opened: the write is refused if the
-   * field holds something else by then (ADR 0103).
+   * field holds something else by then (ADR 0103). `carries` says that the
+   * rows may go elsewhere in the view: its pages are read again.
    */
   updateCells: (
     updates: Array<{
@@ -46,6 +47,7 @@ export type TableContextValue = {
       values: Record<string, CellValue | LinkValue[]>;
       seen?: Record<string, CellValue>;
     }>,
+    how?: { carries?: boolean },
   ) => Promise<boolean>;
   /**
    * Carries a row to another group or stack of the view, by the values that

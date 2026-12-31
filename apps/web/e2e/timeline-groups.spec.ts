@@ -47,7 +47,7 @@ test("a timeline draws its rows group by group, and a bar goes from one to anoth
         start: "2026-11-17",
         due: "2026-11-19",
       },
-      { name: "Pruning", notes: "Hillside" },
+      { name: "Pruning", notes: "Hillside", status: "Done" },
       {
         name: "Racking",
         status: "In progress",
@@ -265,6 +265,24 @@ test("a timeline draws its rows group by group, and a bar goes from one to anoth
   await expect
     .poll(async () => (await bar("Pruning").boundingBox())?.x)
     .toBeCloseTo(over.x, 0);
+  // Taken back, it has its own group again, and is on no day.
+  const held = async () => {
+    const input = encodeURIComponent(JSON.stringify({ tableId }));
+    const read = await page.request.get(`/trpc/rows.read?input=${input}`);
+    const { rows } = (
+      (await read.json()) as {
+        result: { data: { rows: Array<Record<string, string | null>> } };
+      }
+    ).result.data;
+    const row = rows.find(({ name }) => name === "Pruning");
+    return [row?.status, row?.start];
+  };
+  await expect.poll(held).toEqual(["In progress", "2026-11-17"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(held).toEqual(["Done", null]);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect.poll(held).toEqual(["In progress", "2026-11-17"]);
+  await expect(header("In progress 2")).toBeVisible();
 
   // On a phone a header keeps its width for the group's name.
   await page.getByRole("button", { name: "0 without a date" }).click();

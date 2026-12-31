@@ -15,6 +15,10 @@ first.
   list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row
   without a date, which the cards gave, is no longer on it, as on a calendar's. A view
   that hides the date its rows are placed by still gives cards.
+- **What comes after a bar moves with it, when you ask:** dropped later, a bar that others
+  come after says which of them it now runs into, one behind the other, and "Move after it"
+  puts each after the one before it, by whole days and for as long as it lasts, those the
+  view leaves out too. It is one step to undo.
 - **A row of a calendar or a timeline says the essentials where it is pointed at,** by the
   mouse or from the keyboard: its name in full, its dates and hours, and the fields chosen
   under "Details", without opening its panel. On their links too, of the fields these show.

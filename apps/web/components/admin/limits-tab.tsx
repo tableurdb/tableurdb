@@ -244,6 +244,7 @@ function useLimitNames(): Record<LimitId, string> {
     "link.embed_origins": t`Sites a link may be shown in`,
     "filter.depth": t`Levels of a filter`,
     "filter.conditions": t`Conditions of a filter`,
+    "filter.listed_values": t`Values listed by a condition`,
     "filter.days": t`Days, hours or minutes a filter counts from now`,
     "read.group_key_chars": t`A group's name in a link to the rows of a figure`,
     "formula.nodes": t`Parts of a formula`,

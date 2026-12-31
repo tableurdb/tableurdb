@@ -238,12 +238,15 @@ const attributeFilterValueSchema = z
   .object({ attribute: attributeKeySchema })
   .strict();
 
+/** As many values as one condition lists, of which a row holds any or none. */
+export const MAX_LISTED_VALUES = ceilingOf("filter.listed_values");
+
 const filterValueSchema = z.union([
   z.string().max(4_000),
   z.number(),
   z.boolean(),
   z.null(),
-  z.array(z.string().max(200)).max(100),
+  z.array(z.string().max(200)).max(MAX_LISTED_VALUES),
   dateFilterValueSchema,
   attributeFilterValueSchema,
 ]);

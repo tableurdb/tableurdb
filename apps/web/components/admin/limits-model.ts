@@ -222,6 +222,7 @@ export const FAMILY_OF = {
   "link.embed_origins": "access",
   "filter.depth": "content",
   "filter.conditions": "content",
+  "filter.listed_values": "content",
   "filter.days": "content",
   "read.group_key_chars": "content",
   "formula.nodes": "content",

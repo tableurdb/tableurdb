@@ -340,6 +340,7 @@ export const LIMITS = {
   "cell.files": fixed("items", 20, "cell"),
   "filter.depth": fixed("levels", 5, "view"),
   "filter.conditions": fixed("items", 100, "view"),
+  "filter.listed_values": fixed("items", 100, "view"),
   "filter.days": fixed("days", 36_500, "view"),
   // A group's key in the address that asks for its rows: past it, no link.
   "read.group_key_chars": fixed("characters", 1_000, "request"),
