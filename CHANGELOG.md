@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A calendar, a timeline and a map name their rows by the field you choose.** "Row
+  title", in the bar of the view, as a list has it: until then they took the primary
+  field, unless the setting was sent by the API. A calendar's address names its events
+  the same way.
+
 ## 0.43.0 - 2026-12-31
 
 **Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change
@@ -209,10 +216,6 @@ with, and tells nothing once that field is gone. Each is told below.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.
-- **A calendar, a timeline and a map name their rows by the field you choose.** "Row
-  title", in the bar of the view, as a list has it: until then they took the primary
-  field, unless the setting was sent by the API. A calendar's address names its events
-  the same way.
 
 ### Changed
 

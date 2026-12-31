@@ -186,6 +186,14 @@ export function ColumnPicker({
   noneLabel?: string;
 }) {
   const { t } = useLingui();
+  const { table } = useTable();
+  // One the view still names and cannot take: shown as the first choice, it
+  // could not be changed for that one.
+  const kept =
+    value && !columns.some((column) => column.name === value)
+      ? (table.columns.find((column) => column.name === value)?.label ??
+        t`Deleted field`)
+      : null;
   return (
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       {label}
@@ -197,6 +205,7 @@ export function ColumnPicker({
         {allowNone || !value ? (
           <option value="">{noneLabel ?? t`None`}</option>
         ) : null}
+        {kept === null ? null : <option value={value}>{kept}</option>}
         {columns.map((column) => (
           <option key={column.name} value={column.name}>
             {column.label}

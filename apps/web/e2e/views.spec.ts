@@ -2236,7 +2236,17 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await title.selectOption("notes");
   await expect(day(16).getByRole("button", { name: "Hillside" })).toBeVisible();
   await expect(waiting("Pruning")).toHaveCount(0);
+  // Hidden from the view, that field is still the one the picker says.
+  const hide = async (shown: boolean) => {
+    await page.getByRole("button", { name: /^(Fields|\d+ hidden)/ }).click();
+    await page.getByRole("checkbox", { name: "Notes" }).setChecked(shown);
+    await page.keyboard.press("Escape");
+  };
+  await hide(false);
+  await expect(title.locator("option:checked")).toHaveText("Notes");
   await title.selectOption({ label: "Primary field" });
+  await expect(title.getByRole("option", { name: "Notes" })).toHaveCount(0);
+  await hide(true);
   await expect(day(16).getByRole("button", { name: "Harvest" })).toBeVisible();
   await expect(waiting("Pruning")).toBeVisible();
 
