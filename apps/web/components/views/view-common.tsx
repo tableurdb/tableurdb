@@ -10,12 +10,14 @@ import {
   Select,
 } from "@tableurdb/ui";
 import { LayoutList, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { shownText } from "../../lib/formatted-text";
 import type { PlaceOf } from "../../lib/kept-places";
 import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
+import { editingOf } from "../fields/field-editing";
+import type { CardChanges } from "./card-changes";
 import { drawnFields } from "./card-fields";
 import { EmptyState } from "../shell/notebook-page";
 import { formatClass } from "../table/cell-format";
@@ -267,37 +269,103 @@ export function TitlePicker({
 export function CardFields({
   row,
   columns,
+  changes,
 }: {
   row: RowItem;
   columns: readonly CatalogColumn[];
+  /** Those changed where they are shown; none where they are only read. */
+  changes?: CardChanges;
 }) {
   const table = useTable();
+  const id = useId();
   return (
     // A link among the fields stands above the button that covers the
     // card, tall enough to be pointed at.
     <dl className="mt-1 flex flex-col gap-1 [&_a]:relative [&_a]:py-1">
-      {drawnFields(row, columns).map(({ column, value, error }) => (
-        <div key={column.name} className="min-w-0">
-          <dt className="text-micro text-muted-foreground">{column.label}</dt>
-          <dd
-            className={cn(
-              "flex min-w-0 text-xs",
-              formatClass(table.formatOf?.(row, column.name)),
-            )}
-          >
-            <CellValueView
-              value={value}
-              column={column}
-              locale={table.locale}
-              people={table.people}
-              inColumn={false}
-              unticked
-              error={error}
-            />
-          </dd>
-        </div>
-      ))}
+      {drawnFields(row, columns, changes?.held).map((drawn) => {
+        const { column, value, error } = drawn;
+        const nameId = `${id}${column.name}`;
+        const told = (
+          <CellValueView
+            value={value}
+            column={column}
+            locale={table.locale}
+            people={table.people}
+            inColumn={false}
+            unticked
+            error={error}
+          />
+        );
+        return (
+          <div key={column.name} className="min-w-0">
+            <dt id={nameId} className="text-micro text-muted-foreground">
+              {column.label}
+            </dt>
+            <dd
+              className={cn(
+                "flex min-w-0 text-xs",
+                formatClass(table.formatOf?.(row, column.name)),
+              )}
+            >
+              {error === null && changes?.columns.includes(column) ? (
+                <ChangedHere
+                  column={column}
+                  ticked={value === true}
+                  nameId={nameId}
+                  changes={changes}
+                >
+                  {told}
+                </ChangedHere>
+              ) : (
+                told
+              )}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
+  );
+}
+
+/**
+ * A value on a card, which a press changes there. It stands above the button
+ * that covers the card, and is told by its field's name and what it shows.
+ */
+function ChangedHere({
+  column,
+  ticked,
+  nameId,
+  changes,
+  children,
+}: {
+  column: CatalogColumn;
+  ticked: boolean;
+  nameId: string;
+  changes: CardChanges;
+  children: ReactNode;
+}) {
+  const id = `${nameId}-value`;
+  return (
+    <button
+      type="button"
+      id={id}
+      {...(editingOf(column.fieldType).by === "checkbox"
+        ? {
+            role: "checkbox",
+            "aria-checked": ticked,
+            "aria-labelledby": nameId,
+          }
+        : {
+            "aria-haspopup": "dialog" as const,
+            "aria-labelledby": `${nameId} ${id}`,
+          })}
+      // The card's menu offers the same to the keyboard, in one stop.
+      tabIndex={-1}
+      onClick={(event) => changes.onValue(column, event.currentTarget)}
+      className="relative -mx-1 -my-0.5 inline-flex min-h-6 max-w-full min-w-6 items-center rounded-sm px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {children}
+    </button>
   );
 }
 

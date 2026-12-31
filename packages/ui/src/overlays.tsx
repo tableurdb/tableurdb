@@ -26,6 +26,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
+  type Ref,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -444,6 +446,44 @@ export function PopoverContent({
   );
 }
 
+/**
+ * A popover that has no trigger of its own: it opens beside `anchor` as it is
+ * drawn, and `onClose` is told that the person leaves it.
+ */
+export function AnchoredPopover(props: {
+  anchor: RefObject<Element | null>;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+  "aria-label": string;
+}) {
+  return (
+    <AriaPopover
+      triggerRef={props.anchor}
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      placement="bottom start"
+      offset={4}
+      // What it holds keeps to the height left beside the anchor, and scrolls
+      // by itself.
+      className={cn(
+        surface,
+        "flex max-w-[calc(100vw-1.5rem)] flex-col",
+        props.className,
+      )}
+    >
+      <KeptDialog
+        className="flex min-h-0 flex-col outline-none"
+        aria-label={props["aria-label"]}
+      >
+        {props.children}
+      </KeptDialog>
+    </AriaPopover>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Menus                                                               */
 /* ------------------------------------------------------------------ */
@@ -469,12 +509,14 @@ export function DropdownMenuTrigger({
   className,
   style,
   children,
+  ref,
   "aria-label": label,
 }: {
   asChild?: boolean;
   className?: string;
   style?: React.CSSProperties;
   children: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
   "aria-label"?: string;
 }) {
   if (asChild && isValidElement(children)) {
@@ -482,6 +524,7 @@ export function DropdownMenuTrigger({
   }
   return (
     <AriaButton
+      ref={ref}
       className={cn(
         "data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring",
         className,

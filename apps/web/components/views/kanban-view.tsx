@@ -48,8 +48,14 @@ import { useTableCircuit } from "../record/use-table-circuit";
 import { LoadFailed } from "../shell/load-failed";
 import { rowStateWord } from "../fields/use-row-states";
 import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
+import { useCardChanges } from "./card-changes";
 import { cardColumns } from "./card-fields";
-import { CardMenu, type CardWays, type StackEnd } from "./card-menu";
+import {
+  CardMenu,
+  type CardMoves,
+  type CardWays,
+  type StackEnd,
+} from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { namedRow, type NamedRow } from "./named-row";
 import { ComingCards, NewCard } from "./new-card";
@@ -115,7 +121,9 @@ function Card({
   cover,
   tint,
   onPlace,
-  menu,
+  mayChange,
+  onAsk,
+  moves,
 }: {
   row: RowItem;
   /** The stack the card is in, and its place in the view's order. */
@@ -130,8 +138,12 @@ function Card({
   tint?: string;
   /** A card dropped on this one: where it goes, and where it was. */
   onPlace?: (rowId: string, place: RowPlace, from: number | undefined) => void;
+  /** Whether the fields it shows may be changed on it. */
+  mayChange: boolean;
+  /** A field is about to be changed from its menu. */
+  onAsk: () => void;
   /** What moves it without carrying it. */
-  menu: ((name: string) => ReactNode) | undefined;
+  moves: CardMoves | undefined;
 }) {
   const { t } = useLingui();
   const table = useTable();
@@ -140,6 +152,8 @@ function Card({
   const name = title(row);
   const current = table.openRowId === row.id;
   const picture = coverOf(coverFiles(row, cover.column));
+  const changes = useCardChanges(row, fields, mayChange);
+  const menu = moves !== undefined || changes.columns.length > 0;
   const slot = { list: stack, index };
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
     row.id,
@@ -157,6 +171,7 @@ function Card({
   return (
     <div
       ref={ref}
+      data-card=""
       // A place to drop a card, reached with Tab while one is carried:
       // it takes the keyboard and says which card it is beside.
       {...(onPlace
@@ -213,8 +228,21 @@ function Card({
               ? fields.filter((field) => field.name !== cover.column)
               : fields
           }
+          changes={changes}
         />
-        {menu?.(name)}
+        {menu ? (
+          <CardMenu
+            name={name}
+            changes={changes.columns}
+            onChange={(column, button) => {
+              onAsk();
+              changes.fromMenu(column, button);
+            }}
+            moves={moves}
+            className="top-1.5 right-7 group-data-pictured/card:top-[7.875rem]"
+          />
+        ) : null}
+        {changes.editor}
         {draggable ? (
           <DragHandle
             {...dragButtonProps}
@@ -237,6 +265,7 @@ function Stack({
   indexOfRow,
   ensure,
   fields,
+  mayChange,
   canEdit,
   movable,
   collapsed,
@@ -266,6 +295,9 @@ function Stack({
   indexOfRow: ((rowId: string) => number | undefined) | undefined;
   ensure: (start: number, end: number) => void;
   fields: readonly CatalogColumn[];
+  /** Whether a card's fields may be changed on it. */
+  mayChange: boolean;
+  /** Whether a card may be carried. */
   canEdit: boolean;
   /** Whether a row's card can be carried elsewhere at all. */
   movable: (row: RowItem) => boolean;
@@ -342,16 +374,23 @@ function Stack({
     // A board is wider than its screen: its column too comes into view.
     ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
-  // A card sent away by its menu takes the keyboard with it: the one that
-  // comes in its place has it next, so that a stack is gone through.
+  // A card that its menu sends away, or changes so that the view has it no
+  // more, takes the keyboard with it: the one that comes in its place has it
+  // next, so that a stack is gone through.
   const sent = useRef<{ rowId: string; place: number } | null>(null);
   useEffect(() => {
     const left = sent.current;
-    if (!left || rowAt(left.place)?.id === left.rowId) return;
+    if (!left) return;
     const holds = document.activeElement;
     // Its menu closes, or what its step asks is answered, first.
     if (holds?.closest("[role=menu], [role=dialog], [role=alertdialog]"))
       return;
+    if (rowAt(left.place)?.id === left.rowId) {
+      // Still there, and the keyboard has gone on elsewhere.
+      if (holds !== document.body && !listRef.current?.contains(holds))
+        sent.current = null;
+      return;
+    }
     sent.current = null;
     if (holds !== document.body) return;
     const drawn = [
@@ -438,34 +477,35 @@ function Stack({
                     titleColumn={titleColumn}
                     cover={cover}
                     tint={tintOf?.(row)}
-                    menu={
+                    mayChange={mayChange}
+                    onAsk={() => {
+                      const place = start + virtual.index;
+                      sent.current = { rowId: row.id, place };
+                    }}
+                    moves={
                       sending.open(row)
-                        ? (name) => (
-                            <CardMenu
-                              name={name}
-                              ways={() =>
-                                sending.waysOf(row, start + virtual.index)
-                              }
-                              onSend={(to) => {
-                                const place = start + virtual.index;
-                                const leaving = { rowId: row.id, place };
-                                sent.current = leaving;
-                                void sending
-                                  .send(
-                                    row,
-                                    place,
-                                    "stack" in to
-                                      ? { stack: to.stack.id, end: "bottom" }
-                                      : { stack: id, end: to.end },
-                                  )
-                                  .then((went) => {
-                                    // Refused, it is back: nothing took its place.
-                                    if (!went && sent.current === leaving)
-                                      sent.current = null;
-                                  });
-                              }}
-                            />
-                          )
+                        ? {
+                            ways: () =>
+                              sending.waysOf(row, start + virtual.index),
+                            onSend: (to) => {
+                              const place = start + virtual.index;
+                              const leaving = { rowId: row.id, place };
+                              sent.current = leaving;
+                              void sending
+                                .send(
+                                  row,
+                                  place,
+                                  "stack" in to
+                                    ? { stack: to.stack.id, end: "bottom" }
+                                    : { stack: id, end: to.end },
+                                )
+                                .then((went) => {
+                                  // Refused, it is back: nothing took its place.
+                                  if (!went && sent.current === leaving)
+                                    sent.current = null;
+                                });
+                            },
+                          }
                         : undefined
                     }
                     draggable={canEdit && movable(row)}
@@ -973,6 +1013,7 @@ export function KanbanView(props: ViewProps) {
               indexOfRow={props.indexOfRow && indexOfRow}
               ensure={props.ensure}
               fields={fields}
+              mayChange={props.canEdit}
               canEdit={byState ? mayStep : props.canEdit}
               // A sealed row's values stay; its state still moves by a step.
               // Its place among the cards is the row's, not the field's.

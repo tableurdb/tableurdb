@@ -1,7 +1,7 @@
 import { ROW_ERRORS } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { cardColumns, drawnFields } from "./card-fields";
+import { cardColumns, drawnFields, pickedOnCard } from "./card-fields";
 
 const columns = ["done", "paid", "score", "note", "tags", "total"].map(
   (name) => ({ name }),
@@ -33,6 +33,12 @@ describe("drawnFields", () => {
         columns,
       ),
     ).toEqual([]);
+  });
+
+  it("keeps the field being changed while it is emptied, and no other", () => {
+    const row = { note: "", tags: [], score: 3 };
+    const shown = drawnFields(row, columns, "tags");
+    expect(shown.map(({ column }) => column.name)).toEqual(["score", "tags"]);
   });
 
   it("keeps a field whose value is an error, to show it", () => {
@@ -72,5 +78,36 @@ describe("cardColumns", () => {
 
   it("leaves out what the view says already, though it was chosen", () => {
     expect(told(["note", "status"], ["status"])).toEqual(["note"]);
+  });
+});
+
+describe("pickedOnCard", () => {
+  it("takes what is picked: a choice, a person, a row, a day, stars, a box", () => {
+    for (const type of [
+      "single_select",
+      "multi_select",
+      "user",
+      "relation_one_to_many",
+      "date",
+      "datetime",
+      "rating",
+      "boolean",
+    ])
+      expect(pickedOnCard(type), type).toBe(true);
+  });
+
+  it("leaves to the row's panel what is typed, and what nobody writes", () => {
+    for (const type of [
+      "text",
+      "long_text",
+      "number",
+      "attachment",
+      "formula",
+      "created_time",
+      "row_state",
+      "button",
+      "unknown",
+    ])
+      expect(pickedOnCard(type), type).toBe(false);
   });
 });

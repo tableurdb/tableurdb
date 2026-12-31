@@ -9,6 +9,7 @@
  * (`data-force`, apps/web/e2e/shots.mts); here, point at them or Tab.
  */
 import {
+  AnchoredPopover,
   Avatar,
   Button,
   Checkbox,
@@ -70,7 +71,7 @@ import {
   Tooltip,
 } from "@tableurdb/ui";
 import { Copy, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTheme } from "../../lib/theme";
 
 const STATES = [
@@ -407,6 +408,8 @@ function Overlays() {
   const [dialog, setDialog] = useState(false);
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [beside, setBeside] = useState(false);
+  const besideRef = useRef<HTMLParagraphElement>(null);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button variant="outline" onClick={() => setDialog(true)}>
@@ -447,6 +450,22 @@ function Overlays() {
           A popover holds a short form or a choice.
         </PopoverContent>
       </Popover>
+      <Button variant="outline" onClick={() => setBeside(true)}>
+        Open a popover beside a value
+      </Button>
+      <p ref={besideRef} className="text-sm">
+        A value
+      </p>
+      {beside ? (
+        <AnchoredPopover
+          anchor={besideRef}
+          aria-label="A value"
+          onClose={() => setBeside(false)}
+          className="w-64 p-3 text-sm"
+        >
+          It opens beside what it changes, whatever asked for it.
+        </AnchoredPopover>
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline">Open a menu</Button>

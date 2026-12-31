@@ -256,6 +256,11 @@ picture of the row's files on each card. "⋯" at the head of a column hides it,
 or shows it alone: the view's filter then leaves its rows out, on the view's
 link too, and brings them back once the condition is taken away.
 
+On a card of a kanban or a gallery, press a choice, a person, a linked row, a
+date or a rating to change it there, and a box to tick it: the row stays
+closed. "⋯" lists the fields the card shows, those that are empty too, which
+the card leaves out. A text is written in the row's panel.
+
 A list puts each row under another by a link to a row of the same table, the
 one chosen under "Rows under". "+" on a line asks for the title of a row under
 it: press Enter to add it and type the next one, Escape to stop. "Add a row",

@@ -32,6 +32,7 @@ import {
 } from "@tanstack/react-query";
 import { Paperclip, Plus, X } from "lucide-react";
 import {
+  use,
   useEffect,
   useId,
   useLayoutEffect,
@@ -87,6 +88,7 @@ import {
 import { RatingControl } from "./rating-control";
 import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
+import { InPopover } from "./in-popover";
 import {
   linkChoices,
   linkDetailText,
@@ -709,6 +711,7 @@ function ListPanel({
   paused?: boolean;
   tabCloses?: boolean;
 }) {
+  const inPopover = use(InPopover);
   const ref = useRef<HTMLDivElement>(null);
   // A panel with no search of its own takes the keyboard on its first
   // control, or on the one chosen: the keys went to the grid behind it.
@@ -743,21 +746,28 @@ function ListPanel({
     );
   }, []);
   useEffect(() => {
-    if (paused) return;
+    // A popover sees by itself that a press falls outside it.
+    if (paused || inPopover) return;
     const onPointer = (event: PointerEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) onClose();
     };
     window.addEventListener("pointerdown", onPointer, true);
     return () => window.removeEventListener("pointerdown", onPointer, true);
-  }, [onClose, paused]);
+  }, [onClose, paused, inPopover]);
   return (
     <div // NOSONAR: a popup around its list; the list and its search take the keys
       ref={ref}
       {...{ [LIST_PANEL_ATTRIBUTE]: "" }}
       className={cn(
-        "absolute z-menu flex max-h-80 w-72 flex-col rounded-sm border border-border bg-card shadow-lg",
-        placement.x === "end" ? "right-0" : "left-0",
-        placement.y === "above" ? "bottom-0" : "top-0",
+        "flex max-h-80 w-72 max-w-full flex-col",
+        inPopover
+          ? // It keeps to the height the popover has, and its list scrolls.
+            "min-h-0"
+          : cn(
+              "absolute z-menu max-w-none rounded-sm border border-border bg-card shadow-lg",
+              placement.x === "end" ? "right-0" : "left-0",
+              placement.y === "above" ? "bottom-0" : "top-0",
+            ),
       )}
       // Clicks in the panel stay in it: the grid keeps its editor open.
       onPointerDown={(event) => event.stopPropagation()}
