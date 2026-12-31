@@ -83,6 +83,11 @@ first.
 - **A card's fields are changed where it shows them,** on a kanban, a gallery and a phone's
   cards: press a choice, a person, a linked row, a date or a rating to change it, a box to
   tick it. The card's menu offers the same, and gives a value to a field that has none.
+- **The rows of a list are arranged by hand:** drag a line onto the middle of another to put
+  its row under it, or onto an edge to put it beside. "⋯" on a line moves its row up, down,
+  under the one before it or out of the one it is under, as Alt+Shift and the arrows do. A
+  move is one step to undo. A view that sorts keeps its order: a row is put under another
+  there, and no higher or lower.
 
 ### Changed
 

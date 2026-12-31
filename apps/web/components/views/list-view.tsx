@@ -1,8 +1,8 @@
-import { cn, Tooltip } from "@tableurdb/ui";
+import { cn } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -11,20 +11,21 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
+import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
-import { cardColumns, drawnFields } from "./card-fields";
-import { CellValueView } from "../fields/cell-value";
+import { cardColumns } from "./card-fields";
 import { groupLevels } from "../grid/group-layout";
 import { valuesForGroup } from "../grid/group-values";
-import { formatClass } from "../table/cell-format";
 import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
-import { OPEN_LINE, useOpenRowInView } from "./open-row";
+import { ListLineView, nameAt } from "./list-line";
+import { useOpenRowInView } from "./open-row";
 import {
   LIST_CEILING,
   listLines,
@@ -33,8 +34,18 @@ import {
   placeInList,
   withAdded,
 } from "./list-lines";
+import {
+  type ListPlace,
+  type ListWay,
+  placeAtEnd,
+  placeOnLine,
+  rankOf,
+  wayOfKeys,
+  waysOf,
+} from "./list-moves";
 import { namedRow } from "./named-row";
 import { type ComingRow, TitleForm, useComingRows } from "./title-form";
+import { useListMoves } from "./use-list-moves";
 import {
   CardFieldsPicker,
   ColumnPicker,
@@ -48,9 +59,6 @@ import {
 } from "./view-common";
 
 const LINE_ESTIMATE = 44;
-/** How far each level sits from the one above it. */
-const INDENT = 20;
-const startOf = (level: number) => 12 + (level - 1) * INDENT;
 /** Where the next title is asked for, among the rows being added. */
 const ASKED: ComingRow = { key: 0, title: "" };
 
@@ -81,10 +89,16 @@ export function ListView(props: ViewProps) {
     if (read > 0) ensure(0, read - 1);
   }, [ensure, read]);
 
+  const moves = useListMoves(
+    props,
+    parents.find(({ name }) => name === parent),
+    title,
+  );
+  const { rows } = moves;
   const folded = useFolds(props.placeOf?.view, parent ?? "");
   const lines = useMemo(
-    () => listLines(props.rows, parent, folded),
-    [props.rows, parent, folded],
+    () => listLines(rows, parent, folded),
+    [rows, parent, folded],
   );
 
   // Rows are added by their titles, one after the other, under a row or
@@ -105,6 +119,12 @@ export function ListView(props: ViewProps) {
     (item) => "added" in item && item.added.key === ASKED.key,
   );
   const asked = askedAt < 0 ? null : askedAt;
+  // A row held by the pointer: its drag ends with the line it was taken from.
+  const [carried, setCarried] = useState<string>();
+  const carriedAt = lines.findIndex(({ row }) => row.id === carried);
+  const kept = [asked, carriedAt < 0 ? null : placeOf(carriedAt)].filter(
+    (at) => at !== null,
+  );
   // Its row folded away or gone, the title is asked for no more: it would
   // take the keyboard as that row comes back.
   if (adding.open && asked === null) setAdding({ open: false });
@@ -131,13 +151,12 @@ export function ListView(props: ViewProps) {
     estimateSize: () => LINE_ESTIMATE,
     getItemKey: lineKey,
     overscan: 12,
-    // What is being typed stays there, however far the list is scrolled.
-    rangeExtractor: (range) => {
-      const inView = defaultRangeExtractor(range);
-      return asked === null || inView.includes(asked)
-        ? inView
-        : [...inView, asked].sort((a, b) => a - b);
-    },
+    // What is being typed, or carried, stays there however far the list is
+    // scrolled.
+    rangeExtractor: (range) =>
+      [...new Set([...defaultRangeExtractor(range), ...kept])].sort(
+        (a, b) => a - b,
+      ),
   });
   // The title asked for is seen, under the rows added before it.
   useEffect(() => {
@@ -174,9 +193,27 @@ export function ListView(props: ViewProps) {
     if (line >= 0) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
   });
 
-  // One line takes the Tab key; the arrows move from it, as in a tree.
-  const [active, setActive] = useState(0);
-  const at = Math.min(active, Math.max(0, lines.length - 1));
+  // One line takes the Tab key; the arrows move from it, as in a tree. It is
+  // held by its row, which may take another place, and by its place once that
+  // row is drawn no more.
+  const [active, setActive] = useState<{ rowId?: string; at: number }>({
+    at: 0,
+  });
+  const heldAt = lines.findIndex(({ row }) => row.id === active.rowId);
+  const at =
+    heldAt >= 0 ? heldAt : Math.min(active.at, Math.max(0, lines.length - 1));
+  // The row moved from the keyboard, until its move is saved and drawn, and
+  // the line it was last followed to.
+  const moving = useRef<string>(undefined);
+  const followed = useRef<number>(undefined);
+  const hold = (index: number) => {
+    const rowId = lines[index]?.row.id;
+    // Gone to another line meanwhile, the keyboard stays there.
+    if (rowId !== moving.current) moving.current = undefined;
+    if (rowId !== active.rowId || index !== active.at) {
+      setActive({ ...(rowId ? { rowId } : {}), at: index });
+    }
+  };
   const focusNext = useRef(false);
   useEffect(() => {
     if (!focusNext.current) return;
@@ -192,8 +229,97 @@ export function ListView(props: ViewProps) {
     const next = Math.max(0, Math.min(lines.length - 1, index));
     focusNext.current = true;
     virtualizer.scrollToIndex(placeOf(next));
-    setActive(next);
+    hold(next);
   };
+
+  // It keeps the keyboard: its line is drawn elsewhere at once, and again
+  // where the server has it.
+  const [told, setTold] = useState("");
+  useEffect(() => {
+    const line = lines.findIndex(({ row }) => row.id === moving.current);
+    if (line < 0) return;
+    const on = document.activeElement;
+    const own = scrollRef.current?.querySelector(
+      `[data-line="${String(line)}"]`,
+    );
+    const dropped = !on || on === document.body;
+    if (!dropped && !own?.contains(on)) return;
+    // The rows are read again, page by page: still where it was followed to,
+    // it is left out of sight when the person has scrolled away from it.
+    const further = followed.current !== line;
+    if (!further && !(dropped && own)) return;
+    followed.current = line;
+    // On one of its buttons, the keyboard stays there.
+    focusNext.current = dropped || on === own;
+    if (further) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
+    setActive({ rowId: lines[line]?.row.id ?? "", at: line });
+  }, [lines, placeOf, virtualizer]);
+
+  /** The steps a row may take, each to where it leads. */
+  const stepsOf = (row: RowItem) =>
+    Object.entries(waysOf(moves.tree, row.id, moves.sides.places)).filter(
+      ([, place]) => moves.goes(row, place),
+    ) as Array<[ListWay, ListPlace]>;
+  const wayLabel = (way: ListWay, row: RowItem, { under }: ListPlace) => {
+    if (way === "up") return t`Move up`;
+    if (way === "down") return t`Move down`;
+    if (way === "in") {
+      return t`Move under “${{ name: under ? title(under) : "" }}”`;
+    }
+    const holder = moves.tree.above(row.id);
+    return t`Move out of “${{ name: holder ? title(holder) : "" }}”`;
+  };
+  function step(row: RowItem, way: ListWay) {
+    const place = stepsOf(row).find(([one]) => one === way)?.[1];
+    if (!place) return;
+    // Under a folded row it would be out of sight.
+    const { under } = place;
+    if (under && folded.has(under.id)) folded.toggle(under.id);
+    const name = title(row);
+    const { nth, count } = rankOf(moves.tree, row.id, place);
+    const said =
+      way === "up" || way === "down"
+        ? t`${{ name: name }}: ${{ nth: nth }} of ${{ count: count }}`
+        : under
+          ? t`${{ name: name }}: under “${{ holder: title(under) }}”`
+          : t`${{ name: name }}: under no other row`;
+    moving.current = row.id;
+    followed.current = undefined;
+    void moves.send(row.id, place).then((went) => {
+      if (went) setTold(said);
+      // Once what was read is drawn; another move may hold it since.
+      requestAnimationFrame(() => {
+        if (moving.current === row.id) moving.current = undefined;
+      });
+    });
+  }
+  /** Where a row held over a side of a line would go. */
+  const placeAt = (
+    rowId: string,
+    line: (typeof lines)[number],
+    side: Parameters<typeof placeOnLine>[3],
+  ) => {
+    const row = rows.find(({ id }) => id === rowId);
+    const place = placeOnLine(
+      moves.tree,
+      rowId,
+      { row: line.row, open: line.children > 0 && !line.folded },
+      side,
+      moves.sides.places,
+    );
+    return row && place && moves.goes(row, place) ? place : null;
+  };
+  function drop(
+    rowId: string,
+    line: (typeof lines)[number],
+    side: Parameters<typeof placeOnLine>[3],
+  ) {
+    const place = placeAt(rowId, line, side);
+    if (!place) return;
+    const { under } = place;
+    if (under && folded.has(under.id)) folded.toggle(under.id);
+    void moves.send(rowId, place);
+  }
 
   // A row under another holds it in the link the list nests by.
   const levels = groupLevels(
@@ -218,6 +344,8 @@ export function ListView(props: ViewProps) {
   }
   /** Asks for the title of a row under another, or under none. */
   function addUnder(row: RowItem | undefined) {
+    // The title takes the keyboard, whatever is still being moved.
+    moving.current = undefined;
     // What is added there is seen.
     if (row && folded.has(row.id)) folded.toggle(row.id);
     if (namedRow(props, titleOf, known(row))) {
@@ -232,6 +360,12 @@ export function ListView(props: ViewProps) {
   function onKeyDown(event: KeyboardEvent, index: number) {
     const line = lines[index];
     if (!line || event.target !== event.currentTarget) return;
+    const way = wayOfKeys(event);
+    if (way) {
+      event.preventDefault();
+      step(line.row, way);
+      return;
+    }
     switch (event.key) {
       case "ArrowDown":
         go(index + 1);
@@ -345,7 +479,7 @@ export function ListView(props: ViewProps) {
                       aria-level={item.level}
                       aria-selected={false}
                       className="py-2 pr-4"
-                      style={{ paddingLeft: startOf(item.level) + 24 }}
+                      style={{ paddingLeft: nameAt(item.level) }}
                     >
                       <span className="sr-only">{t`New row`}</span>
                       <TitleForm
@@ -375,97 +509,37 @@ export function ListView(props: ViewProps) {
                   )
                 ) : null}
                 {line && index !== undefined ? (
-                  <div
-                    role="treeitem"
-                    aria-level={line.level}
-                    // By what it says, and not by what its button does.
-                    aria-labelledby={`${listId}${line.row.id}`}
-                    aria-expanded={line.children > 0 ? !line.folded : undefined}
-                    aria-selected={false}
-                    data-line={index}
-                    tabIndex={index === at ? 0 : -1}
-                    className={cn(
-                      "group/line relative flex cursor-pointer items-start gap-1 py-2 pr-4 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                      tint && `row-tint-${tint}`,
-                      table.openRowId === line.row.id && OPEN_LINE,
-                    )}
-                    aria-current={
-                      table.openRowId === line.row.id ? "true" : undefined
-                    }
-                    style={{ paddingLeft: startOf(line.level) }}
-                    onClick={() => {
-                      setActive(index);
-                      table.openRecord(line.row.id);
+                  <ListLineView
+                    id={`${listId}${line.row.id}`}
+                    line={line}
+                    index={index}
+                    current={index === at}
+                    name={title(line.row)}
+                    nameClass={titleFormat(line.row)}
+                    fields={fields}
+                    tint={tint}
+                    moves={{
+                      draggable: moves.movable(line.row),
+                      sides: moves.sides,
+                      carrying: carried !== undefined,
+                      onCarry: setCarried,
+                      takes: (rowId, side) =>
+                        placeAt(rowId, line, side) !== null,
+                      onDrop: (rowId, side) => drop(rowId, line, side),
+                      ways: stepsOf(line.row).map(([way, place]) => ({
+                        way,
+                        label: wayLabel(way, line.row, place),
+                      })),
+                      onWay: (way) => step(line.row, way),
                     }}
-                    onFocus={() => setActive(index)}
+                    onOpen={() => table.openRecord(line.row.id)}
+                    onHold={() => hold(index)}
+                    onToggle={() => folded.toggle(line.row.id)}
+                    onAddUnder={
+                      takesUnder ? () => addUnder(line.row) : undefined
+                    }
                     onKeyDown={(event) => onKeyDown(event, index)}
-                  >
-                    {/* The arrow is the pointer's way; the keyboard has
-                        the arrow keys, and the row says whether it is
-                        unfolded. */}
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground",
-                        line.children > 0 && "hover:bg-muted",
-                      )}
-                      onClick={
-                        line.children > 0
-                          ? (event) => {
-                              event.stopPropagation();
-                              folded.toggle(line.row.id);
-                            }
-                          : undefined
-                      }
-                    >
-                      {line.children === 0 ? null : line.folded ? (
-                        <ChevronRight className="h-4 w-4" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" />
-                      )}
-                    </span>
-                    <span
-                      id={`${listId}${line.row.id}`}
-                      className="flex min-w-0 flex-1 flex-col gap-0.5"
-                    >
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span
-                          className={cn(
-                            "truncate text-sm font-medium",
-                            titleFormat(line.row),
-                          )}
-                        >
-                          {title(line.row)}
-                        </span>
-                        {line.folded ? (
-                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                            {plural(line.children, {
-                              one: `# row under it`,
-                              other: `# rows under it`,
-                            })}
-                          </span>
-                        ) : null}
-                      </span>
-                      <LineFields row={line.row} columns={fields} />
-                    </span>
-                    {takesUnder ? (
-                      <Tooltip content={t`Add a row under this one`}>
-                        <button
-                          type="button"
-                          aria-label={t`Add a row under ${{ name: title(line.row) }}`}
-                          // One stop a line: Tab goes on from the line to it.
-                          tabIndex={index === at ? 0 : -1}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            addUnder(line.row);
-                          }}
-                          className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:opacity-100"
-                        >
-                          <Plus className="h-4 w-4" aria-hidden />
-                        </button>
-                      </Tooltip>
-                    ) : null}
-                  </div>
+                  />
                 ) : null}
               </div>
             );
@@ -473,18 +547,73 @@ export function ListView(props: ViewProps) {
         </div>
         {/* After the tree, not in it: a tree holds its rows and nothing
             else. */}
-        {props.canAdd && !(adding.open && adding.under === undefined) ? (
-          <button
-            ref={addButton}
-            type="button"
-            onClick={() => addUnder(undefined)}
-            className="flex h-11 w-full items-center gap-2 border-b border-border px-4 text-sm text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t`Add a row`}
-          </button>
-        ) : null}
+        <ListEnd
+          enabled={moves.sides.nests || moves.sides.places}
+          carrying={carried !== undefined}
+          placeOf={(rowId) => {
+            const row = rows.find(({ id }) => id === rowId);
+            const place = placeAtEnd(moves.tree, rowId);
+            return row && place && moves.goes(row, place) ? place : null;
+          }}
+          onDrop={(rowId, place) => void moves.send(rowId, place)}
+        >
+          {props.canAdd && !(adding.open && adding.under === undefined) ? (
+            <button
+              ref={addButton}
+              type="button"
+              onClick={() => addUnder(undefined)}
+              className="flex h-11 w-full items-center gap-2 border-b border-border px-4 text-sm text-muted-foreground hover:bg-muted"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t`Add a row`}
+            </button>
+          ) : null}
+        </ListEnd>
       </div>
+      <p role="status" className="sr-only">
+        {told}
+      </p>
+    </div>
+  );
+}
+
+/** Under the list: a row dropped there goes last, and under no other. */
+function ListEnd({
+  enabled,
+  carrying,
+  placeOf,
+  onDrop,
+  children,
+}: {
+  enabled: boolean;
+  /** Whether the pointer holds a row. */
+  carrying: boolean;
+  placeOf: (rowId: string) => ListPlace | null;
+  onDrop: (rowId: string, place: ListPlace) => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  if (over && !carrying) setOver(false);
+  const { dropProps } = useRowDrop(
+    ref,
+    (rowId) => {
+      const place = placeOf(rowId);
+      if (place) onDrop(rowId, place);
+    },
+    {
+      enabled,
+      onOver: (at) =>
+        setOver(Boolean(at?.carried && placeOf(at.carried.rowId))),
+    },
+  );
+  return (
+    <div
+      ref={ref}
+      {...dropProps}
+      className={cn("min-h-11", over && "border-t-2 border-primary")}
+    >
+      {children}
     </div>
   );
 }
@@ -500,49 +629,9 @@ function ComingLine({ title, level }: { title: string; level: number }) {
       aria-level={level}
       aria-selected={false}
       className="truncate py-2 pr-4 text-sm font-medium text-muted-foreground"
-      style={{ paddingLeft: startOf(level) + 24 }}
+      style={{ paddingLeft: nameAt(level) }}
     >
       {title}
     </div>
-  );
-}
-
-/** A row's chosen fields, on one line under its title: a name, a value. */
-function LineFields({
-  row,
-  columns,
-}: {
-  row: RowItem;
-  columns: ReturnType<typeof cardColumns>;
-}) {
-  const table = useTable();
-  const shown = drawnFields(row, columns);
-  if (shown.length === 0) return null;
-  return (
-    // A link stands on a line that opens its row: tall enough to be pointed at.
-    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-xs [&_a]:-my-1 [&_a]:py-1">
-      {shown.map(({ column, value, error }) => (
-        <span key={column.name} className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 text-muted-foreground">{column.label}</span>
-          <span
-            className={cn(
-              "flex min-w-0",
-              formatClass(table.formatOf?.(row, column.name)),
-            )}
-          >
-            <CellValueView
-              value={value}
-              column={column}
-              locale={table.locale}
-              people={table.people}
-              inColumn={false}
-              oneLine
-              unticked
-              error={error}
-            />
-          </span>
-        </span>
-      ))}
-    </span>
   );
 }

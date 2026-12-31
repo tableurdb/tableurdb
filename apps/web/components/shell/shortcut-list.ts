@@ -110,6 +110,28 @@ export function useShortcutList(): readonly ShortcutGroup[] {
       ],
     },
     {
+      title: t`List`,
+      items: [
+        {
+          keys: ["↑", "↓"],
+          label: t`Move between rows (← folds one, → unfolds it)`,
+        },
+        { keys: [enter], label: t`Open the row` },
+        {
+          keys: [alt, shift, "↑ ↓"],
+          label: t`Move the row up or down among those beside it`,
+        },
+        {
+          keys: [alt, shift, "→"],
+          label: t`Move it under the row before it`,
+        },
+        {
+          keys: [alt, shift, "←"],
+          label: t`Move it out of the row it is under`,
+        },
+      ],
+    },
+    {
       title: t`Comments`,
       items: [{ keys: [mod, enter], label: t`Send the comment; @ to mention` }],
     },
