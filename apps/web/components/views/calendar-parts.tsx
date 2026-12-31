@@ -30,7 +30,7 @@ import {
   stepPeriod,
   type CalendarScale,
 } from "./calendar-period";
-import { dayDate, weekdayNames, type DayPart } from "./view-days";
+import { dayDate, isWeekend, weekdayNames, type DayPart } from "./view-days";
 
 /**
  * What a calendar's page is drawn with: the same for the calendar of a table,
@@ -392,6 +392,7 @@ export function DayCell({
         // another month takes the sheet's header colour.
         "flex flex-col gap-1 overflow-hidden border-r border-b border-rule bg-card p-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
         short ? "min-h-12" : "min-h-28",
+        isWeekend(day) && "bg-muted/35",
         !inMonth && "bg-head text-muted-foreground",
         lit && "bg-selection",
         picked && "bg-selection/40",

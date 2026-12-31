@@ -480,6 +480,22 @@ test.describe("a kanban, a gallery, and a calendar", () => {
       6,
     );
 
+    // A Saturday and a Sunday stand out from the days between them.
+    const colours = await page.locator("[data-day]").evaluateAll((all) =>
+      all.slice(7, 14).map((it) => ({
+        weekend: new Date(it.dataset.day ?? "").getUTCDay() % 6 === 0,
+        colour: getComputedStyle(it).backgroundColor,
+      })),
+    );
+    const coloursOf = (weekend: boolean) =>
+      new Set(
+        colours
+          .filter((one) => one.weekend === weekend)
+          .map(({ colour }) => colour),
+      );
+    expect(coloursOf(true).size).toBe(1);
+    expect([...coloursOf(true)]).not.toEqual([...coloursOf(false)]);
+
     // From the keyboard the month is one stop: the arrows walk its days,
     // the bar adds to the day reached, and Enter on a day adds there too.
     await page.keyboard.press("Escape");
@@ -1873,6 +1889,22 @@ test.describe("a timeline", () => {
       (await bar(name).boundingBox())?.width ?? 0;
     expect(await nameWidth("Tasting")).toBeLessThanOrEqual(1);
     await expect(bar("Tasting")).toHaveAccessibleName("Tasting");
+    // The axis says the month, and the Monday each week begins on, over the
+    // day it is; the week-end inside the bar's twelve days is tinted.
+    const leftOf = async (it: Locator) => (await it.boundingBox())?.x ?? 0;
+    await expect(page.getByText("Nov", { exact: true })).toBeVisible();
+    const from = await leftOf(bar("Harvest"));
+    const monday = await leftOf(page.getByText("16", { exact: true }));
+    expect(monday - from).toBeGreaterThanOrEqual(0);
+    expect(monday - from).toBeLessThan(8);
+    const aDay = (await widthOf("Harvest")) / 12;
+    const tinted = await page
+      .locator("[data-weekend]")
+      .evaluateAll((all) => all.map((it) => it.getBoundingClientRect().x));
+    expect(tinted.filter((x) => x > from && x < from + 12 * aDay)).toHaveLength(
+      1,
+    );
+    expect(tinted.some((x) => Math.abs(x - from - 5 * aDay) < 1)).toBe(true);
     // Its days are said where a pointer rests, and after its name from the
     // keyboard.
     const days = page.getByRole("tooltip", { name: "16/11/2026 – 27/11/2026" });
@@ -1924,8 +1956,10 @@ test.describe("a timeline", () => {
     // width a pointer finds.
     expect(await widthOf("Tasting")).toBeGreaterThanOrEqual(24);
 
-    // A month, forty pixels a day: both bars are named.
+    // A month, forty pixels a day: both bars are named, and each day has
+    // the letter of its weekday over its number.
     await scale.selectOption("day");
+    await expect(page.getByText("W", { exact: true })).toHaveCount(4);
     await expect(bar("Tasting")).toBeInViewport();
     await expect(bar("Harvest")).toHaveText("Harvest");
     expect(await nameWidth("Tasting")).toBeLessThanOrEqual(1);

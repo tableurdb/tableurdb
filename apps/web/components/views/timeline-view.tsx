@@ -13,11 +13,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRowDrop } from "../../lib/drag";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
+import { useWeekStart } from "../../lib/week";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import { useTable, type CellValue } from "../table/table-context";
+import { type AxisPart, axisParts, weekendsOf } from "./timeline-axis";
 import {
   barHoldsName,
   barTarget,
@@ -79,7 +81,10 @@ import {
 const DAY = 86_400_000;
 const SCALE: Record<TimelineScale, number> = { day: 40, week: 12, month: 4 };
 const ROW = 36;
-const HEADER = 32;
+/** The axis over the lines, in two lines of its own. */
+const HEADER = 40;
+/** The least room the name of a part of the axis takes, in pixels. */
+const AXIS_NAME = 20;
 /** The width of a bar's edge that takes one of its dates, in pixels. */
 const GRIP = 6;
 
@@ -326,6 +331,7 @@ function TimelineLines(
   const titleFormat = useTitleFormat(titleColumn);
   // The column of names beside the axis (its own pane: bars never sit under it).
   const names = namesWidth(useNarrowScreen());
+  const weekStart = useWeekStart();
   const scrollRef = useRef<HTMLDivElement>(null);
   const namesScrollRef = useRef<HTMLDivElement>(null);
   // A bar moves when its start is a date the row holds; its edges move
@@ -409,29 +415,15 @@ function TimelineLines(
   const min = periodStart;
   const max = min + period.days * DAY;
   const width = period.days * perDay;
-  const ticks: Array<{ left: number; width: number; label: string }> = [];
-  for (let index = 0; index < period.days; index += 1) {
-    const date = new Date(min + index * DAY);
-    if (scale === "day") {
-      ticks.push({
-        left: index * perDay,
-        width: perDay,
-        label: String(date.getUTCDate()),
-      });
-    } else if (date.getUTCDate() === 1) {
-      const days = new Date(
-        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
-      ).getUTCDate();
-      ticks.push({
-        left: index * perDay,
-        width: days * perDay,
-        label: new Intl.DateTimeFormat(intl, {
-          month: "short",
-          timeZone: "UTC",
-        }).format(date),
-      });
-    }
-  }
+  const { over: above, under: below } = axisParts(period, scale, weekStart);
+  // A month by its short name; over a day, the letter of its weekday.
+  const named = new Intl.DateTimeFormat(
+    intl,
+    scale === "day" ? { weekday: "narrow" } : { month: "short" },
+  );
+  // Over a year they would be a stripe every few pixels.
+  const weekends =
+    scale === "month" ? [] : weekendsOf(period.from, period.days);
   const today = min + todayIn * DAY;
   const height = HEADER + virtualizer.getTotalSize();
   // The lines on screen, with what each comes after: a row drawn or not,
@@ -476,7 +468,10 @@ function TimelineLines(
         }}
       >
         <div className="relative" style={{ height: height + axisShown.bar }}>
-          <div className="sticky top-0 z-sticky h-8 border-b border-border bg-card" />
+          <div
+            className="sticky top-0 z-sticky border-b border-border bg-card"
+            style={{ height: HEADER }}
+          />
           {lines.map((line) => {
             const row = props.rowAt(line.index);
             return (
@@ -526,19 +521,33 @@ function TimelineLines(
           className="relative min-h-full"
           style={{ width, height }}
         >
-          <div className="sticky top-0 z-sticky h-8 border-b border-border bg-muted">
-            {ticks.map((tick) => (
-              <span
-                key={tick.left}
-                className="absolute top-1.5 border-l border-border text-xs text-muted-foreground capitalize"
-                style={{ left: tick.left, width: tick.width }}
-              >
-                {/* A month longer than the screen keeps its name in sight. */}
-                <span className="sticky left-0 inline-block pl-1">
-                  {tick.label}
-                </span>
-              </span>
-            ))}
+          {weekends.map((part) => (
+            <div
+              key={part.at}
+              aria-hidden
+              data-weekend
+              className="absolute bottom-0 bg-muted/60"
+              style={{
+                top: HEADER,
+                left: part.at * perDay,
+                width: part.days * perDay,
+              }}
+            />
+          ))}
+          <div
+            className="sticky top-0 z-sticky grid grid-rows-2 border-b border-border bg-muted text-xs text-muted-foreground"
+            style={{ height: HEADER }}
+          >
+            <AxisLine
+              parts={above}
+              perDay={perDay}
+              nameOf={(day) => named.format(dayDate(day))}
+            />
+            <AxisLine
+              parts={below}
+              perDay={perDay}
+              nameOf={(day) => String(dayDate(day).getDate())}
+            />
           </div>
           {arrows.length > 0 ? (
             <svg
@@ -570,18 +579,22 @@ function TimelineLines(
           {target ? (
             <div
               aria-hidden
-              className="pointer-events-none absolute top-8 bottom-0 z-lifted bg-selection"
-              style={{ left: target.index * perDay, width: perDay }}
+              className="pointer-events-none absolute bottom-0 z-lifted bg-selection"
+              style={{
+                top: HEADER,
+                left: target.index * perDay,
+                width: perDay,
+              }}
             >
-              <span className="sticky top-10 z-mark inline-block rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs whitespace-nowrap text-foreground shadow-sm">
+              <span className="sticky top-12 z-mark inline-block rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs whitespace-nowrap text-foreground shadow-sm">
                 {when.day(dayDate(target.day))}
               </span>
             </div>
           ) : null}
           {today >= min && today < max ? (
             <div
-              className="absolute top-8 bottom-0 w-px bg-primary opacity-60"
-              style={{ left: ((today - min) / DAY) * perDay }}
+              className="absolute bottom-0 w-px bg-primary opacity-60"
+              style={{ top: HEADER, left: ((today - min) / DAY) * perDay }}
               aria-hidden
             />
           ) : null}
@@ -621,6 +634,35 @@ function TimelineLines(
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One of the two lines of the axis: its parts, each under its name. */
+function AxisLine(props: {
+  parts: readonly AxisPart[];
+  perDay: number;
+  nameOf: (day: string) => string;
+}) {
+  return (
+    <div className="relative">
+      {props.parts.map((part) => (
+        <span
+          key={part.at}
+          className="absolute inset-y-0 border-l border-border leading-5 capitalize"
+          style={{
+            left: part.at * props.perDay,
+            width: part.days * props.perDay,
+          }}
+        >
+          {/* A month longer than the screen keeps its name in sight. */}
+          {part.days * props.perDay < AXIS_NAME ? null : (
+            <span className="sticky left-0 inline-block pl-1">
+              {props.nameOf(part.day)}
+            </span>
+          )}
+        </span>
+      ))}
     </div>
   );
 }
