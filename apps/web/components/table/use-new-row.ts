@@ -84,17 +84,18 @@ export function useNewRow(input: {
 
   /**
    * As `addWith`, for a view that opens the row it adds: one at a time, so
-   * that a double click makes one card and not two.
+   * that a double click makes one card and not two. What its place says goes
+   * before what the view gives any row: a group of a timeline, not its day.
    */
   const addOne = useCallback(
     async (known: Record<string, unknown>): Promise<string | undefined> => {
       let made: string | undefined;
       await opening.run(async () => {
-        made = await addWith(known);
+        made = await addWith({ ...start(), ...known });
       });
       return made;
     },
-    [addWith, opening],
+    [addWith, start, opening],
   );
 
   const stopFilling = useCallback(() => {

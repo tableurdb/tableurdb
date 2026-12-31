@@ -2,6 +2,7 @@ import {
   stackField,
   assertCellValue,
   ceilingOf,
+  filterColumnNames,
   type FilterGroup,
   groupsRows,
   type PageSettings,
@@ -140,6 +141,22 @@ export function rowsLayout(input: {
   return ["grid", "gallery", "timeline"].includes(input.viewType)
     ? "pages"
     : "onePage";
+}
+
+/**
+ * The fields that say where a view draws a row, whose change by someone else
+ * has its pages read again: the dates of a calendar, a map's places, a
+ * timeline's dates and what its groups are made by. None for a view that reads
+ * every row of the table: its rows stay where they are until it is read anew.
+ */
+export function placingFields(
+  scope: FilterGroup | undefined,
+  layout: RowsLayout,
+  groupBy: ViewConfig["groupBy"],
+): string[] {
+  if (!scope) return [];
+  const groups = layout === "grouped" ? (groupBy ?? []) : [];
+  return [...filterColumnNames(scope), ...groups.map(({ column }) => column)];
 }
 
 /** The people of the base, by whom a field of people is written. */

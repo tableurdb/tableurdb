@@ -1,6 +1,5 @@
 import {
   endField,
-  filterColumnNames,
   type RowsKept,
   rowsAcross,
   rowsUndated,
@@ -28,6 +27,7 @@ import { readKey } from "./view-patch";
 import {
   kanbanStack,
   pastOnePage,
+  placingFields,
   prefillForDays,
   rowsLayout,
   rowsQuery,
@@ -186,10 +186,9 @@ export function useViewRows(input: {
     [query, stack],
   );
   const layout = rowsLayout({ viewType, grouped, stacked: Boolean(stack) });
-  // The dates or the places that say where its rows are drawn.
   const placedNames = useMemo(
-    () => (scope ? filterColumnNames(scope) : []),
-    [scope],
+    () => placingFields(scope, layout, config.groupBy),
+    [scope, layout, config.groupBy],
   );
   const rows = useRows(tableId, readQuery, asked, layout, ready, placedNames);
 

@@ -601,7 +601,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Whether a kind of view draws its rows group by group. */
 export function groupsRows(viewType: string): boolean {
-  return viewType === "grid" || viewType === "gallery";
+  return ["grid", "gallery", "timeline"].includes(viewType);
 }
 
 /**

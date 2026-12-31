@@ -10,6 +10,10 @@ first.
 
 ### Added
 
+- **A timeline is grouped by person, by room or by machine:** "Group", in its bar, puts the
+  rows under a header for each value, folded by a click. A bar dragged to another one's
+  lines takes what that group holds, and its new days with it, in one step to undo. A row
+  without a date takes the group it is dropped on, too.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
   last day to another day or, by the week and by the day, its lower edge down the hours, by
   the quarter. A row without an end is given one so.

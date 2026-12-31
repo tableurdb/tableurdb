@@ -3,7 +3,13 @@ import { MAX_GROUPS } from "@tableurdb/core";
 import { cn, Tooltip } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -22,11 +28,13 @@ const NONE_READ: never[] = [];
 const NO_GROUPS: never[] = [];
 const NO_LEVELS: never[] = [];
 
+type Folded = ReadonlySet<string>;
+
 /**
- * The rows and the headers a view draws, in order, and the groups folded.
- * `readOn` is the row to read next once the end is in view, for a read
- * that could not say where its groups start: its rows are laid out as they
- * are read.
+ * The rows and the headers a view draws, in order, and the groups folded:
+ * `folds` keeps those for a view that draws its lines anew. `readOn` is the
+ * row to read next once the end is in view, for a read that could not say
+ * where its groups start: its rows are laid out as they are read.
  */
 export function useGroupedItems(
   props: Pick<ViewProps, "total" | "groups" | "allColumns" | "canAdd"> & {
@@ -34,16 +42,16 @@ export function useGroupedItems(
     rowAt: (index: number) => HeldRow | undefined;
   },
   groupBy: ReadonlyArray<{ column: string }>,
+  folds?: readonly [Folded, Dispatch<SetStateAction<Folded>>],
 ): {
   items: GridItem[];
   levels: readonly GroupLevel[];
-  collapsed: ReadonlySet<string>;
+  collapsed: Folded;
   toggle: (key: string) => void;
   readOn: number | undefined;
 } {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const own = useState<Folded>(() => new Set());
+  const [collapsed, setCollapsed] = folds ?? own;
   const { rows, rowAt, total, allColumns, canAdd } = props;
   const grouped = groupBy.length > 0;
   const groups = props.groups ?? NO_GROUPS;

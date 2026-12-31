@@ -26,6 +26,15 @@ export function draggedDays(pixels: number, perDay: number): number {
   return Math.round(pixels / perDay) || 0;
 }
 
+/**
+ * The same for a bar carried down to another group. A hand going down goes
+ * a little sideways, which is several days at the scale of a year: the bar
+ * keeps its own until the pointer is clearly aside.
+ */
+export function carriedDays(pixels: number, perDay: number): number {
+  return Math.abs(pixels) < 16 ? 0 : draggedDays(pixels, perDay);
+}
+
 /** Whether a row would end before it starts, both its dates keeping a time. */
 function crosses(start: BarDate, end: BarDate): boolean {
   if (!start.withTime || !end.withTime) return false;

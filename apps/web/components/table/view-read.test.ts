@@ -1,9 +1,11 @@
+import { rowsAcross } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import {
   kanbanStack,
   keepsOwnRows,
   pastOnePage,
+  placingFields,
   prefillForDays,
   prefillFromFigure,
   prefillFromFilter,
@@ -165,6 +167,9 @@ describe("rowsLayout", () => {
       rowsLayout({ viewType: "gallery", grouped: true, stacked: false }),
     ).toBe("grouped");
     expect(
+      rowsLayout({ viewType: "timeline", grouped: true, stacked: false }),
+    ).toBe("grouped");
+    expect(
       rowsLayout({ viewType: "grid", grouped: false, stacked: false }),
     ).toBe("pages");
     expect(
@@ -187,6 +192,26 @@ describe("rowsLayout", () => {
     expect(
       rowsLayout({ viewType: "kanban", grouped: false, stacked: false }),
     ).toBe("onePage");
+  });
+});
+
+describe("placingFields", () => {
+  const scope = rowsAcross("start", "due", {
+    from: "2026-11-01",
+    to: "2026-11-30",
+  });
+  const groupBy = [{ column: "who", direction: "asc" as const }];
+
+  it("is a timeline's dates, and what its groups are made by", () => {
+    const placed = placingFields(scope, "grouped", groupBy);
+    expect([...new Set(placed)].sort()).toEqual(["due", "start", "who"]);
+    expect(placingFields(scope, "pages", undefined)).not.toContain("who");
+  });
+
+  it("is no group of a view that draws none, nor of one that reads every row", () => {
+    // A calendar keeps the groups chosen before it was one.
+    expect(placingFields(scope, "onePage", groupBy)).not.toContain("who");
+    expect(placingFields(undefined, "grouped", groupBy)).toEqual([]);
   });
 });
 
