@@ -194,7 +194,7 @@ export function sharedBase(name: string) {
   const feedOf = async (viewId: string) => {
     const { url } = await owner().catalog.renewCalendarFeed({ viewId });
     const token = /\/ical\/(tdbcal_[A-Za-z0-9_-]+)/.exec(url)?.[1] ?? "";
-    const told = async (line: RegExp) => {
+    const told = async (property: string) => {
       const document = await calendarFeedDocument(
         db,
         token,
@@ -203,11 +203,14 @@ export function sharedBase(name: string) {
       );
       return document === null
         ? null
-        : [...document.matchAll(line)].map(([, said]) => said);
+        : document
+            .split("\r\n")
+            .filter((line) => line.startsWith(property))
+            .map((line) => line.slice(line.indexOf(":") + 1));
     };
     return {
-      days: () => told(/^DTSTART.*:(\d+)/gm),
-      names: () => told(/^SUMMARY.*?:(.*?)\r?$/gm),
+      days: () => told("DTSTART"),
+      names: () => told("SUMMARY"),
     };
   };
 
