@@ -372,6 +372,11 @@ const RELEASED = [
     "0035",
     "241c846929e9daba9c6a738001bdb1d53a4467590af0897648871ad8bca91763",
   ],
+  [
+    "0.43.0",
+    "0048",
+    "ee7f29de8a5da7eb62a40b31f88ab7624df7b4842b5dd8a50892044cb59463c7",
+  ],
 ] as const;
 
 describe("an upgrade from each released version", () => {
@@ -451,6 +456,65 @@ it("an upgrade says how each automation's last run went, and nothing for one tha
       { name: "Failed since", status: "failed" },
       { name: "Never ran", status: null },
     ]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
+// 0035 names why a webhook was switched off, 0036 the row a run waits on, and
+// 0045 leaves its name to a dashboard until it is deleted.
+it("an upgrade keeps a webhook switched off, a run that waits and a dashboard as they were", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0035")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    await db.transaction().execute(async (tx) => {
+      // These lines alone, without what they belong to nor the trail.
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`
+        insert into webhooks (table_id, kind, target, secret_ciphertext, secret_nonce,
+                              events, name, active, failure_count, disabled_reason)
+        select gen_random_uuid(), 'http', 'https://hooks.example.org', '', '', '["insert"]',
+               w.name, w.active, w.failures, w.reason
+          from (values ('Off', false, 10, 'Ten calls failed in a row'),
+                       ('On', true, 3, null)) as w (name, active, failures, reason)
+      `.execute(tx);
+      await sql`
+        with run as (
+          insert into automation_runs (automation_id, row_id, status, trigger)
+          values (gen_random_uuid(), '42', 'waiting', 'manual')
+          returning id, automation_id
+        )
+        insert into automation_waits (run_id, automation_id, step_id, resume_at,
+                                      context_ciphertext, context_nonce)
+        select id, automation_id, gen_random_uuid(), now() + interval '3 days', '', ''
+          from run
+      `.execute(tx);
+      await sql`
+        insert into dashboards (base_id, name) values (gen_random_uuid(), 'Sales')
+      `.execute(tx);
+    });
+    await migrateDb(pool);
+    const { rows: webhooks } = await sql`
+      select name, active, disabled_reason as reason, failing_since as since
+        from webhooks order by name
+    `.execute(db);
+    expect(webhooks).toEqual([
+      { name: "Off", active: false, reason: "failing", since: null },
+      { name: "On", active: true, reason: null, since: null },
+    ]);
+    const { rows: waits } = await sql`
+      select row_id as row, met, place from automation_waits
+    `.execute(db);
+    expect(waits).toEqual([{ row: "42", met: false, place: null }]);
+    const { rows: dashboards } = await sql`
+      select name, deleted_at as deleted from dashboards
+    `.execute(db);
+    expect(dashboards).toEqual([{ name: "Sales", deleted: null }]);
   } finally {
     await close();
     await rm(earlier, { recursive: true, force: true });
