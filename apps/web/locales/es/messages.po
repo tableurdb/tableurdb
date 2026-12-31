@@ -8486,6 +8486,10 @@ msgstr "termina en"
 msgid "Engine"
 msgstr "Motor"
 
+#: components/record/record-panel.tsx
+msgid "Enlarge"
+msgstr "Ampliar"
+
 #: lib/key-names.ts
 msgctxt "keyboard key"
 msgid "Enter"
@@ -18464,6 +18468,10 @@ msgstr "Mostrar todos"
 #: components/table/figure-bar.tsx
 msgid "Show all the rows of the view"
 msgstr "Mostrar todas las filas de la vista"
+
+#: components/record/record-panel.tsx
+msgid "Show beside the view"
+msgstr "Mostrar junto a la vista"
 
 #: components/shell/notification-bell.tsx
 msgid "Show earlier"

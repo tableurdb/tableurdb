@@ -252,7 +252,8 @@ Enter to add it and type the next one, or "Add and open" to fill in the rest.
 "Cover" shows a picture of the row's files on each card.
 
 The row open in the panel is marked in its view, and the arrows at the top of
-the panel go to the row before and after it as the view draws them.
+the panel go to the row before and after it as the view draws them. "Enlarge"
+gives the panel the whole view, to read a long text with its comments beside it.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,

@@ -8486,6 +8486,10 @@ msgstr "endet mit"
 msgid "Engine"
 msgstr "Engine"
 
+#: components/record/record-panel.tsx
+msgid "Enlarge"
+msgstr "Vergrößern"
+
 #: lib/key-names.ts
 msgctxt "keyboard key"
 msgid "Enter"
@@ -18464,6 +18468,10 @@ msgstr "Alle einblenden"
 #: components/table/figure-bar.tsx
 msgid "Show all the rows of the view"
 msgstr "Alle Zeilen der Ansicht anzeigen"
+
+#: components/record/record-panel.tsx
+msgid "Show beside the view"
+msgstr "Neben der Ansicht zeigen"
 
 #: components/shell/notification-bell.tsx
 msgid "Show earlier"

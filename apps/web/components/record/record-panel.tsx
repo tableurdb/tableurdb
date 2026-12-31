@@ -22,19 +22,21 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
-  EyeOff,
   ChevronDown,
   ChevronUp,
   CopyPlus,
-  Printer,
+  EyeOff,
   GitPullRequestArrow,
-  Link as LinkIcon,
   History as HistoryIcon,
   LayoutTemplate,
+  Link as LinkIcon,
   Link2,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   MoreHorizontal,
   Pencil,
+  Printer,
   Send,
   Trash2,
   X,
@@ -395,6 +397,8 @@ export function RecordPanel({
   onDelete,
   askReason,
   asked,
+  wide,
+  onWide,
 }: {
   row: RowItem | undefined;
   columns: readonly CatalogColumn[];
@@ -417,6 +421,9 @@ export function RecordPanel({
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
   /** What the row was opened on, when something asked for one of its tabs. */
   asked?: PanelAsk | undefined;
+  /** Over the whole of the view, and not beside it; never on a phone. */
+  wide: boolean;
+  onWide: (wide: boolean) => void;
 }) {
   const { t } = useLingui();
   const table = useTable();
@@ -567,6 +574,7 @@ export function RecordPanel({
   const mayWrite = grants(table.role, "rows.write");
   const editableField = (column: CatalogColumn) =>
     mayWrite && cellLets(row, column, table.states);
+  const sizeLabel = wide ? t`Show beside the view` : t`Enlarge`;
   const panel = (
     <aside
       ref={panelRef}
@@ -575,7 +583,9 @@ export function RecordPanel({
         "flex flex-col bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         narrow
           ? "h-full w-full"
-          : "w-[26rem] max-w-full shrink-0 border-l border-border",
+          : wide
+            ? "absolute inset-0 z-panel"
+            : "w-[26rem] max-w-full shrink-0 border-l border-border",
       )}
       aria-label={t`Row details`}
       onKeyDown={(event) => {
@@ -609,6 +619,22 @@ export function RecordPanel({
           <ChevronDown className="h-4 w-4" aria-hidden />
         </Button>
         <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+        {narrow ? null : (
+          <Tooltip content={sizeLabel}>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={sizeLabel}
+              onClick={() => onWide(!wide)}
+            >
+              {wide ? (
+                <Minimize2 className="h-4 w-4" aria-hidden />
+              ) : (
+                <Maximize2 className="h-4 w-4" aria-hidden />
+              )}
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip content={t`Copy row link`}>
           <Button
             size="icon"
@@ -684,54 +710,33 @@ export function RecordPanel({
       </header>
       <RowStatus row={row} />
       {review.dialogs}
-      <div className="flex-1 overflow-y-auto px-4">
-        {/* The primary field is the title, edited where it is read; a
+      <div className="@container flex-1 overflow-y-auto px-4">
+        {/* Wide, what is said of the row stands beside its fields. */}
+        <div className="mx-auto max-w-6xl gap-x-10 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0">
+            {/* The primary field is the title, edited where it is read; a
             view that hides it still names the row. */}
-        {titleColumn ? (
-          <FieldRow
-            // An edit left open is its row's: without the row in its key, it
-            // went on with the next row, and was saved there.
-            key={`${row.id}:${titleColumn.name}`}
-            column={titleColumn}
-            row={row}
-            editable={editableField(titleColumn)}
-            {...notesOf(titleColumn)}
-            onComments={showNotes}
-            asTitle
-          />
-        ) : (
-          <h2 className={entityHeading("pt-4 pb-3 leading-tight")}>
-            {title || t`Untitled`}
-          </h2>
-        )}
-        <div className="divide-y divide-rule border-t border-rule">
-          {columns
-            .filter((column) => column !== titleColumn)
-            .map((column) => (
+            {titleColumn ? (
               <FieldRow
-                key={`${row.id}:${column.name}`}
-                column={column}
+                // An edit left open is its row's: without the row in its key, it
+                // went on with the next row, and was saved there.
+                key={`${row.id}:${titleColumn.name}`}
+                column={titleColumn}
                 row={row}
-                editable={editableField(column)}
-                {...notesOf(column)}
+                editable={editableField(titleColumn)}
+                {...notesOf(titleColumn)}
                 onComments={showNotes}
+                asTitle
               />
-            ))}
-        </div>
-        {hidden.length > 0 ? (
-          <div className="py-2">
-            <button
-              type="button"
-              className="text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => setShowHidden(!showHidden)}
-            >
-              {showHidden
-                ? t`Hide ${plural(hidden.length, { one: "# hidden field", other: "# hidden fields" })}`
-                : t`Show ${plural(hidden.length, { one: "# hidden field", other: "# hidden fields" })}`}
-            </button>
-            {showHidden ? (
-              <div className="divide-y divide-border">
-                {hidden.map((column) => (
+            ) : (
+              <h2 className={entityHeading("pt-4 pb-3 leading-tight")}>
+                {title || t`Untitled`}
+              </h2>
+            )}
+            <div className="divide-y divide-rule border-t border-rule">
+              {columns
+                .filter((column) => column !== titleColumn)
+                .map((column) => (
                   <FieldRow
                     key={`${row.id}:${column.name}`}
                     column={column}
@@ -741,103 +746,129 @@ export function RecordPanel({
                     onComments={showNotes}
                   />
                 ))}
+            </div>
+            {hidden.length > 0 ? (
+              <div className="py-2">
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowHidden(!showHidden)}
+                >
+                  {showHidden
+                    ? t`Hide ${plural(hidden.length, { one: "# hidden field", other: "# hidden fields" })}`
+                    : t`Show ${plural(hidden.length, { one: "# hidden field", other: "# hidden fields" })}`}
+                </button>
+                {showHidden ? (
+                  <div className="divide-y divide-border">
+                    {hidden.map((column) => (
+                      <FieldRow
+                        key={`${row.id}:${column.name}`}
+                        column={column}
+                        row={row}
+                        editable={editableField(column)}
+                        {...notesOf(column)}
+                        onComments={showNotes}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
-        ) : null}
-        <div className="mt-2 pb-6">
-          <div
-            ref={tabStrip}
-            className="mb-3 flex gap-x-4 border-b border-rule max-md:gap-x-2.5"
-            role="tablist"
-            aria-label={t`Row side notes`}
-          >
-            {SIDE_TABS.map((of) => {
-              const Icon = SIDE_TAB_ICONS[of];
-              return (
-                <button
-                  key={of}
-                  type="button"
-                  id={tabId(of)}
-                  role="tab"
-                  aria-selected={tab === of}
-                  aria-controls={panelId(of)}
-                  tabIndex={tab === of ? 0 : -1}
-                  className={cn(
-                    "-mb-px inline-flex items-center gap-1.5 border-b-2 px-0.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
-                    tab === of
-                      ? "border-primary font-medium text-foreground"
-                      : "border-unseen text-muted-foreground hover:text-foreground",
-                  )}
-                  onClick={() => setTab(of)}
-                  onKeyDown={onSideTabKey}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden />
-                  {of === "comments"
-                    ? t`Comments`
-                    : of === "history"
-                      ? t`History`
-                      : proposalsWaiting > 0
-                        ? t`Proposals (${{ count: proposalsWaiting }})`
-                        : t`Proposals`}
-                </button>
-              );
-            })}
-          </div>
-          <div id={panelId(tab)} role="tabpanel" aria-labelledby={tabId(tab)}>
-            {tab === "proposals" ? null : (
-              <Label className="mb-3 flex items-center gap-2">
-                {t`About`}
-                <Select
-                  reads
-                  className="h-8 min-w-0 flex-1 text-sm font-normal text-foreground"
-                  value={field ?? ""}
-                  onChange={(event) => showAbout(event.target.value || null)}
-                >
-                  <option value="">{t`The whole row`}</option>
-                  {field !== null && !about ? (
-                    <option value={field}>{t`Unknown field`}</option>
+          <div className="mt-2 min-w-0 pb-6">
+            <div
+              ref={tabStrip}
+              className="mb-3 flex gap-x-4 border-b border-rule max-md:gap-x-2.5"
+              role="tablist"
+              aria-label={t`Row side notes`}
+            >
+              {SIDE_TABS.map((of) => {
+                const Icon = SIDE_TAB_ICONS[of];
+                return (
+                  <button
+                    key={of}
+                    type="button"
+                    id={tabId(of)}
+                    role="tab"
+                    aria-selected={tab === of}
+                    aria-controls={panelId(of)}
+                    tabIndex={tab === of ? 0 : -1}
+                    className={cn(
+                      "-mb-px inline-flex items-center gap-1.5 border-b-2 px-0.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
+                      tab === of
+                        ? "border-primary font-medium text-foreground"
+                        : "border-unseen text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setTab(of)}
+                    onKeyDown={onSideTabKey}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden />
+                    {of === "comments"
+                      ? t`Comments`
+                      : of === "history"
+                        ? t`History`
+                        : proposalsWaiting > 0
+                          ? t`Proposals (${{ count: proposalsWaiting }})`
+                          : t`Proposals`}
+                  </button>
+                );
+              })}
+            </div>
+            <div id={panelId(tab)} role="tabpanel" aria-labelledby={tabId(tab)}>
+              {tab === "proposals" ? null : (
+                <Label className="mb-3 flex items-center gap-2">
+                  {t`About`}
+                  <Select
+                    reads
+                    className="h-8 min-w-0 flex-1 text-sm font-normal text-foreground"
+                    value={field ?? ""}
+                    onChange={(event) => showAbout(event.target.value || null)}
+                  >
+                    <option value="">{t`The whole row`}</option>
+                    {field !== null && !about ? (
+                      <option value={field}>{t`Unknown field`}</option>
+                    ) : null}
+                    {table.table.columns
+                      .filter((column) => !rowHidden(row, column.name))
+                      .map((column) => (
+                        <option key={column.name} value={column.name}>
+                          {column.label}
+                        </option>
+                      ))}
+                  </Select>
+                </Label>
+              )}
+              {tab === "comments" ? (
+                <RowComments
+                  key={row.id}
+                  rowId={row.id}
+                  field={field}
+                  about={about}
+                  boxId={boxId}
+                  draft={commentDraft}
+                  onDraft={(draft) => onCommentDraft(row.id, draft)}
+                  coming={filesComing}
+                  onComing={(change) => onFilesComing(row.id, change)}
+                  onRead={showAsked}
+                />
+              ) : tab === "proposals" ? (
+                <RowProposals
+                  key={row.id}
+                  row={row}
+                  askReason={askReason}
+                  onRead={showAsked}
+                />
+              ) : (
+                <>
+                  {table.table.external ? (
+                    <p className="mb-3 text-xs text-muted-foreground">
+                      {t`Only changes made in TableurDB show here: those of other applications stay in the client's database.`}
+                    </p>
                   ) : null}
-                  {table.table.columns
-                    .filter((column) => !rowHidden(row, column.name))
-                    .map((column) => (
-                      <option key={column.name} value={column.name}>
-                        {column.label}
-                      </option>
-                    ))}
-                </Select>
-              </Label>
-            )}
-            {tab === "comments" ? (
-              <RowComments
-                key={row.id}
-                rowId={row.id}
-                field={field}
-                about={about}
-                boxId={boxId}
-                draft={commentDraft}
-                onDraft={(draft) => onCommentDraft(row.id, draft)}
-                coming={filesComing}
-                onComing={(change) => onFilesComing(row.id, change)}
-                onRead={showAsked}
-              />
-            ) : tab === "proposals" ? (
-              <RowProposals
-                key={row.id}
-                row={row}
-                askReason={askReason}
-                onRead={showAsked}
-              />
-            ) : (
-              <>
-                {table.table.external ? (
-                  <p className="mb-3 text-xs text-muted-foreground">
-                    {t`Only changes made in TableurDB show here: those of other applications stay in the client's database.`}
-                  </p>
-                ) : null}
-                <RowHistory row={row} about={about} onRead={showAsked} />
-              </>
-            )}
+                  <RowHistory row={row} about={about} onRead={showAsked} />
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

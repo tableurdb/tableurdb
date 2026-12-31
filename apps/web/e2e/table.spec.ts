@@ -2636,3 +2636,63 @@ test("two options that exchange their names keep their rows, and the view its ow
   await page.reload();
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
 });
+
+test.describe("a row's panel", () => {
+  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.187" } });
+
+  test("takes the whole view when it is asked to, and stays so", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Wide Panel");
+    await threeRows(page);
+    const grid = page.getByRole("grid");
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const widthOf = async () => (await panel.boundingBox())?.width ?? 0;
+    const open = () =>
+      grid.getByRole("button", { name: "Expand row" }).first().click();
+    await open();
+    await expect(panel).toBeVisible();
+    const beside = await widthOf();
+
+    // The fields on the left, what is said of the row on the right. The view
+    // under it is out of reach.
+    await panel.getByRole("button", { name: "Enlarge" }).click();
+    await expect.poll(widthOf).toBeGreaterThan(beside * 1.5);
+    const fields = await panel.getByRole("heading").first().boundingBox();
+    const comments = await panel.getByRole("tablist").boundingBox();
+    expect(comments?.x).toBeGreaterThan(
+      (fields?.x ?? 0) + (fields?.width ?? 0),
+    );
+    const reached = () =>
+      grid.evaluate((element) => element.closest("[inert]") === null);
+    expect(await reached()).toBe(false);
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // It goes from row to row, and the next one opened is as large.
+    const name = await panel.getByRole("heading").first().textContent();
+    await panel.getByRole("button", { name: "Next row" }).click();
+    await expect(panel.getByRole("heading").first()).not.toHaveText(name ?? "");
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toHaveCount(0);
+    expect(await reached()).toBe(true);
+
+    // Opened from a cell's menu, by the keyboard: closed, it gives it back to
+    // the grid.
+    await cells(page, "name").nth(1).click();
+    await expect(grid).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Expand row" }).press("Enter");
+    await expect(panel).toBeFocused();
+    await expect.poll(widthOf).toBeGreaterThan(beside * 1.5);
+    await expect.poll(reached).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(grid).toBeFocused();
+    await page.reload();
+    await open();
+    await expect.poll(widthOf).toBeGreaterThan(beside * 1.5);
+    await panel.getByRole("button", { name: "Show beside the view" }).click();
+    await expect.poll(widthOf).toBe(beside);
+    expect(await reached()).toBe(true);
+  });
+});

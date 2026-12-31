@@ -25,6 +25,7 @@ import { useCircuitStates } from "../fields/use-row-states";
 import { GridTips } from "../grid/grid-tips";
 import { GridView } from "../grid/grid-view";
 import { LaterRowsError, RowsError } from "../grid/rows-error";
+import { useOutOfReach } from "../record/panel-focus";
 import { RecordPanel } from "../record/record-panel";
 import type { PanelAsk, PanelTab } from "../record/panel-tab";
 import { RowNotShown } from "../record/row-not-shown";
@@ -91,6 +92,7 @@ import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";
+import { readWidePanel, writeWidePanel } from "../../lib/wide-panel";
 import { usePeople } from "../../lib/use-people";
 
 /** A table not read yet has no field: one list, the same every time. */
@@ -352,6 +354,10 @@ function OpenTable({
   // A row asked for on one of its tabs: by a mark of the grid, or the list
   // of the changes proposed to the table's rows.
   const [panelAsk, setPanelAsk] = useState<PanelAsk | null>(null);
+  const [widePanel, setWidePanel] = useState(readWidePanel);
+  const viewCovered = useOutOfReach(
+    widePanel && !narrow && record.row !== undefined,
+  );
   const openRecord = (rowId: string, on?: PanelTab) => {
     setPanelAsk(on ? { ...on, rowId } : null);
     record.open(rowId);
@@ -886,10 +892,14 @@ function OpenTable({
           <GridTips canEdit={writable} />
         ) : null}
         <div
-          className="flex min-h-0 flex-1 overflow-hidden max-md:low:flex-none"
+          className="relative flex min-h-0 flex-1 overflow-hidden max-md:low:flex-none"
           data-tour-anchor="rows"
         >
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            // Under a panel that covers it, no key goes to the view.
+            inert={viewCovered}
+          >
             {emptyHint && viewType !== "form" && !(isGrid && !narrow) ? (
               <div className="shrink-0 border-b border-border px-4 py-3">
                 {emptyHint}
@@ -1005,6 +1015,11 @@ function OpenTable({
               }
               askReason={reason.ask}
               asked={panelAsk?.rowId === openRow.id ? panelAsk : undefined}
+              wide={widePanel}
+              onWide={(wide) => {
+                setWidePanel(wide);
+                writeWidePanel(wide);
+              }}
             />
           ) : record.lacks ? (
             <RowNotShown

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 
 /** Where the keyboard is, as the row's panel sees it. */
@@ -69,4 +69,22 @@ export function usePanelFocus(
     [],
   );
   return panel;
+}
+
+/**
+ * Whether what a panel covers (`covers`) is out of the keyboard's reach: not
+ * before the menu the row was opened from has given the keyboard back there,
+ * for the panel to take it and give it back in turn.
+ */
+export function useOutOfReach(covers: boolean): boolean {
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    if (!covers) return;
+    const giveUp = onceMenuGivesBack(() => setTaken(true));
+    return () => {
+      giveUp();
+      setTaken(false);
+    };
+  }, [covers]);
+  return covers && taken;
 }
