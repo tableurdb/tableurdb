@@ -6432,6 +6432,7 @@ msgstr "Replier {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Collapse all"
 msgstr "Tout replier"
 
@@ -8848,6 +8849,7 @@ msgstr "Déplier {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Expand all"
 msgstr "Tout déplier"
 
@@ -23054,6 +23056,7 @@ msgid "Time zone"
 msgstr "Fuseau horaire"
 
 #: components/table/view-kinds.ts
+#: components/views/timeline-view.tsx
 msgid "Timeline"
 msgstr "Chronologie"
 
@@ -23637,6 +23640,10 @@ msgstr "Annuler une modification."
 #: lib/errors.ts
 msgid "Unexpected character"
 msgstr "Caractère inattendu"
+
+#: components/views/timeline-view.tsx
+msgid "Unfold to see its days"
+msgstr "Dépliez-le pour voir ses jours"
 
 #: components/grid/grid-header.tsx
 msgid "Unfreeze columns"

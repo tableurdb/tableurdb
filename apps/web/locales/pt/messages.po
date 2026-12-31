@@ -6432,6 +6432,7 @@ msgstr "Recolher {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Collapse all"
 msgstr "Recolher tudo"
 
@@ -8848,6 +8849,7 @@ msgstr "Expandir {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Expand all"
 msgstr "Expandir tudo"
 
@@ -23054,6 +23056,7 @@ msgid "Time zone"
 msgstr "Fuso horário"
 
 #: components/table/view-kinds.ts
+#: components/views/timeline-view.tsx
 msgid "Timeline"
 msgstr "Cronologia"
 
@@ -23637,6 +23640,10 @@ msgstr "Anular uma alteração."
 #: lib/errors.ts
 msgid "Unexpected character"
 msgstr "Carácter inesperado"
+
+#: components/views/timeline-view.tsx
+msgid "Unfold to see its days"
+msgstr "Expanda para ver os dias"
 
 #: components/grid/grid-header.tsx
 msgid "Unfreeze columns"

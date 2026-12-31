@@ -198,4 +198,18 @@ test("a folded group between two others is not read", async ({ page }) => {
     ).toBeVisible();
     expect([...read].sort((a, b) => a - b)).toEqual([900]);
   }
+
+  // A timeline draws the days of a folded group on its line: its rows are
+  // read for that, up to a number of them.
+  await page.setViewportSize(wide);
+  await page.reload();
+  await page.getByRole("link", { name: "Folded timeline" }).click();
+  await expect(
+    main.getByText("To do 3", { exact: true }).first(),
+  ).toBeVisible();
+  read.clear();
+  await main.getByRole("button", { name: "Collapse all" }).click();
+  await expect(main.locator('[data-taken="3"]')).toHaveCount(2);
+  await expect(main.getByText("Unfold to see its days")).toHaveCount(1);
+  expect([...read]).toEqual([900]);
 });

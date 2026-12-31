@@ -6432,6 +6432,7 @@ msgstr "Collapse {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Collapse all"
 msgstr "Collapse all"
 
@@ -8848,6 +8849,7 @@ msgstr "Expand {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Expand all"
 msgstr "Expand all"
 
@@ -23054,6 +23056,7 @@ msgid "Time zone"
 msgstr "Time zone"
 
 #: components/table/view-kinds.ts
+#: components/views/timeline-view.tsx
 msgid "Timeline"
 msgstr "Timeline"
 
@@ -23637,6 +23640,10 @@ msgstr "Undo a change."
 #: lib/errors.ts
 msgid "Unexpected character"
 msgstr "Unexpected character"
+
+#: components/views/timeline-view.tsx
+msgid "Unfold to see its days"
+msgstr "Unfold to see its days"
 
 #: components/grid/grid-header.tsx
 msgid "Unfreeze columns"

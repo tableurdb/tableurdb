@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { GridItem } from "../grid/group-layout";
-import { laneAt } from "./timeline-groups";
+import {
+  FOLDED_ROWS,
+  foldedPlaces,
+  laneAt,
+  takenDays,
+} from "./timeline-groups";
 
-const group = (key: string, depth = 0): GridItem => ({
-  type: "group",
-  key,
-  values: key.split("/"),
-  column: "who",
-  value: key,
-  label: key,
-  count: 1,
-  depth,
-});
+const group = (key: string, depth = 0) =>
+  ({
+    type: "group",
+    key,
+    values: key.split("/"),
+    column: "who",
+    value: key,
+    label: key,
+    count: 1,
+    first: 0,
+    depth,
+  }) satisfies GridItem;
 const row = (index: number): GridItem => ({ type: "row", index });
 
 describe("the group of a timeline's line", () => {
@@ -63,5 +70,44 @@ describe("the group of a timeline's line", () => {
     expect(lane(4)).toEqual(["North/Bob", 3, 4]);
     expect(lane(0)).toEqual(["North", 0, 4]);
     expect(lane(7)).toEqual(["South/Ada", 6, 7]);
+  });
+});
+
+describe("the days a folded group takes", () => {
+  const days = (...spans: Array<[number, number]>) =>
+    takenDays(spans.map(([from, until]) => ({ from, until }))).map(
+      ({ from, until, rows }) => [from, until, rows],
+    );
+
+  it("are told apart where rows overlap", () => {
+    expect(days([16, 21], [18, 25])).toEqual([
+      [16, 18, 1],
+      [18, 21, 2],
+      [21, 25, 1],
+    ]);
+    // One within another, and two of the same days.
+    expect(days([1, 9], [3, 5])).toEqual([
+      [1, 3, 1],
+      [3, 5, 2],
+      [5, 9, 1],
+    ]);
+    expect(days([1, 3], [1, 3])).toEqual([[1, 3, 2]]);
+  });
+
+  it("are one stretch where a row follows another, and leave what is free", () => {
+    expect(days([5, 7], [1, 5], [9, 10])).toEqual([
+      [1, 7, 1],
+      [9, 10, 1],
+    ]);
+    expect(days()).toEqual([]);
+  });
+
+  it("are read up to a number of rows, from the first of the group", () => {
+    const held = { ...group("Ada"), first: 40 };
+    expect(foldedPlaces({ ...held, count: 3 })).toEqual([40, 41, 42]);
+    expect(foldedPlaces({ ...held, count: FOLDED_ROWS })).toHaveLength(
+      FOLDED_ROWS,
+    );
+    expect(foldedPlaces({ ...held, count: FOLDED_ROWS + 1 })).toEqual([]);
   });
 });

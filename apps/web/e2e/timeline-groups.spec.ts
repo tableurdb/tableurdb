@@ -197,6 +197,56 @@ test("a timeline draws its rows group by group, and a bar goes from one to anoth
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(line("Tasting")).toBeVisible();
 
+  // All folded at once, each group says on its line the days its rows take,
+  // and those where it has two.
+  await toDo.click();
+  await expect(line("Pressing")).toBeVisible();
+  const aDay = 40;
+  const start = (await bar("Harvest").boundingBox())?.x ?? Number.NaN;
+  await main.getByRole("button", { name: "Collapse all" }).click();
+  await expect(line("Tasting")).toHaveCount(0);
+  const taken = main.locator("[data-taken]");
+  const days = async () =>
+    (
+      await taken.evaluateAll((all) =>
+        all.map((it) => {
+          const { x, width } = it.getBoundingClientRect();
+          return [x, width, it.textContent] as const;
+        }),
+      )
+    ).map(([x, width, rows]) => [
+      Math.round((x - start) / aDay),
+      Math.round(width / aDay),
+      rows,
+    ]);
+  // Harvest from the 16th to the 20th, Pressing from the 18th to the 24th;
+  // Tasting from the 17th to the 19th.
+  await expect.poll(days).toEqual([
+    [0, 2, ""],
+    [2, 3, "2"],
+    [5, 4, ""],
+    [1, 3, ""],
+  ]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("button", { name: "Expand all" }).click();
+  await expect(taken).toHaveCount(0);
+
+  // A bar goes to a folded group by its line.
+  await header("In progress 1").click();
+  const pressing = await bar("Pressing").boundingBox();
+  const folded = await header("In progress 1").boundingBox();
+  if (!pressing || !folded) throw new Error("no bar, or nowhere");
+  await page.mouse.move(pressing.x + 60, pressing.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(pressing.x + 60, folded.y + 16, { steps: 8 });
+  await page.mouse.up();
+  await expect(header("In progress 2")).toBeVisible();
+  await expect(line("Pressing")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(line("Pressing")).toBeVisible();
+  await header("In progress 1").click();
+  await toDo.click();
+
   // A row without a date takes the day and the group it is dropped on.
   await page.getByRole("button", { name: "1 without a date" }).click();
   const waiting = page

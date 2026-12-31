@@ -48,6 +48,9 @@ export function useGroupedItems(
   levels: readonly GroupLevel[];
   collapsed: Folded;
   toggle: (key: string) => void;
+  /** Whether every group is folded, and what folds or opens them all. */
+  allFolded: boolean;
+  foldAll: () => void;
   readOn: number | undefined;
 } {
   const own = useState<Folded>(() => new Set());
@@ -77,10 +80,17 @@ export function useGroupedItems(
       }),
     [total, levels, canAdd, groups, readSoFar, collapsed],
   );
+  const outermost = items.flatMap((item) =>
+    item.type === "group" && item.depth === 0 ? [item.key] : [],
+  );
+  const allFolded =
+    outermost.length > 0 && outermost.every((key) => collapsed.has(key));
   return {
     items,
     levels,
     collapsed,
+    allFolded,
+    foldAll: () => setCollapsed(new Set(allFolded ? [] : outermost)),
     toggle: (key) =>
       setCollapsed((current) => {
         const next = new Set(current);

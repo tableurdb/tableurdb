@@ -8,7 +8,12 @@ import {
   Tooltip,
 } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRowDrop } from "../../lib/drag";
 import { useLocale, useWhen } from "../../lib/i18n";
@@ -46,7 +51,14 @@ import {
   draggedDays,
   type BarGrip,
 } from "./timeline-drag";
-import { type GroupLine, type Lane, laneAt } from "./timeline-groups";
+import {
+  FOLDED_ROWS,
+  foldedPlaces,
+  type GroupLine,
+  type Lane,
+  laneAt,
+  takenDays,
+} from "./timeline-groups";
 import { LoadFailed } from "../shell/load-failed";
 import { useToday } from "./use-clock";
 import { useEarlierRows } from "./use-earlier-rows";
@@ -342,6 +354,7 @@ function TimelineLines(
     onPlace: ((rowId: string, day: string, joins?: Joins) => void) | undefined;
   },
 ) {
+  const { t } = useLingui();
   const { locale } = useLocale();
   const table = useTable();
   const { startColumn, endColumn, dependency, scale, period } = props;
@@ -366,12 +379,13 @@ function TimelineLines(
   const groupBy = props.config.groupBy ?? NO_LEVELS;
   const grouped = groupBy.length > 0;
   const groupWords = useGroupWords(props.allColumns);
-  const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
-    // Without groups, a line is its row's; a row is added from the bar.
-    { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
-    groupBy,
-    props.folds,
-  );
+  const { items, levels, collapsed, toggle, allFolded, foldAll, readOn } =
+    useGroupedItems(
+      // Without groups, a line is its row's; a row is added from the bar.
+      { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
+      groupBy,
+      props.folds,
+    );
   const itemAt = (line: number): GridItem | undefined =>
     grouped ? items[line] : { type: "row", index: line };
   const rowOn = (line: number) => {
@@ -458,10 +472,17 @@ function TimelineLines(
       align: "auto",
     });
   });
-  // The rows of the lines drawn are read as they come into view.
+  const foldedAt = (line: number): GroupLine | undefined => {
+    const item = itemAt(line);
+    return item?.type === "group" && collapsed.has(item.key) ? item : undefined;
+  };
+  // The rows of the lines drawn are read as they come into view, and those of
+  // a folded group, whose days its line shows.
   const places = lines.flatMap(({ index }) => {
     const item = itemAt(index);
-    return item?.type === "row" ? [item.index] : [];
+    if (item?.type === "row") return [item.index];
+    const folded = foldedAt(index);
+    return folded ? foldedPlaces(folded) : [];
   });
   const endInView = (lines.at(-1)?.index ?? 0) >= items.length - 1;
   useRowsInView(props.ensure, places, endInView ? readOn : undefined);
@@ -566,6 +587,7 @@ function TimelineLines(
       />
     );
   };
+  const FoldAll = allFolded ? ChevronsUpDown : ChevronsDownUp;
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
@@ -581,9 +603,23 @@ function TimelineLines(
       >
         <div className="relative" style={{ height: height + axisShown.bar }}>
           <div
-            className="sticky top-0 z-sticky border-b border-border bg-card"
+            className="sticky top-0 z-sticky flex items-center border-b border-border bg-card px-1"
             style={{ height: HEADER }}
-          />
+          >
+            {grouped && items.length > 0 ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                className="min-w-0 text-muted-foreground"
+                onClick={foldAll}
+              >
+                <FoldAll className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="truncate">
+                  {allFolded ? t`Expand all` : t`Collapse all`}
+                </span>
+              </Button>
+            ) : null}
+          </div>
           {laneShown}
           {lines.map((line) => {
             const item = itemAt(line.index);
@@ -637,7 +673,12 @@ function TimelineLines(
       </div>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-auto"
+        // Folded groups leave nothing on the axis to focus: it takes the
+        // keyboard itself, for the arrows to scroll it.
+        {...(linked.length === 0
+          ? { role: "region", "aria-label": t`Timeline`, tabIndex: 0 }
+          : {})}
+        className="min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         onScroll={(event) => {
           const namesPane = namesScrollRef.current;
           if (
@@ -734,6 +775,7 @@ function TimelineLines(
           {laneShown}
           {lines.map((line) => {
             const row = rowOn(line.index);
+            const folded = foldedAt(line.index);
             return (
               <div
                 // By its row: one held stays in hand when others move.
@@ -744,6 +786,17 @@ function TimelineLines(
                 )}
                 style={{ top: HEADER + line.start, height: ROW }}
               >
+                {folded ? (
+                  <FoldedDays
+                    rows={foldedPlaces(folded).map(props.rowAt)}
+                    count={folded.count}
+                    start={start}
+                    end={end}
+                    min={min}
+                    max={max}
+                    perDay={perDay}
+                  />
+                ) : null}
                 {row ? (
                   <Bar
                     row={row}
@@ -839,6 +892,64 @@ function AxisLine(props: {
 }
 
 /** Where a pointer took a bar, and how far it went. */
+/**
+ * The days a folded group's rows take, on its own line: who is free, and who
+ * has two things at once. Its rows, unfolded, say the same one by one.
+ */
+function FoldedDays(props: {
+  /** Those not read yet are missing. */
+  rows: ReadonlyArray<RowItem | undefined>;
+  count: number;
+  start: DayField;
+  end: DayField | undefined;
+  min: number;
+  max: number;
+  perDay: number;
+}) {
+  const { t } = useLingui();
+  const { min, max, perDay } = props;
+  if (props.count > FOLDED_ROWS) {
+    return (
+      <span className="sticky left-0 inline-block px-3 py-2 text-xs text-muted-foreground">
+        {t`Unfold to see its days`}
+      </span>
+    );
+  }
+  const spans = props.rows.flatMap((row) => {
+    const span = row && barSpan(row, props.start, props.end);
+    if (!span) return [];
+    const from = Math.max(span.from, min);
+    const until = Math.min(span.until, max);
+    return from < until ? [{ from, until }] : [];
+  });
+  return (
+    <div aria-hidden className="pointer-events-none">
+      {props.rows.includes(undefined) ? (
+        <span className="sticky left-3 my-3 block h-3 w-24 animate-pulse rounded-sm bg-muted" />
+      ) : (
+        takenDays(spans).map((days) => {
+          const width = ((days.until - days.from) / DAY) * perDay;
+          return (
+            <span
+              key={days.from}
+              data-taken={days.rows}
+              className={cn(
+                "contrast-edge absolute top-2 flex h-5 items-center justify-center overflow-hidden text-xs",
+                days.rows > 1
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-primary/40",
+              )}
+              style={{ left: ((days.from - min) / DAY) * perDay, width }}
+            >
+              {days.rows > 1 && width >= 16 ? days.rows : null}
+            </span>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
 type Held = {
   grip: BarGrip;
   /** Where the pointer was pressed, in the page's pixels. */

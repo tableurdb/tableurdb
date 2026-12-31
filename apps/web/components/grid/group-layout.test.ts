@@ -57,6 +57,10 @@ describe("a grouped grid laid out from where its groups start", () => {
     ]);
     expect(rowIndexes(items)).toEqual(Array.from({ length: 250 }, (_, i) => i));
     expect(items[0]).toMatchObject({ type: "group", color: "green" });
+    // Each says where its rows are, folded or not.
+    expect(
+      items.flatMap((item) => (item.type === "group" ? [item.first] : [])),
+    ).toEqual([0, 0, 150, 200, 200]);
     // The second header sits right after its parent, the rows after it.
     expect(items[2]).toEqual({ type: "row", index: 0 });
     expect(items.at(-1)).toEqual({ type: "row", index: 249 });
@@ -166,7 +170,13 @@ describe("a grouped grid laid out from the rows read so far", () => {
     const group = (
       column: string,
       value: unknown,
-      header: { key: string; label: string; count: number; depth: number },
+      header: {
+        key: string;
+        label: string;
+        count: number;
+        first: number;
+        depth: number;
+      },
       outer: readonly unknown[] = [],
     ) =>
       ({
@@ -183,6 +193,7 @@ describe("a grouped grid laid out from the rows read so far", () => {
           key: "A, B",
           label: "A, B",
           count: 2,
+          first: 0,
           depth: 0,
         }),
         color: "blue",
@@ -194,6 +205,7 @@ describe("a grouped grid laid out from the rows read so far", () => {
           key: "A, B\u00001.5",
           label: "1.5",
           count: 2,
+          first: 0,
           depth: 1,
         },
         [both],
@@ -204,6 +216,7 @@ describe("a grouped grid laid out from the rows read so far", () => {
         key: "x, y",
         label: "x, y",
         count: 1,
+        first: 2,
         depth: 0,
       }),
       group(
@@ -213,12 +226,13 @@ describe("a grouped grid laid out from the rows read so far", () => {
           key: "x, y\u0000",
           label: "",
           count: 1,
+          first: 2,
           depth: 1,
         },
         [["x", "y"]],
       ),
       { type: "row", index: 2 },
-      group("tags", [], { key: "", label: "", count: 1, depth: 0 }),
+      group("tags", [], { key: "", label: "", count: 1, first: 3, depth: 0 }),
       group(
         "amount",
         "2",
@@ -226,6 +240,7 @@ describe("a grouped grid laid out from the rows read so far", () => {
           key: "\u00002",
           label: "2",
           count: 1,
+          first: 3,
           depth: 1,
         },
         [[]],

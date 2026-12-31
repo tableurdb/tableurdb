@@ -30,6 +30,8 @@ export type GridItem =
       /** That value as plain text, which tells an option's colour. */
       label: string;
       count: number;
+      /** The place of its first row in the view, folded or not. */
+      first: number;
       depth: number;
       color?: string;
     }
@@ -223,6 +225,7 @@ export function layoutFromStarts(
       value: group.keys[depth] ?? null,
       label,
       count: group.count,
+      first: start,
       depth,
       ...(color ? { color } : {}),
     });
@@ -306,6 +309,7 @@ export function layoutFromRows(
           value: values[depth] ?? null,
           label,
           count: counted.get(path) ?? seen.get(path) ?? 0,
+          first: index,
           depth,
           ...(color ? { color } : {}),
         });

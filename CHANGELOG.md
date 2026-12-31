@@ -13,7 +13,8 @@ first.
 - **A timeline is grouped by person, by room or by machine:** "Group", in its bar, puts the
   rows under a header for each value, folded by a click. A bar dragged to another one's
   lines takes what that group holds, and its new days with it, in one step to undo. A row
-  without a date takes the group it is dropped on, too.
+  without a date takes the group it is dropped on, too. Folded, a group says on its line
+  the days its rows take, and those where it has two: who is free shows at a glance.
 - **A timeline shows four weeks from the current one,** whatever month they end in: "4 weeks",
   under "Scale". The arrows move by two, so that half of what one read stays in view.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
