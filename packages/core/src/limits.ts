@@ -176,6 +176,7 @@ export const LIMITS = {
   "rate.oauth": rate(120, 30, 1_200),
   "rate.sign_on": rate(300, 60, 3_000),
   "rate.share": rate(240, 60, 3_000),
+  "rate.form_answer": rate(60, 5, 1_200),
   "rate.api": rate(600, 60, 6_000),
   "rate.upload": rate(120, 30, 1_200),
   "rate.form_upload": rate(30, 5, 300),

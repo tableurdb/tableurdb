@@ -4752,6 +4752,10 @@ msgstr "Respostas em que um formulário pode parar"
 msgid "Answers its links take at most"
 msgstr "Respostas que os seus links aceitam, no máximo"
 
+#: components/admin/limits-tab.tsx
+msgid "Answers to public forms"
+msgstr "Respostas a formulários públicos"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Qualquer endereço"

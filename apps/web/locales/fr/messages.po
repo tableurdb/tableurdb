@@ -4752,6 +4752,10 @@ msgstr "Réponses auxquelles un formulaire peut s’arrêter"
 msgid "Answers its links take at most"
 msgstr "Réponses acceptées par ses liens, au plus"
 
+#: components/admin/limits-tab.tsx
+msgid "Answers to public forms"
+msgstr "Réponses aux formulaires publics"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Toute adresse"

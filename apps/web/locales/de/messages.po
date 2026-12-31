@@ -4752,6 +4752,10 @@ msgstr "Antworten, bei denen ein Formular enden kann"
 msgid "Answers its links take at most"
 msgstr "Antworten, die seine Links höchstens annehmen"
 
+#: components/admin/limits-tab.tsx
+msgid "Answers to public forms"
+msgstr "Antworten auf öffentliche Formulare"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Jede Adresse"
