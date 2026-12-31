@@ -83,8 +83,15 @@ describe("an automation that watches a figure", () => {
     await close?.();
   });
 
-  /** The scheduler's minute, and the jobs it queues. */
+  /**
+   * The scheduler's minute, and the jobs it queues. That minute has gone by
+   * for what is noted: a figure rests twenty times as long as its reading
+   * took, and a test that goes on at once would find it resting still.
+   */
   const tick = async () => {
+    await pool.query(
+      "update automation_figures set read_at = read_at - interval '1 minute', look_at = look_at - interval '1 minute'",
+    );
     await pool.query(
       "select graphile_worker.add_job('automation_figures', '{}')",
     );
