@@ -331,6 +331,8 @@ function useLimitNames(): Record<LimitId, string> {
     "application.address_characters": t`The address an application introduces itself by`,
     "feed.past_days": t`Days a calendar feed reaches back`,
     "feed.future_days": t`Days a calendar feed reaches ahead`,
+    "feed.fields": t`Fields an event of a calendar feed tells`,
+    "feed.value_chars": t`What it tells of each of them`,
     "retention.staged_snapshot_seconds": t`A snapshot sent, not yet imported`,
     "retention.queued_snapshot_seconds": t`A snapshot waiting for its job`,
     "usage.active_days": t`Days an account counts as active`,

@@ -684,6 +684,229 @@ describe("the links and feeds of a base", () => {
         ]);
       });
 
+      describe("saying more of each row", () => {
+        let viewId = "";
+        let read: () => Promise<string[]>;
+
+        const say = (change: { place?: string | null; says?: string[] }) =>
+          world.owner.call().catalog.changeCalendarFeed({ viewId, ...change });
+        /** What the event of this name says, by property. */
+        const event = async (summary: string) => {
+          const lines = await read();
+          const at = lines.indexOf(`SUMMARY:${summary}`);
+          return lines
+            .slice(at + 1, lines.indexOf("END:VEVENT", at))
+            .filter((line) => !line.startsWith("URL:"));
+        };
+
+        const todayId = async () => {
+          const { rows } = await world.owner.call().rows.read({
+            tableId: planId,
+            limit: 1,
+            filter: {
+              conjunction: "and",
+              conditions: [{ column: "title", op: "is", value: "Today" }],
+            },
+          });
+          return rows[0]?.id ?? "";
+        };
+
+        beforeAll(async () => {
+          const view = await world.owner.call().catalog.createView({
+            tableId: planId,
+            name: "Plan",
+            viewType: "calendar",
+            config: { startColumn: "starts" },
+          });
+          viewId = view.id;
+          const { url } = await world.owner
+            .call()
+            .catalog.renewCalendarFeed({ viewId });
+          const token = /\/ical\/(tdbcal_[A-Za-z0-9_-]+)/.exec(url)?.[1] ?? "";
+          read = async () =>
+            (
+              (await calendarFeedDocument(
+                world.db,
+                token,
+                "https://grid.example.org",
+                NOW,
+              )) ?? ""
+            )
+              // Long lines are folded: one property, one line.
+              .replaceAll("\r\n ", "")
+              .split("\r\n");
+        });
+
+        it("says nothing more until its person chooses", async () => {
+          expect(await event("Today")).toEqual([]);
+          const { feed } = await world.owner
+            .call()
+            .catalog.calendarFeed({ viewId });
+          expect(feed).toMatchObject({ place: null, says: [] });
+          expect(feed?.fields).toContain("who");
+        });
+
+        it("says the place, then each field in the order chosen, as the screen does", async () => {
+          await say({ place: "title", says: ["who", "call", "spent"] });
+          expect(await event("Today")).toEqual([
+            "LOCATION:Today",
+            "DESCRIPTION:Who: Vera Viewer\\nCall: 15/06/2026\\, 22:30 UTC",
+          ]);
+          expect(await event("Before")).toEqual([
+            "LOCATION:Before",
+            "DESCRIPTION:Spent: 1:30",
+          ]);
+          // A row that holds none of it says none of it.
+          expect(await event("#5")).toEqual([]);
+          // What is not named in a change stays; twice the same is once.
+          await say({ says: ["spent", "spent"] });
+          const { feed } = await world.owner
+            .call()
+            .catalog.calendarFeed({ viewId });
+          expect(feed).toMatchObject({ place: "title", says: ["spent"] });
+          await say({ place: null });
+          expect(await event("Before")).toEqual(["DESCRIPTION:Spent: 1:30"]);
+        });
+
+        it("goes on saying a field renamed, and not one deleted or made after it", async () => {
+          const owner = world.owner.call();
+          const add = (name: string, fieldType: "text" | "place") =>
+            owner.catalog.addColumn({
+              tableId: planId,
+              name,
+              label: name,
+              fieldType,
+            });
+          await add("room", "text");
+          await add("point", "place");
+          await owner.rows.updateMany({
+            tableId: planId,
+            updates: [
+              {
+                rowId: await todayId(),
+                values: {
+                  room: `B${"é".repeat(700)}`,
+                  point: "48.8566,2.3522",
+                },
+              },
+            ],
+          });
+          await say({ place: "point", says: ["room"] });
+          const [location, geo, description] = await event("Today");
+          expect(location).toBe("LOCATION:48.8566\\, 2.3522");
+          expect(geo).toBe("GEO:48.8566;2.3522");
+          // A long text is told up to a point.
+          expect(description).toBe(`DESCRIPTION:room: B${"é".repeat(498)}…`);
+          await owner.catalog.updateColumn({
+            tableId: planId,
+            name: "room",
+            label: "Room",
+          });
+          expect((await event("Today"))[2]).toMatch(/^DESCRIPTION:Room: B/);
+          await owner.catalog.deleteColumn({ tableId: planId, name: "room" });
+          expect(await event("Today")).toEqual([location, geo]);
+        });
+
+        it("says a file by its name, and a row's state by its word", async () => {
+          const owner = world.owner.call();
+          for (const [name, label, fieldType] of [
+            ["papers", "Papers", "attachment"],
+            ["step", "Step", "row_state"],
+          ] as const) {
+            await owner.catalog.addColumn({
+              tableId: planId,
+              name,
+              label,
+              fieldType,
+            });
+          }
+          const keys = ["plan", "menu"].map(
+            (name) => `att${randomBytes(16).toString("hex")}${name}`,
+          );
+          await withAudit(
+            world.db,
+            { userId: world.ownerId, source: "web" },
+            (tx) =>
+              tx
+                .insertInto("attachments")
+                .values(
+                  keys.map((key) => ({
+                    key,
+                    tableId: planId,
+                    filename: `${key.slice(-4)}.pdf`,
+                    mime: "application/pdf",
+                    size: 1,
+                    createdBy: world.ownerId,
+                  })),
+                )
+                .execute(),
+          );
+          await owner.rows.updateMany({
+            tableId: planId,
+            updates: [{ rowId: await todayId(), values: { papers: keys } }],
+          });
+          await say({ place: null, says: ["papers", "step"] });
+          expect(await event("Today")).toEqual([
+            "DESCRIPTION:Papers: plan.pdf\\, menu.pdf\\nStep: Draft",
+          ]);
+        });
+
+        it("keeps what it says when its address is renewed, and forgets it once revoked", async () => {
+          await say({ place: null, says: ["spent"] });
+          const { feed } = await world.owner
+            .call()
+            .catalog.calendarFeed({ viewId });
+          expect(feed?.says).toEqual(["spent"]);
+          await world.owner.call().catalog.renewCalendarFeed({ viewId });
+          const after = await world.owner
+            .call()
+            .catalog.calendarFeed({ viewId });
+          expect(after.feed?.says).toEqual(["spent"]);
+          await world.owner.call().catalog.revokeCalendarFeed({ viewId });
+          expect(await errorCode(say({ says: [] }))).toBe("no_row");
+          await world.owner.call().catalog.renewCalendarFeed({ viewId });
+          const anew = await world.owner
+            .call()
+            .catalog.calendarFeed({ viewId });
+          expect(anew.feed?.says).toEqual([]);
+        });
+
+        it("is each person's own, takes the table's fields alone, and is on the trail", async () => {
+          const viewer = world.viewer.call();
+          await viewer.catalog.renewCalendarFeed({ viewId });
+          await say({ says: ["spent"] });
+          const { feed } = await viewer.catalog.calendarFeed({ viewId });
+          expect(feed?.says).toEqual([]);
+          expect(await errorCode(say({ says: ["nothing"] }))).toBe(
+            "unknown_column",
+          );
+          expect(await errorCode(say({ place: "nothing" }))).toBe(
+            "unknown_column",
+          );
+          expect(
+            await errorCode(
+              say({ says: Array.from({ length: 11 }, () => "x") }),
+            ),
+          ).not.toBe("ok");
+          const events = await world.db
+            .selectFrom("auditEvents")
+            .select(["userId", "oldValue", "newValue"])
+            .where("catalogTable", "=", "delegated_accesses")
+            .where("tableId", "=", planId)
+            .where("action", "=", "catalog")
+            .orderBy("occurredAt", "desc")
+            .orderBy("id", "desc")
+            .limit(1)
+            .execute();
+          expect(events[0]?.userId).toBe(world.ownerId);
+          expect(events[0]?.oldValue).toMatchObject({ said_fields: null });
+          expect(JSON.stringify(events[0]?.newValue)).toMatch(
+            /"said_fields":\["[0-9a-f-]{36}"\]/,
+          );
+          expect(JSON.stringify(events[0])).not.toContain("secret_hash");
+        });
+      });
+
       it("tells an instant where the instance is", async () => {
         const call = async () => (await named({ titleColumn: "call" }))[0];
         expect(await call()).toBe("15/06/2026\\, 22:30 UTC");

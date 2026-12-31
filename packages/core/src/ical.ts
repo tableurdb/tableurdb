@@ -2,6 +2,7 @@
  * An iCalendar document (RFC 5545) of a calendar view's rows, as a
  * calendar application subscribes to it: one VEVENT per row.
  */
+import type { Place } from "./cell-values";
 import { dayInZone, plusDays } from "./iso-date";
 import { instantAtWall } from "./typed-text";
 
@@ -15,9 +16,13 @@ export type CalendarEvent = {
   start: CalendarMoment;
   end?: CalendarMoment;
   url?: string;
+  /** Where it is, in words. */
+  location?: string | undefined;
+  /** The same, on the globe. */
+  place?: Place | undefined;
+  description?: string | undefined;
 };
 
-const UTF8 = new TextEncoder();
 const HOUR = 3_600_000;
 
 /** Escapes TEXT: backslash, semicolon, comma, and line breaks. */
@@ -29,6 +34,14 @@ export function escapeICalText(text: string): string {
     .replace(/\r\n|\r|\n/g, "\\n");
 }
 
+/** The octets UTF-8 takes for one character. */
+function octetsOf(char: string): number {
+  const point = char.codePointAt(0) ?? 0;
+  if (point < 0x80) return 1;
+  if (point < 0x800) return 2;
+  return point < 0x10000 ? 3 : 4;
+}
+
 /**
  * Folds a content line at 75 octets, continuation lines starting with a
  * space, never inside a UTF-8 character.
@@ -38,7 +51,7 @@ export function foldICalLine(line: string): string {
   let current = "";
   let size = 0;
   for (const char of line) {
-    const bytes = UTF8.encode(char).length;
+    const bytes = octetsOf(char);
     // The first line holds 75 octets; the others 74, after their space.
     if (size + bytes > (parts.length === 0 ? 75 : 74)) {
       parts.push(current);
@@ -127,6 +140,10 @@ export function buildICalendar(input: {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeICalText(input.name)}`,
+    // How often to read it again, by its standard name (RFC 7986) and by the
+    // one read before it.
+    "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+    "X-PUBLISHED-TTL:PT1H",
   ];
   const stamp = utc(input.now);
   for (const event of input.events) {
@@ -140,6 +157,15 @@ export function buildICalendar(input: {
       start,
       moment("DTEND", end) ?? "",
       `SUMMARY:${escapeICalText(event.summary)}`,
+      ...(event.location ? [`LOCATION:${escapeICalText(event.location)}`] : []),
+      ...(event.place
+        ? [
+            `GEO:${String(event.place.latitude)};${String(event.place.longitude)}`,
+          ]
+        : []),
+      ...(event.description
+        ? [`DESCRIPTION:${escapeICalText(event.description)}`]
+        : []),
       ...(event.url ? [`URL:${event.url}`] : []),
       "END:VEVENT",
     );

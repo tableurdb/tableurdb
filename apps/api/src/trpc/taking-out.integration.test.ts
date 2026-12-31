@@ -367,6 +367,43 @@ describe("what leaves a base through several roles", () => {
     only(document ?? address);
   });
 
+  it("nor does it say a field its owner reads and may not export", async () => {
+    const { id } = await view("calendar");
+    const { url } = await mixed
+      .call()
+      .catalog.renewCalendarFeed({ viewId: id });
+    const { feed } = await mixed.call().catalog.calendarFeed({ viewId: id });
+    expect(feed?.fields).toContain("region");
+    expect(feed?.fields).not.toContain("amount");
+    const say = (says: string[]) =>
+      errorCode(mixed.call().catalog.changeCalendarFeed({ viewId: id, says }));
+    expect(await say(["region", "amount"])).toBe("unknown_column");
+    expect(await say(["region"])).toBe("ok");
+    // Chosen while they could, and kept from them since.
+    const amount = await db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", ids.table)
+      .where("name", "=", "amount")
+      .executeTakeFirstOrThrow();
+    await withAudit(db, { userId: ids.mixed, source: "web" }, (tx) =>
+      tx
+        .updateTable("delegatedAccesses")
+        .set({ placeField: amount.id })
+        .where("viewId", "=", id)
+        .execute(),
+    );
+    const document =
+      (await calendarFeedDocument(
+        db,
+        /\/ical\/(tdbcal_[A-Za-z0-9_-]+)/.exec(url)?.[1] ?? "",
+        "https://grid.example.org",
+      )) ?? "";
+    only(document);
+    expect(document).toContain("DESCRIPTION:Region: EU");
+    expect(document).not.toContain("LOCATION");
+  });
+
   const COPY = {
     type: "create_record" as const,
     values: { said: "{{ref}} {{amount}}" },

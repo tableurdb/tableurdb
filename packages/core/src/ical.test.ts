@@ -84,6 +84,8 @@ describe("a calendar feed, line by line", () => {
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         "X-WR-CALNAME:Team",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+        "X-PUBLISHED-TTL:PT1H",
         "BEGIN:VEVENT",
         "UID:1@grid.example",
         "DTSTAMP:20261108T120000Z",
@@ -103,6 +105,43 @@ describe("a calendar feed, line by line", () => {
         url: "https://grid.example/r",
       }),
     ).toContain("SUMMARY:Call\r\nURL:https://grid.example/r\r\nEND:VEVENT");
+  });
+
+  it("says where an event is and what it is about, and neither where it has none", () => {
+    const start = { date: "2026-02-28" };
+    const said = feed(
+      {
+        uid: "1",
+        summary: "Visit",
+        start,
+        location: "12, High Street",
+        place: { latitude: 48.8566, longitude: -2.3522 },
+        description: "Client: Ada; Sons\nRoom: 3",
+      },
+      { uid: "2", summary: "Call", start, location: "", description: "" },
+    );
+    expect(said).toContain(
+      [
+        "SUMMARY:Visit",
+        "LOCATION:12\\, High Street",
+        "GEO:48.8566;-2.3522",
+        "DESCRIPTION:Client: Ada\\; Sons\\nRoom: 3",
+        "END:VEVENT",
+      ].join("\r\n"),
+    );
+    expect(said).toContain("SUMMARY:Call\r\nEND:VEVENT");
+  });
+
+  it("counts the octets of a character of each length, and cuts none in two", () => {
+    for (const char of ["x", "é", "€", "🚲"]) {
+      const lines = foldICalLine(char.repeat(80)).split("\r\n");
+      for (const line of lines.slice(0, -1)) {
+        const room = 75 - Buffer.byteLength(line, "utf8");
+        expect(room).toBeGreaterThanOrEqual(0);
+        expect(room).toBeLessThan(Buffer.byteLength(char, "utf8"));
+      }
+      expect(lines.join("").replaceAll(" ", "")).toBe(char.repeat(80));
+    }
   });
 
   it("folds a line past 75 octets, then each next one past 74 after its space", () => {

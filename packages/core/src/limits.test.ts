@@ -32,6 +32,8 @@ describe("the catalogue of limits", () => {
       "application.address_characters": 500,
       "feed.past_days": 183,
       "feed.future_days": 731,
+      "feed.fields": 10,
+      "feed.value_chars": 500,
       "retention.staged_snapshot_seconds": 1800,
       "retention.queued_snapshot_seconds": 7200,
       "usage.active_days": 30,

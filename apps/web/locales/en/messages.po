@@ -9148,6 +9148,10 @@ msgstr "Fields"
 msgid "Fields a view keeps in place"
 msgstr "Fields a view keeps in place"
 
+#: components/admin/limits-tab.tsx
+msgid "Fields an event of a calendar feed tells"
+msgstr "Fields an event of a calendar feed tells"
+
 #: lib/errors.ts
 msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Fields are kept in this side schema: it cannot change while they exist"
@@ -9191,6 +9195,10 @@ msgstr "Fields that choose linked rows by it: {names}"
 #: lib/snapshot-report.ts
 msgid "Fields the copy does not have: {fields}"
 msgstr "Fields the copy does not have: {fields}"
+
+#: components/views/calendar-feed.tsx
+msgid "Fields told in each event, {most} at most"
+msgstr "Fields told in each event, {most} at most"
 
 #: components/table/automation-figure.tsx
 msgid "Figure"
@@ -15508,6 +15516,7 @@ msgstr "Pivot table"
 
 #: components/fields/field-meta.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-feed.tsx
 #: components/views/map-view.tsx
 msgid "Place"
 msgstr "Place"
@@ -24235,6 +24244,10 @@ msgstr "What is used is counted over this minute and the one before."
 #: components/admin/rights-at.tsx
 msgid "What it gave then is no longer on the trail."
 msgstr "What it gave then is no longer on the trail."
+
+#: components/admin/limits-tab.tsx
+msgid "What it tells of each of them"
+msgstr "What it tells of each of them"
 
 #: components/table/automation-runs.tsx
 msgid "What its scripts logged"

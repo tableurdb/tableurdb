@@ -4,6 +4,7 @@
 import {
   AppError,
   buildReadRows,
+  columnNameSchema,
   createWebhookInputSchema,
   deleteWebhookInputSchema,
   embedOriginsInputSchema,
@@ -84,6 +85,8 @@ import {
 import { asking } from "./init.js";
 import {
   calendarFeedOf,
+  changeCalendarFeed,
+  MAX_SAID,
   renewCalendarFeed,
   revokeCalendarFeed,
 } from "../data/calendar-feeds.js";
@@ -442,6 +445,33 @@ export const catalogSharingProcedures = {
         );
         const token = await renewCalendarFeed(ctx.db, user.id, view.id);
         return { url: `${ctx.env.PUBLIC_URL}/ical/${token}.ics` };
+      }),
+    ),
+  /** What the person's feed says of each row; its address stays. */
+  changeCalendarFeed: asking({ asks: ["data.export"] })
+    .input(
+      z.object({
+        viewId: z.uuid(),
+        place: columnNameSchema.nullable().optional(),
+        says: z.array(columnNameSchema).max(MAX_SAID).optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const view = await loadView(ctx.db, input.viewId);
+        const { user } = await tableAccess(
+          ctx,
+          actor,
+          view.tableId,
+          "data.export",
+          "unknown_view",
+        );
+        await changeCalendarFeed(ctx.db, user.id, view.id, {
+          place: input.place,
+          says: input.says,
+        });
+        return { ok: true as const };
       }),
     ),
   revokeCalendarFeed: asking({ asks: ["data.export"] })

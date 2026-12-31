@@ -221,18 +221,19 @@ takes them. A row without a date is on no day:
 the bar of a calendar and of a timeline counts those, and lists them beside
 the days. Drop one on a day to give it that date. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary
-one. A calendar view can give you a private address that a calendar
-application reads. "Group", in the bar of a grid or a gallery, puts its rows
-under a header for each value of a field, folded and unfolded by a click.
-"+" in a header adds a row to its group, and a row dropped on the header, or
-beside a row of the group, joins it: its fields take the group's values. The
-figure chosen under a field of a grid, on its last line, is told of each
-group too. "Columns by", in the bar of a kanban, says which field makes its
-columns: a single select, a person, or a link to one row. By a person,
-everyone of the base has a column, and a card dropped in one is theirs; by a
-link, each row your cards are linked to has one. A kanban draws 200 columns,
-those that hold cards first. "Figures" puts a sum, an average or a count at
-the head of each column, of all its rows.
+one. "Subscribe" gives you a private address that a calendar application
+reads. Each event says the name and the dates of its row; choose there the
+field that says where it is, and those told in its description. "Group", in
+the bar of a grid or a gallery, puts its rows under a header for each value of
+a field, folded and unfolded by a click. "+" in a header adds a row to its
+group, and a row dropped on the header, or beside a row of the group, joins
+it: its fields take the group's values. The figure chosen under a field of a
+grid, on its last line, is told of each group too. "Columns by", in the bar of
+a kanban, says which field makes its columns: a single select, a person, or a
+link to one row. By a person, everyone of the base has a column, and a card
+dropped in one is theirs; by a link, each row your cards are linked to has
+one. A kanban draws 200 columns, those that hold cards first. "Figures" puts a
+sum, an average or a count at the head of each column, of all its rows.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,

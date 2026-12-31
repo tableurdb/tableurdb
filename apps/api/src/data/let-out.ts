@@ -108,7 +108,15 @@ async function viewsLetOut(
   if (views.length === 0) return [];
   const opened = await db
     .selectFrom("delegatedAccesses as a")
-    .select(["a.viewId", "a.kind", "a.recordId", "a.knownFields", "a.dayField"])
+    .select([
+      "a.viewId",
+      "a.kind",
+      "a.recordId",
+      "a.knownFields",
+      "a.dayField",
+      "a.placeField",
+      "a.saidFields",
+    ])
     .where(
       "a.viewId",
       "in",
@@ -167,12 +175,14 @@ async function viewsLetOut(
         answered: (field) => form && asks(field),
         written: form && (links.length > 0 || view.made),
         // One keeps the day it told last, by which it goes on; one of before
-        // that was kept takes it once read.
+        // that was kept takes it once read. It says what its person chose too.
         fed: ({ id, name }) =>
           feeds.some(
-            ({ dayField }) =>
+            ({ dayField, placeField, saidFields }) =>
               dated.includes(name) ||
               dayField === id ||
+              placeField === id ||
+              saidFields?.includes(id) ||
               (dayField === null && startColumn === undefined),
           ),
       },

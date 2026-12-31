@@ -9148,6 +9148,10 @@ msgstr "Felder"
 msgid "Fields a view keeps in place"
 msgstr "Felder, die eine Ansicht fixiert"
 
+#: components/admin/limits-tab.tsx
+msgid "Fields an event of a calendar feed tells"
+msgstr "Felder, die ein Termin eines Kalender-Feeds nennt"
+
 #: lib/errors.ts
 msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Felder werden in diesem Nebenschema gespeichert: Es kann nicht geändert werden, solange sie existieren"
@@ -9191,6 +9195,10 @@ msgstr "Felder, die verknüpfte Zeilen danach auswählen: {names}"
 #: lib/snapshot-report.ts
 msgid "Fields the copy does not have: {fields}"
 msgstr "Felder, die der Kopie fehlen: {fields}"
+
+#: components/views/calendar-feed.tsx
+msgid "Fields told in each event, {most} at most"
+msgstr "In jedem Termin genannte Felder, höchstens {most}"
 
 #: components/table/automation-figure.tsx
 msgid "Figure"
@@ -15508,6 +15516,7 @@ msgstr "Pivot-Tabelle"
 
 #: components/fields/field-meta.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-feed.tsx
 #: components/views/map-view.tsx
 msgid "Place"
 msgstr "Ort"
@@ -24235,6 +24244,10 @@ msgstr "Der Verbrauch wird über diese und die vorige Minute gezählt."
 #: components/admin/rights-at.tsx
 msgid "What it gave then is no longer on the trail."
 msgstr "Was sie damals gab, steht nicht mehr im Protokoll."
+
+#: components/admin/limits-tab.tsx
+msgid "What it tells of each of them"
+msgstr "Was er von jedem davon nennt"
 
 #: components/table/automation-runs.tsx
 msgid "What its scripts logged"

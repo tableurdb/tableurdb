@@ -645,6 +645,9 @@ export const LIMITS = {
   "application.address_characters": fixed("characters", 500, "request"),
   "feed.past_days": fixed("days", 183, "view"),
   "feed.future_days": fixed("days", 731, "view"),
+  // What an event of a calendar feed says besides its days and its name.
+  "feed.fields": fixed("items", 10, "view"),
+  "feed.value_chars": fixed("characters", 500, "view"),
   "retention.staged_snapshot_seconds": fixed("seconds", 1800, "request"),
   "retention.queued_snapshot_seconds": fixed("seconds", 7200, "request"),
   "usage.active_days": fixed("days", 30, "view", "code", "display"),

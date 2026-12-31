@@ -1103,7 +1103,9 @@ Whoever a rule keeps from part of a table changes none of its fields (ADR
 with, and tells nothing once that field is gone: name the day in the view, or
 renew the feed's address. While somebody else subscribes to a calendar, only
 someone who sees the whole table and may export it changes its filter, its
-dates and its title, or brings it back from the trash (`view_fed`). An
+dates and its title, or brings it back from the trash (`view_fed`). The place
+and the fields an event says besides are chosen with the address, by whoever
+has it, among those they may export: each change is on the trail. An
 automation runs as whoever last saved it, and a webhook sends as whoever last
 said what it sends (its events, filter, fields and values): each then takes out
 what that person may, and pauses when they may not.
