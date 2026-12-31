@@ -28,6 +28,8 @@ first.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
   last day to another day or, by the week and by the day, its lower edge down the hours, by
   the quarter. A row without an end is given one so.
+- **A timeline scrolls under a bar carried to its edge:** to days out of sight, and down
+  to a group further away.
 - **A row goes back to those without a date:** with their list open beside a calendar or a
   timeline, a row carried onto it loses the dates that placed it. "Undo" puts it back.
 - **A row that only ends is on that day:** an order known by its delivery, a task by its

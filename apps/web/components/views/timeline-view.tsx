@@ -1,6 +1,12 @@
 import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
 import { cn, Loading, SkeletonRows, Tooltip } from "@tableurdb/ui";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useRowDrop } from "../../lib/drag";
 import { intlLocale } from "../../lib/format";
 import { useWhen } from "../../lib/i18n";
@@ -63,6 +69,7 @@ import {
   laneAt,
 } from "./timeline-groups";
 import { LoadFailed } from "../shell/load-failed";
+import { type PointerPlace, useEdgeScroll } from "./edge-scroll";
 import { useToday } from "./use-clock";
 import { useEarlierRows } from "./use-earlier-rows";
 import {
@@ -264,14 +271,14 @@ export function TimelineView(
                 onPlace={undated.open && written ? place : undefined}
                 beside={{
                   takes: offDays,
-                  holds: ({ clientX, clientY }) => {
+                  holds: ({ x, y }) => {
                     const list = listRef.current?.getBoundingClientRect();
                     return (
                       list !== undefined &&
-                      clientX >= list.left &&
-                      clientX <= list.right &&
-                      clientY >= list.top &&
-                      clientY <= list.bottom
+                      x >= list.left &&
+                      x <= list.right &&
+                      y >= list.top &&
+                      y <= list.bottom
                     );
                   },
                   onOver: setOverList,
@@ -319,7 +326,7 @@ type Beside = {
   /** What it writes to leave them; null for one that stays. */
   takes: (row: RowItem) => Record<string, null> | null;
   /** Whether a pointer is over the list. */
-  holds: (at: { clientX: number; clientY: number }) => boolean;
+  holds: (at: PointerPlace) => boolean;
   onOver: (over: boolean) => void;
   onTake: (row: RowItem, values: Record<string, null>) => Promise<void>;
 };
@@ -420,10 +427,18 @@ function TimelineLines(
     focus: props.focus,
   });
   const { perDay, min, max, width } = panes;
+  const lineOf = (place: number) => (grouped ? lineOfRow(items, place) : place);
+  // The row whose bar a pointer holds: its line may scroll out of sight, and
+  // is another once rows above it come or go.
+  const [heldRow, setHeldRow] = useState<string | null>(null);
   // Every row of the period has its line, read as it comes into view.
   const { lines, height, bring } = useLinesInSight(
     panes.axis.ref,
     grouped ? items.length : props.total,
+    () => {
+      const at = heldRow === null ? undefined : props.indexOfRow?.(heldRow);
+      return at === undefined ? undefined : lineOf(at);
+    },
   );
   // The day a row carried from the list beside would take.
   const when = useWhen();
@@ -455,7 +470,7 @@ function TimelineLines(
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
   useOpenRowInView(props.indexOfRow, (place) => {
-    bring(grouped ? lineOfRow(items, place) : place);
+    bring(lineOf(place));
   });
   const foldedAt = (line: number): GroupLine | undefined => {
     const item = itemAt(line);
@@ -653,6 +668,9 @@ function TimelineLines(
                     onOpen={() => table.openRecord(row.id)}
                     drag={dragOf(row)}
                     line={line.index}
+                    pane={panes.axis.ref}
+                    sheet={sheetRef}
+                    onHold={(held) => setHeldRow(held ? row.id : null)}
                     lanes={
                       changesGroup(row)
                         ? {
@@ -707,7 +725,8 @@ function TimelineLines(
 /** Where a pointer took a bar, and how far it went. */
 type Held = {
   grip: BarGrip;
-  /** Where the pointer was pressed, in the page's pixels. */
+  /** Where the pointer was pressed: on the page, then on the sheet. */
+  pressed: PointerPlace;
   from: number;
   fromY: number;
   days: number;
@@ -746,6 +765,11 @@ function Bar(props: {
   drag: { start: BarField; end: BarField | undefined } | undefined;
   /** The line it is drawn on, from the first. */
   line: number;
+  /** What scrolls when it is carried to an edge, and the sheet it is on. */
+  pane: RefObject<HTMLElement | null>;
+  sheet: RefObject<HTMLElement | null>;
+  /** It is held, or let go of. */
+  onHold: (held: boolean) => void;
   /** The groups it may be carried to; unset when it stays in its own. */
   lanes:
     | {
@@ -778,9 +802,55 @@ function Bar(props: {
   const leave = useEffectEvent(() => {
     props.lanes?.onOver(null);
     props.beside.onOver(false);
+    props.onHold(false);
   });
   const holding = held !== null;
   useEffect(() => (holding ? () => leave() : undefined), [holding]);
+  // Where the pointer that holds it was last, for a sheet that scrolls.
+  const pointer = useRef<PointerPlace>({ x: 0, y: 0 });
+  /** How far what is held went on the sheet, and what it is over. */
+  function follow() {
+    const sheet = props.sheet.current?.getBoundingClientRect();
+    if (!held || !sheet) return;
+    const at = pointer.current;
+    const pixels = at.x - sheet.left - held.from;
+    const off = held.grip === "move" && props.beside.holds(at);
+    const lanes = held.grip === "move" && !off ? props.lanes : undefined;
+    const down = lanes ? at.y - sheet.top - held.fromY : 0;
+    const moved =
+      held.moved ||
+      off ||
+      Math.max(Math.abs(pixels), Math.abs(down)) >= DRAG_THRESHOLD;
+    const lane = (moved && lanes?.under(at.y)) || null;
+    const daysOf = lane ? carriedDays : draggedDays;
+    // Off the axis, it is drawn where it was.
+    const days = moved && !off ? daysOf(pixels, props.perDay) : 0;
+    if (
+      moved !== held.moved ||
+      off !== held.off ||
+      days !== held.days ||
+      down !== held.down
+    ) {
+      props.lanes?.onOver(lane);
+      props.beside.onOver(off && props.off !== null);
+      setHeld({ ...held, moved, off, days, down, lane });
+    }
+  }
+  useEdgeScroll({
+    pane: props.pane,
+    sheet: props.sheet,
+    head: HEADER,
+    holding,
+    at: () =>
+      held?.moved && !held.off
+        ? {
+            ...pointer.current,
+            pressed: held.pressed,
+            down: held.grip === "move" && props.lanes !== undefined,
+          }
+        : null,
+    onScrolled: follow,
+  });
   const valueOf = (name: string): string | null => {
     const value = props.row[name as keyof RowItem];
     return typeof value === "string" ? value : null;
@@ -801,8 +871,9 @@ function Bar(props: {
   const shown = { ...props.row, ...(saving?.values ?? moving ?? {}) };
   const span = barSpan(shown, props.start, props.end);
   if (!span) return null;
-  // A bar that crosses an edge of the period is cut there, square.
-  const place = barPlace(span, props);
+  // A bar that crosses an edge of the period is cut there, square. One in hand
+  // is drawn past it too: gone, it would not hear that it is let go of.
+  const place = barPlace(span, props, holding);
   if (!place) return null;
   const { width, cutBefore, cutAfter } = place;
   // Its edges are taken by a grip of their own, when both dates move and
@@ -863,10 +934,14 @@ function Bar(props: {
           )?.dataset.grip;
           event.currentTarget.setPointerCapture(event.pointerId);
           const names = [props.drag.start.name, props.drag.end?.name];
+          const sheet = props.sheet.current?.getBoundingClientRect();
+          pointer.current = { x: event.clientX, y: event.clientY };
+          props.onHold(true);
           setHeld({
             grip: grip === "start" || grip === "end" ? grip : "move",
-            from: event.clientX,
-            fromY: event.clientY,
+            pressed: pointer.current,
+            from: event.clientX - (sheet?.left ?? 0),
+            fromY: event.clientY - (sheet?.top ?? 0),
             days: 0,
             down: 0,
             lane: null,
@@ -878,29 +953,8 @@ function Bar(props: {
           });
         }}
         onPointerMove={(event) => {
-          if (!held) return;
-          const pixels = event.clientX - held.from;
-          const off = held.grip === "move" && props.beside.holds(event);
-          const lanes = held.grip === "move" && !off ? props.lanes : undefined;
-          const down = lanes ? event.clientY - held.fromY : 0;
-          const moved =
-            held.moved ||
-            off ||
-            Math.max(Math.abs(pixels), Math.abs(down)) >= DRAG_THRESHOLD;
-          const lane = (moved && lanes?.under(event.clientY)) || null;
-          const daysOf = lane ? carriedDays : draggedDays;
-          // Off the axis, it is drawn where it was.
-          const days = moved && !off ? daysOf(pixels, props.perDay) : 0;
-          if (
-            moved !== held.moved ||
-            off !== held.off ||
-            days !== held.days ||
-            down !== held.down
-          ) {
-            props.lanes?.onOver(lane);
-            props.beside.onOver(off && props.off !== null);
-            setHeld({ ...held, moved, off, days, down, lane });
-          }
+          pointer.current = { x: event.clientX, y: event.clientY };
+          follow();
         }}
         onPointerUp={release}
         onPointerCancel={() => setHeld(null)}

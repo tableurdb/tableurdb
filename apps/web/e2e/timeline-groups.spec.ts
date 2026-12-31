@@ -308,3 +308,209 @@ test("a timeline draws its rows group by group, and a bar goes from one to anoth
   await expect(header("16/11/2026 1")).toBeVisible();
   await expect(header("17/11/2026 2")).toBeVisible();
 });
+
+/** A timeline of more rows than fit, the last of them in a group of its own. */
+async function longSeason(page: Page, name: string) {
+  await signUpWithTable(page, name);
+  const tableId = tableIdOf(page);
+  for (const name of ["start", "due"]) {
+    await send(page, "catalog.addColumn", { tableId, name, fieldType: "date" });
+  }
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      ...Array.from({ length: 45 }, (_, index) => ({
+        name: `Row ${String(index + 1)}`,
+        status: "To do",
+        start: "2026-11-16",
+        due: "2026-11-18",
+      })),
+      { name: "Last", status: "Done", start: "2026-11-02", due: "2026-11-03" },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Season",
+    viewType: "timeline",
+    config: {
+      startColumn: "start",
+      endColumn: "due",
+      timelineScale: "day",
+      groupBy: [{ column: "status", direction: "asc" }],
+    },
+  });
+  await page.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await page.reload();
+  await page.getByRole("link", { name: "Season" }).click();
+  const main = page.getByRole("main");
+  const bar = (name: string) =>
+    main.getByRole("button", { name, exact: true }).nth(1);
+  await expect(bar("Row 1")).toBeInViewport();
+  /** What a bar scrolls with: how far it is, and its edges; `to`, sent there. */
+  const axis = (name: string, to: { top?: number; left?: number } = {}) =>
+    bar(name).evaluate((element, to) => {
+      let pane = element.parentElement;
+      while (pane && getComputedStyle(pane).overflowX !== "auto") {
+        pane = pane.parentElement;
+      }
+      if (!pane) throw new Error("nothing scrolls");
+      pane.scrollTo(to);
+      const { left, bottom } = pane.getBoundingClientRect();
+      return {
+        left,
+        bottom,
+        across: pane.scrollLeft,
+        down: pane.scrollTop,
+      };
+    }, to);
+  const at = async (name: string) => {
+    const box = await bar(name).boundingBox();
+    if (!box) throw new Error("no bar");
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  /** Lets the page draw for longer than a pointer waits at an edge. */
+  const drawn = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) => {
+          let left = 40;
+          const next = () => {
+            left -= 1;
+            if (left > 0) requestAnimationFrame(next);
+            else done(0);
+          };
+          next();
+        }),
+    );
+  return { tableId, ids, main, bar, axis, at, drawn };
+}
+
+// A bar held at an edge of the axis: what is further comes under it, days
+// and groups alike, without the pointer moving.
+test("a timeline scrolls under a bar carried to its edge", async ({ page }) => {
+  const { main, bar, axis, at, drawn } = await longSeason(page, "Edge Carrier");
+  const panel = page.getByRole("complementary", { name: "Row details" });
+
+  // Taken near the lower edge and carried level, it goes to other days alone.
+  const before = await axis("Row 1");
+  const top = await at("Row 1");
+  const lowest = 1 + Math.floor((before.bottom - 6 - top.y) / 36);
+  let from = await at(`Row ${String(lowest)}`);
+  expect(before.bottom - from.y).toBeLessThan(40);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 80, from.y + 5, { steps: 8 });
+  await drawn();
+  expect((await axis("Row 1")).down).toBe(0);
+  await expect(
+    main.getByText("18/11/2026 – 20/11/2026", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+
+  // Held at the left edge, a bar goes to the month's first day, which was
+  // out of sight, and stays under the pointer.
+  expect(before.across).toBeGreaterThan(80);
+  from = await at("Row 1");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(before.left + 4, from.y, { steps: 10 });
+  await expect.poll(async () => (await axis("Row 1")).across).toBe(0);
+  // Only sideways: the pointer is far from the last line.
+  expect((await axis("Row 1")).down).toBe(0);
+  await expect(
+    main.getByText("31/10/2026 – 02/11/2026", { exact: true }),
+  ).toBeVisible();
+  // Escape puts it back, and the axis stops there.
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.mouse.move(from.x, from.y);
+  await expect(panel).toHaveCount(0);
+
+  // Held at the lower edge, it reaches the last group, its own line scrolled
+  // away since.
+  from = await at("Row 2");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, before.bottom - 4, { steps: 10 });
+  const last = bar("Last");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("button", { name: "Row 5" })).toHaveCount(0);
+  // It stops there: the bar held over the end adds nothing to scroll to.
+  const end = await last.boundingBox();
+  await drawn();
+  expect(await last.boundingBox()).toEqual(end);
+  await page.mouse.move(from.x, (end?.y ?? 0) + 10, { steps: 6 });
+  await expect(main.locator("[data-lane]")).toHaveCount(2);
+  await page.mouse.up();
+  await expect(main.getByRole("button", { name: "Done 2" })).toBeVisible();
+  await expect(bar("Row 2")).toBeInViewport({ ratio: 1 });
+});
+
+// What a pointer holds is drawn until it is let go of: gone from the page,
+// nothing would hear that, and the axis would scroll for ever.
+test("a timeline's bar stays in hand past the period, and while rows come and go", async ({
+  page,
+}) => {
+  const { tableId, ids, main, bar, axis, at, drawn } = await longSeason(
+    page,
+    "Bar Holder",
+  );
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+
+  // Past the first day by more than its length, it waits at that edge.
+  const { left, bottom } = await axis("Row 1");
+  let from = await at("Row 1");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(left + 4, from.y, { steps: 10 });
+  await expect.poll(async () => (await axis("Row 1")).across).toBe(0);
+  await page.mouse.move(left - 156, from.y, { steps: 6 });
+  await expect(
+    main.getByText("27/10/2026 – 29/10/2026", { exact: true }),
+  ).toBeVisible();
+  expect((await bar("Row 1").boundingBox())?.x).toBeCloseTo(left, 0);
+  // Let go of there, it is on those days, and the axis is free.
+  await page.mouse.up();
+  await expect(bar("Row 1")).toHaveCount(0);
+  await bar("Row 2").evaluate((it) => it.scrollIntoView({ inline: "center" }));
+  const free = (await axis("Row 2")).across;
+  expect(free).toBeGreaterThan(0);
+  await drawn();
+  expect((await axis("Row 2")).across).toBe(free);
+  await undo.click();
+  await expect(bar("Row 1")).toBeVisible();
+
+  // Someone deletes a row above the last one, held: it moves up a line.
+  await axis("Row 2", { top: 10_000, left: 0 });
+  await expect(bar("Last")).toBeInViewport({ ratio: 1 });
+  from = await at("Last");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+  const remove = (row: number) =>
+    send(page, "rows.deleteMany", { tableId, rowIds: [ids[row - 1]] });
+  await remove(45);
+  await expect(main.getByRole("button", { name: "Row 45" })).toHaveCount(0);
+  await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+  await expect(
+    main.getByText("03/11/2026 – 04/11/2026", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+
+  // One whose own line is out of sight is followed there too.
+  await axis("Last", { top: 0 });
+  from = await at("Row 2");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, bottom - 4, { steps: 10 });
+  await expect(bar("Last")).toBeInViewport({ ratio: 1 });
+  const read = page.waitForResponse((it) => it.url().includes("rows.read"));
+  await remove(1);
+  await read;
+  const end = await bar("Last").boundingBox();
+  await page.mouse.move(from.x, (end?.y ?? 0) + 10, { steps: 6 });
+  await page.mouse.up();
+  await expect(main.getByRole("button", { name: "Done 2" })).toBeVisible();
+});
