@@ -19,6 +19,13 @@ first.
 - **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
   days, wider, and says how many rows are on a weekend alone, so that none is lost from
   sight. Its link does the same, and its visitor may show them.
+- **A kanban's cards show a picture:** "Cover" names the field of files it is of, as in a
+  gallery. A row without a picture keeps a short card.
+- **Cards are typed one after the other in a kanban's column:** "Add a card" asks for the
+  title, Enter adds it and waits for the next. "Add and open" opens its row, as "Add a
+  card" did; so it still does where a new row has other fields to fill. One that the view
+  leaves out, by its filter or by what is searched, is said to be added, and opened from
+  there.
 - **A kanban's card is sent to another column from its menu,** "⋯" beside its handle: any
   column that takes it, those off the screen and the empty ones a view hides included, or
   by its steps on a kanban by state; or to the top or the bottom of its own. By a finger,

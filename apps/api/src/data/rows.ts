@@ -491,22 +491,23 @@ export async function* idsInOrder(
 }
 
 /**
- * How many rows a read gives before one of them, or null: the read does not
- * keep it, or finding out would take longer than a scroll waits. It numbers
- * every row, which a client's database is not asked of a large table: one of
- * unknown size (a view, a table never analyzed) is counted first.
+ * How many rows a read gives before one of them, or null where it does not
+ * keep it. Undefined when that is not known: finding out would take longer
+ * than a scroll waits. It numbers every row, which a client's database is not
+ * asked of a large table: one of unknown size (a view, a table never
+ * analyzed) is counted first.
  */
 export async function rowPlace(
   db: Database,
   engine: EngineCatalog,
   spec: ReadSpec,
   rowId: string,
-): Promise<number | null> {
+): Promise<number | null | undefined> {
   const { external } = engine.table;
   const live = external !== undefined && !external.synced;
   try {
     const estimate = live ? await estimateRows(db, engine) : null;
-    if (estimate !== null && estimate > COUNTED_UP_TO) return null;
+    if (estimate !== null && estimate > COUNTED_UP_TO) return undefined;
     const kept = external
       ? await applyControlPlaneReadSpec(
           db,
@@ -523,7 +524,7 @@ export async function rowPlace(
         async (run) => {
           if (live && estimate === null) {
             const [all] = await run(buildCountRows(guarded, kept));
-            if (Number(all?.total ?? 0) > COUNTED_UP_TO) return null;
+            if (Number(all?.total ?? 0) > COUNTED_UP_TO) return undefined;
           }
           const [row] = await run(buildRowPlace(guarded, kept, rowId));
           const before = row?.before ?? null;
@@ -533,7 +534,7 @@ export async function rowPlace(
       ),
     );
   } catch (error) {
-    if (ranOutOfTime(error)) return null;
+    if (ranOutOfTime(error)) return undefined;
     throw error;
   }
 }

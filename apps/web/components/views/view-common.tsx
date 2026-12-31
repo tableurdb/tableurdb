@@ -23,7 +23,7 @@ import type { DrawnOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
 import type { ViewPatch } from "../table/view-toolbar";
-import type { Groups, RowsQuery } from "../grid/use-rows";
+import type { Groups, RowsQuery, RowsState } from "../grid/use-rows";
 import { useLingui } from "@lingui/react/macro";
 
 /**
@@ -44,6 +44,8 @@ export type ViewProps = {
   rowAt: (index: number) => RowItem | undefined;
   /** The place of a row, once its page is read. */
   indexOfRow?: (rowId: string) => number | undefined;
+  /** The same, asked of the server where no page holds the row. */
+  findPlace?: RowsState["placeOf"];
   /** Reads the pages that hold these places, if not read yet. */
   ensure: (start: number, end: number) => void;
   /** The same, and says when they are there. */
@@ -64,6 +66,16 @@ export type ViewProps = {
   canDesign?: boolean;
   onPatch: (patch: ViewPatch) => void;
   onCreate: (values: Record<string, unknown>) => Promise<string | undefined>;
+  /**
+   * Adds a row at once, with no dialog that has it filled first: for a view
+   * that has asked for what the row needs (`needed`). Unset where a new row
+   * is checked as a whole.
+   */
+  onAddFilled?: (
+    values: Record<string, unknown>,
+  ) => Promise<string | undefined>;
+  /** The fields a new row has to hold something in. */
+  needed?: readonly string[];
   /**
    * Rows per value of the field a view groups by, counted by the database:
    * a view shows at most a page of rows, the counts are of them all.
@@ -128,7 +140,7 @@ export function ViewSetupPrompt({
 }
 
 /** The field a card or a row is named by: `titleColumn`, else the primary. */
-function titleField(
+export function titleField(
   columns: readonly CatalogColumn[],
   titleColumn: string | undefined,
 ): CatalogColumn | undefined {

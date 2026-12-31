@@ -491,7 +491,10 @@ export const rowsRouter = t.router({
         };
       }),
     ),
-  /** Where a row stands among those a read gives, to scroll to it. */
+  /**
+   * Where a row stands among those a read gives, to scroll to it: none for
+   * one it leaves out, nor where that is not `known`.
+   */
   place: asking({ asks: ["rows.read"], also: ["data.export"] })
     .input(rowPlaceInputSchema)
     .query(({ ctx, input }) =>
@@ -499,16 +502,17 @@ export const rowsRouter = t.router({
         const access = await guardTableRows(ctx, input.tableId);
         const { engine } = await engineFor(ctx, access);
         if (!engine.table.external && !UUID.test(input.rowId)) {
-          return { before: null };
+          return { before: null, known: true };
         }
         let spec: ReadSpec;
         try {
           spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
-          return { before: null };
+          return { before: null, known: false };
         }
-        return { before: await rowPlace(ctx.db, engine, spec, input.rowId) };
+        const before = await rowPlace(ctx.db, engine, spec, input.rowId);
+        return { before: before ?? null, known: before !== undefined };
       }),
     ),
   aggregate: asking({ asks: ["rows.read"], also: ["data.export"] })

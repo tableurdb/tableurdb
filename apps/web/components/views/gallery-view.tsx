@@ -3,23 +3,21 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useRowDrag, useRowPlaceDrop } from "../../lib/drag";
 import { formerPlace, type RowPlace } from "../../lib/row-place";
-import { attachmentList } from "../../lib/format";
 import { useKeptPlace } from "../../lib/kept-places";
 import { useNarrowScreen } from "../../lib/narrow-screen";
-import type { RowItem } from "../../lib/types";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
-import { cn, DragHandle, Select } from "@tableurdb/ui";
+import { cn, DragHandle } from "@tableurdb/ui";
+import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
 import { CardOpener } from "./card-opener";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
   cardColumns,
   CardFields,
   CardFieldsPicker,
-  ColumnPicker,
   TitlePicker,
   useRowTitle,
   useTitleFormat,
@@ -134,9 +132,6 @@ export function GalleryView(props: ViewProps) {
   const titleName = props.config.titleColumn;
   const title = useRowTitle(titleName);
   const titleFormat = useTitleFormat(titleName);
-  const attachments = props.allColumns.filter(
-    (column) => column.fieldType === "attachment",
-  );
   const cover = props.config.coverColumn;
   const exclude = cover ? [cover] : [];
   const fields = cardColumns(props.config, props.columns, exclude);
@@ -250,40 +245,11 @@ export function GalleryView(props: ViewProps) {
             columns={props.columns}
             onPatch={props.onPatch}
           />
-          {attachments.length > 0 ? (
-            <ColumnPicker
-              label={t`Cover`}
-              value={cover}
-              columns={attachments}
-              allowNone
-              onChange={(value) => props.onPatch({ coverColumn: value })}
-            />
-          ) : null}
-          {cover ? (
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              {t`Fit`}
-              <Select
-                className="h-7 w-28 text-xs"
-                value={
-                  props.config.coverFit === "contain" ? "contain" : "cover"
-                }
-                onChange={(event) =>
-                  props.onPatch({
-                    coverFit:
-                      event.target.value === "contain" ? "contain" : "cover",
-                  })
-                }
-              >
-                <option value="cover">
-                  {t({
-                    message: "Fill",
-                    context: "how a picture fits its card",
-                  })}
-                </option>
-                <option value="contain">{t`Contain`}</option>
-              </Select>
-            </label>
-          ) : null}
+          <CoverChoice
+            config={props.config}
+            columns={props.allColumns}
+            onPatch={props.onPatch}
+          />
           <CardFieldsPicker
             columns={props.columns}
             exclude={exclude}
@@ -366,10 +332,8 @@ export function GalleryView(props: ViewProps) {
                     </div>
                   );
                 }
-                const files = attachmentList(
-                  cover ? row[cover as keyof RowItem] : undefined,
-                );
-                const image = files.find((file) => file.thumb);
+                const files = coverFiles(row, cover);
+                const image = coverOf(files);
                 const tint = props.tintOf?.(row);
                 const locked = !rowLets(row, table.states, { fields: [] });
                 const current = table.openRowId === row.id;
@@ -393,15 +357,10 @@ export function GalleryView(props: ViewProps) {
                         {cover ? (
                           <div className="flex h-36 shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground">
                             {image ? (
-                              <img
-                                src={`/api/attachments/${image.key}/thumb`}
-                                alt={image.filename}
-                                loading="lazy"
-                                className={
-                                  props.config.coverFit === "contain"
-                                    ? "h-full w-full object-contain"
-                                    : "h-full w-full object-cover"
-                                }
+                              <CoverImage
+                                file={image}
+                                fit={props.config.coverFit}
+                                className="h-full"
                               />
                             ) : (
                               <>

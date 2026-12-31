@@ -39,7 +39,7 @@ export function CardMenu({ name, ...menu }: CardMenuProps & { name: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={t`Actions for ${{ name: name }}`}
-        className="absolute top-1.5 right-7 inline-flex h-6 w-6 items-center justify-center rounded bg-card text-muted-foreground opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-muted aria-expanded:opacity-100 pointer-coarse:opacity-100"
+        className="absolute top-1.5 right-7 group-data-pictured/card:top-[7.875rem] inline-flex h-6 w-6 items-center justify-center rounded bg-card text-muted-foreground opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-muted aria-expanded:opacity-100 pointer-coarse:opacity-100"
       >
         <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
       </DropdownMenuTrigger>

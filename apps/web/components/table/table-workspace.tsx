@@ -430,8 +430,10 @@ function OpenTable({
   // A row being added.
   // A client's table checks a new row as a whole, and a table with a
   // required field refuses an empty one: the row is filled first.
-  const fillFirst =
-    external !== null || allColumns.some((column) => mustBeAnswered(column));
+  const needed = allColumns
+    .filter((column) => mustBeAnswered(column))
+    .map(({ name }) => name);
+  const fillFirst = external !== null || needed.length > 0;
   const newRow = useNewRow({
     fillFirst,
     addRow,
@@ -647,6 +649,7 @@ function OpenTable({
     total: rows.total,
     rowAt: rows.rowAt,
     indexOfRow: rows.indexOfRow,
+    findPlace: rows.placeOf,
     ensure: rows.ensure,
     waitFor: rows.waitFor,
     readAgain: rows.readAgain,
@@ -664,6 +667,7 @@ function OpenTable({
       viewType === "form"
         ? (values: Record<string, unknown>) => addRow(values)
         : newRow.addOne,
+    ...(external === null ? { onAddFilled: addRow, needed } : {}),
     tintOf,
     ...(byHand ? { onMoveRows: moveRows } : {}),
     groups: rows.groups,
