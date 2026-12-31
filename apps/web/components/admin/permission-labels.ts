@@ -91,7 +91,7 @@ export function usePermissionFamilies(): ReadonlyArray<{
         {
           permission: "schema.manage",
           label: t`Tables and fields`,
-          hint: t`Tables, folders, fields, status circuits and locked views.`,
+          hint: t`Tables, folders, fields, status circuits and locked views, wherever no rule keeps part of the table from them.`,
         },
       ],
     },

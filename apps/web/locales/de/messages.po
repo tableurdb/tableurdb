@@ -1821,6 +1821,10 @@ msgstr "{name}: Ausführungen wurden verworfen, weil sie länger als {longest} g
 msgid "{name}'s account locked after failed sign-ins"
 msgstr "Konto von {name} nach fehlgeschlagenen Anmeldungen gesperrt"
 
+#: components/settings/table-rules-panel.tsx
+msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
+msgstr "Die Rolle von {name} erlaubt es, die Felder dieser Tabelle zu ändern: nicht, solange eine Regel dieser Person Zeilen, Felder oder Ansichten der Tabelle vorenthält."
+
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
 msgstr "{others, plural, one {Zeile {row}, „{value}“ und # weiterer: {reason}} other {Zeile {row}, „{value}“ und # weitere: {reason}}}"
@@ -2908,10 +2912,6 @@ msgstr "Eine öffentliche HTTPS-Adresse, die die Datei herunterlädt. Ein Freiga
 #: lib/errors.ts
 msgid "A public link or an automation shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
 msgstr "Ein öffentlicher Link oder eine Automatisierung zeigt diese Ansicht oder ein Dashboard ihrer Zeilen: Nur wer die ganze Tabelle und jene, deren Zeilen ihr Formular anbietet, sieht und öffentliche Links erstellen darf, kann ihren Filter, ihre ausgeblendeten Felder oder ihr Formular ändern"
-
-#: lib/errors.ts
-msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
-msgstr "Ein öffentlicher Link, ein Kalender-Feed, ein Webhook, eine Schaltfläche oder eine Automatisierung, die Werte nach außen sendet, filtert nach diesem Feld: Nur jemand, der diesen Filter ändern darf, ändert, wie das Feld berechnet wird"
 
 #: lib/errors.ts
 msgid "A quotation mark is opened in this file and never closed"
@@ -18955,6 +18955,14 @@ msgid "Someone else's automation sends these figures: only someone who sees all 
 msgstr "Die Automatisierung einer anderen Person versendet diese Zahlen: Nur wer alle Zeilen und Felder sieht, aus denen sie stammen, und sie exportieren darf, kann ändern, was sie zählen"
 
 #: lib/errors.ts
+msgid "Someone else's calendar feed reads this view: only someone who sees the whole table and may export it can change its filter, its dates or its titles"
+msgstr "Der Kalender-Feed einer anderen Person liest diese Ansicht: Nur wer die ganze Tabelle sieht und sie exportieren darf, kann ihren Filter, ihre Daten oder ihre Titel ändern"
+
+#: lib/errors.ts
+msgid "Someone else's public link, calendar feed, dashboard, webhook, button or automation shows this field or filters on it: only someone who reads all it would hold, and may share it, can change how it is worked out or bring it back"
+msgstr "Ein öffentlicher Link, ein Kalender-Feed, ein Dashboard, ein Webhook, eine Schaltfläche oder eine Automatisierung von jemand anderem zeigt dieses Feld oder filtert danach: Nur wer alles liest, was es enthalten würde, und es teilen darf, kann ändern, wie es berechnet wird, oder es wiederherstellen"
+
+#: lib/errors.ts
 msgid "Someone holds this role, or an invitation waits with it: give them another role first"
 msgstr "Jemand hat diese Rolle, oder eine Einladung damit steht aus: Vergeben Sie zuerst eine andere Rolle"
 
@@ -19670,8 +19678,8 @@ msgid "Tables you create, and the columns you add to them, are written in a sche
 msgstr "Tabellen, die Sie erstellen, und die Spalten, die Sie ihnen hinzufügen, werden in ein Schema dieser Quelle geschrieben. Mitglieder, Ansichten, Dashboards, Dateien und Verlauf bleiben in TableurDB."
 
 #: components/admin/permission-labels.ts
-msgid "Tables, folders, fields, status circuits and locked views."
-msgstr "Tabellen, Ordner, Felder, Statusabläufe und gesperrte Ansichten."
+msgid "Tables, folders, fields, status circuits and locked views, wherever no rule keeps part of the table from them."
+msgstr "Tabellen, Ordner, Felder, Statusabläufe und gesperrte Ansichten, wo keine Regel einen Teil der Tabelle vorenthält."
 
 #: components/admin/limits-tab.tsx
 #: components/shell/new-base-page.tsx
@@ -21078,6 +21086,10 @@ msgstr "Die Person kann sich wieder anmelden."
 msgid "The person, with a link sent by email"
 msgstr "Die Person, mit einem per E-Mail gesendeten Link"
 
+#: lib/errors.ts
+msgid "The primary field names this table's rows wherever they are linked: only someone who reads all of the field that would take its place, and may share it where someone else shares those names, can change it"
+msgstr "Das Primärfeld benennt die Zeilen dieser Tabelle überall, wo sie verknüpft sind: Nur wer das Feld, das an seine Stelle träte, ganz liest und es dort teilen darf, wo jemand anderes diese Namen teilt, kann es wechseln"
+
 #: components/table/automations-page.tsx
 msgid "The program that calls signs with the secret you gave: a library of Standard Webhooks does it, in most languages."
 msgstr "Das aufrufende Programm signiert mit dem Geheimnis, das Sie angegeben haben: Eine Bibliothek von Standard Webhooks erledigt das, in den meisten Sprachen."
@@ -22265,6 +22277,10 @@ msgstr "Dieses Formular hat bis zum {when} Antworten angenommen. Es ist geschlos
 #: lib/errors.ts
 msgid "This group is kept by the identity provider"
 msgstr "Diese Gruppe wird vom Identitätsanbieter geführt"
+
+#: components/settings/table-rules-panel.tsx
+msgid "This group's role lets its members change the fields of this table: not while a rule keeps rows, fields or views of it from them."
+msgstr "Die Rolle dieser Gruppe erlaubt es ihren Mitgliedern, die Felder dieser Tabelle zu ändern: nicht, solange eine Regel ihnen Zeilen, Felder oder Ansichten der Tabelle vorenthält."
 
 #: components/table/header-words.ts
 msgid "This header is already given above: keep one of the two."

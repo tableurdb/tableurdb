@@ -270,8 +270,8 @@ describe("what uses a field", () => {
     ).toBe("column_in_use_elsewhere");
   });
 
-  it("names a view, or a field, to no one it is kept from", async () => {
-    // Read from now on, but for one field; and Patients by one view alone.
+  it("names a field to no one it is kept from", async () => {
+    // Read from now on, but for one field.
     await giveOnTableOnly(db, ownerId, visits, keeperId, "viewer");
     const { setTableAcl, clearTableAcl } = owner.call().catalog;
     await setTableAcl({
@@ -281,18 +281,10 @@ describe("what uses a field", () => {
       // A rule on fields hides those it does not name.
       columns: [{ column: "patient", access: "read" }],
     });
-    await setTableAcl({
-      tableId: patients,
-      userId: keeperId,
-      rowFilter: null,
-      columns: [],
-      viewIds: [north],
-    });
     const ward = await uses(keeper, "ward");
-    expect(ward.views).toEqual([{ id: north, name: "North" }]);
     expect(ward.choosing.map(({ label }) => label)).toEqual(["Patient"]);
-    // The form, and the automation.
-    expect(ward.elsewhere).toBe(2);
+    // The automation.
+    expect(ward.elsewhere).toBe(1);
     expect(await uses(keeper, "remark")).toEqual({
       ...NONE,
       blockingElsewhere: 1,
@@ -304,14 +296,11 @@ describe("what uses a field", () => {
           .catalog.deleteColumn({ tableId: patients, name: "remark" }),
       ),
     ).toBe("column_in_use_elsewhere");
-    for (const tableId of [patients, visits]) {
-      await clearTableAcl({ tableId, userId: keeperId });
-    }
+    await clearTableAcl({ tableId: visits, userId: keeperId });
     expect((await uses(keeper, "remark")).blocking).toHaveLength(1);
-    expect((await uses(keeper, "ward")).views).toHaveLength(2);
   });
 
-  it("counts a view of a table its reader does not read", async () => {
+  it("counts a view of a table its reader does not read, or of one they may not open", async () => {
     const { catalog } = owner.call();
     const { id: stays } = await catalog.createTable({
       baseId,
@@ -346,6 +335,25 @@ describe("what uses a field", () => {
       views: [{ id: view.id, name: "Taken" }],
     });
     expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    // Read by one of its views alone.
+    const other = await catalog.createView({
+      tableId: stays,
+      name: "Open",
+      viewType: "grid",
+    });
+    await giveOnTableOnly(db, ownerId, stays, keeperId, "viewer");
+    const opens = (viewId: string) =>
+      catalog.setTableAcl({
+        tableId: stays,
+        userId: keeperId,
+        rowFilter: null,
+        columns: [],
+        viewIds: [viewId],
+      });
+    await opens(other.id);
+    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    await opens(view.id);
+    expect(await uses(keeper, name)).toEqual(await uses(owner, name));
   });
 
   it("leaves out someone else's own view, and a view in the trash", async () => {

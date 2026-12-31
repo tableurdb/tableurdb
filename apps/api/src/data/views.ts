@@ -3,8 +3,10 @@ import {
   applyViewConfigPatch,
   type Binding,
   buildReadRows,
+  describeColumns,
   effectiveTableRole,
   type EngineCatalog,
+  feedsOtherwise,
   formFields,
   keepUnreadable,
   keepUnseenParts,
@@ -15,6 +17,7 @@ import {
   pruneViewConfig,
   REMOVED_FIELD,
   roleGrants,
+  startField,
   takingOut,
   type Grant,
   type ViewConfig,
@@ -49,7 +52,9 @@ import {
 import {
   countedByOpenLink,
   countedForAnother,
+  fedToAnother,
   hasOpenLink,
+  keepFeedDay,
   makesRowLinksBy,
   offersRowsOf,
   openRowLinks,
@@ -486,6 +491,81 @@ function linksAsked(engine: EngineCatalog, config: ViewConfig): string[] {
   );
 }
 
+/**
+ * Refuses to choose what a view's links show, or have asked, to someone who
+ * could not make them. `offered`: the links a form comes to ask.
+ */
+async function assertMayLetOut(
+  db: Database,
+  author: ViewAuthor,
+  viewId: string,
+  config: ViewConfig,
+  offered: readonly string[],
+): Promise<void> {
+  const madeByRow = await makesRowLinksBy(db, viewId);
+  if (
+    (!(author.publishes && (await author.mayOffer(offered))) &&
+      (madeByRow ||
+        (await hasOpenLink(db, viewId)) ||
+        (await offersRowsOf(db, viewId)))) ||
+    (!author.completes() &&
+      (madeByRow ||
+        (await openRowLinks(db, viewId)) > 0 ||
+        // Whoever sent an answer reads there what its row now holds.
+        (config.form?.correctDays !== undefined &&
+          (await hasOpenLink(db, viewId)))))
+  ) {
+    throw new AppError("view_linked");
+  }
+}
+
+/**
+ * Refuses to bring back a view somebody else put in the trash to someone who
+ * could not let out what it shows, where that goes out again.
+ */
+export async function assertViewBackHeld(
+  db: Database,
+  engine: EngineCatalog,
+  author: ViewAuthor,
+  view: ViewRow,
+): Promise<void> {
+  if (view.deletedBy === author.userId) return;
+  const config = normalizeViewConfig(view.config, view.viewType);
+  await assertMayLetOut(
+    db,
+    author,
+    view.id,
+    config,
+    linksAsked(engine, config),
+  );
+  if (author.takesOut()) return;
+  if (await countedForAnother(db, view.id, author.userId)) {
+    throw new AppError("dashboard_sent");
+  }
+  if (await fedToAnother(db, view.id, author.userId)) {
+    throw new AppError("view_fed");
+  }
+}
+
+/** The fields of a table a view may be drawn by, of those someone sees. */
+export function drawnColumns(
+  engine: EngineCatalog,
+  sees: (name: string) => boolean,
+) {
+  return describeColumns(engine).flatMap((column) => {
+    const own = engine.table.columns.find(({ name }) => name === column.name);
+    return own && sees(own.name)
+      ? [
+          {
+            ...column,
+            id: own.id,
+            controlPlane: own.physical?.controlPlane === true,
+          },
+        ]
+      : [];
+  });
+}
+
 export async function updateView(
   db: Database,
   engine: EngineCatalog,
@@ -527,21 +607,7 @@ export async function updateView(
     const offered = linksAsked(engine, next).filter(
       (name) => !before.has(name),
     );
-    const madeByRow = await makesRowLinksBy(db, view.id);
-    if (
-      (!(author.publishes && (await author.mayOffer(offered))) &&
-        (madeByRow ||
-          (await hasOpenLink(db, view.id)) ||
-          (await offersRowsOf(db, view.id)))) ||
-      (!author.completes() &&
-        (madeByRow ||
-          (await openRowLinks(db, view.id)) > 0 ||
-          // Whoever sent an answer reads there what its row now holds.
-          (next.form?.correctDays !== undefined &&
-            (await hasOpenLink(db, view.id)))))
-    ) {
-      throw new AppError("view_linked");
-    }
+    await assertMayLetOut(db, author, view.id, next, offered);
     await assertMayChangeLimit(db, view.id, author.managesMembers);
   }
   // A view's link applies no search of its own: a dashboard's figures do,
@@ -554,12 +620,27 @@ export async function updateView(
   ) {
     throw new AppError("dashboard_sent");
   }
+  if (
+    feedsOtherwise(current, next) &&
+    !author.takesOut() &&
+    (await fedToAnother(db, view.id, userId))
+  ) {
+    throw new AppError("view_fed");
+  }
   if (searched && !author.publishes && (await countedByOpenLink(db, view.id))) {
     throw new AppError("view_linked");
   }
   // A condition on a field deleted for good stays until its filter is
   // saved without it: what else is saved meanwhile is still taken.
   assertViewConfig(engine, next, new Set([...trashed, REMOVED_FIELD]));
+  // Its feeds go on by the day its calendar is then drawn by.
+  const day =
+    next.startColumn === current.startColumn
+      ? undefined
+      : startField(
+          next,
+          drawnColumns(engine, (name) => !hidden.has(name)),
+        );
   const updated = await withAudit(
     db,
     { userId, tableId: view.tableId, source },
@@ -577,6 +658,7 @@ export async function updateView(
       if (input.config || input.patch) {
         await queueSortIndexes(tx, view.tableId);
       }
+      if (day) await keepFeedDay(tx, view.id, day.id);
       return row;
     },
   );

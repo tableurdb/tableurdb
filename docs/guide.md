@@ -322,6 +322,13 @@ of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members.
 
+Someone a rule keeps from part of a table, some rows, a field or some views,
+does not change its fields, even where their role gives **Tables and fields**:
+how a field is worked out decides what everyone reads. A rule that only keeps a
+field read-only counts too, as it hides the fields added after it. To have someone build a
+table without one of its fields, put that field in a table of its own, linked to
+this one, and hide it there.
+
 ## Share by a link
 
 A view, a form, or a whole base can also be opened by a link, with a

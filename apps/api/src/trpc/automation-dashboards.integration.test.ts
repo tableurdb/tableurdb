@@ -573,6 +573,13 @@ describe("an automation that reads a dashboard", () => {
     const dashboardId = await board("Open orders", [
       metric("Orders", { viewId, fn: "count_all" }),
     ]);
+    // A word looked for in the rows of one that is sent reads every field.
+    const { views } = await call().catalog.views({ tableId });
+    const searched = views.find((view) => view.name === "Counted")?.id ?? "";
+    await call().catalog.updateView({
+      viewId: searched,
+      patch: { search: null },
+    });
     await hold(["rows.read", "schema.manage"]);
     const define = (formulaSource: string) =>
       errorCode(

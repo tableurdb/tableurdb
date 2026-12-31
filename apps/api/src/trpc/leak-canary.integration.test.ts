@@ -1071,7 +1071,9 @@ describe("no way in gives a caller what is hidden from them", () => {
       }
     }
     expect([...new Set(leaks)]).toEqual([]);
-    expect(codes.get("catalog.previewConversion amount")).toBe("ok");
-    expect(codes.get("catalog.conversionOptions remark")).toBe("ok");
+    // The walk was theirs to make, but for the table's fields (ADR 0310).
+    expect(codes.get("automations.list amount")).toBe("ok");
+    expect(codes.get("catalog.webhooks amount")).toBe("ok");
+    expect(codes.get("catalog.previewConversion amount")).toBe("access_denied");
   }, 300_000);
 });

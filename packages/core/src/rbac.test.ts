@@ -4,6 +4,7 @@ import {
   callersPermissions,
   can,
   effectiveTableRole,
+  tableNarrowed,
   enrollmentGate,
   grantName,
   INSTANCE_PERMISSIONS,
@@ -182,6 +183,54 @@ describe("roleFor", () => {
 });
 
 describe("effectiveTableRole", () => {
+  it("keeps a table's fields from whoever a rule keeps part of it from", () => {
+    const builder = {
+      id: "made-builder",
+      name: "Builder",
+      permissions: ["rows.read", "rows.write", "schema.manage"] as const,
+    };
+    const held = (more: Partial<Binding>, base: Binding[] = []): boolean =>
+      can(
+        [
+          { role: builder, scope: "table", scopeId: "t", ...more },
+          { role: builder, scope: "table", scopeId: "u" },
+          ...base,
+        ],
+        "schema.manage",
+        "table",
+        "t",
+        "b",
+      );
+    const north = {
+      conjunction: "and" as const,
+      conditions: [{ column: "region", op: "is" as const, value: "North" }],
+    };
+    expect(held({})).toBe(true);
+    expect(held({ rows: north })).toBe(false);
+    expect(held({ fields: { title: "write", pay: "hide" } })).toBe(false);
+    expect(held({ hides: ["pay"] })).toBe(false);
+    expect(held({ views: ["view-1"] })).toBe(false);
+    // Another role that gives the table whole takes the rule's place.
+    const viewer: Binding = { role: "viewer", scope: "base", scopeId: "b" };
+    expect(held({ rows: north }, [viewer])).toBe(true);
+    // Whoever gives access to the table is never narrowed.
+    expect(held({ role: "owner", rows: north })).toBe(true);
+    // The rest of the role stays, and the other tables with it.
+    const narrowed: Binding[] = [
+      { role: builder, scope: "table", scopeId: "t", rows: north },
+      { role: builder, scope: "table", scopeId: "u" },
+    ];
+    expect(effectiveTableRole(narrowed, "t", "b")).toEqual({
+      role: null,
+      shipped: [],
+      made: [{ id: builder.id, name: builder.name }],
+      permissions: ["rows.read", "rows.write"],
+    });
+    expect(can(narrowed, "schema.manage", "table", "u", "b")).toBe(true);
+    expect(tableNarrowed(narrowed, "t", "b")).toBe(true);
+    expect(tableNarrowed(narrowed, "u", "b")).toBe(false);
+  });
+
   it("adds a table's role to its base's, and never takes from it", () => {
     const layered: Binding[] = [
       { role: "editor", scope: "base", scopeId: "base-1" },

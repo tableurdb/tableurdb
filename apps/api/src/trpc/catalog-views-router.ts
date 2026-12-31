@@ -383,7 +383,8 @@ export const catalogViewProcedures = {
     ),
   deleteView: asking({
     asks: ["rows.read"],
-    also: ["views.manage", "members.manage"],
+    // A locked view is its table's, as its fields are.
+    also: ["views.manage", "schema.manage", "members.manage"],
   })
     .input(deleteViewInputSchema)
     .mutation(({ ctx, input }) =>

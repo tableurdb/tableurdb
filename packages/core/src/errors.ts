@@ -36,6 +36,10 @@ export const ERRORS = {
     403,
     "A public link shows this view, or a dashboard of its rows: only someone who sees the whole table and may make public links can change what it shows",
   ],
+  view_fed: [
+    403,
+    "Someone else's calendar feed reads this view: only someone who sees the whole table and may export it can change its filter, its dates or its titles",
+  ],
   dashboard_sent: [
     403,
     "Someone else's automation sends figures of this: only someone who sees everything they count and may export it can change them",
@@ -299,12 +303,18 @@ export const ERRORS = {
    */
   field_in_rule: [403, "A rule that applies to you reads this field"],
   /**
-   * The filter of a view behind a link or a feed, or of a webhook, reads the
-   * field, and whoever changes how it is worked out may not change that filter.
+   * Somebody else lets the field out, by a link, a feed, a dashboard, a webhook
+   * or an automation that shows it or filters on it, and whoever changes how it
+   * is worked out, or brings it back, could not let out what it would hold.
    */
   field_in_shared_filter: [
     403,
-    "A public link, a calendar feed, a webhook or an automation that sends values out filters on this field",
+    "What someone else shares shows this field or filters on it",
+  ],
+  /** The same of the field that names a table's rows, wherever they are linked. */
+  primary_field_held: [
+    403,
+    "The primary field is changed by who reads, and may share, all of the one that takes its place",
   ],
   /** A step with four eyes is taken by someone else than the last one. */
   four_eyes: [

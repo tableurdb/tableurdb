@@ -515,10 +515,15 @@ export async function restoreDashboard(
 export async function loadTrashedDashboard(
   db: Database,
   dashboardId: string,
-): Promise<{ id: string; baseId: string; name: string }> {
+): Promise<{
+  id: string;
+  baseId: string;
+  name: string;
+  deletedBy: string | null;
+}> {
   const dashboard = await db
     .selectFrom("dashboards")
-    .select(["id", "baseId", "name"])
+    .select(["id", "baseId", "name", "deletedBy"])
     .where("id", "=", dashboardId)
     .where("deletedAt", "is not", null)
     .executeTakeFirst();

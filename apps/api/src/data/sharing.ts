@@ -26,7 +26,7 @@ import { type RawBuilder, sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
 import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
-import { withAudit } from "./audit-context.js";
+import { type AuditTx, withAudit } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
 import { liveBase, liveDashboard, liveTable, liveView } from "./live.js";
 import {
@@ -964,9 +964,10 @@ export async function countedByOpenLink(
 /**
  * The link fields a form asks of its visitors, and whose rows it offers them
  * (ADR 0262), when it has an open link or an automation makes them: `f` the
- * form, `c` the field. One in the trash counts, which comes back as it was.
+ * form, `c` the field. One in the trash counts, which comes back as it was;
+ * what `besides` made themselves does not, where one is given.
  */
-function linksOffered(db: Database) {
+function linksOffered(db: Database, besides?: string) {
   return db
     .selectFrom("views as f")
     .innerJoin("dataColumns as c", "c.tableId", "f.tableId")
@@ -984,13 +985,19 @@ function linksOffered(db: Database) {
             .select("a.id")
             .where("a.kind", "=", "link")
             .whereRef("a.viewId", "=", "f.id")
-            .where((on) => liveAccess(on)),
+            .where((on) => liveAccess(on))
+            .$if(besides !== undefined, (of) =>
+              of.where("a.authorId", "<>", besides ?? ""),
+            ),
         ),
         eb.exists(
           eb
             .selectFrom("automations as m")
             .select("m.id")
-            .where(makesLinksOf(sql.ref("f.id"))),
+            .where(makesLinksOf(sql.ref("f.id")))
+            .$if(besides !== undefined, (of) =>
+              of.where("m.createdBy", "<>", besides ?? ""),
+            ),
         ),
       ]),
     );
@@ -1023,12 +1030,13 @@ export async function offersRowsBy(
   return asked !== undefined;
 }
 
-/** The filters that say which rows of these tables such forms offer. */
+/** The filters that say which rows of these tables others' such forms offer. */
 export async function filtersOffering(
   db: Database,
   tableIds: readonly string[],
+  userId: string,
 ): Promise<Array<{ tableId: string; filter: unknown }>> {
-  return linksOffered(db)
+  return linksOffered(db, userId)
     .innerJoin("relations as r", "r.fromColumnId", "c.id")
     .leftJoin("views as v", (join) =>
       join.on(sql<boolean>`v.id::text = c.config #>> '{selectFrom,view}'`),
@@ -1059,7 +1067,7 @@ export async function openRowLinks(
 }
 
 /** Whether the automation `m` reads a dashboard (ADR 0307). */
-const readsBoard = (dashboard: RawBuilder<unknown>) =>
+export const readsBoard = (dashboard: RawBuilder<unknown>) =>
   sql<boolean>`jsonb_path_exists(m.actions,
     '$.** ? (@.type == "read_dashboard" && @.dashboardId == $dashboard)',
     jsonb_build_object('dashboard', ${dashboard}::text))`;
@@ -1084,12 +1092,37 @@ export async function sentByAnother(
   return sender !== undefined;
 }
 
-/** Whether an automation reads a dashboard that counts the rows `view` keeps. */
-export const countedForSomeone = (view: RawBuilder<unknown>) =>
-  sql<boolean>`exists (
-    select from automations m, dashboard_widgets w
-     where w.config ->> 'viewId' = ${view}::text
-       and ${readsBoard(sql.ref("w.dashboard_id"))})`;
+/** Whether someone else than `userId` has an open calendar feed of a view. */
+export async function fedToAnother(
+  db: Database,
+  viewId: string,
+  userId: string,
+): Promise<boolean> {
+  const feed = await db
+    .selectFrom("delegatedAccesses as a")
+    .select("a.id")
+    .where("a.kind", "=", "feed")
+    .where("a.viewId", "=", viewId)
+    .where("a.authorId", "<>", userId)
+    .where(liveAccess)
+    .limit(1)
+    .executeTakeFirst();
+  return feed !== undefined;
+}
+
+/** Has the feeds of a view go on by a day, whatever its view names after. */
+export async function keepFeedDay(
+  tx: AuditTx,
+  viewId: string,
+  dayField: string,
+): Promise<void> {
+  await tx
+    .updateTable("delegatedAccesses")
+    .set({ dayField })
+    .where("kind", "=", "feed")
+    .where("viewId", "=", viewId)
+    .execute();
+}
 
 /** Whether it is a dashboard whose figures are of the rows a view keeps. */
 export async function countedForAnother(
@@ -1111,7 +1144,7 @@ export async function countedForAnother(
 }
 
 /** Whether the automation `m` makes links to rows through a form. */
-const makesLinksOf = (form: RawBuilder<unknown>) =>
+export const makesLinksOf = (form: RawBuilder<unknown>) =>
   sql<boolean>`jsonb_path_exists(m.actions,
     '$.** ? (@.type == "make_link" && @.viewId == $form)',
     jsonb_build_object('form', ${form}::text))`;

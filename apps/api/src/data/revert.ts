@@ -41,7 +41,12 @@ import {
   liveTable,
   liveView,
 } from "./live.js";
-import { updateBase, updateColumn, updateTable } from "./schema-ops.js";
+import {
+  type ColumnUpdate,
+  updateBase,
+  updateColumn,
+  updateTable,
+} from "./schema-ops.js";
 import { updateView, type ViewAuthor } from "./views.js";
 import { updateWebhook } from "../webhooks.js";
 
@@ -61,10 +66,7 @@ export type RevertChecks = {
     tableId: string,
     input: { filter?: FilterGroup; watchColumns?: string[] },
   ) => Promise<void>;
-  column: (
-    table: TableRow,
-    input: { name: string; config?: unknown },
-  ) => Promise<void>;
+  column: (table: TableRow, input: ColumnUpdate) => Promise<void>;
 };
 
 export type EarlierEvent = {
@@ -544,39 +546,29 @@ async function applyRevert(
       const table = loaded.table;
       const column = loaded.column;
       if (!table || !column) throw new AppError("unknown_column");
-      if (fields.includes("config")) {
-        await checks.column(table, {
-          name: column.name,
-          config: value("config"),
-        });
-      }
-      await updateColumn(
-        db,
-        actorId,
-        table,
-        {
-          name: column.name,
-          ...(fields.includes("label")
-            ? { label: requiredText(value("label")) }
-            : {}),
-          ...(fields.includes("description")
-            ? { description: optionalText(value("description")) }
-            : {}),
-          ...(fields.includes("config")
-            ? { config: record(value("config")) }
-            : {}),
-          ...(fields.includes("requireReason")
-            ? { requireReason: flag(value("requireReason")) }
-            : {}),
-          ...(fields.includes("required")
-            ? { required: flag(value("required")) }
-            : {}),
-          ...(fields.includes("isUnique")
-            ? { unique: flag(value("isUnique")) }
-            : {}),
-        },
-        SOURCE,
-      );
+      const change = {
+        name: column.name,
+        ...(fields.includes("label")
+          ? { label: requiredText(value("label")) }
+          : {}),
+        ...(fields.includes("description")
+          ? { description: optionalText(value("description")) }
+          : {}),
+        ...(fields.includes("config")
+          ? { config: record(value("config")) }
+          : {}),
+        ...(fields.includes("requireReason")
+          ? { requireReason: flag(value("requireReason")) }
+          : {}),
+        ...(fields.includes("required")
+          ? { required: flag(value("required")) }
+          : {}),
+        ...(fields.includes("isUnique")
+          ? { unique: flag(value("isUnique")) }
+          : {}),
+      };
+      await checks.column(table, change);
+      await updateColumn(db, actorId, table, change, SOURCE);
       return;
     }
     case "view": {

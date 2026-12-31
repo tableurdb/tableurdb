@@ -453,6 +453,7 @@ export {
   type CallMethod,
   createAutomationInputSchema,
   fillSecrets,
+  fieldsWritten,
   hasScript,
   LINK_KEY,
   DASHBOARD_KEY,
@@ -496,6 +497,7 @@ export {
   filtersChosen,
   tablesNamed,
   tablesTakenOut,
+  tablesToldWhole,
   templateKeys,
   tryAutomationInputSchema,
   updateAutomationInputSchema,
@@ -676,8 +678,10 @@ export {
   roleRank,
   readsWhole,
   writesWhole,
+  tableNarrowed,
   tableRules,
   takingOut,
+  viewAllowance,
   type Binding,
   type Given,
   type Grant,
@@ -929,6 +933,7 @@ export {
   groupsRows,
   keepUnreadable,
   keepUnseenParts,
+  feedsOtherwise,
   letsOutOtherwise,
   MAX_FROZEN_COLUMNS,
   MAX_VIEW_GROUPS,
@@ -1425,12 +1430,7 @@ export {
   dashboardFiltersOn,
 } from "./snapshot";
 
-export {
-  ruleOfView,
-  throughViews,
-  viewAllowance,
-  type ViewReach,
-} from "./view-allowance";
+export { ruleOfView, throughViews, type ViewReach } from "./view-allowance";
 
 export {
   aclSubjectOf,

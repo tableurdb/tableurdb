@@ -1,46 +1,5 @@
-import { roleGrants, type Binding } from "./rbac";
+import type { Binding } from "./rbac";
 import { isFilterGroup, type FilterGroup } from "./filter";
-
-/**
- * The shared views a reader may open on a table (ADR 0211).
- *
- * Null means every shared view: an attribution that lets them read rows
- * and names no list, which is how a role on the base stays open, or one
- * that lets them manage the table's members, whom no rule narrows. A list
- * is the union of the lists on the attributions that let them read, and
- * only when every one of those names a list: roles add.
- */
-export function viewAllowance(
-  bindings: readonly Binding[],
-  tableId: string,
-  baseId: string,
-): readonly string[] | null {
-  const reading = bindings.filter(
-    (binding) =>
-      grants(binding, "rows.read") &&
-      ((binding.scope === "table" && binding.scopeId === tableId) ||
-        (binding.scope === "base" && binding.scopeId === baseId)),
-  );
-  if (
-    reading.length === 0 ||
-    reading.some(
-      (binding) => binding.views == null || grants(binding, "members.manage"),
-    )
-  ) {
-    return null;
-  }
-  return [...new Set(reading.flatMap((binding) => [...(binding.views ?? [])]))];
-}
-
-function grants(
-  binding: Pick<Binding, "role" | "entrusted">,
-  permission: "rows.read" | "members.manage",
-): boolean {
-  return (
-    roleGrants(binding.role, permission) &&
-    (binding.entrusted == null || binding.entrusted.includes(permission))
-  );
-}
 
 /**
  * What one shared view shows: its filter (null when it shows no row: one

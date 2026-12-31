@@ -2,6 +2,7 @@ import {
   filterGap,
   type FilterGroup,
   ownValue,
+  roleGrants,
   rowError,
   rowHidden,
 } from "@tableurdb/core";
@@ -308,6 +309,13 @@ export function TableRulesPanel(props: {
           {isGroup ? (
             <p className="text-xs text-muted-foreground">
               {t`These permissions bind each member of the group who holds nothing more on this table. A role of their own, or another group's, adds to them. To see the table as one of them reads it, choose them under People.`}
+            </p>
+          ) : null}
+          {roleGrants(subject.tableRole, "schema.manage") ? (
+            <p className="text-xs text-muted-foreground">
+              {isGroup
+                ? t`This group's role lets its members change the fields of this table: not while a rule keeps rows, fields or views of it from them.`
+                : t`${{ name }}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them.`}
             </p>
           ) : null}
           <div className="flex flex-col gap-2">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FilterGroup } from "./filter";
-import { tableRules, type Binding } from "./rbac";
-import { ruleOfView, throughViews, viewAllowance } from "./view-allowance";
+import { tableRules, type Binding, viewAllowance } from "./rbac";
+import { ruleOfView, throughViews } from "./view-allowance";
 
 const table = "00000000-0000-4000-8000-000000000010";
 const base = "00000000-0000-4000-8000-000000000020";

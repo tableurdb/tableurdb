@@ -749,5 +749,42 @@ describe("a link that completes a row", () => {
     expect(await errorCode(ask())).toBe("view_linked");
     await catalog().revokeShare({ shareId: id });
     expect(await errorCode(ask())).toBe("ok");
+
+    // Nor do they have a row's link show a field its table gained since: it
+    // comes with what the row holds. The form's own link shows a question.
+    const { id: openId } = await catalog().createView({
+      tableId,
+      name: "All of it",
+      viewType: "form",
+    });
+    const own = await catalog().createRowShare({ viewId: openId, rowId });
+    const blank = await catalog().createShare({ viewId: openId });
+    await catalog().addColumn({
+      tableId,
+      name: "margin",
+      label: "Margin",
+      fieldType: "text",
+    });
+    await world.owner.call().rows.updateMany({
+      tableId,
+      updates: [{ rowId, values: { margin: "40%" } }],
+    });
+    const { id: fieldId } = await world.db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", tableId)
+      .where("name", "=", "margin")
+      .executeTakeFirstOrThrow();
+    const show = (by: TestBrowser, shareId: string) =>
+      errorCode(
+        by.call().catalog.showFieldsOnShare({ shareId, fields: [fieldId] }),
+      );
+    const values = async () =>
+      (await visitor().open({ token: own.token })).row?.values;
+    expect(await show(keeper, own.id)).toBe("view_linked");
+    expect(await values()).not.toHaveProperty("margin");
+    expect(await show(keeper, blank.id)).toBe("ok");
+    expect(await show(world.owner, own.id)).toBe("ok");
+    expect(await values()).toMatchObject({ margin: "40%" });
   });
 });

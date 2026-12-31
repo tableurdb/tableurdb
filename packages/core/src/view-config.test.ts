@@ -4,6 +4,7 @@ import { MAX_FILTER_CONDITIONS, type FilterGroup } from "./filter";
 import {
   applyViewConfigPatch,
   filterNamesGone,
+  feedsOtherwise,
   forgetColumnInConfig,
   keepUnreadable,
   REMOVED_FIELD,
@@ -291,6 +292,38 @@ describe("a copy that lacks some fields", () => {
   });
 });
 
+describe("feedsOtherwise", () => {
+  const day: ViewConfig = { startColumn: "day" };
+
+  it("says when a calendar's feed tells other rows, days or names", () => {
+    for (const more of [
+      { startColumn: "due" },
+      { endColumn: "due" },
+      { titleColumn: "code" },
+      { filtersDisabled: true },
+      {
+        filter: {
+          conjunction: "and" as const,
+          conditions: [{ column: "code", op: "is_empty" as const }],
+        },
+      },
+    ]) {
+      expect(feedsOtherwise(day, { ...day, ...more })).toBe(true);
+    }
+  });
+
+  it("says nothing of how the calendar is drawn", () => {
+    expect(
+      feedsOtherwise(day, {
+        ...day,
+        calendarScale: "week",
+        colorColumn: "code",
+        hiddenFields: ["code"],
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("forgetColumnInConfig", () => {
   it("drops every reference to a deleted field, but marks its conditions", () => {
     const next = forgetColumnInConfig(
@@ -330,6 +363,63 @@ describe("forgetColumnInConfig", () => {
       hiddenFields: ["kept"],
     });
     expect(filterNamesGone(next.filter, new Set(["kept"]))).toBe(true);
+  });
+
+  it("leaves its mark where nothing else is to take a field's place", () => {
+    const calendar: ViewConfig = {
+      startColumn: "day",
+      endColumn: "day",
+      titleColumn: "code",
+    };
+    expect(forgetColumnInConfig(calendar, "day")).toEqual({
+      startColumn: REMOVED_FIELD,
+      titleColumn: "code",
+    });
+    expect(viewConfigWithin(calendar, new Set(["day"]))).toEqual({
+      ...calendar,
+      titleColumn: REMOVED_FIELD,
+    });
+    // A form that names no field asks them all: the last one it named stays.
+    const form = (...fields: string[]): ViewConfig => ({
+      form: { fields: fields.map((column) => ({ column })) },
+    });
+    expect(forgetColumnInConfig(form("note"), "note")).toEqual(
+      form(REMOVED_FIELD),
+    );
+    expect(forgetColumnInConfig(form("note", "city"), "note")).toEqual(
+      form("city"),
+    );
+    expect(forgetColumnInConfig(form(), "note")).toEqual(form());
+    // In the trash, it is read so too, and its author is shown it: saved as
+    // it is shown, the form still asks none, until it lists another.
+    expect(pruneViewConfig(form("note"), new Set(["city"]))).toEqual(
+      form(REMOVED_FIELD),
+    );
+    const save = (fields: ViewConfig, trashed: string[]) =>
+      keepUnseenParts(
+        form(trashed[0] ?? REMOVED_FIELD),
+        fields,
+        {
+          hidden: new Set(),
+          trashed: new Set(trashed),
+          fields: ["city"],
+        },
+        ["form"],
+      );
+    const titled = (config: ViewConfig): ViewConfig => ({
+      form: { ...config.form, title: "Ask" },
+    });
+    expect(save(titled(form(REMOVED_FIELD)), [])).toEqual(
+      titled(form(REMOVED_FIELD)),
+    );
+    expect(save(titled(form(REMOVED_FIELD)), ["note"])).toEqual(
+      titled(form("note")),
+    );
+    expect(save(form(REMOVED_FIELD, "city"), [])).toEqual(form("city"));
+    // A reader is told of no field for it.
+    expect(
+      pruneViewConfig(forgetColumnInConfig(calendar, "day"), new Set(["code"])),
+    ).toEqual({ titleColumn: "code" });
   });
 
   it("marks a form field's condition on a deleted field, and keeps the mark as a read prunes", () => {
@@ -1810,6 +1900,18 @@ describe("a view's settings under a reader's field rules", () => {
       ]);
     }
     expect(save(null, nothing)).toBeUndefined();
+    // One that asked nothing any more asks those they see, and no more.
+    const lost = normalizeViewConfig({
+      form: { fields: [{ column: REMOVED_FIELD }] },
+    });
+    expect(
+      keepUnseenParts(lost, { form: { title: "Ask" } }, unseen, "all").form,
+    ).toEqual({
+      title: "Ask",
+      fields: unseen.fields
+        .filter((name) => !unseen.hidden.has(name))
+        .map((column) => ({ column })),
+    });
     // A form that held only what they do not see still holds nothing else.
     const alone = normalizeViewConfig({ form: { fields: [pay] } });
     expect(

@@ -599,17 +599,76 @@ function unionOf(first: Grant | null, second: Grant | null): Grant | null {
 
 /**
  * What applies on a table: what its base gives and what the table itself
- * gives, together (ADR 0131). A role given on a table only adds.
+ * gives, together (ADR 0131). A role given on a table only adds. Whoever a
+ * rule keeps from part of the table does not manage its fields (ADR 0310):
+ * how a field is worked out decides what everyone it is shown to reads.
  */
 export function effectiveTableRole(
   bindings: readonly Binding[],
   tableId: string,
   baseId: string | undefined,
 ): Grant | null {
-  return unionOf(
+  const grant = unionOf(
     roleFor(bindings, "table", tableId),
     baseId ? roleFor(bindings, "base", baseId) : null,
   );
+  if (
+    grant === null ||
+    !roleGrants(grant, "schema.manage") ||
+    !tableNarrowed(bindings, tableId, baseId)
+  ) {
+    return grant;
+  }
+  const parts = emptyParts();
+  addGrant(parts, grant);
+  parts.permissions.delete("schema.manage");
+  return composed(parts);
+}
+
+/** Whether a rule, or a list of views, keeps part of a table from someone. */
+export function tableNarrowed(
+  bindings: readonly Binding[],
+  tableId: string,
+  baseId: string | undefined,
+): boolean {
+  return (
+    tableRules(bindings, tableId, baseId)?.narrows === true ||
+    viewAllowance(bindings, tableId, baseId) !== null
+  );
+}
+
+/**
+ * The shared views a reader may open on a table (ADR 0211).
+ *
+ * Null means every shared view: an attribution that lets them read rows
+ * and names no list, which is how a role on the base stays open, or one
+ * that lets them manage the table's members, whom no rule narrows. A list
+ * is the union of the lists on the attributions that let them read, and
+ * only when every one of those names a list: roles add.
+ */
+export function viewAllowance(
+  bindings: readonly Binding[],
+  tableId: string,
+  baseId: string | undefined,
+): readonly string[] | null {
+  const reading = bindings.filter(
+    (binding) =>
+      bindingGrants(binding, "rows.read") &&
+      ((binding.scope === "table" && binding.scopeId === tableId) ||
+        (binding.scope === "base" &&
+          baseId !== undefined &&
+          binding.scopeId === baseId)),
+  );
+  if (
+    reading.length === 0 ||
+    reading.some(
+      (binding) =>
+        binding.views == null || bindingGrants(binding, "members.manage"),
+    )
+  ) {
+    return null;
+  }
+  return [...new Set(reading.flatMap((binding) => [...(binding.views ?? [])]))];
 }
 
 /** A filter no row passes: an attribution that gives nothing here. */

@@ -1,6 +1,6 @@
 # 0131 — One table of attributions, by union, and one of delegated accesses
 
-- Status: Accepted; amended by 0144, 0155, 0179, 0211, 0269
+- Status: Accepted; amended by 0144, 0155, 0179, 0211, 0269, 0310
 - Date: 2026-11-26
 - Supersedes: 0126 (`instance_roles` and the three columns of
   Administration), 0127 and 0128 ("a table's role still replaces the

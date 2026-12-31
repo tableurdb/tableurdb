@@ -480,20 +480,6 @@ describe("a field that follows others", () => {
     expect((await row(id))?.mover).toBe(sam);
   });
 
-  it("keeps the fields someone could not see when they change the others", async () => {
-    await updateColumn(db, ada, await tableOf(), {
-      name: "moved",
-      config: { watch: ["name"] },
-      hidden: ["price"],
-    });
-    const { config } = await db
-      .selectFrom("dataColumns")
-      .select("config")
-      .where("id", "=", await columnId("moved"))
-      .executeTakeFirstOrThrow();
-    expect(config).toEqual({ watch: ["name", "price"] });
-  });
-
   it("follows a link to one row, and refuses one to several", async () => {
     const link = await addRelation(db, ada, {
       tableId,

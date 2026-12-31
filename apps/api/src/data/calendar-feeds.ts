@@ -6,7 +6,7 @@
  * rules, and stops when they lose access, the view goes, or they revoke
  * or renew the address.
  */
-import { settingsToRead } from "./views.js";
+import { drawnColumns, settingsToRead } from "./views.js";
 import { randomBytes } from "node:crypto";
 import { accessEnd, hashSecret, liveAccess } from "../auth/delegated.js";
 import { resolveLocale } from "../mail-i18n.js";
@@ -16,12 +16,12 @@ import { readGateSettings } from "../settings.js";
 import {
   AppError,
   andFilters,
+  type Binding,
   buildICalendar,
   type CalendarEvent,
   type CalendarMoment,
   dayInZone,
   plusDays,
-  describeColumns,
   effectiveTableRole,
   endField,
   fieldsHolding,
@@ -91,6 +91,57 @@ async function feedView(db: Database, viewId: string, userId: string) {
   return { ...view, bindings };
 }
 
+/** A view as a feed reads it: what its person may take out of its table. */
+async function feedRead(
+  db: Database,
+  view: { tableId: string; config: unknown; bindings: Binding[] },
+  userId: string,
+) {
+  const { engine } = await readerEngine(db, view.tableId, {
+    userId,
+    bindings: takingOut(view.bindings),
+  });
+  const config = settingsToRead(
+    engine,
+    normalizeViewConfig(view.config, "calendar"),
+  );
+  // The fields its person reads, as the calendar's own page has them.
+  const columns = drawnColumns(
+    engine,
+    (name) => !engine.access?.hidden(engine.table.id, name),
+  );
+  return { engine, config, columns };
+}
+
+/**
+ * The field that dates a feed's rows: the one its view names, else the one it
+ * told last (`dayField`, `keepFeedDay`). Where that one is gone, or not its
+ * person's to read any more, none is: another would tell what nobody chose to.
+ * A new address begins with the one its calendar is drawn by.
+ */
+function feedDay(
+  view: { config: unknown },
+  { config, columns }: Awaited<ReturnType<typeof feedRead>>,
+  feed?: { id: string; dayField: string | null },
+) {
+  if (!feed) return startField(config, columns);
+  const { startColumn } = normalizeViewConfig(view.config, "calendar");
+  const only = (kept: (field: { id: string; name: string }) => boolean) =>
+    startField({}, columns.filter(kept));
+  const { dayField } = feed;
+  if (dayField === null) {
+    // One of before it was kept began with a field its table had by then: an
+    // identifier says when what it names was made.
+    return only(({ id, name }) =>
+      startColumn === undefined ? id < feed.id : name === startColumn,
+    );
+  }
+  return (
+    only(({ name }) => name === startColumn) ??
+    only(({ id }) => id === dayField)
+  );
+}
+
 /** Whether the person has a feed of the view, and since when. */
 export async function calendarFeedOf(
   db: Database,
@@ -120,6 +171,9 @@ export async function renewCalendarFeed(
   const token = `tdbcal_${randomBytes(32).toString("base64url")}`;
   // A feed lives as long as the instance lets an access live (ADR 0131).
   const endsAt = accessEnd(undefined, await readGateSettings(db));
+  // The day it keeps, whichever field comes first in the table later.
+  const day = feedDay(view, await feedRead(db, view, userId));
+  const dayField = day?.id ?? null;
   await withAudit(
     db,
     { userId, tableId: view.tableId, source: "web" },
@@ -133,6 +187,7 @@ export async function renewCalendarFeed(
           createdAt: new Date(),
           endsAt,
           lastUsedAt: null,
+          dayField,
         })
         .where("kind", "=", "feed")
         .where("viewId", "=", viewId)
@@ -150,6 +205,7 @@ export async function renewCalendarFeed(
           authorId: userId,
           secretHash: hashSecret(token),
           endsAt,
+          dayField,
         })
         .execute();
     },
@@ -213,6 +269,7 @@ export async function calendarFeedDocument(
       "a.viewId",
       "a.authorId as userId",
       "a.lastUsedAt",
+      "a.dayField",
       "u.locale",
     ])
     .where("a.kind", "=", "feed")
@@ -230,32 +287,25 @@ export async function calendarFeedDocument(
       .where("id", "=", feed.id)
       .execute();
   }
-  const { engine } = await readerEngine(db, view.tableId, {
-    userId: feed.userId,
-    bindings: takingOut(view.bindings),
-  });
-  const config = settingsToRead(
-    engine,
-    normalizeViewConfig(view.config, "calendar"),
-  );
-  // The fields its person reads, as the calendar's own page has them.
-  const columns = describeColumns(engine)
-    .filter((column) => !engine.access?.hidden(engine.table.id, column.name))
-    .map((column) => ({
-      ...column,
-      controlPlane: engine.table.columns.some(
-        ({ name, physical }) =>
-          name === column.name && physical?.controlPlane === true,
-      ),
-    }));
-  const start = startField(config, columns);
+  const read = await feedRead(db, view, feed.userId);
+  const { engine, config, columns } = read;
+  const start = feedDay(view, read, feed);
   if (!start) return null;
+  if (feed.dayField === null) {
+    await db
+      .updateTable("delegatedAccesses")
+      .set({ dayField: start.id })
+      .where("id", "=", feed.id)
+      .execute();
+  }
   const end = endField(config, columns);
-  // Named as the calendar names its rows: by the field its view chose,
-  // else the one that names the table's.
-  const title = [config.titleColumn, engine.table.primaryColumn].find((name) =>
-    columns.some((column) => column.name === name),
+  // Named by the field its view chose, else the one that names the table's
+  // rows. Where the one chosen is gone, by their numbers.
+  const { titleColumn = engine.table.primaryColumn } = normalizeViewConfig(
+    view.config,
+    "calendar",
   );
+  const title = columns.find(({ name }) => name === titleColumn)?.name;
   // Nobody's browser asks: the calendar's days are the instance's.
   const { defaultLocale, defaultTimeZone: timeZone } =
     await readGateSettings(db);
