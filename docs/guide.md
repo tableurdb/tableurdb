@@ -205,50 +205,58 @@ The same rows can be a grid, a form, a kanban, a gallery, a list, a
 calendar, a timeline, or a map. A view can be personal, or locked so
 others keep the filter and the fields you set.
 
-Save a view to open that arrangement of the table again. A calendar places
-each row on the day of a date field; give it a second date as its "End" and
-a row is on every day from one to the other. "Scale" shows a month, a week
-or a day. A week starts on the day an administrator sets under
-**Administration**, **Settings**, for "this week" in a condition and for
-charts too: Monday, Sunday or Saturday. "Hide weekends" leaves a month and
-a week their five other days, and counts beside them the rows that are on a
+Save a view to open that arrangement of the table again.
+
+**A calendar** places each row on the day of a date field; give it a second
+date as its "End" and a row is on every day from one to the other. "Scale"
+shows a month, a week or a day. A week starts on the day an administrator sets
+under **Administration**, **Settings**, for "this week" in a condition and for
+charts too: Monday, Sunday or Saturday. "Hide weekends" leaves a month and a
+week their five other days, and counts beside them the rows that are on a
 weekend alone: press that count to see them. By the week or by the day, a date
-and time runs down the page by its hours: drop a row where it should start,
-or press an hour twice to add one there. With an "End", drag the right edge
-of a row's last day, or its lower edge along the hours, to make it last
-longer or less; drag over free days, or down free hours, to add a row that
-takes them. A row that only has its end, a delivery or a deadline, is on that
-day, with a dashed edge, and is carried by it. A row without a date is on no day:
-the bar of a calendar and of a timeline counts those, and lists them beside
-the days. Drop one on a day to give it that date, or a row of the days on the
-list to take its dates off. A timeline's "Scale" shows
-a year, a quarter or a month, or four weeks from the current one, whatever
-month they end in; the arrows move those by two. A bar carried to an edge has
-the timeline scroll under it. "Row title" names the rows
-of a calendar, a timeline, a map or a list by another field than the primary
-one. Rest the pointer on a row of a calendar or a timeline, or reach it from
+and time runs down the page by its hours: drop a row where it should start, or
+press an hour twice to add one there. With an "End", drag the right edge of a
+row's last day, or its lower edge along the hours, to make it last longer or
+less; drag over free days, or down free hours, to add a row that takes them.
+"Subscribe" gives you a private address that a calendar application reads.
+Each event says the name and the dates of its row; choose there the field that
+says where it is, and those told in its description.
+
+**A timeline** draws each row as a bar along the days. "Scale" shows a year, a
+quarter or a month, or four weeks from the current one, whatever month they
+end in; the arrows move those by two. A bar carried to an edge has the
+timeline scroll under it. Grouped by person, by room or by machine, it is
+their schedule: drag a bar down to another one's lines to hand the row over,
+and sideways, in the same move, to change its days. "Collapse all" leaves a
+line for each, with the days they have taken and a number where they have
+several rows at once: a bar goes to a folded group too.
+
+On a calendar and a timeline, a row that only has its end, a delivery or a
+deadline, is on that day, with a dashed edge, and is carried by it. A row
+without a date is on no day: the bar of the view counts those, and lists them
+beside the days. Drop one on a day to give it that date, or a row of the days
+on the list to take its dates off. Rest the pointer on a row, or reach it from
 the keyboard, to read its dates and the fields chosen under "Details".
-"Subscribe" gives you a private address that a calendar application
-reads. Each event says the name and the dates of its row; choose there the
-field that says where it is, and those told in its description. "Group", in
-the bar of a grid, a gallery or a timeline, puts its rows under a header for
-each value of a field, folded and unfolded by a click. What you fold there, or
-in a list, stays folded for you on this browser until you sign out. "+" in a
-header adds a row to its group, and a row dropped on the header, or beside a
-row of the group, joins it: its fields take the group's values. A timeline
-grouped by person, by room or by machine is their schedule: drag a bar down to
-another one's lines to hand the row over, and sideways, in the same move, to
-change its days. "Collapse all" leaves a line for each, with the days they
-have taken and a number where they have several rows at once: a bar goes to a
-folded group too. The figure chosen under a field of a grid, on its last line,
-is told of each group too. "Columns by", in the bar of a kanban, says which
-field makes its columns: a single select, a person, or a link to one row. By a
+
+"Row title" names the rows of a calendar, a timeline, a map or a list by
+another field than the primary one.
+
+"Group", in the bar of a grid, a gallery or a timeline, puts its rows under a
+header for each value of a field, folded and unfolded by a click. What you fold
+there, or in a list, stays folded for you on this browser until you sign out.
+"+" in a header adds a row to its group, and a row dropped on the header, or
+beside a row of the group, joins it: its fields take the group's values. The
+figure chosen under a field of a grid, on its last line, is told of each group
+too.
+
+**A kanban** puts its cards in columns. "Columns by", in its bar, says which
+field makes them: a single select, a person, or a link to one row. By a
 person, everyone of the base has a column, and a card dropped in one is
 theirs; by a link, each row your cards are linked to has one. A kanban draws
 200 columns, those that hold cards first. "Figures" puts a sum, an average or
 a count at the head of each column, of all its rows.
 
-Drag a kanban's card by its handle, or press "⋯" beside it to send it to
+Drag a card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden included, or to the top or the
 bottom of its own. "Add a card" asks for a title: press Enter to add it and
 type the next one, or "Add and open" to fill in the rest. "Cover" shows a
@@ -261,7 +269,7 @@ date or a rating to change it there, and a box to tick it: the row stays
 closed. "⋯" lists the fields the card shows, those that are empty too, which
 the card leaves out. A text is written in the row's panel.
 
-A list puts each row under another by a link to a row of the same table, the
+**A list** puts each row under another by a link to a row of the same table, the
 one chosen under "Rows under". "+" on a line asks for the title of a row under
 it: press Enter to add it and type the next one, Escape to stop. "Add a row",
 at the end of the list, does the same under no row. Drag a line to put its row
