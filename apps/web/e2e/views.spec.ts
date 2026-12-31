@@ -2554,24 +2554,42 @@ test.describe("a calendar by the week and by the day", () => {
   const at = (day: number, hour: number, minute = 0) =>
     new Date(Date.UTC(2026, 6, day, hour - 2, minute)).toISOString();
 
+  /** Gives a table the fields a calendar goes by: when a row opens and closes. */
+  async function opensAndCloses(
+    page: Page,
+    tableId: string,
+    field: Record<string, unknown> = {
+      fieldType: "datetime",
+      config: { date: { format: "eu" } },
+    },
+  ): Promise<void> {
+    for (const [name, label] of [
+      ["opens", "Opens"],
+      ["closes", "Closes"],
+    ])
+      await send(page, "catalog.addColumn", { tableId, name, label, ...field });
+  }
+
+  /** Makes a calendar of the table's rows, read at that moment. */
+  async function calendarAt(page: Page, moment: string): Promise<void> {
+    await page.clock.setFixedTime(new Date(moment));
+    await page.reload();
+    await newView(page, "Calendar");
+  }
+
+  /** Has the calendar say when its rows end. */
+  const endBy = (page: Page, label: string) =>
+    page
+      .getByRole("combobox", { name: "End", exact: true })
+      .selectOption({ label });
+
   test("draws rows at their hours, and moves them by the hour", async ({
     page,
   }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Wanda Week");
     const tableId = tableIdOf(page);
-    for (const [name, label] of [
-      ["opens", "Opens"],
-      ["closes", "Closes"],
-    ]) {
-      await send(page, "catalog.addColumn", {
-        tableId,
-        name,
-        label,
-        fieldType: "datetime",
-        config: { date: { format: "eu" } },
-      });
-    }
+    await opensAndCloses(page, tableId);
     await send(page, "rows.insertMany", {
       tableId,
       rows: [
@@ -2584,12 +2602,8 @@ test.describe("a calendar by the week and by the day", () => {
         { name: "Loose" },
       ],
     });
-    await page.clock.setFixedTime(new Date(at(3, 11, 20)));
-    await page.reload();
-    await newView(page, "Calendar");
-    await page
-      .getByRole("combobox", { name: "End", exact: true })
-      .selectOption({ label: "Closes" });
+    await calendarAt(page, at(3, 11, 20));
+    await endBy(page, "Closes");
     const scale = page.getByRole("combobox", { name: "Scale" });
     await expect(scale).toHaveValue("month");
     await scale.selectOption("week");
@@ -2708,6 +2722,111 @@ test.describe("a calendar by the week and by the day", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("a row lasts longer or less by its edge", async ({ page }) => {
+    await signUpWithTable(page, "Stella Stretch");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId);
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Review", opens: at(1, 9), closes: at(1, 11) },
+        { name: "Call", opens: at(2, 14) },
+        { name: "Fair", opens: at(6, 8), closes: at(7, 18) },
+        { name: "Concert", opens: at(13, 20), closes: at(14, 0) },
+      ],
+    });
+    await calendarAt(page, at(3, 11, 20));
+    await endBy(page, "Closes");
+    const day = (number: number) =>
+      page.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} July 2026$`),
+      });
+    const event = (number: number, name: string | RegExp) =>
+      day(number).getByRole("button", { name });
+    /** The edge of a row's last day, and the middle of it. */
+    const take = async (number: number, name: RegExp) => {
+      const edge = day(number)
+        .locator("div", { has: page.getByRole("button", { name }) })
+        .last()
+        .locator("[data-stretch]");
+      const box = await edge.boundingBox();
+      if (!box) throw new Error("no edge");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      return box;
+    };
+    const over = async (number: number) => {
+      const box = await day(number).boundingBox();
+      if (!box) throw new Error("no such day");
+      await page.mouse.move(box.x + 40, box.y + 40, { steps: 8 });
+    };
+
+    // On a month, by the day: drawn on each as the edge goes over them.
+    await expect(event(7, "Fair, day 2 of 2")).toBeVisible();
+    await expect(day(6).locator("[data-stretch]")).toHaveCount(0);
+    await take(7, /Fair/);
+    await over(9);
+    await expect(event(9, "Fair, day 4 of 4")).toBeVisible();
+    // Given up, it is as it was.
+    await page.keyboard.press("Escape");
+    await expect(event(7, "Fair, day 2 of 2")).toBeVisible();
+    await page.mouse.up();
+    await expect(event(9, /Fair/)).toHaveCount(0);
+    await take(7, /Fair/);
+    await over(9);
+    await page.mouse.up();
+    await expect(event(9, "Fair, day 4 of 4")).toBeVisible();
+    // Neither opened nor a day chosen by it.
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    await expect(panel).toHaveCount(0);
+    // Never before the day it starts.
+    await take(9, /Fair/);
+    await over(3);
+    await page.mouse.up();
+    await expect(event(6, "08:00 Fair")).toBeVisible();
+    await expect(event(7, /Fair/)).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(event(9, "Fair, day 4 of 4")).toBeVisible();
+    // To the day it is let go on, for an evening that ends at midnight too.
+    await take(13, /Concert/);
+    await over(14);
+    await page.mouse.up();
+    await expect(event(14, "Concert, day 2 of 2")).toBeVisible();
+    await expect(event(15, /Concert/)).toHaveCount(0);
+
+    // Along the hours, by the quarter; a row without an end is given one.
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
+    const review = await event(1, /Review/).boundingBox();
+    if (!review) throw new Error("not drawn");
+    const hour = review.height / 2;
+    const edge = await take(1, /Review/);
+    await page.mouse.move(edge.x + 10, review.y + 3.25 * hour, { steps: 8 });
+    await page.mouse.up();
+    // The day "Add a row" would take stays today.
+    await expect(day(3)).toHaveAttribute("tabindex", "0");
+    await event(1, "09:00–12:15 Review").click();
+    await expect(panel.getByText("01/07/2026 12:15")).toBeVisible();
+    await page.keyboard.press("Escape");
+    const call = await event(2, "14:00 Call").boundingBox();
+    if (!call) throw new Error("not drawn");
+    await take(2, /Call/);
+    await page.mouse.move(call.x + 10, call.y + 2 * hour, { steps: 8 });
+    await page.mouse.up();
+    await expect(event(2, "14:00–16:00 Call")).toBeVisible();
+    // Past midnight, over the hours of the next day.
+    await take(2, /Call/);
+    const friday = await day(3).boundingBox();
+    if (!friday) throw new Error("no Friday");
+    await page.mouse.move(friday.x + 40, call.y - 2 * hour, { steps: 8 });
+    await page.mouse.up();
+    await expect(event(2, "14:00–12:00 Call, day 1 of 2")).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    // Read again as the database keeps it.
+    await page.reload();
+    await expect(event(1, "09:00–12:15 Review")).toBeVisible();
+    await expect(event(2, "14:00–12:00 Call, day 1 of 2")).toBeVisible();
+  });
+
   test("lists a week's rows whole for a field of days", async ({ page }) => {
     await signUpWithTable(page, "Dora Days");
     const tableId = tableIdOf(page);
@@ -2724,9 +2843,7 @@ test.describe("a calendar by the week and by the day", () => {
         due: "2026-07-01",
       })),
     });
-    await page.clock.setFixedTime(new Date(at(3, 11)));
-    await page.reload();
-    await newView(page, "Calendar");
+    await calendarAt(page, at(3, 11));
     await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
     const day = (name: string) =>
       page.getByRole("group", { name: new RegExp(`\\b${name} 2026$`) });
@@ -2734,6 +2851,8 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(
       day("1 July").getByRole("button", { name: /^Task/ }),
     ).toHaveCount(9);
+    // Without a date to end on, none has an edge to drag.
+    await expect(page.locator("[data-stretch]")).toHaveCount(0);
     await carry(
       page,
       day("1 July").getByRole("button", { name: "Task 9" }),

@@ -1,4 +1,4 @@
-import { canDateBy, endField, startField } from "@tableurdb/core";
+import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
 import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -28,6 +28,7 @@ import { useLingui } from "@lingui/react/macro";
 import { CalendarFeedButton } from "./calendar-feed";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
+import { StretchEdge, useStretch } from "./stretch-edge";
 import {
   dayHours,
   dayRoom,
@@ -37,6 +38,7 @@ import {
   instantAt,
   landsAt,
   pressedMinute,
+  WHOLE_DAY,
 } from "./calendar-hours";
 import {
   ChosenDay,
@@ -83,11 +85,15 @@ import {
   dayToAdd,
   dayValue,
   inDayOrder,
+  minuteOf,
   partOn,
   rowsByDay,
   undrawnOnDay,
   type DayPart,
 } from "./view-days";
+
+/** A row on a day, with the edge its end is dragged by. */
+const EDGED = "relative flex shrink-0 flex-col";
 
 /** Rows the list of a day reads; past them, it says how many there are. */
 const DAY_ROWS = 200;
@@ -463,7 +469,32 @@ export function CalendarView(
   const scale = calendarScale(props.config.calendarScale);
   const weekStart = useWeekStart();
   const period = calendarPeriod(props.focus, scale, weekStart);
-  if (!start) {
+  // Where a row ends, when the view names another date for it: the row is
+  // then on every day from its start to that one.
+  const named = endField(props.config, props.allColumns);
+  const end = named && named.name !== start?.name ? named : undefined;
+  // A phone has no room for a week's hours: its days are squares there, as a
+  // month's, over the rows of the one chosen.
+  const squares = scale === "month" || (scale === "week" && narrow);
+  const placing = start && dayField(start);
+  const endCell = end ? dayField(end) : undefined;
+  const endDay =
+    squares || !placing ? endCell : endAlongHours(placing, endCell);
+  // Its last day is dragged by its edge, to last longer or less.
+  const stretch = useStretch({
+    start: placing,
+    end: endDay,
+    onStretch: (row, values) => {
+      const seen = Object.fromEntries(
+        Object.keys(values).map((name) => {
+          const had = ownValue(row, name);
+          return [name, typeof had === "string" ? had : null];
+        }),
+      );
+      void table.updateCells([{ rowId: row.id, values, seen }]);
+    },
+  });
+  if (!start || !placing) {
     // A date is there, kept in TableurDB beside a client's rows: it
     // cannot choose the rows of a month, and another one would not either.
     return props.allColumns.some(
@@ -482,16 +513,7 @@ export function CalendarView(
       />
     );
   }
-  const startDay = dayField(start);
-  // Where a row ends, when the view names another date for it: the row is
-  // then on every day from its start to that one.
-  const named = endField(props.config, props.allColumns);
-  const end = named && named.name !== start.name ? named : undefined;
-  // A phone has no room for a week's hours: its days are squares there, as a
-  // month's, over the rows of the one chosen.
-  const squares = scale === "month" || (scale === "week" && narrow);
-  const endCell = end ? dayField(end) : undefined;
-  const endDay = squares ? endCell : endAlongHours(startDay, endCell);
+  const startDay = placing;
   const editable = props.canEdit && writtenDate(start) !== undefined;
   // A row carried to another day keeps its length: its end moves with its
   // start, unless the table works that end out.
@@ -501,14 +523,22 @@ export function CalendarView(
     editable &&
     cellLets(row, start, table.states) &&
     (!end || !endMoves || cellLets(row, end, table.states));
+  const stretchable = (row: RowItem) =>
+    props.canEdit &&
+    end !== undefined &&
+    endMoves &&
+    cellLets(row, end, table.states);
   const addable = props.canAdd && writtenDate(start) !== undefined;
   const days = daysShown(period.drawn);
   // A row without a date takes the day it is dropped on, and its start alone
   // is written: an end it already has stays.
   const datable = (row: RowItem) =>
     editable && cellLets(row, start, table.states);
+  const stretched = stretch.held?.row;
   const byDay = rowsByDay(
-    withPlaced(props.rows, undated.placing),
+    withPlaced(props.rows, undated.placing).map((row) =>
+      row.id === stretched?.id ? stretched : row,
+    ),
     startDay,
     endDay,
     period.drawn,
@@ -642,6 +672,20 @@ export function CalendarView(
     day,
     part: partOf(row, day),
   });
+  /** The edge a row is stretched by, on the last of the days it is drawn. */
+  const edgeOf = (row: RowItem, day: string, along: "days" | "hours") => {
+    const last = daysOf(row, startDay, endDay)?.to === day;
+    return last && stretchable(row) ? (
+      <StretchEdge along={along} onTake={() => stretch.take(row, along)} />
+    ) : null;
+  };
+  /** The minute a row stretched along the hours would end at, on its day. */
+  const endsAt = (day: string) => {
+    if (!stretched || stretch.held?.along !== "hours") return null;
+    const ends = endInstant(stretched, startDay, endDay);
+    if (!ends || daysOf(stretched, startDay, endDay)?.to !== day) return null;
+    return minuteOf(ends, startDay) || WHOLE_DAY;
+  };
   /** The rows of a day it does not draw, given how many of those read it does. */
   const moreOf = (day: string, drawn: number | null) => (
     <MoreRows
@@ -723,7 +767,16 @@ export function CalendarView(
           <LoadFailed error={undated.error} part />
         </div>
       ) : null}
-      <div className={cn("flex", squares ? "min-h-0 flex-1" : VIEW_BODY)}>
+      <div
+        className={cn(
+          "flex",
+          squares ? "min-h-0 flex-1" : VIEW_BODY,
+          stretch.held &&
+            (stretch.held.along === "days"
+              ? "[&_*]:cursor-ew-resize"
+              : "[&_*]:cursor-ns-resize"),
+        )}
+      >
         {/* A phone has room for the month or for the list, not for both. */}
         {narrow && undated.open ? null : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -759,7 +812,10 @@ export function CalendarView(
                         ) : null}
                         {(narrow ? [] : read.slice(0, NAMED_ON_DAY)).map(
                           (row) => (
-                            <Event key={row.id} {...eventOf(row, key)} joined />
+                            <div key={row.id} className={EDGED}>
+                              <Event {...eventOf(row, key)} joined />
+                              {edgeOf(row, key, "days")}
+                            </div>
                           ),
                         )}
                         {moreOf(key, narrow ? null : NAMED_ON_DAY)}
@@ -778,6 +834,7 @@ export function CalendarView(
               >
                 {days.map((key, index) => {
                   const { whole, timed, drawn } = hoursOf(key);
+                  const endLine = endsAt(key);
                   return (
                     <HoursColumn
                       {...stopOf(key, index)}
@@ -803,7 +860,10 @@ export function CalendarView(
                       whole={
                         <>
                           {whole.map((row) => (
-                            <Event key={row.id} {...eventOf(row, key)} joined />
+                            <div key={row.id} className={EDGED}>
+                              <Event {...eventOf(row, key)} joined />
+                              {edgeOf(row, key, "days")}
+                            </div>
                           ))}
                           {moreOf(key, drawn)}
                         </>
@@ -823,10 +883,16 @@ export function CalendarView(
                               lines={lines}
                               time={event.time && hoursText(row, roomy)}
                             />
+                            {endDay?.withTime
+                              ? edgeOf(row, key, "hours")
+                              : null}
                           </div>
                         );
                       })}
                       {key === todayKey ? <NowLine kept={startDay} /> : null}
+                      {endLine === null ? null : (
+                        <LandingLine minute={endLine} />
+                      )}
                     </HoursColumn>
                   );
                 })}

@@ -185,6 +185,7 @@ export function HoursDay({
       {hours ? (
         <div
           {...hours}
+          data-hours
           className={cn(
             "relative",
             isWeekend(stop.day) && "bg-muted/35",
