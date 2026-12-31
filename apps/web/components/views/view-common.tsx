@@ -304,17 +304,22 @@ export function cardColumns(
     : told.filter((column) => !column.isPrimary).slice(0, 4);
 }
 
-/** Pick which fields appear on kanban/gallery cards. */
+/**
+ * Pick which fields a view tells of a row: on its cards or, in a view that
+ * draws none, where a row is pointed at.
+ */
 export function CardFieldsPicker({
   columns,
   exclude,
   value,
   onChange,
+  pointedAt,
 }: {
   columns: readonly CatalogColumn[];
   exclude: readonly string[];
   value: readonly string[] | undefined;
   onChange: (fields: string[] | null) => void;
+  pointedAt?: boolean;
 }) {
   const { t } = useLingui();
   const choices = columns.filter((column) => !exclude.includes(column.name));
@@ -335,11 +340,13 @@ export function CardFieldsPicker({
           className="gap-1"
         >
           <LayoutList className="h-3.5 w-3.5" aria-hidden />
-          {t`Card fields`}
+          {pointedAt ? t`Details` : t`Card fields`}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64">
-        <p className="mb-2 text-xs font-medium">{t`Shown on cards`}</p>
+        <p className="mb-2 text-xs font-medium">
+          {pointedAt ? t`Told of a row that is pointed at` : t`Shown on cards`}
+        </p>
         <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
           {choices.map((column) => (
             <li key={column.name}>

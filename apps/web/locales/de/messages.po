@@ -1350,6 +1350,7 @@ msgstr "{field}: „{date}“ braucht ein Jahr mit vier Ziffern. Nichts wurde ge
 #: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
+#: components/views/row-says.tsx
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
@@ -7821,6 +7822,10 @@ msgstr "Ziel von {name}"
 msgid "Destination URLs"
 msgstr "Ziel-URLs"
 
+#: components/views/view-common.tsx
+msgid "Details"
+msgstr "Details"
+
 #: components/shell/base-diagram.tsx
 msgid "Diagram"
 msgstr "Schaubild"
@@ -13370,6 +13375,7 @@ msgstr "Nächtlicher Import"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "No"
 msgstr "Nein"
 
@@ -23213,6 +23219,10 @@ msgstr "Tokens, REST"
 msgid "Told by the file's first bytes, so renaming it does not help. Nothing ticked: every kind is taken."
 msgstr "Erkannt an den ersten Bytes der Datei, Umbenennen hilft also nicht. Nichts angekreuzt: Alle Arten werden angenommen."
 
+#: components/views/view-common.tsx
+msgid "Told of a row that is pointed at"
+msgstr "Beim Zeigen auf eine Zeile angezeigt"
+
 #: components/table/filter-builder.tsx
 msgid "tomorrow"
 msgstr "morgen"
@@ -24940,6 +24950,7 @@ msgstr "Gelb"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Ja"
 

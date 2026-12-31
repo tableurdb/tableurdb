@@ -1965,7 +1965,7 @@ test.describe("a timeline", () => {
     expect(tinted.some((x) => Math.abs(x - from - 5 * aDay) < 1)).toBe(true);
     // Its days are said where a pointer rests, and after its name from the
     // keyboard.
-    const days = page.getByRole("tooltip", { name: "16/11/2026 – 27/11/2026" });
+    const days = page.getByRole("tooltip", { name: "16 – 27 Nov 2026" });
     await bar("Harvest").hover();
     await expect(days).toBeVisible();
     await page.mouse.move(0, 0);
@@ -1975,7 +1975,7 @@ test.describe("a timeline", () => {
     await page.keyboard.press("Tab");
     await expect(bar("Harvest")).toBeFocused();
     await expect(bar("Harvest")).toHaveAccessibleDescription(
-      "16/11/2026 – 27/11/2026",
+      "16 – 27 Nov 2026",
     );
     await page.keyboard.press("Escape");
     await expect(days).toBeHidden();
@@ -3050,6 +3050,85 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(reader.locator("[data-new-row]")).toHaveCount(0);
     await reader.mouse.up();
     await own.close();
+  });
+
+  test("a row pointed at tells what the view chose of it", async ({ page }) => {
+    await signUpWithTable(page, "Peter Point");
+    const tableId = tableIdOf(page);
+    for (const [name, label, fieldType] of [
+      ["opens", "Opens", "datetime"],
+      ["closes", "Closes", "datetime"],
+      ["phone", "Phone", "text"],
+      ["room", "Room", "text"],
+    ]) {
+      await send(page, "catalog.addColumn", {
+        tableId,
+        name,
+        label,
+        fieldType,
+      });
+    }
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        {
+          name: "Review",
+          opens: at(1, 9),
+          closes: at(1, 11),
+          status: "Done",
+          phone: "555-0100",
+        },
+      ],
+    });
+    await page.clock.setFixedTime(new Date(at(3, 11, 20)));
+    await page.reload();
+    await newView(page, "Calendar");
+    await page
+      .getByRole("combobox", { name: "End", exact: true })
+      .selectOption({ label: "Closes" });
+    const tip = page.getByRole("tooltip");
+    const event = page.getByRole("button", { name: "09:00 Review" });
+    // From the keyboard as under a pointer; a field that holds nothing is
+    // left out.
+    await event.hover();
+    await expect(tip).toContainText("1 Jul 2026, 09:00–11:00");
+    await expect(tip).toContainText("Status: Done");
+    await expect(tip).toContainText("Phone: 555-0100");
+    await expect(tip).not.toContainText("Room");
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+    await page.getByRole("group", { name: /\b3 July 2026$/ }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(event).toBeFocused();
+    await expect(event).toHaveAccessibleDescription(
+      /1 Jul 2026.*Status: Done.*Phone: 555-0100/,
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // The fields are chosen by the view, which keeps them.
+    await page.getByRole("button", { name: "Details" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("checkbox", { name: "Status" })
+      .uncheck();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(event).toBeVisible();
+    // A mouse that has moved, as any does on its way to a row.
+    await page.mouse.move(0, 0);
+    await event.hover();
+    await expect(tip).toContainText("Phone: 555-0100");
+    await expect(tip).not.toContainText("Status");
+
+    // On a timeline too, under the hours of its bar.
+    await newView(page, "Timeline");
+    await page
+      .getByRole("combobox", { name: "End", exact: true })
+      .selectOption({ label: "Closes" });
+    await page.getByRole("button", { name: "Review" }).last().hover();
+    await expect(tip).toContainText("1 Jul 2026, 09:00–11:00");
+    await expect(tip).toContainText("Status: Done");
+    await expect(tip).toContainText("Phone: 555-0100");
   });
 
   test("weekends are left out, and what they hold is counted", async ({

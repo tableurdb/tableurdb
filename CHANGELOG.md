@@ -10,6 +10,9 @@ first.
 
 ### Added
 
+- **A row of a calendar or a timeline says the essentials where it is pointed at,** by the
+  mouse or from the keyboard: its name in full, its dates and hours, and the fields chosen
+  under "Details", without opening its panel.
 - **A timeline is grouped by person, by room or by machine:** "Group", in its bar, puts the
   rows under a header for each value, folded by a click. A bar dragged to another one's
   lines takes what that group holds, and its new days with it, in one step to undo. A row

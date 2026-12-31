@@ -1350,6 +1350,7 @@ msgstr "{field}: «{date}» necesita un año de cuatro cifras. No se ha guardado
 #: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
+#: components/views/row-says.tsx
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
@@ -7821,6 +7822,10 @@ msgstr "Destino de {name}"
 msgid "Destination URLs"
 msgstr "URL de destino"
 
+#: components/views/view-common.tsx
+msgid "Details"
+msgstr "Detalles"
+
 #: components/shell/base-diagram.tsx
 msgid "Diagram"
 msgstr "Diagrama"
@@ -13370,6 +13375,7 @@ msgstr "Importación nocturna"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "No"
 msgstr "No"
 
@@ -23213,6 +23219,10 @@ msgstr "tokens, REST"
 msgid "Told by the file's first bytes, so renaming it does not help. Nothing ticked: every kind is taken."
 msgstr "Se reconocen por los primeros bytes del archivo, así que cambiarle el nombre no sirve de nada. Si no se marca nada, se aceptan todos los tipos."
 
+#: components/views/view-common.tsx
+msgid "Told of a row that is pointed at"
+msgstr "Se muestran al señalar una fila"
+
 #: components/table/filter-builder.tsx
 msgid "tomorrow"
 msgstr "mañana"
@@ -24940,6 +24950,7 @@ msgstr "Amarillo"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Sí"
 

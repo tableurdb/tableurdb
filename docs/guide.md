@@ -223,7 +223,9 @@ the days. Drop one on a day to give it that date. A timeline's "Scale" shows
 a year, a quarter or a month, or four weeks from the current one, whatever
 month they end in; the arrows move those by two. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary
-one. "Subscribe" gives you a private address that a calendar application
+one. Rest the pointer on a row of a calendar or a timeline, or reach it from
+the keyboard, to read its dates and the fields chosen under "Details".
+"Subscribe" gives you a private address that a calendar application
 reads. Each event says the name and the dates of its row; choose there the
 field that says where it is, and those told in its description. "Group", in
 the bar of a grid, a gallery or a timeline, puts its rows under a header for
