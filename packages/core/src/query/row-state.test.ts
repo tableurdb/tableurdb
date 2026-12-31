@@ -10,7 +10,7 @@ function withState(states?: readonly string[]): EngineCatalog {
     ...base,
     table: {
       ...orders,
-      ...(states ? { states } : {}),
+      ...(states ? { states: states.map((key) => ({ key, label: key })) } : {}),
       columns: [
         ...orders.columns,
         {

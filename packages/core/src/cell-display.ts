@@ -9,6 +9,7 @@ import type { ColumnConfig } from "./field-config";
 import { keysIn } from "./held-keys";
 import { jsonCellText } from "./json-text";
 import { intlTag, type Locale } from "./locales";
+import { type RowState, stateSaid } from "./state-words";
 
 const DATE_STYLES: Record<string, Intl.DateTimeFormatOptions> = {
   eu: { year: "numeric", month: "2-digit", day: "2-digit" },
@@ -238,6 +239,8 @@ export type ShownColumn = {
   dateFormat: ColumnConfig["date"] | null;
   /** The kind of each item of a list. */
   elem: string | null;
+  /** The states its values are keys of, its rows' or those a lookup brings. */
+  states?: readonly RowState[] | null;
 };
 
 /** Plain text of a cell, as shown and as copied to the clipboard. */
@@ -263,6 +266,13 @@ export function cellDisplay(
   }
   if (column.holds === "people") {
     return peopleNames(value, people).join(", ");
+  }
+  if (column.fieldType === "row_state" || column.states) {
+    return [value]
+      .flat()
+      .filter((key) => typeof key === "string")
+      .map((key) => stateSaid(column.states, key, locale))
+      .join(", ");
   }
   if (column.fieldType === "duration" && typeof value === "number") {
     return formatDuration(value, locale, config.durationFormat);

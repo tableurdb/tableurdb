@@ -510,7 +510,7 @@ function projectColumn(
     choices === "options"
       ? selectOptionNames(column.config)
       : choices === "states"
-        ? table.states
+        ? table.states?.map(({ key }) => key)
         : undefined;
   if (isRelationType(column.fieldType)) {
     return {

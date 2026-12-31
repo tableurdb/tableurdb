@@ -1,13 +1,11 @@
 import { rowError, rowHidden } from "@tableurdb/core";
 import { formatClass } from "../table/cell-format";
 import { cn } from "@tableurdb/ui";
-import type { I18n } from "@lingui/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { shownText } from "../../lib/formatted-text";
-import { rowStateWord } from "../fields/use-row-states";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { ButtonCell, buttonOf } from "../fields/button-cell";
@@ -35,12 +33,9 @@ function wordsOf(
   value: unknown,
   column: CatalogColumn,
   table: TableContextValue,
-  i18n: I18n,
 ): string {
   if (column.fieldType === "button") return buttonOf(column)?.label ?? "";
-  return column.fieldType === "row_state" && typeof value === "string"
-    ? rowStateWord(table.states, value, i18n)
-    : shownText(value, column, table.locale, table.people);
+  return shownText(value, column, table.locale, table.people);
 }
 
 /**
@@ -98,7 +93,7 @@ export function GridCell(props: {
   const painted =
     row && !hiddenHere ? table.formatOf?.(row, column.name) : undefined;
   const chosen = selected || (flags & FILLING) !== 0;
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   return (
     <div // NOSONAR: the grid holds the focus and names the active cell (aria-activedescendant)
       id={cellId(props.grid, position, columnIndex)}
@@ -116,7 +111,7 @@ export function GridCell(props: {
                 hiddenHere
                   ? t`hidden on this row`
                   : error === null
-                    ? wordsOf(value, column, table, i18n)
+                    ? wordsOf(value, column, table)
                     : t`error, ${error}`
               }${
                 props.comments > 0

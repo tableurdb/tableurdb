@@ -849,6 +849,12 @@ describe("the links and feeds of a base", () => {
           expect(await event("Today")).toEqual([
             "DESCRIPTION:Papers: plan.pdf\\, menu.pdf\\nStep: Draft",
           ]);
+          // In its person's language, as the calendar's own page says it.
+          await owner.auth.setLanguage({ locale: "fr" });
+          await say({ says: ["step"] });
+          const [told] = await event("Today");
+          await owner.auth.setLanguage({ locale: "en" });
+          expect(told).toMatch(/^DESCRIPTION:Step.*: Brouillon$/);
         });
 
         it("keeps what it says when its address is renewed, and forgets it once revoked", async () => {

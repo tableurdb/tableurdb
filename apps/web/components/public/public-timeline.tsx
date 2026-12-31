@@ -270,7 +270,6 @@ function TimelineLines({
   const groupWords = useGroupWordsOf(columns, {
     locale,
     people: NO_PEOPLE,
-    states: [],
   });
   const { collapsed } = grouped;
   // Without groups, a line is its row's.

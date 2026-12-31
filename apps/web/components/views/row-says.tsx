@@ -1,4 +1,4 @@
-import { rowStateWord, useRowStates } from "../fields/use-row-states";
+import { yesOrNo } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
@@ -6,21 +6,6 @@ import type { People } from "../../lib/people";
 import type { CatalogColumn } from "../../lib/types";
 import { drawnFields } from "./card-fields";
 import type { DatedRow } from "./view-days";
-
-/**
- * In words, what a cell draws: a box, and the state a row is in. Nothing for
- * any other field, which is written as its cell writes it.
- */
-function useWordsOfDrawn() {
-  const { t, i18n } = useLingui();
-  const inView = useRowStates();
-  return (value: unknown, column: CatalogColumn): string | undefined => {
-    if (typeof value === "boolean") return value ? t`Yes` : t`No`;
-    return column.fieldType === "row_state" && typeof value === "string"
-      ? rowStateWord(column.states ?? inView, value, i18n)
-      : undefined;
-  };
-}
 
 /**
  * What a row says of itself where it is drawn too short to: its name, when it
@@ -42,7 +27,6 @@ export function RowSays({
   /** Those its fields may name. */
   people: People;
 }) {
-  const wordsOf = useWordsOfDrawn();
   const { t } = useLingui();
   const { locale } = useLocale();
   return (
@@ -55,10 +39,14 @@ export function RowSays({
       {drawnFields(row, columns)
         .filter(({ error }) => error === null)
         .map(({ column, value }) => {
-          const said = shownText(value, column, locale, people);
+          // A box in words, where its cell draws it.
+          const said =
+            typeof value === "boolean"
+              ? yesOrNo(value, locale)
+              : shownText(value, column, locale, people);
           return (
             <div key={column.name} className="line-clamp-3">
-              {t`${{ field: column.label }}: ${{ value: wordsOf(value, column) ?? said }}`}
+              {t`${{ field: column.label }}: ${{ value: said }}`}
             </div>
           );
         })}

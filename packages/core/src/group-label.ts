@@ -8,6 +8,7 @@ import { groupsDates, spanLabel } from "./date-spans";
 import { isDecimalString } from "./decimal";
 import { intlTag, type Locale } from "./locales";
 import type { DateSpan } from "./query/dialect";
+import { stateSaid } from "./state-words";
 
 /** Who reads it, and the words their language has for what no key says. */
 export type GroupVoice = {
@@ -40,6 +41,7 @@ export function groupLabel(
   if (key === null) return voice.none;
   if (fieldType === "user") return peopleNames(key, voice.people).join(", ");
   if (fieldType === "row_state") return voice.state(key);
+  if (column?.states) return stateSaid(column.states, key, locale);
   // A formula's box as a box, its number as a number: by what it gives.
   if (fieldType === "boolean" || column?.kind === "boolean") {
     return key === "true" || key === "false"

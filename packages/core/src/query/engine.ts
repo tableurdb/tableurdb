@@ -2,6 +2,7 @@ import type { ColumnConfig } from "../field-config";
 import type { FieldType } from "../field-types";
 import type { FilterGroup } from "../filter";
 import type { Permission } from "../rbac";
+import type { RowState } from "../state-words";
 import type { WeekStart } from "../week";
 
 /**
@@ -107,10 +108,10 @@ export type EngineTable = {
   /** Column whose value labels this table's rows in links. */
   primaryColumn?: string;
   /**
-   * The keys of the rows' states in the table's circuit, in its order: a
-   * field of the row's state sorts by them (ADR 0133).
+   * The rows' states in the table's circuit, in its order: a field of the
+   * row's state sorts by them (ADR 0133), and is written by their words.
    */
-  states?: readonly string[];
+  states?: readonly RowState[];
   /**
    * The version of the server that reads the rows (`16.4` is `[16, 4]`):
    * the client's for a table read live, TableurDB's otherwise. Unknown

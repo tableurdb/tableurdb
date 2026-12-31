@@ -35,6 +35,15 @@ export function namesPeople(
   );
 }
 
+/** Whether a field's values are keys of states: its rows', or a lookup's. */
+export function namesStates(
+  column: Pick<CatalogColumn, "fieldType"> & {
+    states?: CatalogColumn["states"];
+  },
+): boolean {
+  return column.fieldType === "row_state" || Boolean(column.states);
+}
+
 /** What a condition read on this page takes of the fields it may name. */
 export function fieldsRead(
   columns: readonly Pick<
@@ -302,8 +311,7 @@ export function carriedValue(
     return op === condition.op ? value : undefined;
   }
   // A text typed for "contains" is none of a field's choices.
-  const chosen =
-    column.fieldType === "single_select" || column.fieldType === "row_state";
+  const chosen = column.fieldType === "single_select" || namesStates(column);
   if (chosen && CHOOSING.has(op) !== CHOOSING.has(condition.op)) {
     return undefined;
   }

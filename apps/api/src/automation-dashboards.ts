@@ -17,6 +17,7 @@ import {
   type KeptChoices,
   keysIn,
   roleGrants,
+  stateSaid,
   takingOut,
   type WidgetToSay,
 } from "@tableurdb/core";
@@ -252,7 +253,7 @@ export async function dashboardInWords(
       config,
       columns,
       people,
-      state: (key) => states?.find((state) => state.key === key)?.label ?? key,
+      state: (key) => stateSaid(states, key, style.locale),
       value: (value) =>
         measured ? valueSaid(value, measured, people, style) : "",
     };

@@ -100,5 +100,9 @@ describe("a group of rows in one state", () => {
     // One the circuit no longer has, and the same key in a field of text.
     expect(labelOf("gone", "row_state", states)).toBe("gone");
     expect(labelOf("draft", "text", states)).toBe("draft");
+    // Brought by a rollup, its field says which circuit names it.
+    expect(labelOf("draft", "rollup", null, { kind: "text", states })).toBe(
+      "Received",
+    );
   });
 });

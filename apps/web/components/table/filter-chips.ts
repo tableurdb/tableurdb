@@ -5,7 +5,12 @@ import {
   type FilterGroup,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
-import { countApplied, countOf, namesPeople } from "./filter-values";
+import {
+  countApplied,
+  countOf,
+  namesPeople,
+  namesStates,
+} from "./filter-values";
 
 /**
  * What the bar under the toolbar shows of a view's filter: one chip per
@@ -58,8 +63,8 @@ export type ChipWords = {
   period: (mode: string, op: FilterCondition["op"]) => string;
   /** A person's name by id, or undefined when unknown. */
   person: (id: string) => string | undefined;
-  /** A row's state by its key. */
-  state: (key: string) => string;
+  /** A state by its key, among those of the field that holds it. */
+  state: (key: string, of: CatalogColumn["states"]) => string;
 };
 
 /**
@@ -68,11 +73,17 @@ export type ChipWords = {
  */
 export function chipValueText(
   { op, value }: Pick<FilterCondition, "op" | "value">,
-  column: Pick<CatalogColumn, "kind" | "fieldType" | "holds"> | undefined,
+  column:
+    | (Pick<CatalogColumn, "kind" | "fieldType" | "holds"> & {
+        states?: CatalogColumn["states"];
+      })
+    | undefined,
   words: ChipWords,
 ): string {
   const named = (item: string) => {
-    if (column?.fieldType === "row_state") return words.state(item);
+    if (column && namesStates(column)) {
+      return words.state(item, column.states ?? null);
+    }
     if (!column || !namesPeople(column)) return item;
     return item === "me" ? words.me : (words.person(item) ?? item);
   };

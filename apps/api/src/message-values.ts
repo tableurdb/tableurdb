@@ -15,6 +15,7 @@ import {
   ownValue,
   renderTemplate,
   type ShownColumn,
+  statesIn,
   yesOrNo,
 } from "@tableurdb/core";
 import { moment } from "./mail-i18n.js";
@@ -110,6 +111,7 @@ export function fieldsWritten(
       numberFormat: reads?.numberFormat ?? null,
       dateFormat: reads?.dateFormat ?? null,
       elem: reads?.elem ?? null,
+      states: statesIn(engine, column) ?? null,
     };
   });
 }

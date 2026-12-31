@@ -23,7 +23,6 @@ const field = (name: string, fieldType: string, kind: string, more = {}) =>
 const table = {
   locale: "en",
   people: new Map(),
-  states: [{ key: "in_review", label: "Being read" }],
 } as unknown as TableContextValue;
 
 /** The lines a row says under its name, on its table's page. */
@@ -62,14 +61,11 @@ describe("what a row says where it is pointed at", () => {
     ]);
   });
 
-  it("says a state by its word: the field's own, else the table's, else a shipped one's", () => {
+  it("says a state by its circuit's word, else a shipped one's", () => {
     const own = [{ key: "in_review", label: "Under review" }];
     const state = (more = {}) => [field("state", "row_state", "text", more)];
     expect(toldOf({ state: "in_review" }, state({ states: own }))).toEqual([
       "The state: Under review",
-    ]);
-    expect(toldOf({ state: "in_review" }, state())).toEqual([
-      "The state: Being read",
     ]);
     expect(toldOf({ state: "submitted" }, state())).toEqual([
       "The state: Submitted",

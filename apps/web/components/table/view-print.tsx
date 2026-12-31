@@ -53,9 +53,6 @@ export function PrintedView(props: {
     const error = rowError(row, column.name);
     if (error !== null) return t`error, ${error}`;
     const value = row[column.name as keyof RowItem];
-    if (column.fieldType === "row_state" && typeof value === "string") {
-      return rowStateWord(table.states, value, i18n);
-    }
     return shownText(value, column, table.locale, table.people);
   };
   const cells = rows.map((row) => columns.map((column) => text(row, column)));
@@ -74,7 +71,7 @@ export function PrintedView(props: {
     or: t`or`,
     field: label,
     operator: (op) => t(OPERATOR_LABELS[op]),
-    state: (key) => rowStateWord(table.states, key, i18n),
+    state: (key, of) => rowStateWord(of ?? table.states, key, i18n),
     column: byName,
     value: (condition) =>
       shownFilterValue(condition.value, byName(condition.column), table.locale),

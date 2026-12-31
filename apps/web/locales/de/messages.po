@@ -4943,14 +4943,6 @@ msgstr "Anwenden"
 msgid "Approve"
 msgstr "Genehmigen"
 
-#: components/record/circuit-labels.ts
-msgid "Approved"
-msgstr "Genehmigt"
-
-#: components/record/circuit-labels.ts
-msgid "Approved once"
-msgstr "Einmal genehmigt"
-
 #: components/shell/new-table-dialog.tsx
 msgid "Are the rows already in a CSV, Excel, or JSON file?"
 msgstr "Liegen die Zeilen schon in einer CSV-, Excel- oder JSON-Datei vor?"
@@ -7992,7 +7984,6 @@ msgstr "Support-Paket herunterladen"
 msgid "Download the view's files"
 msgstr "Dateien der Ansicht herunterladen"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Draft"
@@ -10907,10 +10898,6 @@ msgstr "In Arbeit"
 msgid "In progress ({percent}%)"
 msgstr "In Arbeit ({percent} %)"
 
-#: components/record/circuit-labels.ts
-msgid "In review"
-msgstr "In Prüfung"
-
 #: components/settings/person-event-labels.ts
 msgid "In the app"
 msgstr "In der App"
@@ -12324,7 +12311,6 @@ msgstr "Zeilen sperren, signieren und entsperren und die Schritte ausführen, di
 msgid "locked"
 msgstr "hat die Zeile gesperrt"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Locked"
@@ -13409,7 +13395,6 @@ msgstr "Nächtlicher Import"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "No"
 msgstr "Nein"
 
@@ -18806,7 +18791,6 @@ msgid "signed"
 msgstr "hat die Zeile signiert"
 
 #: components/auth/auth-frame.tsx
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Signed"
@@ -19533,7 +19517,6 @@ msgstr "Zeile zur Prüfung einreichen"
 msgid "submitted"
 msgstr "hat die Zeile eingereicht"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Submitted"
@@ -24998,7 +24981,6 @@ msgstr "Gelb"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Ja"
 

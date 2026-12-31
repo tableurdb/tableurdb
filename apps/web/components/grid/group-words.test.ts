@@ -33,14 +33,15 @@ const columns = [
   field("cost", "number", "number"),
   field("spent", "duration", "number"),
   field("who", "user", "users", { holds: "people" }),
-  field("state", "row_state", "text"),
+  field("state", "row_state", "text", {
+    states: [{ key: "draft", label: "Being written" }],
+  }),
   field("client", "relation_one_to_many", "links"),
 ];
 
 const table = {
   locale: "en",
   people: new Map([["u1", { id: "u1", displayName: "Ada Lovelace" }]]),
-  states: [{ key: "draft", label: "Being written" }],
 } as unknown as TableContextValue;
 
 /** What a group's header says, and what it says with its field beside it. */

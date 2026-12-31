@@ -58,6 +58,7 @@ import { isFilterGroup, type FilterGroup, type FilterKind } from "../filter";
 import { portableRegex, regexReplacement } from "./regex";
 import { keyHeldSql, rowsNamedSql } from "./row-names";
 import { numberToDecimal } from "../decimal";
+import type { RowState } from "../state-words";
 import { awayFromTheEnds } from "./calendar";
 import { parseIsoInstant } from "./iso-instant";
 import {
@@ -1628,6 +1629,28 @@ export function heldIn(
   const shown = shownField({ catalog }, catalog.table, column, VALUE_KEEPING);
   const keys = shown && heldBy(shown.column.fieldType);
   return keys && { keys, table: shown.table.id };
+}
+
+/** Rollups that give values of the field they read, each apart. */
+const VALUES_APART = new Set(
+  [...VALUE_KEEPING].filter((fn) => fn !== "concatenate"),
+);
+
+/**
+ * The states the values of a field of the catalog's table are keys of: its
+ * rows', or those a lookup or a rollup brings from another table. None where
+ * what it brings is hidden from the reader, nor for keys joined in one text,
+ * which is filtered and searched as the text it is.
+ */
+export function statesIn(
+  catalog: EngineCatalog,
+  column: EngineColumn,
+): readonly RowState[] | undefined {
+  const shown = shownField({ catalog }, catalog.table, column, VALUES_APART);
+  if (!shown || FIELD_SQL[shown.column.fieldType].choices !== "states") {
+    return undefined;
+  }
+  return bringsHidden(catalog, column) ? undefined : shown.table.states;
 }
 
 /** What a rollup gives. Over lists, it is computed on what they hold. */

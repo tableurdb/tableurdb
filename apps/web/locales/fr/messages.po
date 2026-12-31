@@ -4943,14 +4943,6 @@ msgstr "Appliquer"
 msgid "Approve"
 msgstr "Approuver"
 
-#: components/record/circuit-labels.ts
-msgid "Approved"
-msgstr "Approuvée"
-
-#: components/record/circuit-labels.ts
-msgid "Approved once"
-msgstr "Approuvée une fois"
-
 #: components/shell/new-table-dialog.tsx
 msgid "Are the rows already in a CSV, Excel, or JSON file?"
 msgstr "Les lignes sont déjà dans un fichier CSV, Excel ou JSON ?"
@@ -7992,7 +7984,6 @@ msgstr "Télécharger le dossier de support"
 msgid "Download the view's files"
 msgstr "Télécharger les fichiers de la vue"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Draft"
@@ -10907,10 +10898,6 @@ msgstr "En cours"
 msgid "In progress ({percent}%)"
 msgstr "En cours ({percent} %)"
 
-#: components/record/circuit-labels.ts
-msgid "In review"
-msgstr "En revue"
-
 #: components/settings/person-event-labels.ts
 msgid "In the app"
 msgstr "Dans l’application"
@@ -12324,7 +12311,6 @@ msgstr "Verrouiller, signer et déverrouiller les lignes, et franchir les étape
 msgid "locked"
 msgstr "a verrouillé"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Locked"
@@ -13409,7 +13395,6 @@ msgstr "Import de nuit"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "No"
 msgstr "Non"
 
@@ -18806,7 +18791,6 @@ msgid "signed"
 msgstr "a signé"
 
 #: components/auth/auth-frame.tsx
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Signed"
@@ -19533,7 +19517,6 @@ msgstr "Soumettre la ligne à validation"
 msgid "submitted"
 msgstr "a soumis"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Submitted"
@@ -24998,7 +24981,6 @@ msgstr "Jaune"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Oui"
 

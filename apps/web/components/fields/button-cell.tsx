@@ -1,9 +1,10 @@
-import { renderTemplate, type ButtonConfig } from "@tableurdb/core";
+import { keysIn, renderTemplate, type ButtonConfig } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { toast } from "sonner";
 import { cellDisplay } from "../../lib/format";
 import { trpc } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
+import { namesStates } from "../table/filter-values";
 import { type TableContextValue, useTable } from "../table/table-context";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -37,25 +38,35 @@ export function buttonUrl(
   }
 }
 
+/**
+ * What a row gives a button's address: each field as its cell says it, and a
+ * state by its key. What reads the address knows the key, which stays the same
+ * whoever presses the button and whatever the state is called.
+ */
+export function addressValues(
+  row: RowItem,
+  table: Pick<TableContextValue, "table" | "columns" | "locale" | "people">,
+): Record<string, string> {
+  const values: Record<string, string> = {
+    record_id: row.id,
+    table: table.table.name,
+  };
+  for (const item of table.columns) {
+    const value: unknown = row[item.name as keyof RowItem];
+    values[item.name] = namesStates(item)
+      ? keysIn(value).join(", ")
+      : cellDisplay(value, item, table.locale, table.people);
+  }
+  return values;
+}
+
 /** Opens a button's address, filled from a row; false when it is no address. */
 function openAddress(
   template: string,
   row: RowItem,
   table: TableContextValue,
 ): boolean {
-  const values: Record<string, string> = {
-    record_id: row.id,
-    table: table.table.name,
-  };
-  for (const item of table.columns) {
-    values[item.name] = cellDisplay(
-      row[item.name as keyof RowItem],
-      item,
-      table.locale,
-      table.people,
-    );
-  }
-  const url = buttonUrl(template, values);
+  const url = buttonUrl(template, addressValues(row, table));
   if (!url) return false;
   window.open(url, "_blank", "noopener,noreferrer");
   return true;

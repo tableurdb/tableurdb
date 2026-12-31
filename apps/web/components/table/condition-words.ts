@@ -27,7 +27,7 @@ export function useConditionWords(
     unchecked: t`unchecked`,
     period: (mode, op) => t(periodLabel(mode, op)),
     person: (id) => people.get(id)?.displayName,
-    state: (key) => rowStateWord(states, key, i18n),
+    state: (key, of) => rowStateWord(of ?? states, key, i18n),
   };
   const one = ({ column: name, op, value }: FilterCondition) => {
     const column = columns.find((item) => item.name === name);
