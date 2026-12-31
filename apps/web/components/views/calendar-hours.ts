@@ -6,6 +6,7 @@ import {
   daysBetween,
   daysOf,
   minuteOf,
+  onlyEnds,
   type DatedRow,
   type DayField,
   type DayKept,
@@ -61,7 +62,7 @@ export function endInstant(
 
 /**
  * When a row is, in full: the day or days it covers and, where its dates keep
- * a time, its hours.
+ * a time, its hours. Of one that only ends, when that is.
  */
 export function whenSaid(
   row: DatedRow,
@@ -69,15 +70,17 @@ export function whenSaid(
   end: DayField | undefined,
   intl: string,
 ): string {
-  const value = row[start.name];
+  const alone = onlyEnds(row, start, end) ? end : undefined;
+  const placed = alone ?? start;
+  const value = row[placed.name];
   const days = daysOf(row, start, end);
   if (!days || typeof value !== "string") return "";
   const ends = endInstant(row, start, end);
-  if (start.withTime && (ends !== undefined || days.from === days.to)) {
+  if (placed.withTime && (ends !== undefined || days.from === days.to)) {
     const at = new Intl.DateTimeFormat(intl, {
       dateStyle: "medium",
       timeStyle: "short",
-      timeZone: start.zone,
+      timeZone: placed.zone,
     });
     return fromTo(at, new Date(value), new Date(ends ?? value));
   }
@@ -341,7 +344,10 @@ export function droppedAtMinute(input: {
   const { row, day, takenOn, down, start, end } = input;
   const value = row[start.name];
   if (typeof value !== "string") {
-    return { [start.name]: instantAt(day, landingMinute(down), start) };
+    // One that only ends goes on ending there.
+    const placed = end && onlyEnds(row, start, end) ? end : start;
+    const at = instantAt(day, landingMinute(down), start);
+    return { [placed.name]: placed.withTime ? at : day };
   }
   const from = dayOf(value, start) ?? day;
   const top = carriedTop(value, takenOn, start);

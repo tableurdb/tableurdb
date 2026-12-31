@@ -312,6 +312,7 @@ export function useViewRows(input: {
   // The rows a calendar or a timeline cannot place, whatever it shows: the
   // view lists them beside its days (`useUndatedRows`).
   const placedByName = placedBy?.name;
+  const endsByName = calendarStart ? calendarEnd : timelineEnd;
   const undatedQuery = useMemo(
     () =>
       placedByName
@@ -320,11 +321,11 @@ export function useViewRows(input: {
             search,
             config,
             local,
-            scope: rowsUndated(placedByName),
+            scope: rowsUndated(placedByName, endsByName),
             only,
           })
         : undefined,
-    [placedByName, view?.id, search, config, local, only],
+    [placedByName, endsByName, view?.id, search, config, local, only],
   );
   return {
     rows,

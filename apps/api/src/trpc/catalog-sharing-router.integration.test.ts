@@ -952,6 +952,38 @@ describe("the links and feeds of a base", () => {
         }
       });
 
+      it("tells a row that only ends on the day it does, or at that instant", async () => {
+        const owner = world.owner.call();
+        const { id } = await owner.rows.insert({
+          tableId: planId,
+          values: {
+            title: "Order",
+            ends: day(3),
+            call: "2026-06-18T15:00:00Z",
+          },
+        });
+        try {
+          const dated = async (endColumn?: string) => {
+            const lines = await told(endColumn ? { endColumn } : {}, NOW);
+            const at = lines.indexOf("SUMMARY:Order");
+            return at < 0
+              ? null
+              : lines
+                  .slice(lines.lastIndexOf("BEGIN:VEVENT", at), at)
+                  .filter((line) => /^DT(START|END)/.test(line));
+          };
+          expect(await dated("ends")).toEqual([
+            "DTSTART;VALUE=DATE:20260618",
+            "DTEND;VALUE=DATE:20260619",
+          ]);
+          expect((await dated("call"))?.[0]).toBe("DTSTART:20260618T150000Z");
+          // A calendar that names no end places nothing by it.
+          expect(await dated()).toBeNull();
+        } finally {
+          await owner.rows.deleteMany({ tableId: planId, rowIds: [id] });
+        }
+      });
+
       it("counts today among those to come where the instance is", async () => {
         await writeSettings(world.db, world.ownerId, {
           defaultTimeZone: "America/Los_Angeles",

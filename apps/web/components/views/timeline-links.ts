@@ -1,7 +1,7 @@
 import { ownValue } from "@tableurdb/core";
 import { isLinkArray } from "../../lib/format";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
-import { type DatedRow, daysOf, type DayField } from "./view-days";
+import { type DatedRow, daysOf, type DayField, onlyEnds } from "./view-days";
 
 /** A day, in milliseconds. */
 const DAY = 86_400_000;
@@ -55,7 +55,7 @@ const placeOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
 /**
  * A row's bar, as the timeline draws it: whole days, a date and time on the
- * day its cell shows. None without a start.
+ * day its cell shows. None without a date.
  */
 export function barSpan(
   row: DatedRow,
@@ -88,6 +88,8 @@ export function startsEarly(
   const own = barSpan(row, start, end);
   const earlier = barSpan(after, start, end);
   if (!own || !earlier) return false;
+  // Of one that only ends, it is sure when it is over first.
+  if (onlyEnds(row, start, end)) return own.until < earlier.until;
   const starts = instantOf(row, start);
   const started = instantOf(after, start);
   if (!start.withTime || end?.withTime === false || starts === null) {

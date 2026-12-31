@@ -31,6 +31,7 @@ export function RowSays({
   row,
   name,
   when,
+  ends,
   columns,
   people,
 }: {
@@ -38,6 +39,8 @@ export function RowSays({
   name: string;
   /** Its days, or its hours. */
   when?: string | undefined;
+  /** That day is the one it ends on: it does not say when it starts. */
+  ends?: boolean;
   columns: readonly CatalogColumn[];
   /** Those its fields may name. */
   people: People;
@@ -51,7 +54,7 @@ export function RowSays({
       <div aria-hidden className="line-clamp-2 font-medium">
         {name}
       </div>
-      {when ? <div>{when}</div> : null}
+      {when ? <div>{ends ? t`Ends on ${{ day: when }}` : when}</div> : null}
       {drawnFields(row, columns)
         .filter(({ error }) => error === null)
         .map(({ column, value }) => {

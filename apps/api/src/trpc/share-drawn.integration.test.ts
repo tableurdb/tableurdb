@@ -247,6 +247,35 @@ describe("a public link drawn as its view", () => {
     expect((await named(kept)).total).toBe(6);
   });
 
+  it("gives a row that only ends on that day, while the link shows it", async () => {
+    const { id } = await owner.call().rows.insert({
+      tableId,
+      values: { title: "Order", ends: "2026-11-12" },
+    });
+    try {
+      const dates = { startColumn: "starts", endColumn: "ends" };
+      for (const viewType of ["calendar", "timeline"] as const) {
+        const token = await linkOf(viewType, `Due, ${viewType}`, dates);
+        const on = async (from: string, to: string) =>
+          (await named(token, { days: { from, to } })).names;
+        expect(await on("2026-11-12", "2026-11-12")).toEqual(["Order"]);
+        // Neither before the day it ends, nor after.
+        expect(await on("2026-11-04", "2026-11-09")).toEqual([]);
+        expect(await on("2026-11-13", "2026-11-30")).toEqual([]);
+        // Its end kept to itself, nothing places it.
+        const kept = await linkOf(viewType, `Kept, ${viewType}`, {
+          ...dates,
+          hiddenFields: ["ends"],
+        });
+        expect((await named(kept, { days: NOVEMBER })).names).toEqual([
+          "Inside",
+        ]);
+      }
+    } finally {
+      await owner.call().rows.deleteMany({ tableId, rowIds: [id] });
+    }
+  });
+
   it("takes days for a view of dates only", async () => {
     const { token } = await owner
       .call()

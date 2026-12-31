@@ -57,7 +57,8 @@ export function endField<Field extends DatedField>(
  * The rows that fall on the days shown, filtered in the database: those
  * that start before the days end and end, or start, once they have begun.
  * A row without an end is a row of one day, and so is every row when the
- * view names no end.
+ * view names no end. One that only ends, a delivery whose day alone is known,
+ * is of the day it ends on.
  */
 export function rowsAcross(
   start: string,
@@ -80,27 +81,37 @@ export function rowsAcross(
   return {
     conjunction: "and",
     conditions: [
-      startsBy,
+      {
+        conjunction: "or",
+        conditions: [startsBy, { column: start, op: "is_empty" }],
+      },
+      {
+        conjunction: "or",
+        conditions: [{ ...startsIn, column: end }, startsIn],
+      },
       {
         conjunction: "or",
         conditions: [
-          {
-            column: end,
-            op: "is_on_or_after",
-            value: { mode: "exact", date: shown.from },
-          },
-          startsIn,
+          { ...startsBy, column: end },
+          { column: start, op: "is_not_empty" },
         ],
       },
     ],
   };
 }
 
-/** The rows that have no start: no day of a calendar or a timeline is theirs. */
-export function rowsUndated(start: string): FilterGroup {
+/**
+ * The rows that have no date, neither the start nor the end the view names:
+ * no day of a calendar or a timeline is theirs.
+ */
+export function rowsUndated(
+  start: string,
+  end: string | undefined,
+): FilterGroup {
+  const dates = end && end !== start ? [start, end] : [start];
   return {
     conjunction: "and",
-    conditions: [{ column: start, op: "is_empty" }],
+    conditions: dates.map((column) => ({ column, op: "is_empty" })),
   };
 }
 

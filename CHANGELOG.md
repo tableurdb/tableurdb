@@ -28,6 +28,10 @@ first.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
   last day to another day or, by the week and by the day, its lower edge down the hours, by
   the quarter. A row without an end is given one so.
+- **A row that only ends is on that day:** an order known by its delivery, a task by its
+  deadline. With an "End", a calendar and a timeline draw it there with a dashed edge, on
+  their links and in a calendar's address too, where they counted it without a date. It is
+  carried by that date; on a timeline its left edge gives it a start.
 - **A row is drawn on a calendar:** with an "End", drag over free days, or down free hours, and
   let go: the row takes them, from the first to the last, and its panel opens to fill in the
   rest.

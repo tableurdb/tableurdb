@@ -1,8 +1,19 @@
-import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
+import {
+  canDateBy,
+  endField,
+  ownValue,
+  rowHidden,
+  startField,
+} from "@tableurdb/core";
 import { Button, cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { type PointerEvent, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type PointerEvent,
+  useRef,
+  useState,
+} from "react";
 import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -105,6 +116,7 @@ import {
   inDayOrder,
   lastDrawn,
   minuteOf,
+  onlyEnds,
   partOn,
   rowsByDay,
   undrawnOnDay,
@@ -228,6 +240,7 @@ function Event({
   part,
   joined,
   lines,
+  ends,
   says,
 }: {
   row: RowItem;
@@ -244,6 +257,8 @@ function Event({
   joined?: boolean;
   /** Drawn along the hours, with room for as many lines. */
   lines?: number;
+  /** Its day is the one it ends on, and it does not say when it starts. */
+  ends: boolean;
   /** What it tells where it is pointed at. */
   says: React.ReactNode;
 }) {
@@ -267,6 +282,7 @@ function Event({
         lines={lines}
         tint={tint}
         format={format}
+        ends={ends}
         style={isDragging ? { opacity: 0.5 } : undefined}
         onClick={(event) => {
           event.stopPropagation();
@@ -292,11 +308,8 @@ function ChosenRows(props: {
   title: (row: RowItem) => string;
   timeOf: (row: RowItem, day: string) => string;
   inOrder: (rows: readonly RowItem[]) => readonly RowItem[];
-  partOf: (row: RowItem, day: string) => DayPart | undefined;
-  titleFormat: (row: RowItem) => string;
-  movable: (row: RowItem) => boolean;
-  tintOf: ((row: RowItem) => string | undefined) | undefined;
-  says: (row: RowItem) => React.ReactNode;
+  /** A row's event on a day, as its page draws it. */
+  eventOf: (row: RowItem, day: string) => ComponentProps<typeof Event>;
   onCreate: (() => void) | undefined;
 }) {
   const { t } = useLingui();
@@ -309,17 +322,7 @@ function ChosenRows(props: {
         <ul className="flex flex-col gap-1">
           {props.rows.map((row) => (
             <li key={row.id}>
-              <Event
-                row={row}
-                label={props.title(row)}
-                time={props.timeOf(row, props.day)}
-                draggable={props.movable(row)}
-                tint={props.tintOf?.(row)}
-                format={props.titleFormat(row)}
-                day={props.day}
-                part={props.partOf(row, props.day)}
-                says={props.says(row)}
-              />
+              <Event {...props.eventOf(row, props.day)} />
             </li>
           ))}
         </ul>
@@ -604,24 +607,29 @@ export function CalendarView(
   // A row carried to another day keeps its length: its end moves with its
   // start, unless the table works that end out.
   const endMoves = writtenDate(end) !== undefined;
-  // A day takes the rows whose dates the reader may change, both of them.
-  const movable = (row: RowItem) =>
-    editable &&
-    cellLets(row, start, table.states) &&
-    (!end || !endMoves || cellLets(row, end, table.states));
+  // A day takes the rows whose dates the reader may change, both of them. A
+  // start kept from them on a row reads empty: its end stays where it is, which
+  // could be put before a start they never saw.
   const stretchable = (row: RowItem) =>
     props.canEdit &&
     end !== undefined &&
     endMoves &&
+    !rowHidden(row, start.name) &&
     cellLets(row, end, table.states);
+  // One that only ends is carried by its end.
+  const movable = (row: RowItem) =>
+    onlyEnds(row, startDay, endDay)
+      ? stretchable(row)
+      : editable &&
+        cellLets(row, start, table.states) &&
+        (!end || !endMoves || cellLets(row, end, table.states));
   const addable = props.canAdd && writtenDate(start) !== undefined;
   const hidden = props.config.hideWeekends === true;
   const weekends = showsWeekends(scale, hidden);
   const days = daysShown(period.drawn, weekends);
   const hideWeekends = (hide: boolean) =>
     props.onPatch({ hideWeekends: hide ? true : null });
-  // A row without a date takes the day it is dropped on, and its start alone
-  // is written: an end it already has stays.
+  // A row without a date takes the day it is dropped on, as its start.
   const datable = (row: RowItem) =>
     editable && cellLets(row, start, table.states);
   const stretched = stretch.held?.row;
@@ -776,6 +784,7 @@ export function CalendarView(
       row={row}
       name={title(row)}
       when={whenSaid(row, startDay, endDay, intl)}
+      ends={onlyEnds(row, startDay, endDay)}
       columns={told}
       people={table.people}
     />
@@ -790,6 +799,7 @@ export function CalendarView(
     format: titleFormat(row),
     day,
     part: partOf(row, day),
+    ends: onlyEnds(row, startDay, endDay),
     says: says(row),
   });
   /** The edge a row is stretched by, on the last of the days it is drawn. */
@@ -1078,11 +1088,7 @@ export function CalendarView(
                 title={title}
                 timeOf={timeOf}
                 inOrder={inOrder}
-                partOf={partOf}
-                titleFormat={titleFormat}
-                movable={movable}
-                tintOf={props.tintOf}
-                says={says}
+                eventOf={eventOf}
                 onCreate={createOn(tabStop)}
               />
             ) : null}

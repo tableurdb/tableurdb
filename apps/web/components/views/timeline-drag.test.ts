@@ -78,6 +78,21 @@ describe("barDragValues", () => {
     });
   });
 
+  it("moves the end of one that only ends, and gives it a start by its left edge", () => {
+    const bar = { start: start(null), end: end("2026-11-16") };
+    expect(barDragValues({ grip: "move", days: 2, ...bar })).toEqual({
+      due: "2026-11-18",
+    });
+    expect(barDragValues({ grip: "end", days: -3, ...bar })).toEqual({
+      due: "2026-11-13",
+    });
+    expect(barDragValues({ grip: "start", days: -3, ...bar })).toEqual({
+      start: "2026-11-13",
+    });
+    // Never a start after its end.
+    expect(barDragValues({ grip: "start", days: 1, ...bar })).toBeNull();
+  });
+
   it("keeps the time a date field holds", () => {
     const at = new Date(2026, 10, 16, 14, 30).toISOString();
     const values = barDragValues({
@@ -127,9 +142,17 @@ describe("barDragValues", () => {
     expect(
       barDragValues({ grip: "end", days: 2, start: start("2026-11-16") }),
     ).toBeNull();
-    // No start: the bar is not drawn.
+    // Neither date: the bar is not drawn.
     expect(
       barDragValues({ grip: "move", days: 2, start: start(null) }),
+    ).toBeNull();
+    expect(
+      barDragValues({
+        grip: "move",
+        days: 2,
+        start: start(null),
+        end: end(null),
+      }),
     ).toBeNull();
   });
 

@@ -12,6 +12,7 @@ import {
   inDayOrder,
   isoDay,
   lastDrawn,
+  onlyEnds,
   partOn,
   rowsByDay,
   todayOf,
@@ -264,10 +265,18 @@ describe("daysOf", () => {
     });
   });
 
-  it("puts a row without a start on no day", () => {
-    expect(
-      daysOf(event("undated", null, "2026-03-06"), starts, ends),
-    ).toBeNull();
+  it("puts a row that only ends on that day, and one without a date on none", () => {
+    const due = event("due", null, "2026-03-06");
+    expect(daysOf(due, starts, ends)).toEqual({
+      from: "2026-03-06",
+      to: "2026-03-06",
+    });
+    expect(onlyEnds(due, starts, ends)).toBe(true);
+    expect(onlyEnds(event("call", "2026-03-06"), starts, ends)).toBe(false);
+    expect(daysOf(event("undated", null), starts, ends)).toBeNull();
+    // The view names no end: that date places nothing.
+    expect(daysOf(due, starts, undefined)).toBeNull();
+    expect(onlyEnds(due, starts, undefined)).toBe(false);
   });
 });
 
@@ -323,11 +332,12 @@ describe("rowsByDay", () => {
     ]);
   });
 
-  it("leaves out a row that is on none of the days shown, or has no start", () => {
+  it("leaves out a row that is on none of the days shown, or has no date", () => {
     const byDay = rowsByDay(
       [
         event("last year", "2025-03-04", "2025-03-06"),
-        event("undated", null, "2026-03-06"),
+        event("due last year", null, "2025-03-06"),
+        event("undated", null),
       ],
       starts,
       ends,
@@ -351,6 +361,20 @@ describe("inDayOrder", () => {
   const at = { name: "at", withTime: true };
   const row = (id: string, value: unknown) =>
     ({ id, version: 1, at: value }) as unknown as RowItem;
+
+  it("puts one that only ends before those that start at an hour", () => {
+    const due = { name: "due", withTime: true };
+    const read = [
+      row("late", "2026-03-04T17:00:00Z"),
+      { ...row("order", null), due: "2026-03-04T09:00:00Z" },
+      row("early", "2026-03-04T08:00:00Z"),
+    ];
+    expect(inDayOrder(read, at, due).map((item) => item.id)).toEqual([
+      "order",
+      "early",
+      "late",
+    ]);
+  });
 
   it("puts a day's rows from its first hour to its last", () => {
     const read = [
@@ -435,6 +459,10 @@ describe("countsAcross", () => {
         { keys: ["2026-03-04", "2026-03-01"], depth: 2, count: 1 },
         { keys: ["2026-03-05", null], depth: 1, count: 1 },
         { keys: ["2026-03-05", "2026-03-05"], depth: 2, count: 1 },
+        // Rows that only end are of that day; without either date, of none.
+        { keys: [null, null], depth: 1, count: 9 },
+        { keys: [null, "2026-03-07"], depth: 2, count: 4 },
+        { keys: [null, null], depth: 2, count: 5 },
       ],
       true,
       shown,
@@ -443,6 +471,7 @@ describe("countsAcross", () => {
       ["2026-03-04", 6],
       ["2026-03-05", 3],
       ["2026-03-06", 2],
+      ["2026-03-07", 4],
     ]);
   });
 
@@ -487,9 +516,10 @@ describe("countOnWeekends", () => {
       { keys: ["2026-07-17", "2026-07-18"], depth: 2, count: 5 },
       { keys: ["2026-07-16", null], depth: 2, count: 6 },
       { keys: ["2026-07-11", null], depth: 2, count: 7 },
+      // One that only ends is on that day.
       { keys: [null, "2026-07-18"], depth: 2, count: 8 },
     ];
-    expect(countOnWeekends(groups, true, shown)).toBe(5);
+    expect(countOnWeekends(groups, true, shown)).toBe(13);
     expect(countOnWeekends(groups, false, shown)).toBe(9);
   });
 

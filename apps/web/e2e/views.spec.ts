@@ -2356,6 +2356,198 @@ test("a form says which setting it refuses and keeps the others, and asks before
   ).toBeVisible();
 });
 
+// A delivery whose day alone is known: it is on that day, it says it ends
+// then, and it is carried by that date. It was counted without a date.
+test("a row that only ends is on the day it does, and is carried by its end", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Deadline Keeper");
+  const tableId = tableIdOf(page);
+  for (const name of ["start", "due"]) {
+    await send(page, "catalog.addColumn", { tableId, name, fieldType: "date" });
+  }
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Course", start: "2026-11-16", due: "2026-11-18" },
+      { name: "Order", due: "2026-11-20" },
+      { name: "Idea" },
+    ],
+  });
+  const dates = { startColumn: "start", endColumn: "due" };
+  for (const [name, viewType] of [
+    ["Agenda", "calendar"],
+    ["Plan", "timeline"],
+  ] as const) {
+    await send(page, "catalog.createView", {
+      tableId,
+      name,
+      viewType,
+      config: { ...dates, timelineScale: "day" },
+    });
+  }
+  await page.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await page.reload();
+  await page.getByRole("link", { name: "Agenda" }).click();
+  const day = (number: number) =>
+    page.getByRole("group", {
+      name: new RegExp(`\\b${String(number)} November 2026$`),
+    });
+  const order = (number: number) =>
+    day(number).getByRole("button", { name: "Order", exact: true });
+  await expect(order(20)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Order" })).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "1 without a date" }),
+  ).toBeVisible();
+  // It is told from a row that begins that day, by the eye and in words.
+  await expect(order(20)).toHaveCSS("border-style", "dashed");
+  await expect(
+    day(16).getByRole("button", { name: "Course, day 1 of 3" }),
+  ).not.toHaveCSS("border-style", "dashed");
+  await page.mouse.move(0, 0);
+  await order(20).hover();
+  const told = page.getByRole("tooltip");
+  await expect(told.getByText("Ends on 20 Nov 2026")).toBeVisible();
+  // Dropped on another day, it ends there, and has no more of a start.
+  const written = page.waitForResponse((response) =>
+    response.url().includes("/trpc/rows.updateMany"),
+  );
+  await carry(page, order(20), day(24), { x: 30, y: 60 });
+  await expect(order(24)).toBeVisible();
+  expect((await written).ok()).toBe(true);
+  await page.reload();
+  await expect(order(24)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Order" })).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Plan" }).click();
+  /** A row's name at the head of its line, then its bar. */
+  const bar = (name: string) =>
+    page.getByRole("button", { name, exact: true }).nth(1);
+  await expect(bar("Order")).toBeVisible();
+  const [long, short] = await Promise.all(
+    [bar("Course"), bar("Order")].map((item) => item.boundingBox()),
+  );
+  if (!long || !short) throw new Error("a row has no bar");
+  // Three days, and one, eight days after the first of them.
+  expect(long.width / short.width).toBeCloseTo(3, 1);
+  expect((short.x - long.x) / short.width).toBeCloseTo(8, 1);
+  await page.mouse.move(0, 0);
+  await bar("Order").hover();
+  await expect(told.getByText("Ends on 24 Nov 2026")).toBeVisible();
+  await expect(bar("Course").locator("span").first()).not.toHaveCSS(
+    "border-style",
+    "dashed",
+  );
+  await expect(bar("Order").locator("span").first()).toHaveCSS(
+    "border-style",
+    "dashed",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+  // By its middle it goes on ending, two days sooner.
+  const at = { x: short.x + short.width / 2, y: short.y + short.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 2 * short.width, at.y, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await bar("Order").boundingBox())?.x)
+    .toBeCloseTo(short.x - 2 * short.width, 0);
+  await bar("Order").click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(panel.getByText("22/11/2026", { exact: true })).toBeVisible();
+});
+
+// A start shown on some rows alone reads empty on the others: carried by its
+// end, such a row could be made to end before a start the reader never saw.
+test("a row whose start is kept from its reader stays on its day", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Odette Owner");
+  const tableId = tableIdOf(page);
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  for (const name of ["start", "due"]) {
+    await send(page, "catalog.addColumn", { tableId, name, fieldType: "date" });
+  }
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Course", start: "2026-11-16", due: "2026-11-18" },
+      { name: "Order", start: "2026-11-12", due: "2026-11-20" },
+      { name: "Parcel", due: "2026-11-25" },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Agenda",
+    viewType: "calendar",
+    config: { startColumn: "start", endColumn: "due" },
+  });
+  const own = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.194" },
+  });
+  const reader = await own.newPage();
+  const email = `e2e-reader-${uniqueStamp()}@example.com`;
+  await signUp(reader, {
+    email,
+    name: "Rita Reader",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  await send(page, "catalog.invite", { baseId, email, role: "editor" });
+  await reader.goto("/");
+  await reader
+    .getByRole("region", { name: "Invitations" })
+    .getByRole("button", { name: "Accept" })
+    .click();
+  await expect(reader.getByText("You joined Lab")).toBeVisible();
+  const session = await reader.request.get("/trpc/session.current");
+  const userId = (
+    (await session.json()) as { result: { data: { id: string } } }
+  ).result.data.id;
+  await send(page, "catalog.splitBaseRole", { baseId, userId });
+  await send(page, "catalog.setTableAcl", {
+    tableId,
+    userId,
+    rowFilter: null,
+    columns: [
+      { column: "name", access: "write" },
+      { column: "due", access: "write" },
+      {
+        column: "start",
+        access: "write",
+        rows: {
+          conjunction: "and",
+          conditions: [{ column: "name", op: "is_not", value: "Order" }],
+        },
+      },
+    ],
+  });
+
+  await reader.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await reader.goto(page.url());
+  await reader.getByRole("link", { name: "Agenda" }).click();
+  const day = (number: number) =>
+    reader.getByRole("group", {
+      name: new RegExp(`\\b${String(number)} November 2026$`),
+    });
+  const row = (number: number, name: string) =>
+    day(number).getByRole("button", { name, exact: true });
+  await expect(row(20, "Order")).toBeVisible();
+  // One that truly has no start still gives its edge, as one that has both.
+  await expect(day(25).locator("[data-stretch]")).toHaveCount(1);
+  await expect(day(18).locator("[data-stretch]")).toHaveCount(1);
+  await expect(day(20).locator("[data-stretch]")).toHaveCount(0);
+  await carry(reader, row(20, "Order"), day(5), { x: 30, y: 60 });
+  await carry(reader, row(25, "Parcel"), day(26), { x: 30, y: 60 });
+  await expect(row(26, "Parcel")).toBeVisible();
+  await expect(row(20, "Order")).toBeVisible();
+  await reader.reload();
+  await expect(row(26, "Parcel")).toBeVisible();
+  await expect(row(20, "Order")).toBeVisible();
+  await own.close();
+});
+
 // A row without a date is on no day: a calendar and a timeline say how many
 // there are, list them beside their days, and give one the day it is dropped
 // on.
@@ -2511,7 +2703,8 @@ test("the rows without a date are listed, and dropped on a day", async ({
     .getByRole("combobox", { name: "End", exact: true })
     .selectOption({ label: "due" });
   await page.getByRole("combobox", { name: "Scale" }).selectOption("day");
-  await counted("2 without a date").click();
+  // One that has an end is on that day, once the view reads it.
+  await counted("1 without a date").click();
   // At the head of its line, then by its bar.
   const bar = (name: string) =>
     page.getByRole("button", { name, exact: true }).nth(1);
@@ -2532,9 +2725,19 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await expect
     .poll(async () => (await bar("Pruning").boundingBox())?.x)
     .toBeCloseTo(harvest.x, 0);
-  // A row that had an end keeps it: from its new start to that day.
-  await carry(page, waiting("Tasting"), bar("Harvest"), { x: 50, y: 90 });
   await expect(list.getByText("No row without a date.")).toBeVisible();
+  // Its left edge gives it a start: it lasts from there to that end.
+  const tasting = await bar("Tasting").boundingBox();
+  if (!tasting) throw new Error("no bar on the day it ends");
+  await page.mouse.move(tasting.x + 2, tasting.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(tasting.x - 3 * tasting.width, tasting.y + 10, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await bar("Tasting").boundingBox())?.width)
+    .toBeCloseTo(4 * tasting.width, 0);
   await bar("Tasting").click();
   for (const written of ["17/11/2026", "20/11/2026"]) {
     await expect(panel.getByText(written, { exact: true })).toBeVisible();

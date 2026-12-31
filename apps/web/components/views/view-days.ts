@@ -82,18 +82,34 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /**
+ * Whether a row only ends: a delivery, a deadline, whose day is known and not
+ * when it begins. It is drawn on that day.
+ */
+export function onlyEnds(
+  row: DatedRow,
+  start: DayField,
+  end: DayField | undefined,
+): boolean {
+  return (
+    end !== undefined &&
+    typeof row[start.name] !== "string" &&
+    typeof row[end.name] === "string"
+  );
+}
+
+/**
  * The days a row covers: from the day it starts to the day it ends. A row
  * without an end, or whose end comes before its start, is a row of one
- * day; a row without a start is on no day.
+ * day, and so is one that only ends; a row without either is on no day.
  */
 export function daysOf(
   row: DatedRow,
   start: DayField,
   end: DayField | undefined,
 ): ShownDays | null {
-  const from = dayOf(row[start.name], start);
-  if (from === null) return null;
   const to = end ? dayOf(row[end.name], end) : null;
+  const from = dayOf(row[start.name], start) ?? to;
+  if (from === null) return null;
   if (!end || to === null || to <= from) return { from, to: from };
   return { from, to: endsWithItsDay(row, start, end) ? addDays(to, -1) : to };
 }
@@ -262,10 +278,8 @@ export function inDayOrder<Row extends DatedRow>(
       row,
       from: days?.from ?? "",
       to: days?.to ?? "",
-      at:
-        start.withTime && typeof value === "string"
-          ? Date.parse(value)
-          : Number.NaN,
+      // One that only ends has no hour to start at: it comes first.
+      at: typeof value === "string" ? Date.parse(value) : 0,
     };
   });
   const several = placed
@@ -298,9 +312,12 @@ function coveredDays(
   shown: ShownDays,
 ): Array<ShownDays & { count: number }> {
   return groups.flatMap(({ keys, depth, count }) => {
-    const [from, end] = keys;
-    if (depth !== (withEnd ? 2 : 1) || typeof from !== "string") return [];
-    const to = withEnd && typeof end === "string" && end > from ? end : from;
+    if (depth !== (withEnd ? 2 : 1)) return [];
+    const end = withEnd ? keys[1] : null;
+    // A row that only ends is of the day it ends on.
+    const from = keys[0] ?? end;
+    if (typeof from !== "string") return [];
+    const to = typeof end === "string" && end > from ? end : from;
     return [
       {
         from: laterOf(from, shown.from),

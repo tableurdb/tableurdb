@@ -8490,6 +8490,10 @@ msgstr "Se termine le {when}"
 msgid "Ends if idle"
 msgstr "Fin sans activité"
 
+#: components/views/row-says.tsx
+msgid "Ends on {day}"
+msgstr "Finit le {day}"
+
 #: components/table/filter-builder.tsx
 msgid "ends with"
 msgstr "finit par"

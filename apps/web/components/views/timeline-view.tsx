@@ -71,7 +71,13 @@ import {
   useUndatedRows,
   type UndatedRead,
 } from "./undated-rows";
-import { dayDate, dayValue, thisDay, type DayField } from "./view-days";
+import {
+  dayDate,
+  dayValue,
+  onlyEnds,
+  thisDay,
+  type DayField,
+} from "./view-days";
 import {
   CardFieldsPicker,
   ColumnPicker,
@@ -151,8 +157,7 @@ export function TimelineView(
     props.onFocus(momentShown(period, props.focus, thisDay()));
     props.onPatch({ timelineScale: to });
   };
-  // A row without a date takes the day it is dropped on, and its start
-  // alone is written: an end it already has stays.
+  // A row without a date takes the day it is dropped on, as its start.
   const written = props.canEdit ? writtenDate(startColumn) : undefined;
   const datable = (row: RowItem) =>
     written !== undefined && cellLets(row, startColumn, table.states);
@@ -358,8 +363,10 @@ function TimelineLines(
         !dates.includes(column) &&
         cellLets(row, column, table.states),
     );
+  // One that only ends is carried by its end, where that one moves.
   const dragOf = (row: RowItem) =>
-    dates.every((date) => !date || cellLets(row, date, table.states))
+    dates.every((date) => !date || cellLets(row, date, table.states)) &&
+    (endMoves || !onlyEnds(row, start, end))
       ? drag
       : undefined;
   const panes = useTimelinePanes({
@@ -594,6 +601,7 @@ function TimelineLines(
                         row={row}
                         name={title(row)}
                         when={when}
+                        ends={onlyEnds(row, start, end)}
                         columns={told}
                         people={table.people}
                       />
@@ -851,6 +859,7 @@ function Bar(props: {
         <BarBody
           place={place}
           label={props.label}
+          ends={onlyEnds(shown, props.start, props.end)}
           className={cn(
             props.format,
             props.tint && `row-tint-${props.tint}`,

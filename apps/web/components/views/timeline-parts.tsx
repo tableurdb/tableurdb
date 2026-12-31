@@ -586,10 +586,13 @@ export function barPlace(
 export function BarBody({
   place,
   label,
+  ends,
   className,
 }: {
   place: NonNullable<ReturnType<typeof barPlace>>;
   label: string;
+  /** Its day is the one it ends on, and it does not say when it starts. */
+  ends: boolean;
   className?: string | undefined;
 }) {
   const roomy = barHoldsName(place.width);
@@ -598,6 +601,8 @@ export function BarBody({
       className={cn(
         "block h-full truncate rounded-md bg-primary leading-6 text-primary-foreground",
         roomy && "px-2",
+        ends &&
+          "border-2 border-dashed border-primary bg-card leading-5 text-foreground",
         place.cutBefore && "rounded-l-none",
         place.cutAfter && "rounded-r-none",
         className,
