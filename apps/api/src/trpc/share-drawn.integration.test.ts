@@ -279,6 +279,7 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      closed: [],
     });
     expect(await calendarOf(token)).toBeNull();
     expect(await board(token)).toEqual({
@@ -358,6 +359,7 @@ describe("a public link drawn as its view", () => {
       stack: "hall",
       byLinkedRow: true,
       hideEmpty: false,
+      closed: [],
     });
     expect(await board(token)).toEqual({
       stacks: { [first]: ["Early", "Noon"], [second]: ["Night"], "": ["Lost"] },
@@ -385,6 +387,7 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      closed: [],
     });
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DateMode, FilterKind, WithinMode } from "./filter";
-import { evaluateFilter, filterFields } from "./filter-eval";
+import { evaluateFilter, filterFields, filterKeepsOut } from "./filter-eval";
 import type { FilterCondition } from "./filter";
 import type { WeekStart } from "./week";
 
@@ -434,6 +434,61 @@ describe("a group read in the application", () => {
     expect(
       read("and", [x("a"), { conjunction: "or", conditions: [x("")] }]),
     ).toBe(true);
+  });
+});
+
+describe("a value no row of a filter can hold", () => {
+  const kinds = new Map<string, FilterKind>([
+    ["stage", "text"],
+    ["owner", "users"],
+  ]);
+  type Conditions = Parameters<typeof evaluateFilter>[0]["conditions"];
+  const out = (
+    value: unknown,
+    conditions: Conditions,
+    conjunction: "and" | "or" = "and",
+    column = "stage",
+  ) =>
+    filterKeepsOut({ conjunction, conditions }, column, value, {
+      kinds,
+      timeZone: "UTC",
+      weekStart: undefined,
+      me: "u1",
+    });
+  const but = { column: "stage", op: "is_none_of" as const, value: ["Done"] };
+  const only = { column: "stage", op: "is_any_of" as const, value: ["Done"] };
+  const other = { column: "city", op: "is" as const, value: "Lyon" };
+
+  it("is one its field's own conditions leave out", () => {
+    expect(out("Done", [but])).toBe(true);
+    expect(out("To do", [but])).toBe(false);
+    expect(out(null, [but])).toBe(false);
+    expect(out("Done", [only])).toBe(false);
+    expect(out("To do", [only])).toBe(true);
+    expect(out(null, [only])).toBe(true);
+    const mine = { column: "owner", op: "has_any_of" as const, value: ["me"] };
+    expect(out(["u1"], [mine], "and", "owner")).toBe(false);
+    expect(out(["u2"], [mine], "and", "owner")).toBe(true);
+  });
+
+  it("is told beside a condition on another field, unless either is enough", () => {
+    expect(out("Done", [but, other])).toBe(true);
+    expect(out("To do", [but, other])).toBe(false);
+    expect(out("Done", [but, other], "or")).toBe(false);
+    expect(
+      out("Done", [other, { conjunction: "or", conditions: [but, only] }]),
+    ).toBe(false);
+    expect(
+      out("To do", [other, { conjunction: "or", conditions: [only, only] }]),
+    ).toBe(true);
+  });
+
+  it("is none where nothing is said, or where the reader's attribute says it", () => {
+    expect(out("Done", [])).toBe(false);
+    expect(out("Done", [{ ...only, value: [] }])).toBe(false);
+    expect(out("To do", [{ ...only, value: { attribute: "stage" } }])).toBe(
+      false,
+    );
   });
 });
 

@@ -2,6 +2,7 @@ import {
   cellText,
   columnNameSchema,
   endField,
+  filterKeepsOut,
   groupsRows,
   isFilterGroup,
   isFormSection,
@@ -169,13 +170,15 @@ export function linkCalendar(
 
 /**
  * What a link's board is drawn from: the field it stacks its cards by,
- * whether that field links each row to one of another table, and whether its
- * view leaves out the stacks that hold no row.
+ * whether that field links each row to one of another table, whether its view
+ * leaves out the stacks that hold no row, and those its filter keeps empty,
+ * by what their rows would hold ("" for nothing), which it never draws.
  */
 export type LinkKanban = {
   stack: string;
   byLinkedRow: boolean;
   hideEmpty: boolean;
+  closed: string[];
 };
 
 /** What holds several things at once, or a yes or no, stacks no link's rows. */
@@ -184,6 +187,25 @@ const NO_LINK_STACK: ReadonlySet<string> = new Set([
   "array",
   "boolean",
 ]);
+
+/** What the rows of a board's stacks hold that its view's filter keeps out. */
+function stacksClosed(
+  { filter, filtersDisabled }: Pick<ViewConfig, "filter" | "filtersDisabled">,
+  stack: {
+    name: string;
+    config?: { options?: { name: string }[] | undefined };
+  },
+): string[] {
+  if (!filter || filtersDisabled) return [];
+  const read = {
+    kinds: new Map([[stack.name, "text" as const]]),
+    timeZone: "UTC",
+    weekStart: undefined,
+  };
+  return ["", ...(stack.config?.options ?? []).map(({ name }) => name)].filter(
+    (held) => filterKeepsOut(filter, stack.name, held || null, read),
+  );
+}
 
 /**
  * The field a link's kanban stacks its cards by: the one its maker's board
@@ -195,7 +217,10 @@ const NO_LINK_STACK: ReadonlySet<string> = new Set([
  */
 export function linkKanban(
   viewType: string,
-  config: Pick<ViewConfig, "stackColumn" | "hideEmptyStacks">,
+  config: Pick<
+    ViewConfig,
+    "stackColumn" | "hideEmptyStacks" | "filter" | "filtersDisabled"
+  >,
   columns: readonly {
     name: string;
     fieldType: string;
@@ -204,7 +229,10 @@ export function linkKanban(
     noCompare?: boolean;
     noGroup?: boolean;
     holds?: "people" | "files" | null;
-    config?: { multiple?: boolean | undefined };
+    config?: {
+      multiple?: boolean | undefined;
+      options?: { name: string }[] | undefined;
+    };
     relation?: { kind: string; direction: string } | null;
   }[],
   fields: readonly string[],
@@ -225,6 +253,7 @@ export function linkKanban(
     stack: stack.name,
     byLinkedRow,
     hideEmpty: config.hideEmptyStacks === true,
+    closed: byLinkedRow ? [] : stacksClosed(config, stack),
   };
 }
 

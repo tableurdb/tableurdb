@@ -96,15 +96,20 @@ export function stateStacks(
 
 /**
  * The stacks a board draws among those it has, in their order, and whether it
- * leaves some out: the empty ones when its view hides them, and what is past
- * the number it draws, where those that hold cards go first.
+ * leaves some out: those its view's filter keeps empty (`closed`), the empty
+ * ones when its view hides them, and what is past the number it draws, where
+ * those that hold cards go first. A filter that closes them all leaves them:
+ * a board of nothing would say less.
  */
 export function stacksDrawn(
-  stacks: readonly KanbanStack[],
+  all: readonly KanbanStack[],
   countOf: (id: string) => number,
   hideEmpty: boolean,
+  closed: (stack: KanbanStack) => boolean = () => false,
 ): { drawn: KanbanStack[]; cut: boolean } {
   const most = MAX_KANBAN_COLUMNS + 1;
+  const open = all.filter((stack) => countOf(stack.id) > 0 || !closed(stack));
+  const stacks = open.length > 0 ? open : all;
   const held = new Set(
     stacks.filter(({ id }) => countOf(id) > 0).map(({ id }) => id),
   );

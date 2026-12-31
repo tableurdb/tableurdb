@@ -123,6 +123,25 @@ describe("stacksDrawn", () => {
     });
   });
 
+  it("leaves out those the filter keeps empty, unless it leaves none", () => {
+    const closed = (...names: string[]) =>
+      ids(
+        stacksDrawn(stacks, countOf, false, ({ id }) => names.includes(id))
+          .drawn,
+      );
+    expect(closed("", "a")).toEqual(["b", "c"]);
+    // One that holds a card is drawn until its rows are read again.
+    expect(closed("b", "c")).toEqual(["", "a", "b"]);
+    expect(
+      stacksDrawn(
+        stacks,
+        () => 0,
+        false,
+        () => true,
+      ).drawn,
+    ).toHaveLength(4);
+  });
+
   it("past what a board draws, leaves out empty ones before any card", () => {
     const names = Array.from(
       { length: MAX_KANBAN_COLUMNS + 5 },

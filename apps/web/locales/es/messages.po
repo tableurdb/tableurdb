@@ -3705,6 +3705,10 @@ msgstr "Acciones para {name}"
 msgid "Actions for {widget}"
 msgstr "Acciones para {widget}"
 
+#: components/views/stack-menu.tsx
+msgid "Actions for the column {name}"
+msgstr "Acciones de la columna {name}"
+
 #: components/admin/limits-tab.tsx
 msgid "Actions in an automation"
 msgstr "Acciones de una automatización"
@@ -10504,6 +10508,10 @@ msgstr "Ocultar las terminadas"
 msgid "Hide the tips"
 msgstr "Ocultar los consejos"
 
+#: components/views/stack-menu.tsx
+msgid "Hide this column"
+msgstr "Ocultar esta columna"
+
 #: components/table/view-tools.tsx
 msgid "Hide those found"
 msgstr "Ocultar los encontrados"
@@ -14047,6 +14055,7 @@ msgstr "Ninguna notificación sin leer"
 #: components/views/card-menu.tsx
 #: components/views/kanban-parts.tsx
 #: components/views/kanban-view.tsx
+#: components/views/stack-menu.tsx
 msgid "No value"
 msgstr "Sin valor"
 
@@ -18503,6 +18512,10 @@ msgstr "Mostrar más"
 #: components/shell/notices.tsx
 msgid "Show one line"
 msgstr "Mostrar una sola línea"
+
+#: components/views/stack-menu.tsx
+msgid "Show only this column"
+msgstr "Mostrar solo esta columna"
 
 #: components/table/view-toolbar.tsx
 msgid "Show or hide fields"

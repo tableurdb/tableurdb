@@ -230,6 +230,14 @@ test.describe("a kanban by the row's state", () => {
     await expect(sign).toBeHidden();
     await page.reload();
     await expect.poll(() => cardsOf("Locked")).toEqual(["Alpha"]);
+
+    // A state whose rows are done with is hidden, its column with them.
+    await stack("Submitted")
+      .getByRole("button", { name: "Actions for the column Submitted" })
+      .click();
+    await page.getByRole("menuitem", { name: "Hide this column" }).click();
+    await expect(stack("Submitted")).toHaveCount(0);
+    await expect.poll(() => cardsOf("Locked")).toEqual(["Alpha"]);
     expect(blocked).toEqual([]);
   });
 });
