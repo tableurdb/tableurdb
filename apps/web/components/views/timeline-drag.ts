@@ -44,8 +44,8 @@ function crosses(start: BarDate, end: BarDate): boolean {
 /**
  * What a bar dragged by `days` writes, by the field: both dates moved, or
  * the one its edge holds, which stops at the other. A bar without an end
- * moves as one day, and its right edge gives it one. Null when nothing
- * changes.
+ * moves as one day, and its right edge gives it one. One that only ends moves
+ * its end, and its left edge gives it a start. Null when nothing changes.
  */
 export function barDragValues(input: {
   grip: BarGrip;
@@ -54,9 +54,10 @@ export function barDragValues(input: {
   end?: BarDate | undefined;
 }): Record<string, string> | null {
   const { grip, days, start, end } = input;
-  const startDay = dayOf(start.value, start);
-  if (days === 0 || startDay === null) return null;
   const endDay = end ? dayOf(end.value, end) : null;
+  const ends = dayOf(start.value, start) === null;
+  const startDay = dayOf(start.value, start) ?? endDay;
+  if (days === 0 || startDay === null) return null;
   // A bar ending before it starts is drawn as its first day.
   const span = endDay === null ? 0 : Math.max(0, daysBetween(startDay, endDay));
   const moved = (field: BarDate, from: string, by: number) =>
@@ -77,6 +78,10 @@ export function barDragValues(input: {
     }
     return null;
   };
+  if (end && ends) {
+    if (grip !== "start") return { [end.name]: moved(end, startDay, days) };
+    return days > 0 ? null : { [start.name]: moved(start, startDay, days) };
+  }
   if (grip === "move" || (grip === "start" && endDay === null)) {
     const values = { [start.name]: moved(start, startDay, days) };
     if (end && endDay !== null) values[end.name] = moved(end, endDay, days);

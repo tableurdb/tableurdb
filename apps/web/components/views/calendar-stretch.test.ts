@@ -21,7 +21,13 @@ describe("a row's end dragged to another day", () => {
   it("stops at the row's start, and writes nothing where it was", () => {
     expect(to(course, "2026-11-10")).toEqual({ due: "2026-11-16" });
     expect(to(course, "2026-11-18")).toBeNull();
-    expect(to({ due: "2026-11-18" }, "2026-11-20")).toBeNull();
+    expect(to({}, "2026-11-20")).toBeNull();
+  });
+
+  it("is the only date of a row that does not say when it starts", () => {
+    expect(to({ due: "2026-11-18" }, "2026-11-12")).toEqual({
+      due: "2026-11-12",
+    });
   });
 
   it("counts from its end past the day its edge is on, and stays there", () => {

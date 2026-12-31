@@ -70,28 +70,41 @@ describe("rowsAcross", () => {
     });
   });
 
-  it("keeps a row that began before the days and ends among them", () => {
-    const filter = rowsAcross("starts", "ends", period);
-    expect(filter.conditions[0]).toEqual({
-      column: "starts",
-      op: "is_on_or_before",
-      value: { mode: "exact", date: "2026-11-30" },
+  it("keeps a row that began before the days, or that only ends among them", () => {
+    const on = (column: string, op: string, date: string) => ({
+      column,
+      op,
+      value: { mode: "exact", date },
     });
-    expect(filter.conditions[1]).toEqual({
-      conjunction: "or",
+    expect(rowsAcross("starts", "ends", period)).toEqual({
+      conjunction: "and",
       conditions: [
         {
-          column: "ends",
-          op: "is_on_or_after",
-          value: { mode: "exact", date: "2026-11-01" },
+          conjunction: "or",
+          conditions: [
+            on("starts", "is_on_or_before", "2026-11-30"),
+            { column: "starts", op: "is_empty" },
+          ],
         },
         {
-          column: "starts",
-          op: "is_on_or_after",
-          value: { mode: "exact", date: "2026-11-01" },
+          conjunction: "or",
+          conditions: [
+            on("ends", "is_on_or_after", "2026-11-01"),
+            on("starts", "is_on_or_after", "2026-11-01"),
+          ],
+        },
+        {
+          conjunction: "or",
+          conditions: [
+            on("ends", "is_on_or_before", "2026-11-30"),
+            { column: "starts", op: "is_not_empty" },
+          ],
         },
       ],
     });
+    expect(
+      filterGroupSchema.safeParse(rowsAcross("starts", "ends", period)).success,
+    ).toBe(true);
   });
 
   it("reads an end that is the start itself as no end", () => {
@@ -102,14 +115,21 @@ describe("rowsAcross", () => {
 });
 
 describe("rowsUndated", () => {
-  it("keeps the rows whose start is empty, whatever their end", () => {
-    expect(rowsUndated("starts")).toEqual({
+  const empty = (column: string) => ({ column, op: "is_empty" });
+
+  it("keeps the rows whose start and end are empty", () => {
+    const filter = rowsUndated("starts", "ends");
+    expect(filter).toEqual({
       conjunction: "and",
-      conditions: [{ column: "starts", op: "is_empty" }],
+      conditions: [empty("starts"), empty("ends")],
     });
-    expect(filterGroupSchema.safeParse(rowsUndated("starts")).success).toBe(
-      true,
-    );
+    expect(filterGroupSchema.safeParse(filter).success).toBe(true);
+  });
+
+  it("asks the start alone of a view that names no other end", () => {
+    const filter = { conjunction: "and", conditions: [empty("starts")] };
+    expect(rowsUndated("starts", undefined)).toEqual(filter);
+    expect(rowsUndated("starts", "starts")).toEqual(filter);
   });
 });
 

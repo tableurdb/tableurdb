@@ -522,10 +522,12 @@ export async function calendarFeedDocument(
     end: end?.zone ?? timeZone,
   };
   const events = [...rows.values()].flatMap((row): CalendarEvent[] => {
-    const from = momentOf(ownValue(row, start.name), start.kind);
-    if (!from) return [];
+    const first = momentOf(ownValue(row, start.name), start.kind);
     const last = end && momentOf(ownValue(row, end.name), end.kind);
-    const to = last && endLikeStart(from, last, zones);
+    // One that only ends is told on the day it does, or at that instant.
+    const from = first ?? last;
+    if (!from) return [];
+    const to = first && last && endLikeStart(first, last, zones);
     const where = place ? excerpt(written(row, place.name)) : "";
     const point = place && ownValue(row, place.name);
     return [

@@ -3003,6 +3003,10 @@ msgstr "A row added or changed is refused when this formula reads false, and not
 msgid "A row cannot be placed next to itself"
 msgstr "A row cannot be placed next to itself"
 
+#: components/views/undated-rows.tsx
+msgid "A row dropped here loses its dates."
+msgstr "A row dropped here loses its dates."
+
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
@@ -8489,6 +8493,10 @@ msgstr "Ends {when}"
 #: components/admin/sessions-tab.tsx
 msgid "Ends if idle"
 msgstr "Ends if idle"
+
+#: components/views/row-says.tsx
+msgid "Ends on {day}"
+msgstr "Ends on {day}"
 
 #: components/table/filter-builder.tsx
 msgid "ends with"

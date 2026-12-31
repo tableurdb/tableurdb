@@ -249,6 +249,7 @@ export function EventChip({
   lines,
   tint,
   format,
+  ends,
   ...button
 }: {
   label: string;
@@ -261,6 +262,8 @@ export function EventChip({
   lines?: number | undefined;
   tint?: string | undefined;
   format: string;
+  /** Its day is the one it ends on, and it does not say when it starts. */
+  ends?: boolean;
 } & Omit<
   ComponentProps<"button">,
   "type" | "className" | "aria-label" | "children" | "part"
@@ -288,6 +291,7 @@ export function EventChip({
         // square on that side and reaches the day's edge: its days join.
         joined && part && part.day > 1 && "-ml-1 w-auto rounded-l-none pl-2.5",
         joined && part && part.day < part.of && "-mr-1 w-auto rounded-r-none",
+        ends && "border border-dashed border-current",
         tint && `row-tint-${tint}`,
         format,
       )}

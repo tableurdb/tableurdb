@@ -360,6 +360,35 @@ describe("droppedAtMinute", () => {
   });
 });
 
+describe("a row that only ends, dropped along the hours", () => {
+  const due = row("order", null, at(2, 17));
+  const dropped = { row: due, day: "2026-07-03", down: down(11), start };
+
+  it("goes on ending there, at that hour where its end keeps one", () => {
+    expect(droppedAtMinute({ ...dropped, end })).toEqual({ ends: at(3, 11) });
+    const day = { name: "ends", withTime: false };
+    expect(
+      droppedAtMinute({
+        ...dropped,
+        row: row("order", null, "2026-07-02"),
+        end: day,
+      }),
+    ).toEqual({ ends: "2026-07-03" });
+  });
+
+  it("starts there when it has no end either, and stands over the hours until then", () => {
+    expect(
+      droppedAtMinute({ ...dropped, row: row("order", null), end }),
+    ).toEqual({ starts: at(3, 11) });
+    const { whole, timed } = dayHours([due], "2026-07-02", start, end, {
+      over: 3,
+      beside: 3,
+    });
+    expect(whole).toEqual([due]);
+    expect(timed).toEqual([]);
+  });
+});
+
 describe("openingHours", () => {
   it("opens at the morning, or at a row that starts before it", () => {
     expect(openingHours([])).toBe(down(7, 30));
@@ -422,7 +451,14 @@ describe("when a row is, in full", () => {
     expect(said({ start: "-infinity", due: "infinity" }, from, to)).toBe("");
   });
 
-  it("is nothing without a start", () => {
-    expect(said({ due: "2026-07-03T16:00:00Z" })).toBe("");
+  it("is when it ends for one that only ends, and nothing without a date", () => {
+    const due = "2026-07-03T16:00:00Z";
+    expect(said({ start: null, due })).toBe("3 Jul 2026, 18:00");
+    expect(
+      said({ due: "2026-07-03" }, start, { name: "due", withTime: false }),
+    ).toBe("3 Jul 2026");
+    expect(said({ start: null, due: null })).toBe("");
+    // A view that names no end reads none.
+    expect(whenSaid({ due }, start, undefined, "en-GB")).toBe("");
   });
 });

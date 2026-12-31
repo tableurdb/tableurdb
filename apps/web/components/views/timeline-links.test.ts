@@ -140,6 +140,16 @@ describe("bars, and the arrows between them", () => {
     expect(early("2026-03-05")).toBe(false);
     expect(early("2026-03-04")).toBe(true);
     expect(early(null)).toBe(false);
+    // One that only ends is sure to when it is over first.
+    const over = (end: string) =>
+      startsEarly(
+        { id: "b", end },
+        design,
+        { name: "start", withTime: false },
+        { name: "end", withTime: false },
+      );
+    expect(over("2026-03-03")).toBe(true);
+    expect(over("2026-03-04")).toBe(false);
   });
 
   it("compares two rows of one day by their hours, where both dates keep one", () => {

@@ -6,7 +6,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
 } from "lucide-react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { useLocale, useWhen } from "../../lib/i18n";
@@ -246,6 +246,11 @@ export function useTimelinePanes({
 export function useLinesInSight(
   pane: RefObject<HTMLDivElement | null>,
   count: number,
+  /**
+   * A line drawn wherever it is, as a pointer holds what it shows. Asked at
+   * each drawing: rows read or gone above it move it, and nothing else says so.
+   */
+  kept?: () => number | undefined,
 ) {
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -253,6 +258,14 @@ export function useLinesInSight(
     getScrollElement: () => pane.current,
     estimateSize: () => ROW,
     overscan: 10,
+    rangeExtractor: (range) => {
+      const drawn = defaultRangeExtractor(range);
+      const line = kept?.();
+      // Rows gone, the count says so before the pages past it are read again.
+      if (line === undefined || line >= range.count || drawn.includes(line))
+        return drawn;
+      return [...drawn, line].sort((a, b) => a - b);
+    },
   });
   return {
     lines: virtualizer
@@ -565,15 +578,19 @@ export function useBarWords() {
   };
 }
 
-/** Where a bar is drawn along its period, and where an edge cuts it square. */
+/**
+ * Where a bar is drawn along its period, and where an edge cuts it square. One
+ * that is `held` stays at the edge it was carried past, a day long.
+ */
 export function barPlace(
   span: { from: number; until: number },
   axis: { min: number; max: number; perDay: number },
+  held = false,
 ) {
   const { min, max, perDay } = axis;
-  const from = Math.max(span.from, min);
-  const until = Math.min(span.until, max);
-  if (until <= from) return null;
+  if (!held && (span.until <= min || span.from >= max)) return null;
+  const from = Math.max(Math.min(span.from, max - DAY), min);
+  const until = Math.min(Math.max(span.until, min + DAY), max);
   return {
     left: ((from - min) / DAY) * perDay,
     width: Math.max(perDay, ((until - from) / DAY) * perDay),
@@ -586,10 +603,13 @@ export function barPlace(
 export function BarBody({
   place,
   label,
+  ends,
   className,
 }: {
   place: NonNullable<ReturnType<typeof barPlace>>;
   label: string;
+  /** Its day is the one it ends on, and it does not say when it starts. */
+  ends: boolean;
   className?: string | undefined;
 }) {
   const roomy = barHoldsName(place.width);
@@ -598,6 +618,8 @@ export function BarBody({
       className={cn(
         "block h-full truncate rounded-md bg-primary leading-6 text-primary-foreground",
         roomy && "px-2",
+        ends &&
+          "border-2 border-dashed border-primary bg-card leading-5 text-foreground",
         place.cutBefore && "rounded-l-none",
         place.cutAfter && "rounded-r-none",
         className,

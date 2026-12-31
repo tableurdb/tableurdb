@@ -1,10 +1,17 @@
 import { plural } from "@lingui/core/macro";
+import { ownValue } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarOff } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
-import { useRowDrag } from "../../lib/drag";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { useRowDrag, useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -89,6 +96,18 @@ export function useUndatedRows(input: UndatedRead) {
     if (written) await Promise.all([readView(), refetch()]);
     setPlacing((rows) => rows.filter((item) => item.id !== row.id));
   };
+  /** Its dates emptied, a row leaves the days and is listed here. */
+  const takeOff = async (row: RowItem, values: Record<string, null>) => {
+    const seen = Object.fromEntries(
+      Object.keys(values).map((name) => {
+        const had = ownValue(row, name);
+        return [name, typeof had === "string" ? had : null];
+      }),
+    );
+    if (await table.updateCells([{ rowId: row.id, values, seen }])) {
+      await Promise.all([readView(), refetch()]);
+    }
+  };
   const placed = new Set(placing.map((row) => row.id));
   const listed = data?.rows ?? [];
   const rows = listed.filter((row) => !placed.has(row.id));
@@ -102,6 +121,7 @@ export function useUndatedRows(input: UndatedRead) {
     error: reads && read.isError ? read.error : null,
     placing,
     place,
+    takeOff,
   };
 }
 
@@ -161,6 +181,22 @@ function UndatedRow(props: {
   );
 }
 
+/** The list as a place to carry a row of the days, which loses its dates. */
+export type TakesOff = {
+  /** Any row of the days may be dropped here, which the list says. */
+  offered: boolean;
+  /** Where the list is, for a view that carries its rows by itself. */
+  ref?: RefObject<HTMLElement | null>;
+  /** Such a view holds a row over it. */
+  lit?: boolean;
+  /** What a row dropped here becomes, for one that is dragged and dropped. */
+  drop?: {
+    /** Whether it is a row of the days, whose dates may all be emptied. */
+    takes: (rowId: string) => boolean;
+    onTake: (rowId: string) => void;
+  };
+};
+
 /**
  * The rows without a date, beside the days of the view; on a phone, in
  * their place.
@@ -170,15 +206,33 @@ export function UndatedList({
   titleColumn,
   movable,
   tintOf,
+  off,
 }: {
   undated: UndatedRows;
   titleColumn: string | undefined;
   /** Whether the reader may give the row its date by dropping it on a day. */
   movable: (row: RowItem) => boolean;
   tintOf: ((row: RowItem) => string | undefined) | undefined;
+  /** Unset where no row is carried here. */
+  off: TakesOff | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  const ownRef = useRef<HTMLElement>(null);
+  const ref = off?.ref ?? ownRef;
+  const [over, setOver] = useState(false);
+  const drop = off?.drop;
+  const { dropProps } = useRowDrop(
+    ref,
+    (rowId) => {
+      if (drop?.takes(rowId)) drop.onTake(rowId);
+    },
+    {
+      enabled: drop !== undefined,
+      onOver: (at) =>
+        setOver(at?.carried ? drop?.takes(at.carried.rowId) === true : false),
+    },
+  );
   const narrow = useNarrowScreen();
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
@@ -187,9 +241,12 @@ export function UndatedList({
   const total = formatNumber(undated.total, locale);
   return (
     <section
+      {...dropProps}
+      ref={ref}
       aria-label={t`Rows without a date`}
       className={cn(
-        "flex flex-col gap-1.5 overflow-y-auto bg-card px-3 py-2",
+        "flex flex-col gap-1.5 overflow-y-auto px-3 py-2",
+        over || off?.lit ? "bg-selection" : "bg-card",
         narrow ? VIEW_BODY : "w-56 shrink-0 border-l border-border",
       )}
     >
@@ -208,6 +265,11 @@ export function UndatedList({
       {!narrow && rows.some(movable) ? (
         <p className="text-xs text-muted-foreground">
           {t`Drop a row on a day, or open it to give it a date.`}
+        </p>
+      ) : null}
+      {!narrow && off?.offered ? (
+        <p className="text-xs text-muted-foreground">
+          {t`A row dropped here loses its dates.`}
         </p>
       ) : null}
       <ul className="flex flex-col gap-1">

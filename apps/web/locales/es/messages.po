@@ -3003,6 +3003,10 @@ msgstr "Una fila añadida o modificada se rechaza cuando esta fórmula da falso,
 msgid "A row cannot be placed next to itself"
 msgstr "Una fila no se puede colocar junto a sí misma"
 
+#: components/views/undated-rows.tsx
+msgid "A row dropped here loses its dates."
+msgstr "Una fila soltada aquí pierde sus fechas."
+
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "Una fila contiene demasiado texto o demasiados vínculos para un archivo de base o un punto de restauración (4 MiB como máximo)"
@@ -8489,6 +8493,10 @@ msgstr "Finaliza el {when}"
 #: components/admin/sessions-tab.tsx
 msgid "Ends if idle"
 msgstr "Fin sin actividad"
+
+#: components/views/row-says.tsx
+msgid "Ends on {day}"
+msgstr "Termina el {day}"
 
 #: components/table/filter-builder.tsx
 msgid "ends with"

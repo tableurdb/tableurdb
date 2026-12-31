@@ -3003,6 +3003,10 @@ msgstr "Uma linha adicionada ou alterada é recusada quando esta fórmula dá fa
 msgid "A row cannot be placed next to itself"
 msgstr "Uma linha não pode ser colocada ao lado de si própria"
 
+#: components/views/undated-rows.tsx
+msgid "A row dropped here loses its dates."
+msgstr "Uma linha largada aqui perde as suas datas."
+
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "Uma linha contém demasiado texto ou demasiadas ligações para um ficheiro de base ou um ponto de restauro (4 MiB, no máximo)"
@@ -8489,6 +8493,10 @@ msgstr "Termina em {when}"
 #: components/admin/sessions-tab.tsx
 msgid "Ends if idle"
 msgstr "Fim sem atividade"
+
+#: components/views/row-says.tsx
+msgid "Ends on {day}"
+msgstr "Termina a {day}"
 
 #: components/table/filter-builder.tsx
 msgid "ends with"

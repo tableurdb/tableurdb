@@ -58,7 +58,7 @@ import {
   type TimelineScale,
 } from "../views/timeline-period";
 import { useToday } from "../views/use-clock";
-import { thisDay, type DayField } from "../views/view-days";
+import { onlyEnds, thisDay, type DayField } from "../views/view-days";
 import {
   copyGuard,
   type LinkRow,
@@ -324,6 +324,7 @@ function TimelineLines({
     if (!place) return null;
     const label = names.title(row);
     const early = earlyOf.get(String(row.id));
+    const ends = onlyEnds(row, start, end);
     return (
       <Tooltip
         content={
@@ -331,6 +332,7 @@ function TimelineLines({
             row={row}
             name={label}
             when={whenSaid(row, start, end, intlLocale(locale))}
+            ends={ends}
             columns={told}
             people={NO_PEOPLE}
           />
@@ -346,6 +348,7 @@ function TimelineLines({
           <BarBody
             place={place}
             label={label}
+            ends={ends}
             className={cn(
               names.titleFormat(row),
               early?.size && "outline-2 outline-offset-1 outline-danger",

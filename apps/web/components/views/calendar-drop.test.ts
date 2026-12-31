@@ -108,8 +108,21 @@ describe("droppedOnDay", () => {
         endMoves: true,
       }),
     ).toBeNull();
+    const due = { row: event(null, "2026-03-06"), day: "2026-03-05" };
+    expect(droppedOnDay({ ...due, start: starts })).toBeNull();
+    // Its end is worked out by the table: nothing of it can move.
+    expect(droppedOnDay({ ...due, start: starts, end: ends })).toBeNull();
+  });
+
+  it("carries a row that only ends by its end", () => {
     expect(
-      droppedOnDay({ row: event(null), day: "2026-03-05", start: starts }),
-    ).toBeNull();
+      droppedOnDay({
+        row: event(null, "2026-03-06"),
+        day: "2026-03-05",
+        start: starts,
+        end: ends,
+        endMoves: true,
+      }),
+    ).toEqual({ ends: "2026-03-05" });
   });
 });

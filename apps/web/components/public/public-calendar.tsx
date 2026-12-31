@@ -61,6 +61,7 @@ import {
   daysOf,
   dayToAdd,
   inDayOrder,
+  onlyEnds,
   partOn,
   rowsByDay,
   type DayField,
@@ -194,6 +195,7 @@ export function PublicCalendar({
     drawn: { joined?: boolean; lines?: number; roomy?: boolean } = {},
   ) => {
     const time = timeOf(row, day);
+    const ends = onlyEnds(row, start, end);
     return (
       <Tooltip
         content={
@@ -201,6 +203,7 @@ export function PublicCalendar({
             row={row}
             name={title(row)}
             when={whenSaid(row, start, endCell, intl)}
+            ends={ends}
             columns={told}
             people={NO_PEOPLE}
           />
@@ -222,6 +225,7 @@ export function PublicCalendar({
           joined={drawn.joined ?? false}
           lines={drawn.lines}
           format={titleFormat(row)}
+          ends={ends}
           onClick={(event) => {
             event.stopPropagation();
             setOpened(row);
