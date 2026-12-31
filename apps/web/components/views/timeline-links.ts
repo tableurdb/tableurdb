@@ -4,7 +4,8 @@ import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { type DatedRow, daysOf, type DayField, onlyEnds } from "./view-days";
 
 /** A day, in milliseconds. */
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /**
  * The fields a timeline may draw its rows' dependencies by (ROADMAP 10): a
@@ -76,27 +77,63 @@ function instantOf(row: DatedRow, field: DayField | undefined): number | null {
 }
 
 /**
- * Whether a row starts before a row it comes after has ended: to the minute
- * where both dates keep one, by whole days otherwise, as the bars are drawn.
+ * How long before a row it comes after has ended a row starts, in
+ * milliseconds: to the minute where both dates keep one, by whole days
+ * otherwise, as the bars are drawn. Nothing or less where it is after it.
  */
+function overlap(
+  row: DatedRow,
+  after: DatedRow,
+  start: DayField,
+  end: DayField | undefined,
+): number {
+  const own = barSpan(row, start, end);
+  const earlier = barSpan(after, start, end);
+  if (!own || !earlier) return 0;
+  // Of one that only ends, it is sure when it is over first.
+  if (onlyEnds(row, start, end)) return earlier.until - own.until;
+  const starts = instantOf(row, start);
+  const started = instantOf(after, start);
+  if (!start.withTime || end?.withTime === false || starts === null) {
+    return earlier.until - own.from;
+  }
+  // One that ends before it starts, or has no end, is over once it started.
+  return Math.max(started ?? starts, instantOf(after, end) ?? starts) - starts;
+}
+
+/** Whether a row starts before a row it comes after has ended. */
 export function startsEarly(
   row: DatedRow,
   after: DatedRow,
   start: DayField,
   end: DayField | undefined,
 ): boolean {
-  const own = barSpan(row, start, end);
-  const earlier = barSpan(after, start, end);
-  if (!own || !earlier) return false;
-  // Of one that only ends, it is sure when it is over first.
-  if (onlyEnds(row, start, end)) return own.until < earlier.until;
-  const starts = instantOf(row, start);
-  const started = instantOf(after, start);
-  if (!start.withTime || end?.withTime === false || starts === null) {
-    return own.from < earlier.until;
-  }
-  // One that ends before it starts, or has no end, is over once it started.
-  return starts < Math.max(started ?? starts, instantOf(after, end) ?? starts);
+  return overlap(row, after, start, end) > 0;
+}
+
+/** Whether a row ends later than it did, to the minute where it keeps one. */
+export function endsLater(
+  row: DatedRow,
+  was: DatedRow,
+  start: DayField,
+  end: DayField | undefined,
+): boolean {
+  return overlap(was, row, start, end) > overlap(was, was, start, end);
+}
+
+/**
+ * The days a row is moved by to start once a row it comes after has ended. An
+ * hour over whole days is not counted for one more: the clocks may go back on
+ * the way. Moved so far, what is left is asked again.
+ */
+export function daysEarly(
+  row: DatedRow,
+  after: DatedRow,
+  start: DayField,
+  end: DayField | undefined,
+): number {
+  const early = overlap(row, after, start, end);
+  return early > 0 ? Math.max(1, Math.ceil((early - HOUR) / DAY)) : 0;
 }
 
 /** A line of the timeline as the arrows read it. */

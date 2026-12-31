@@ -628,7 +628,7 @@ function OpenTable({
     peopleFailed: peopleFault !== null,
     locale,
     search,
-    updateCells: (updates) => writes.updateCells(updates),
+    updateCells: writes.updateCells,
     carryRow: writes.carryRow,
     setLinks: (row, column, targetIds) =>
       writes.setLinks(row, column, targetIds),

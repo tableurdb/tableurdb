@@ -10,6 +10,7 @@ import {
   typedText,
   undoGesture,
   valuesBefore,
+  valuesReplaced,
   valuesSeen,
   writeInParts,
   writeValues,
@@ -109,6 +110,45 @@ describe("valuesBefore", () => {
     expect(
       valuesBefore([{ rowId: "r9", values: { name: "Zed" } }], rowsById),
     ).toEqual([{ rowId: "r9", values: { name: null } }]);
+  });
+
+  it("holds what was seen of a row read beside the page, and of it alone", () => {
+    const given = ["r9", "r1"].map((rowId) => ({
+      rowId,
+      values: { name: "Zed" },
+      seen: { name: "Read elsewhere" },
+    }));
+    expect(valuesBefore(writeValues(given, columns), rowsById, given)).toEqual([
+      { rowId: "r9", values: { name: "Read elsewhere" } },
+      { rowId: "r1", values: { name: "Alpha" } },
+    ]);
+  });
+});
+
+describe("valuesReplaced", () => {
+  it("is what was seen under the change, whatever the page shows", () => {
+    const given: CellUpdate[] = [
+      {
+        rowId: "r1",
+        values: { name: "Zed", tags: ["b"] },
+        seen: { name: "Al" },
+      },
+      { rowId: "r2", values: { name: "Zed" } },
+    ];
+    const shown = valuesBefore(given, rowsById);
+    expect(valuesReplaced(shown, given)).toEqual([
+      { rowId: "r1", values: { name: "Al", tags: ["a"] } },
+      { rowId: "r2", values: { name: "Bravo" } },
+    ]);
+  });
+
+  it("puts nothing back in a field that the change leaves alone", () => {
+    const given = [
+      { rowId: "r1", values: { name: "Zed" }, seen: { total: 4 } },
+    ];
+    expect(valuesReplaced(valuesBefore(given, rowsById), given)).toEqual([
+      { rowId: "r1", values: { name: "Alpha" } },
+    ]);
   });
 });
 

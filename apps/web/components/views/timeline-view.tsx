@@ -72,6 +72,7 @@ import { LoadFailed } from "../shell/load-failed";
 import { type PointerPlace, useEdgeScroll } from "./edge-scroll";
 import { useToday } from "./use-clock";
 import { useEarlierRows } from "./use-earlier-rows";
+import { useFollowers } from "./use-followers";
 import {
   UndatedButton,
   UndatedList,
@@ -104,6 +105,7 @@ import {
   barSpan,
   dependencyColumn,
   dependencyColumns,
+  endsLater,
   predecessorsOf,
 } from "./timeline-links";
 
@@ -143,6 +145,14 @@ export function TimelineView(
     view.filtersDisabled !== true && (view.filter?.conditions.length ?? 0) > 0;
   const scale = timelineScale(props.config.timelineScale);
   const period = timelinePeriod(props.focus, scale, useWeekStart());
+  const moves = barMoves(props.canEdit, startColumn, endColumn, table.states);
+  const offerFollowers = useFollowers({
+    dependency,
+    start: startColumn && dayField(startColumn),
+    end: endColumn && dayField(endColumn),
+    movable: moves.of,
+    title: useRowTitle(props.config.titleColumn),
+  });
   // Same setup prompt as the calendar and the kanban: the reason, and a
   // way to add the field when the person may change the schema.
   if (!startColumn) {
@@ -175,10 +185,12 @@ export function TimelineView(
   function place(rowId: string, day: string, joins?: Joins) {
     const row = undated.rows.find((item) => item.id === rowId);
     if (!row || !written || !datable(row)) return;
-    void undated.place(row, {
-      ...joins?.(row),
-      [written.name]: dayValue(day, written, null),
-    });
+    void undated
+      .place(row, {
+        ...joins?.(row),
+        [written.name]: dayValue(day, written, null),
+      })
+      .then(() => offerFollowers(row.id));
   }
   const offDays = (row: RowItem) =>
     written
@@ -269,6 +281,8 @@ export function TimelineView(
                 scale={scale}
                 period={period}
                 onPlace={undated.open && written ? place : undefined}
+                moves={moves}
+                onLater={(rowId) => void offerFollowers(rowId)}
                 beside={{
                   takes: offDays,
                   holds: ({ x, y }) => {
@@ -306,6 +320,37 @@ export function TimelineView(
       </div>
     </div>
   );
+}
+
+/** The dates a bar writes as it is carried, and the rows whose bar may be. */
+function barMoves(
+  canEdit: boolean,
+  startColumn: CatalogColumn | undefined,
+  endColumn: CatalogColumn | undefined,
+  states: ReturnType<typeof useTable>["states"],
+) {
+  const start = canEdit ? writtenDate(startColumn) : undefined;
+  // Its edges move when its end is another field than its start.
+  const end =
+    start && endColumn?.name !== start.name
+      ? writtenDate(endColumn)
+      : undefined;
+  const dates = [startColumn, end ? endColumn : undefined].filter(
+    (date) => date !== undefined,
+  );
+  return {
+    dates,
+    /**
+     * None where the reader may not change every date it would, nor for a row
+     * that only ends where its end does not move.
+     */
+    of: (row: RowItem) =>
+      start &&
+      dates.every((date) => cellLets(row, date, states)) &&
+      (end || !onlyEnds(row, start, endColumn && dayField(endColumn)))
+        ? { start, end }
+        : undefined,
+  };
 }
 
 /** The fields a bar tells by its name, its place or its group's header. */
@@ -352,6 +397,9 @@ function TimelineLines(
     beside: Beside;
     /** A row of the list beside was dropped on a day, in a group or not. */
     onPlace: ((rowId: string, day: string, joins?: Joins) => void) | undefined;
+    moves: ReturnType<typeof barMoves>;
+    /** A bar was dropped where its row ends later than it did. */
+    onLater: (rowId: string) => void;
   },
 ) {
   const { t } = useLingui();
@@ -369,12 +417,6 @@ function TimelineLines(
   );
   const narrow = useNarrowScreen();
   const intl = intlLocale(table.locale);
-  // A bar moves when its start is a date the row holds; its edges move
-  // when its end is one too, another field than the start.
-  const startMoves = props.canEdit ? writtenDate(startColumn) : undefined;
-  const endMoves =
-    startMoves && end?.name !== start.name ? writtenDate(endColumn) : undefined;
-  const drag = startMoves ? { start: startMoves, end: endMoves } : undefined;
   // Grouped, a header goes before the lines of each group, and folds them.
   const groupBy = props.config.groupBy ?? NO_LEVELS;
   const grouped = groupBy.length > 0;
@@ -399,8 +441,6 @@ function TimelineLines(
     rowAt: props.rowAt,
     ordered: false,
   });
-  // A bar stays put where the reader may not change every date it would.
-  const dates = [startColumn, endMoves ? endColumn : undefined];
   // It goes to another group where its row may take what that one holds,
   // but its own dates: those are the axis's to say.
   const groupedBy = levels.map(({ column }) =>
@@ -411,15 +451,9 @@ function TimelineLines(
     groupedBy.every(
       (column) =>
         column !== undefined &&
-        !dates.includes(column) &&
+        !props.moves.dates.includes(column) &&
         cellLets(row, column, table.states),
     );
-  // One that only ends is carried by its end, where that one moves.
-  const dragOf = (row: RowItem) =>
-    dates.every((date) => !date || cellLets(row, date, table.states)) &&
-    (endMoves || !onlyEnds(row, start, end))
-      ? drag
-      : undefined;
   const panes = useTimelinePanes({
     period,
     scale,
@@ -666,7 +700,7 @@ function TimelineLines(
                       />
                     )}
                     onOpen={() => table.openRecord(row.id)}
-                    drag={dragOf(row)}
+                    drag={props.moves.of(row)}
                     line={line.index}
                     pane={panes.axis.ref}
                     sheet={sheetRef}
@@ -700,16 +734,21 @@ function TimelineLines(
                       const regroups = levels.some(({ column }) =>
                         Object.hasOwn(values, column),
                       );
-                      if (!regroups) {
-                        await table.updateCells([
-                          { rowId: row.id, values, seen },
-                        ]);
-                        return;
-                      }
+                      const written = regroups
+                        ? await table.carryRow(row.id, values, undefined, seen)
+                        : await table.updateCells([
+                            { rowId: row.id, values, seen },
+                          ]);
+                      if (!written) return;
+                      const was = { ...row, ...seen };
+                      // An end that is worked out is not known yet: it goes
+                      // where its start does.
+                      const ends = props.moves.of(row)?.end && end;
+                      if (endsLater({ ...was, ...dates }, was, start, ends))
+                        props.onLater(row.id);
                       // It stays where it was dropped until its new line is
                       // read.
-                      if (await table.carryRow(row.id, values, undefined, seen))
-                        await props.readsEnd?.();
+                      if (regroups) await props.readsEnd?.();
                     }}
                   />
                 ) : null}

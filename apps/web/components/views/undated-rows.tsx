@@ -1,5 +1,5 @@
 import { plural } from "@lingui/core/macro";
-import { ownValue } from "@tableurdb/core";
+import { type CellValue, ownValue } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -92,7 +92,12 @@ export function useUndatedRows(input: UndatedRead) {
 
   const place = async (row: RowItem, values: Record<string, HeldValue>) => {
     setPlacing((rows) => [...rows, { ...row, ...values }]);
-    const written = await table.carryRow(row.id, values);
+    // The view has not read it: what it held is said, for the server to
+    // compare with and for "Undo" to put back.
+    const seen = Object.fromEntries(
+      Object.keys(values).map((name) => [name, ownValue(row, name) ?? null]),
+    ) as Record<string, CellValue>;
+    const written = await table.carryRow(row.id, values, undefined, seen);
     if (written) await Promise.all([readView(), refetch()]);
     setPlacing((rows) => rows.filter((item) => item.id !== row.id));
   };

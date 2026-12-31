@@ -719,6 +719,11 @@ msgstr "{0, plural, one {# fila restaurada} other {# filas restauradas}}"
 msgid "{0, plural, one {# row selected} other {# rows selected}}"
 msgstr "{0, plural, one {# fila seleccionada} other {# filas seleccionadas}}"
 
+#. placeholder {0}: found.length
+#: components/views/use-followers.ts
+msgid "{0, plural, one {# row to move after “{name}”, which ends later now} other {# rows to move after “{name}”, which ends later now}}"
+msgstr "{0, plural, one {# fila por mover después de «{name}», que ahora termina más tarde} other {# filas por mover después de «{name}», que ahora termina más tarde}}"
+
 #. placeholder {0}: line.children
 #: components/views/list-line.tsx
 msgid "{0, plural, one {# row under it} other {# rows under it}}"
@@ -12874,6 +12879,10 @@ msgstr "Bajar {option}"
 msgid "Move {option} up"
 msgstr "Subir {option}"
 
+#: components/views/use-followers.ts
+msgid "Move after it"
+msgstr "Mover a continuación"
+
 #: components/shell/shortcut-list.ts
 msgid "Move between cells"
 msgstr "Desplazarse entre las celdas"
@@ -24008,6 +24017,10 @@ msgstr "Valores"
 #: components/admin/limits-tab.tsx
 msgid "Values chosen in a filter of a dashboard"
 msgstr "Valores elegidos en un filtro de un panel"
+
+#: components/admin/limits-tab.tsx
+msgid "Values listed by a condition"
+msgstr "Valores que enumera una condición"
 
 #: components/table/automations-page.tsx
 msgid "Values of each row, for the texts below:"

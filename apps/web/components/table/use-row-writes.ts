@@ -31,6 +31,7 @@ import {
   typedText,
   undoGesture,
   valuesBefore,
+  valuesReplaced,
   valuesSeen,
   writeInParts,
   writeValues,
@@ -102,12 +103,16 @@ export function useRowWrites(input: {
   const { push, undo, undoStep, redo, canUndo, canRedo } = useUndo();
   // Sends again a change the server never answered, from its notice.
   const resend = useRef<
-    (lost: CellUpdate[], reason: string | undefined) => Promise<boolean>
+    (
+      lost: CellUpdate[],
+      reason: string | undefined,
+      carries: boolean | undefined,
+    ) => Promise<boolean>
   >(() => Promise.resolve(false));
   // Asks again for the reason of a change given up without one.
-  const again = useRef<(given: CellUpdate[]) => Promise<boolean>>(() =>
-    Promise.resolve(false),
-  );
+  const again = useRef<
+    (given: CellUpdate[], how?: { carries?: boolean }) => Promise<boolean>
+  >(() => Promise.resolve(false));
   // The notices of those changes, with what was typed: past this table
   // nothing asks for the reason any more, and they give the text to copy.
   const unsaved = useRef(new Map<string | number, string>());
@@ -245,7 +250,24 @@ export function useRowWrites(input: {
         how.resendable && unreached(cause)
           ? {
               label: t`Try again`,
-              onClick: () => void resend.current(lost, reason),
+              onClick: () =>
+                void resend.current(
+                  // The page shows nothing of a row it has not read: what
+                  // was seen of it is said again.
+                  lost.map((update, index) =>
+                    rowNow(update.rowId)
+                      ? update
+                      : {
+                          ...update,
+                          seen: previous[written + index]?.values as Record<
+                            string,
+                            CellValue
+                          >,
+                        },
+                  ),
+                  reason,
+                  how.carries,
+                ),
             }
           : text === undefined
             ? undefined
@@ -270,6 +292,7 @@ export function useRowWrites(input: {
     },
     [
       rows,
+      rowNow,
       tableId,
       errorText,
       stacked,
@@ -323,7 +346,8 @@ export function useRowWrites(input: {
       reason: string | undefined,
       along?: Along,
     ): Promise<boolean> => {
-      const previous = valuesBefore(updates, rowsNow());
+      const shown = valuesBefore(updates, rowsNow(), given);
+      const previous = valuesReplaced(shown, given);
       // Kept as soon as it is sent: an undo right away waits for the save,
       // and takes back what it saved, all of it or the rows before a
       // refusal.
@@ -350,19 +374,19 @@ export function useRowWrites(input: {
             why,
             along?.carries,
           );
-          await along?.redo(why);
+          await along?.redo?.(why);
         },
         settled: saved.promise,
       });
       kept.rows = await saveCells(
         updates,
-        previous,
+        shown,
         reason,
         valuesSeen(given, previous, columns),
         { resendable: true, carries: along?.carries },
       );
       const whole = kept.rows === updates.length;
-      if (whole) await along?.save(reason);
+      if (whole) await along?.save?.(reason);
       saved.resolve(kept.rows > 0);
       return whole;
     },
@@ -372,16 +396,21 @@ export function useRowWrites(input: {
   // Sent again, the change is a step of its own, over what the cells show
   // now, with the reason given the first time.
   useEffect(() => {
-    resend.current = (lost, reason) => keepCells(lost, lost, reason);
+    resend.current = (lost, reason, carries) =>
+      keepCells(lost, lost, reason, { carries: carries === true });
   }, [keepCells]);
 
   /**
    * A change of cells, kept as one step to undo, however many requests it
    * takes. Says whether every cell was saved: not when the person did not
-   * give the reason asked, nor when the server refused.
+   * give the reason asked, nor when the server refused. `carries` says that
+   * the rows may go elsewhere in the view, undone and redone too.
    */
   const updateCells = useCallback(
-    async (given: CellUpdate[]): Promise<boolean> => {
+    async (
+      given: CellUpdate[],
+      how: { carries?: boolean } = {},
+    ): Promise<boolean> => {
       if (given.length === 0) return true;
       const updates = writeValues(given, columns);
       const reason = await ask(touchedFields(updates));
@@ -398,7 +427,7 @@ export function useRowWrites(input: {
               label: t`Give a reason`,
               onClick: () => {
                 unsaved.current.delete(id);
-                void again.current(given);
+                void again.current(given, how);
               },
             },
           });
@@ -406,7 +435,7 @@ export function useRowWrites(input: {
         }
         return false;
       }
-      return keepCells(updates, given, reason);
+      return keepCells(updates, given, reason, how);
     },
     [ask, columns, keepCells, shown, t],
   );

@@ -25,9 +25,11 @@ export type CellUpdate = {
 };
 
 /** What a gesture does besides changing cells: one step, and one reason. */
-export type Along = Record<
-  "save" | "undo" | "redo",
-  (reason: string | undefined) => Promise<void>
+export type Along = Partial<
+  Record<
+    "save" | "undo" | "redo",
+    (reason: string | undefined) => Promise<void>
+  >
 > & {
   /** Rows are added, whose every field may want a reason. */
   adds?: boolean;
@@ -46,9 +48,9 @@ export async function undoGesture(
   along: Pick<Along, "undo" | "carries"> | undefined,
   reason: string | undefined,
 ): Promise<void> {
-  if (!along?.carries) await along?.undo(reason);
+  if (!along?.carries) await along?.undo?.(reason);
   await values();
-  if (along?.carries) await along.undo(reason);
+  if (along?.carries) await along.undo?.(reason);
 }
 
 /** Each value as its field's type writes it. */
@@ -119,21 +121,47 @@ export function typedText(
 }
 
 /**
- * What the rows hold in the fields an update changes: what undoing it
- * writes back, and what the server is asked to find still there.
+ * What the page shows in the fields an update changes: what a refused one puts
+ * back. Of a row the page has not read, what `given` says was seen: it was
+ * read beside the page.
  */
 export function valuesBefore(
   updates: readonly CellUpdate[],
   rowsById: ReadonlyMap<string, RowItem>,
+  given: readonly CellUpdate[] = [],
 ): CellUpdate[] {
-  return updates.map((update) => {
-    const row = rowsById.get(update.rowId);
+  return updates.map((update, index) => {
+    const row: Readonly<Record<string, unknown>> | undefined =
+      rowsById.get(update.rowId) ?? given[index]?.seen;
     return {
       rowId: update.rowId,
       values: Object.fromEntries(
         Object.keys(update.values).map((key) => [
           key,
-          (row?.[key as keyof RowItem] ?? null) as CellValue,
+          (row?.[key] ?? null) as CellValue,
+        ]),
+      ),
+    };
+  });
+}
+
+/**
+ * What undoing a change writes back: what the page showed (`valuesBefore`),
+ * but where `given` says what was seen. A change that the server took had that
+ * under it, whatever the page went on showing.
+ */
+export function valuesReplaced(
+  shown: readonly CellUpdate[],
+  given: readonly CellUpdate[],
+): CellUpdate[] {
+  return shown.map(({ rowId, values }, index) => {
+    const seen = given[index]?.seen ?? {};
+    return {
+      rowId,
+      values: Object.fromEntries(
+        Object.entries(values).map(([key, value]) => [
+          key,
+          Object.hasOwn(seen, key) ? (seen[key] ?? null) : value,
         ]),
       ),
     };
