@@ -112,5 +112,5 @@ export function withCarried(
   read: StackOrder,
   carried: readonly CarriedCard[],
 ): StackOrder {
-  return carried.reduce(carry, read);
+  return carried.reduce((order, card) => carry(order, card), read);
 }
