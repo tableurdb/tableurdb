@@ -144,7 +144,6 @@ export function TimelineView(
   const { locale } = useLocale();
   const table = useTable();
   const undated = useUndatedRows(props.undated);
-  const folds = useState<ReadonlySet<string>>(() => new Set());
   const narrow = useNarrowScreen();
   const dated = props.allColumns.filter(canDateBy);
   // The rows each row comes after, by a link the view chose (ROADMAP 10).
@@ -312,7 +311,6 @@ export function TimelineView(
                 dependency={dependency}
                 scale={scale}
                 period={period}
-                folds={folds}
                 onPlace={undated.open && written ? place : undefined}
               />
             ) : null}
@@ -348,8 +346,6 @@ function TimelineLines(
     period: ReturnType<typeof timelinePeriod>;
     /** The moment asked for: asked again, the axis goes back to today. */
     focus: Date;
-    /** The groups folded, which stay so from a period to the next. */
-    folds: NonNullable<Parameters<typeof useGroupedItems>[2]>;
     /** A row of the list beside was dropped on a day, in a group or not. */
     onPlace: ((rowId: string, day: string, joins?: Joins) => void) | undefined;
   },
@@ -384,7 +380,7 @@ function TimelineLines(
       // Without groups, a line is its row's; a row is added from the bar.
       { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
       groupBy,
-      props.folds,
+      props.placeOf?.view,
     );
   const itemAt = (line: number): GridItem | undefined =>
     grouped ? items[line] : { type: "row", index: line };

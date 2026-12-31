@@ -22,6 +22,7 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import type { Presence } from "../../lib/presence";
+import { useFolds } from "../../lib/kept-folds";
 import {
   type FoundRow,
   type SearchCourse,
@@ -206,7 +207,10 @@ export function GridView(props: GridProps) {
   // What the bar over ticked rows does, one at a time.
   const actingOnTicked = useSubmitGuard();
   const gridId = useId();
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const collapsed = useFolds(
+    props.viewId,
+    props.groupBy.map(({ column }) => column).join(","),
+  );
   const rowHeight = ROW_HEIGHTS[props.rowHeight];
   const grouped = props.groupBy.length > 0;
   const levels = useMemo(
@@ -958,29 +962,17 @@ export function GridView(props: GridProps) {
                         values={props.groupFigures.values?.get(item.key)}
                         failed={props.groupFigures.failed}
                         folded={collapsed.has(item.key)}
-                        onFold={() =>
-                          setCollapsed((current) => {
-                            const next = new Set(current);
-                            if (next.has(item.key)) next.delete(item.key);
-                            else next.add(item.key);
-                            return next;
-                          })
-                        }
+                        onFold={() => collapsed.toggle(item.key)}
                         allFolded={allCollapsed}
                         onFoldAll={() =>
-                          setCollapsed(
-                            allCollapsed ? new Set() : new Set(groupKeys),
-                          )
+                          collapsed.only(allCollapsed ? [] : groupKeys)
                         }
                         onAdd={
                           known
                             ? () => {
                                 // Folded, the group opens on the row added.
-                                setCollapsed((current) => {
-                                  const next = new Set(current);
-                                  next.delete(item.key);
-                                  return next;
-                                });
+                                if (collapsed.has(item.key))
+                                  collapsed.toggle(item.key);
                                 void addingRow.guard(() =>
                                   goToAdded(() => props.onAddRow(known)),
                                 );

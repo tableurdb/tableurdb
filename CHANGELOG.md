@@ -44,6 +44,9 @@ first.
   event's place is read in, and up to ten told in its description. Each person chooses for
   their own address, which says nothing more until then. Calendars are asked to read it
   again every hour.
+- **What you fold stays folded:** the groups of a grid, a gallery and a timeline, and the
+  rows of a list, all opened again each time one left the view. They are now as you left
+  them, on this browser and for you alone, until you sign out.
 
 ### Changed
 

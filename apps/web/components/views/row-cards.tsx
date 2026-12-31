@@ -44,6 +44,7 @@ export function RowCards(
   const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
     props,
     props.groupBy,
+    props.placeOf?.view,
   );
   const regroup = useRegroup({
     levels,
