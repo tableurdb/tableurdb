@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **Answers to public forms have a limit of their own:** 60 a minute from one address,
+  where they counted with what a link shows, 240. A program that fills a form writes
+  fewer rows before it is stopped, and a class may still answer together. Set it in
+  Administration, "Limits and usage", "Answers to public forms": raise it when more
+  people than that answer at once behind one address.
+
 ## 0.43.0 - 2026-12-31
 
 **Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change
@@ -244,11 +252,6 @@ with, and tells nothing once that field is gone. Each is told below.
 - **A dashboard left open reads its figures again** every five minutes, and when you come
   back to it, where it waited for a change made in TableurDB: a client's own database
   tells none, nor does midnight. It does not keep a session open.
-- **Answers to public forms have a limit of their own:** 60 a minute from one address,
-  where they counted with what a link shows, 240. A program that fills a form writes
-  fewer rows before it is stopped, and a class may still answer together. Set it in
-  Administration, "Limits and usage", "Answers to public forms": raise it when more
-  people than that answer at once behind one address.
 - **A required box of a form must be ticked.** "I accept the terms", required, went
   through once it had been ticked and unticked, and on a link that completes a row whose
   box was not ticked. A field that shows Yes and No asks for one of them, and takes No.
