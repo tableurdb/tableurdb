@@ -12,11 +12,15 @@ import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 
 type Sent = { text: string; values: unknown[] };
 
+/**
+ * What a call sends, but for the instance's settings: they are kept a few
+ * seconds, and whichever call comes after reads them again.
+ */
 async function sentBy(call: () => Promise<unknown>): Promise<Sent[]> {
   const spy = vi.spyOn(pg.Client.prototype, "query");
   try {
     await call();
-    return spy.mock.calls.map(([first, second]) => {
+    const sent = spy.mock.calls.map(([first, second]) => {
       if (typeof first === "string") {
         return {
           text: first,
@@ -26,6 +30,7 @@ async function sentBy(call: () => Promise<unknown>): Promise<Sent[]> {
       const asked = first as { text?: string; values?: unknown[] };
       return { text: asked.text ?? "", values: asked.values ?? [] };
     });
+    return sent.filter(({ text }) => !text.includes('"instance_settings"'));
   } finally {
     spy.mockRestore();
   }
