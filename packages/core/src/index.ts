@@ -1007,6 +1007,7 @@ export {
   buildICalendar,
   type CalendarEvent,
   type CalendarMoment,
+  endLikeStart,
 } from "./ical";
 
 export {

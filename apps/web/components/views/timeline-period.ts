@@ -130,12 +130,14 @@ export function dayAcross(
   return { index, day: addDays(period.from, index) };
 }
 
-/** The first month of the period before (`-1`) or after (`1`) this one. */
+/**
+ * The same month of the period before (`-1`) or after (`1`) this one: a finer
+ * scale chosen afterwards shows the moment one had come from, not January.
+ */
 export function shiftPeriod(
   focus: Date,
   scale: TimelineScale,
   step: -1 | 1,
 ): Date {
-  const { first } = timelinePeriod(focus, scale);
-  return fromIndex(monthIndex(first) + step * MONTHS[scale]);
+  return fromIndex(monthIndex(focus) + step * MONTHS[scale]);
 }

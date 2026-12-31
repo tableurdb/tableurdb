@@ -370,6 +370,77 @@ describe("rows store", () => {
     });
   });
 
+  describe("a view that places its rows by a field", () => {
+    const answer = {
+      rows: [row(null)],
+      total: 1,
+      totalEstimated: false,
+      groups: [],
+    };
+    async function placed(placedBy: readonly string[]) {
+      read.mockResolvedValue(answer);
+      const store = new RowPages(
+        "key",
+        "table",
+        {},
+        100,
+        "none",
+        undefined,
+        placedBy,
+      );
+      store.start();
+      await vi.waitFor(() => {
+        expect(store.rowAt(0)).toBeDefined();
+      });
+      vi.useFakeTimers();
+      return store;
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("reads its pages again for a row it does not hold, which may have come in", async () => {
+      const store = await placed(["score"]);
+      store.refetchIdsSoon(["r1", "elsewhere"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(get).not.toHaveBeenCalled();
+      store.close();
+    });
+
+    it("reads a row it holds by itself, and its pages when that row moved", async () => {
+      const store = await placed(["score"]);
+      get.mockResolvedValueOnce({ rows: [{ ...row(null), name: "Pruning" }] });
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.rowAt(0)).toMatchObject({ name: "Pruning" });
+      expect(read).toHaveBeenCalledTimes(1);
+      get.mockResolvedValueOnce({ rows: [row(4)] });
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      store.close();
+    });
+
+    it("leaves in sight a row moved here, and another view's rows where they are", async () => {
+      const mine = await placed(["score"]);
+      mine.patchLocal("r1", { score: 4 });
+      get.mockResolvedValueOnce({ rows: [row(4)] });
+      mine.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(1);
+      mine.close();
+      vi.useRealTimers();
+      const grid = await placed([]);
+      get.mockResolvedValueOnce({ rows: [row(5)] });
+      grid.refetchIdsSoon(["r1", "elsewhere"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(get).toHaveBeenCalledTimes(2);
+      grid.close();
+    });
+  });
+
   it("keeps the answer of the last read of a page, whenever an older one arrives", async () => {
     const store = await loaded();
     const older = pendingRead();

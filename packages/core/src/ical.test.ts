@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildICalendar,
   type CalendarEvent,
+  endLikeStart,
   escapeICalText,
   foldICalLine,
 } from "./ical";
@@ -119,7 +120,8 @@ describe("a calendar feed, line by line", () => {
     expect(ends({ start: { date: "2026-02-28" } })).toBe(
       "DTEND;VALUE=DATE:20260301",
     );
-    // An end before the start, or of another kind, is not its end.
+    // An end before the start, or of another kind (`endLikeStart`), is not
+    // its end.
     expect(
       ends({ start: { date: "2026-02-28" }, end: { date: "2026-02-20" } }),
     ).toBe("DTEND;VALUE=DATE:20260301");
@@ -133,6 +135,28 @@ describe("a calendar feed, line by line", () => {
     expect(
       feed({ uid: "1", summary: "x", start: { date: "2026-02-28T22:00:00Z" } }),
     ).toContain("DTSTART;VALUE=DATE:20260228\r\nDTEND;VALUE=DATE:20260301");
+  });
+
+  it("says an end the way its start is, by the zone of each", () => {
+    const zones = { start: "Europe/Paris", end: "Asia/Tokyo" };
+    const day = { date: "2026-03-01" };
+    const time = { instant: "2026-03-01T08:00:00Z" };
+    expect(endLikeStart(day, { date: "2026-03-03" }, zones)).toEqual({
+      date: "2026-03-03",
+    });
+    expect(
+      endLikeStart(time, { instant: "2026-03-01T09:00:00Z" }, zones),
+    ).toEqual({ instant: "2026-03-01T09:00:00Z" });
+    // Eight in the evening in UTC is the next day in Tokyo.
+    expect(
+      endLikeStart(day, { instant: "2026-03-03T20:00:00Z" }, zones),
+    ).toEqual({ date: "2026-03-04" });
+    // The end of the 28th in Paris, the night the clocks change.
+    expect(endLikeStart(time, { date: "2026-03-28" }, zones)).toEqual({
+      instant: "2026-03-28T23:00:00.000Z",
+    });
+    expect(endLikeStart(day, { instant: "soon" }, zones)).toBeUndefined();
+    expect(endLikeStart(time, { date: "soon" }, zones)).toBeUndefined();
   });
 
   it("ends a time's event at its own end when it comes after, an hour later otherwise", () => {

@@ -30,6 +30,8 @@ export type DropPoint = {
   down: number;
   /** `down` is the top of the row carried, not the pointer. */
   byTop: boolean;
+  /** The row carried, and the list it was taken from, when its drag says one. */
+  carried?: { rowId: string; list: string } | undefined;
 };
 
 /**
@@ -56,6 +58,9 @@ function pointOf(event: { x: number; y: number }): DropPoint {
     across: event.x,
     down: event.y - (drag.row?.held ?? 0),
     byTop: typeof drag.row?.held === "number",
+    carried: drag.row
+      ? { rowId: drag.row.rowId, list: drag.row.list }
+      : undefined,
   };
 }
 

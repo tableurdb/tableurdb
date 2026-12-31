@@ -1,5 +1,6 @@
 import {
   endField,
+  filterColumnNames,
   type RowsKept,
   rowsAcross,
   rowsUndated,
@@ -181,7 +182,12 @@ export function useViewRows(input: {
     [query, stack],
   );
   const layout = rowsLayout({ viewType, grouped, stacked: Boolean(stack) });
-  const rows = useRows(tableId, readQuery, asked, layout, ready);
+  // The dates or the places that say where its rows are drawn.
+  const placedNames = useMemo(
+    () => (scope ? filterColumnNames(scope) : []),
+    [scope],
+  );
+  const rows = useRows(tableId, readQuery, asked, layout, ready, placedNames);
 
   // A calendar shows a page of rows. While the page holds every row of
   // its days, a day counts those it has: what a row carried to

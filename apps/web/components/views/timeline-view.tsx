@@ -1,5 +1,12 @@
 import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
-import { Button, cn, Loading, Select, SkeletonRows } from "@tableurdb/ui";
+import {
+  Button,
+  cn,
+  Loading,
+  Select,
+  SkeletonRows,
+  Tooltip,
+} from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -30,6 +37,8 @@ import {
   type BarGrip,
 } from "./timeline-drag";
 import { LoadFailed } from "../shell/load-failed";
+import { useToday } from "./use-clock";
+import { useEarlierRows } from "./use-earlier-rows";
 import {
   UndatedButton,
   UndatedList,
@@ -42,7 +51,6 @@ import {
   daysOf,
   dayValue,
   thisMonth,
-  todayOf,
   type DayField,
 } from "./view-days";
 import {
@@ -65,6 +73,7 @@ import {
   dependencyColumn,
   dependencyColumns,
   predecessorsOf,
+  startsEarly,
 } from "./timeline-links";
 
 const DAY = 86_400_000;
@@ -301,6 +310,8 @@ function TimelineLines(
     dependency: string | undefined;
     scale: TimelineScale;
     period: ReturnType<typeof timelinePeriod>;
+    /** The moment asked for: asked again, the axis goes back to today. */
+    focus: Date;
     /** A row of the list beside was dropped on a day of the axis. */
     onPlace: ((rowId: string, day: string) => void) | undefined;
   },
@@ -313,8 +324,6 @@ function TimelineLines(
   const titleColumn = props.config.titleColumn;
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
-  // Today, as of when the view opened: the axis does not move as it renders.
-  const [now] = useState(Date.now);
   // The column of names beside the axis (its own pane: bars never sit under it).
   const names = namesWidth(useNarrowScreen());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -372,9 +381,9 @@ function TimelineLines(
   useEffect(() => {
     if (lines.length > 0) ensure(first, last);
   }, [ensure, first, last, lines.length]);
-  // A period opens on today when it holds it.
+  // A period opens on today when it holds it, and "Today" goes back to it.
   const periodStart = utcDay(period.first);
-  const todayIn = daysBetween(period.from, todayOf(start, new Date(now)));
+  const todayIn = daysBetween(period.from, useToday(start));
   useEffect(() => {
     const axis = scrollRef.current;
     if (!axis) return;
@@ -383,7 +392,7 @@ function TimelineLines(
       perDay,
       shown: axis.clientWidth,
     });
-  }, [periodStart, period.days, todayIn, perDay]);
+  }, [periodStart, period.days, todayIn, perDay, props.focus]);
   useEffect(() => {
     const axis = scrollRef.current;
     if (!axis) return;
@@ -425,36 +434,34 @@ function TimelineLines(
   }
   const today = min + todayIn * DAY;
   const height = HEADER + virtualizer.getTotalSize();
-  // The lines on screen, as the arrows between them read them.
-  const shownLines = lines.flatMap((line) => {
+  // The lines on screen, with what each comes after: a row drawn or not,
+  // further up, or of another period.
+  const linked = lines.flatMap((line) => {
     const row = props.rowAt(line.index);
-    return row
-      ? [
-          {
-            row,
-            rowId: row.id,
-            middle: HEADER + line.start + ROW / 2,
-            span: barSpan(row, start, end),
-            after: predecessorsOf(row, dependency).map((item) => item.id),
-          },
-        ]
-      : [];
+    return row ? [{ row, line, after: predecessorsOf(row, dependency) }] : [];
   });
+  const earlierRow = useEarlierRows(
+    props.rows,
+    linked.flatMap(({ after }) => after.map((item) => item.id)),
+  );
+  const shownLines = linked.map(({ row, line, after }) => ({
+    rowId: row.id,
+    middle: HEADER + line.start + ROW / 2,
+    span: barSpan(row, start, end),
+    after: after.map((item) => item.id),
+    early: new Set(
+      after.flatMap(({ id }) => {
+        const earlier = earlierRow(id);
+        return earlier && id !== row.id && startsEarly(row, earlier, start, end)
+          ? [id]
+          : [];
+      }),
+    ),
+  }));
   const arrows = dependency
     ? arrowsBetween({ lines: shownLines, min, max, perDay })
     : [];
-  // Which rows start before a row they come after has ended, by name.
-  const earlyAfter = new Map<string, string[]>();
-  for (const arrow of arrows) {
-    if (!arrow.early) continue;
-    const [earlierId = "", laterId = ""] = arrow.key.split(">");
-    const earlier = shownLines.find((line) => line.rowId === earlierId);
-    if (!earlier) continue;
-    earlyAfter.set(laterId, [
-      ...(earlyAfter.get(laterId) ?? []),
-      title(earlier.row),
-    ]);
-  }
+  const earlyOf = new Map(shownLines.map((line) => [line.rowId, line.early]));
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
@@ -474,7 +481,7 @@ function TimelineLines(
             const row = props.rowAt(line.index);
             return (
               <div
-                key={line.key}
+                key={row?.id ?? line.key}
                 className="absolute left-0 w-full"
                 style={{ top: HEADER + line.start, height: ROW }}
               >
@@ -582,7 +589,8 @@ function TimelineLines(
             const row = props.rowAt(line.index);
             return (
               <div
-                key={line.key}
+                // By its row: one held stays in hand when others move.
+                key={row?.id ?? line.key}
                 className="absolute left-0 w-full border-b border-border/60"
                 style={{ top: HEADER + line.start, height: ROW }}
               >
@@ -591,10 +599,8 @@ function TimelineLines(
                     row={row}
                     label={title(row)}
                     format={titleFormat(row)}
-                    after={predecessorsOf(row, dependency).map(
-                      (item) => item.label,
-                    )}
-                    early={earlyAfter.get(row.id) ?? []}
+                    after={predecessorsOf(row, dependency)}
+                    early={earlyOf.get(row.id)}
                     start={start}
                     end={end}
                     min={min}
@@ -635,10 +641,10 @@ function Bar(props: {
   row: RowItem;
   label: string;
   format: string;
-  /** The rows it comes after, by name (ROADMAP 10). */
-  after: readonly string[];
-  /** Those of them it starts before the end of, by name. */
-  early: readonly string[];
+  /** The rows it comes after (ROADMAP 10). */
+  after: ReadonlyArray<{ id: string; label: string }>;
+  /** Those of them it starts before the end of. */
+  early: ReadonlySet<string> | undefined;
   start: DayField;
   end: DayField | undefined;
   min: number;
@@ -686,19 +692,22 @@ function Bar(props: {
   const right = Math.min(until, props.max);
   if (right <= left) return null;
   const width = Math.max(props.perDay, ((right - left) / DAY) * props.perDay);
-  const named = barHoldsName(width);
+  const roomy = barHoldsName(width);
   const cutBefore = from < props.min;
   const cutAfter = until > props.max;
   // Its edges are taken by a grip of their own, when both dates move and
   // the bar leaves room to take its middle.
   const grips = props.drag?.end !== undefined && width >= 3 * GRIP;
   // What it comes after, said in its name, which starts with the one shown.
-  const rows = props.after.join(", ");
+  const named = (items: typeof props.after) =>
+    items.map((item) => item.label).join(", ");
+  const rows = named(props.after);
+  const early = named(props.after.filter((item) => props.early?.has(item.id)));
   const fullName =
     props.after.length === 0
       ? undefined
-      : props.early.length > 0
-        ? t`${{ name: props.label }}, comes after ${{ rows }}, starts before ${{ early: props.early.join(", ") }} ends`
+      : early
+        ? t`${{ name: props.label }}, comes after ${{ rows }}, starts before ${{ early }} ends`
         : t`${{ name: props.label }}, comes after ${{ rows }}`;
   const range = () => {
     const days = daysOf(shown, props.start, props.end);
@@ -726,102 +735,105 @@ function Bar(props: {
   // drags it; a finger scrolls the timeline, and the row's panel edits
   // its dates from the keyboard.
   return (
-    <button
-      type="button"
-      aria-label={fullName}
-      onClick={() => {
-        if (dragged.current) {
+    // Its days: where a pointer rests, and read after its name.
+    <Tooltip content={range()}>
+      <button
+        type="button"
+        aria-label={fullName}
+        onClick={() => {
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          props.onOpen();
+        }}
+        onPointerDown={(event) => {
+          // A drag the browser ended without a click leaves nothing to skip.
           dragged.current = false;
-          return;
-        }
-        props.onOpen();
-      }}
-      onPointerDown={(event) => {
-        // A drag the browser ended without a click leaves nothing to skip.
-        dragged.current = false;
-        if (!props.drag || event.button !== 0) return;
-        if (event.pointerType === "touch") return;
-        const grip = (event.target as HTMLElement).closest<HTMLElement>(
-          "[data-grip]",
-        )?.dataset.grip;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        const names = [props.drag.start.name, props.drag.end?.name];
-        setHeld({
-          grip: grip === "start" || grip === "end" ? grip : "move",
-          from: event.clientX,
-          days: 0,
-          moved: false,
-          seen: Object.fromEntries(
-            names.flatMap((name) => (name ? [[name, valueOf(name)]] : [])),
-          ),
-        });
-      }}
-      onPointerMove={(event) => {
-        if (!held) return;
-        const pixels = event.clientX - held.from;
-        const moved = held.moved || Math.abs(pixels) >= DRAG_THRESHOLD;
-        const days = moved ? draggedDays(pixels, props.perDay) : 0;
-        if (moved !== held.moved || days !== held.days) {
-          setHeld({ ...held, moved, days });
-        }
-      }}
-      onPointerUp={release}
-      onPointerCancel={() => setHeld(null)}
-      onKeyDown={(event) => {
-        // Escape puts a bar being dragged back, and the release opens nothing.
-        if (held && event.key === "Escape") {
-          dragged.current = true;
-          setHeld(null);
-        }
-      }}
-      className={cn(
-        "absolute top-1.5 h-6 text-left text-xs select-none",
-        props.drag && (held?.moved ? "cursor-grabbing" : "cursor-grab"),
-      )}
-      style={{
-        left: ((left - props.min) / DAY) * props.perDay,
-        width: barTarget(width),
-      }}
-    >
-      <span
+          if (!props.drag || event.button !== 0) return;
+          if (event.pointerType === "touch") return;
+          const grip = (event.target as HTMLElement).closest<HTMLElement>(
+            "[data-grip]",
+          )?.dataset.grip;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          const names = [props.drag.start.name, props.drag.end?.name];
+          setHeld({
+            grip: grip === "start" || grip === "end" ? grip : "move",
+            from: event.clientX,
+            days: 0,
+            moved: false,
+            seen: Object.fromEntries(
+              names.flatMap((name) => (name ? [[name, valueOf(name)]] : [])),
+            ),
+          });
+        }}
+        onPointerMove={(event) => {
+          if (!held) return;
+          const pixels = event.clientX - held.from;
+          const moved = held.moved || Math.abs(pixels) >= DRAG_THRESHOLD;
+          const days = moved ? draggedDays(pixels, props.perDay) : 0;
+          if (moved !== held.moved || days !== held.days) {
+            setHeld({ ...held, moved, days });
+          }
+        }}
+        onPointerUp={release}
+        onPointerCancel={() => setHeld(null)}
+        onKeyDown={(event) => {
+          // Escape puts a bar being dragged back, and the release opens nothing.
+          if (held && event.key === "Escape") {
+            dragged.current = true;
+            setHeld(null);
+          }
+        }}
         className={cn(
-          "block h-full truncate rounded-md bg-primary leading-6 text-primary-foreground",
-          named && "px-2",
-          props.format,
-          cutBefore && "rounded-l-none",
-          cutAfter && "rounded-r-none",
-          props.tint && `row-tint-${props.tint}`,
-          props.early.length > 0 && "outline-2 outline-offset-1 outline-danger",
+          "absolute top-1.5 h-6 text-left text-xs select-none",
+          props.drag && (held?.moved ? "cursor-grabbing" : "cursor-grab"),
         )}
-        style={{ width }}
+        style={{
+          left: ((left - props.min) / DAY) * props.perDay,
+          width: barTarget(width),
+        }}
       >
-        {/* Too short for the name, a bar keeps it for a screen reader. */}
-        <span className={named ? undefined : "sr-only"}>{props.label}</span>
-      </span>
-      {grips && !cutBefore ? (
         <span
-          data-grip="start"
-          aria-hidden
-          className="absolute inset-y-0 left-0 cursor-ew-resize"
-          style={{ width: GRIP }}
-        />
-      ) : null}
-      {grips && !cutAfter ? (
-        <span
-          data-grip="end"
-          aria-hidden
-          className="absolute inset-y-0 cursor-ew-resize"
-          style={{ left: width - GRIP, width: GRIP }}
-        />
-      ) : null}
-      {held?.moved ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute bottom-full left-0 z-mark mb-0.5 rounded-sm border border-border bg-card px-1.5 py-0.5 whitespace-nowrap text-foreground shadow-sm"
+          className={cn(
+            "block h-full truncate rounded-md bg-primary leading-6 text-primary-foreground",
+            roomy && "px-2",
+            props.format,
+            cutBefore && "rounded-l-none",
+            cutAfter && "rounded-r-none",
+            props.tint && `row-tint-${props.tint}`,
+            early && "outline-2 outline-offset-1 outline-danger",
+          )}
+          style={{ width }}
         >
-          {range()}
+          {/* Too short for the name, a bar keeps it for a screen reader. */}
+          <span className={roomy ? undefined : "sr-only"}>{props.label}</span>
         </span>
-      ) : null}
-    </button>
+        {grips && !cutBefore ? (
+          <span
+            data-grip="start"
+            aria-hidden
+            className="absolute inset-y-0 left-0 cursor-ew-resize"
+            style={{ width: GRIP }}
+          />
+        ) : null}
+        {grips && !cutAfter ? (
+          <span
+            data-grip="end"
+            aria-hidden
+            className="absolute inset-y-0 cursor-ew-resize"
+            style={{ left: width - GRIP, width: GRIP }}
+          />
+        ) : null}
+        {held?.moved ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-full left-0 z-mark mb-0.5 rounded-sm border border-border bg-card px-1.5 py-0.5 whitespace-nowrap text-foreground shadow-sm"
+          >
+            {range()}
+          </span>
+        ) : null}
+      </button>
+    </Tooltip>
   );
 }

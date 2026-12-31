@@ -77,6 +77,33 @@ describe("barDragValues", () => {
     );
   });
 
+  it("never writes an end before the start on the day of both", () => {
+    const at = (day: number, hour: number) =>
+      new Date(2026, 2, day, hour).toISOString();
+    // From the 1st at 18:00 to the 3rd at 9:00.
+    const bar = { start: start(at(1, 18), true), end: end(at(3, 9), true) };
+    expect(barDragValues({ grip: "start", days: 2, ...bar })).toEqual({
+      start: at(2, 18),
+    });
+    expect(barDragValues({ grip: "end", days: -2, ...bar })).toEqual({
+      due: at(2, 9),
+    });
+    // Its hours allow the same day the other way round.
+    const day = { start: start(at(1, 9), true), end: end(at(3, 18), true) };
+    expect(barDragValues({ grip: "start", days: 5, ...day })).toEqual({
+      start: at(3, 9),
+    });
+    // One night: neither edge has a day to give.
+    const night = { start: start(at(1, 18), true), end: end(at(2, 9), true) };
+    expect(barDragValues({ grip: "start", days: 1, ...night })).toBeNull();
+    expect(barDragValues({ grip: "end", days: -1, ...night })).toBeNull();
+    // A row already wrong is put right, a day at a time or at once.
+    const wrong = { start: start(at(5, 9), true), end: end(at(2, 9), true) };
+    expect(barDragValues({ grip: "start", days: -2, ...wrong })).toEqual({
+      start: at(3, 9),
+    });
+  });
+
   it("writes nothing when nothing moves, or when there is nothing to move", () => {
     const bar = { start: start("2026-11-16"), end: end("2026-11-16") };
     expect(barDragValues({ grip: "move", days: 0, ...bar })).toBeNull();

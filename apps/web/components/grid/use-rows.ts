@@ -4,7 +4,7 @@ import { useChannel } from "../../lib/realtime";
 import type { ServerMessage } from "../../lib/realtime-connection";
 import { trpc, type RouterInputs } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
-import { ceilingOf } from "@tableurdb/core";
+import { ceilingOf, ownValue } from "@tableurdb/core";
 
 const PAGE_SIZE = 100;
 /** A page that failed is asked again no sooner than this. */
@@ -243,6 +243,8 @@ export class RowPages {
     private readonly groups: "none" | "starts" = "none",
     /** The store it takes the place of: the row open beside stays open. */
     before?: RowPages,
+    /** The fields that say where the view draws a row, if any does. */
+    private readonly placedBy: readonly string[] = [],
   ) {
     if (before?.tableId === tableId && before.kept !== null) {
       this.kept = before.kept;
@@ -270,6 +272,19 @@ export class RowPages {
   /** Tells that a row of the pages changed: the summaries are read again. */
   private publish(change: Partial<Omit<Snapshot, "version">> = {}) {
     this.tell({ ...change, version: this.snapshot.version + 1 });
+  }
+
+  private holds(rowId: string): boolean {
+    return this.paged(new Set([rowId]));
+  }
+
+  /** Whether a row read again is where the view drew it. */
+  private stays(fresh: RowItem, shown: RowItem): boolean {
+    return this.placedBy.every(
+      (name) =>
+        JSON.stringify(ownValue(fresh, name)) ===
+        JSON.stringify(ownValue(shown, name)),
+    );
   }
 
   /** Whether a page holds one of these rows. */
@@ -582,7 +597,12 @@ export class RowPages {
       this.rowsTimer = undefined;
       const ids = [...this.changedRows];
       this.changedRows.clear();
-      void this.refetchIds(ids);
+      // One the view has not read may have come among its days, or its places.
+      if (this.placedBy.length > 0 && ids.some((id) => !this.holds(id))) {
+        this.refreshSoon();
+      } else {
+        void this.refetchIds(ids);
+      }
     }, ROWS_DELAY_MS);
   };
 
@@ -615,15 +635,22 @@ export class RowPages {
     }
     if (this.closed()) return;
     const fresh = new Map(result.rows.map((row) => [row.id, row]));
+    const moved: string[] = [];
     for (const [page, rows] of this.pages) {
       this.pages.set(
         page,
         rows.map((row) => {
           const read = fresh.get(row.id);
-          return read ? this.settled(read, row, before) : row;
+          if (!read) return row;
+          const next = this.settled(read, row, before);
+          if (!this.stays(next, row)) moved.push(row.id);
+          return next;
         }),
       );
     }
+    // Someone else moved it: it may have left what the view shows. What a
+    // person moves here is in its place already, and stays in sight.
+    if (moved.length > 0) this.refreshSoon();
     const alone = apart();
     const read = alone ? fresh.get(alone.rowId) : undefined;
     const change = alone && {
@@ -768,6 +795,9 @@ export function readAfter(
  * page also says where each group starts, so its headers are laid out
  * before the rows under them are read; a kanban's, where each stack does.
  * Socket messages re-read changed rows by id, or reload the loaded pages.
+ * A view that draws its rows where a field places them (`placedBy`: the dates
+ * of a calendar, a map's places) reads its pages again when a change may have
+ * brought a row in or taken one out.
  * Nothing is read while `ready` is false: what the read will ask is not
  * settled (a table's views are on their way), and rows read now would be
  * read again.
@@ -782,18 +812,29 @@ export function useRows(
   asked: string,
   layout: RowsLayout,
   ready = true,
+  placedBy: readonly string[] = [],
 ): RowsState {
   const pageSize =
     layout === "onePage" ? ceilingOf("display.calendar_rows") : PAGE_SIZE;
   const groups =
     layout === "grouped" || layout === "stacks" ? "starts" : "none";
-  const key = JSON.stringify([tableId, query, asked, pageSize, groups]);
+  const key = JSON.stringify([
+    tableId,
+    query,
+    asked,
+    pageSize,
+    groups,
+    placedBy,
+  ]);
   const [store, setStore] = useState(
-    () => new RowPages(key, tableId, query, pageSize, groups),
+    () =>
+      new RowPages(key, tableId, query, pageSize, groups, undefined, placedBy),
   );
   // Another query: start over with a store of its own.
   if (store.key !== key) {
-    setStore(new RowPages(key, tableId, query, pageSize, groups, store));
+    setStore(
+      new RowPages(key, tableId, query, pageSize, groups, store, placedBy),
+    );
   }
   useEffect(() => {
     if (!ready) return;

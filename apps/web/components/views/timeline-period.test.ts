@@ -101,11 +101,19 @@ describe("shiftPeriod", () => {
       new Date(2027, 0, 1),
     );
     expect(shiftPeriod(new Date(2026, 1, 1), "week", -1)).toEqual(
-      new Date(2025, 9, 1),
+      new Date(2025, 10, 1),
     );
     expect(shiftPeriod(new Date(2026, 6, 1), "month", 1)).toEqual(
-      new Date(2027, 0, 1),
+      new Date(2027, 6, 1),
     );
+  });
+
+  it("comes back to the month it left, for a finer scale to show", () => {
+    const december = new Date(2026, 11, 1);
+    for (const scale of ["day", "week", "month"] as const) {
+      const there = shiftPeriod(december, scale, 1);
+      expect(shiftPeriod(there, scale, -1)).toEqual(december);
+    }
   });
 });
 

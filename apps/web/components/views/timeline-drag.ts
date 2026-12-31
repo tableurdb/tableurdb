@@ -1,6 +1,7 @@
 /**
  * What a timeline's bar writes when the pointer drags it: by its middle,
- * both its dates move; by an edge, that date alone, never past the other.
+ * both its dates move; by an edge, that date alone, never past the other,
+ * to the minute where both keep one.
  * Days are counted as the field's cells show them, as the calendar does.
  */
 import {
@@ -25,6 +26,12 @@ export function draggedDays(pixels: number, perDay: number): number {
   return Math.round(pixels / perDay) || 0;
 }
 
+/** Whether a row would end before it starts, both its dates keeping a time. */
+function crosses(start: BarDate, end: BarDate): boolean {
+  if (!start.withTime || !end.withTime) return false;
+  return Date.parse(end.value ?? "") < Date.parse(start.value ?? "");
+}
+
 /**
  * What a bar dragged by `days` writes, by the field: both dates moved, or
  * the one its edge holds, which stops at the other. A bar without an end
@@ -45,6 +52,22 @@ export function barDragValues(input: {
   const span = endDay === null ? 0 : Math.max(0, daysBetween(startDay, endDay));
   const moved = (field: BarDate, from: string, by: number) =>
     dayValue(addDays(from, by), field, field.value);
+  // On the day of the other date, its own time may still be past it: the
+  // edge then stops a day sooner.
+  const held = (field: BarDate, from: string, by: number) => {
+    const free = end !== undefined && crosses(start, end);
+    for (const days of [by, by - Math.sign(by)]) {
+      if (days === 0) return null;
+      const value = moved(field, from, days);
+      const [first, last] =
+        grip === "start"
+          ? [{ ...start, value }, end]
+          : [start, { ...field, value }];
+      if (free || !last || !crosses(first, last))
+        return { [field.name]: value };
+    }
+    return null;
+  };
   if (grip === "move" || (grip === "start" && endDay === null)) {
     const values = { [start.name]: moved(start, startDay, days) };
     if (end && endDay !== null) values[end.name] = moved(end, endDay, days);
@@ -52,12 +75,12 @@ export function barDragValues(input: {
   }
   if (grip === "start") {
     const by = Math.min(days, span);
-    return by === 0 ? null : { [start.name]: moved(start, startDay, by) };
+    return by === 0 ? null : held(start, startDay, by);
   }
   if (!end) return null;
   const by = Math.max(days, -span);
   if (by === 0) return null;
   // The edge is where the bar is drawn to: its end, or its first day.
   const lastDay = endDay !== null && span > 0 ? endDay : startDay;
-  return { [end.name]: moved(end, lastDay, by) };
+  return held(end, lastDay, by);
 }

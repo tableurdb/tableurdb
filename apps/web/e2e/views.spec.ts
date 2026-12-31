@@ -1,3 +1,5 @@
+import pg from "pg";
+import { journeysDatabaseUrl } from "./database-url";
 import {
   expect,
   test,
@@ -1871,6 +1873,22 @@ test.describe("a timeline", () => {
       (await bar(name).boundingBox())?.width ?? 0;
     expect(await nameWidth("Tasting")).toBeLessThanOrEqual(1);
     await expect(bar("Tasting")).toHaveAccessibleName("Tasting");
+    // Its days are said where a pointer rests, and after its name from the
+    // keyboard.
+    const days = page.getByRole("tooltip", { name: "16/11/2026 – 27/11/2026" });
+    await bar("Harvest").hover();
+    await expect(days).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(days).toBeHidden();
+    await bar("Harvest").focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(bar("Harvest")).toBeFocused();
+    await expect(bar("Harvest")).toHaveAccessibleDescription(
+      "16/11/2026 – 27/11/2026",
+    );
+    await page.keyboard.press("Escape");
+    await expect(days).toBeHidden();
 
     await page.getByLabel("Search this view").fill("zulu");
     await expect(
@@ -1891,6 +1909,17 @@ test.describe("a timeline", () => {
     await expect(page.getByText("2026", { exact: true })).toBeVisible();
     await expect(bar("Harvest")).toBeInViewport();
     expect(await nameWidth("Harvest")).toBeLessThanOrEqual(1);
+    // The page scrolled to January, "Today" goes back to November.
+    await bar("Harvest").evaluate((element) => {
+      let axis = element.parentElement;
+      while (axis && getComputedStyle(axis).overflowX !== "auto") {
+        axis = axis.parentElement;
+      }
+      axis?.scrollTo({ left: 0 });
+    });
+    await expect(bar("Harvest")).not.toBeInViewport();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(bar("Harvest")).toBeInViewport();
     // A day's bar is drawn four pixels wide there, and is opened by a
     // width a pointer finds.
     expect(await widthOf("Tasting")).toBeGreaterThanOrEqual(24);
@@ -2093,6 +2122,31 @@ test.describe("a timeline", () => {
     ).toBeVisible();
     await expect(onTime).toHaveCount(2);
     await expect(early).toHaveCount(0);
+
+    // Someone else puts Design off to another quarter: it leaves this one,
+    // and what comes after it is still said to start too soon.
+    const design = page.getByRole("button", { name: "Design", exact: true });
+    await expect(design).toHaveCount(2);
+    const putDesign = (start: string, due: string) =>
+      send(page, "rows.updateMany", {
+        tableId,
+        updates: [{ rowId: ids.Design, values: { start, due } }],
+      });
+    await putDesign("2027-02-01", "2027-02-05");
+    await expect(design).toHaveCount(0);
+    await expect(onTime).toHaveCount(1);
+    await expect(
+      page.getByRole("button", {
+        name: "Build, comes after Design, starts before Design ends",
+      }),
+    ).toBeVisible();
+    // Brought back, it is drawn again without a reload.
+    await putDesign("2026-11-16", "2026-11-20");
+    await expect(design).toHaveCount(2);
+    await expect(onTime).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "Build, comes after Design" }),
+    ).toBeVisible();
     expect(blocked).toEqual([]);
   });
 });
@@ -2225,6 +2279,33 @@ test("the rows without a date are listed, and dropped on a day", async ({
     page.getByRole("button", { name: label, exact: true });
   const panel = page.getByRole("complementary", { name: "Row details" });
   await expect(day(16).getByRole("button", { name: "Harvest" })).toBeVisible();
+  // A row someone else brings into the month is drawn there at once: the
+  // page read its rows with Labels, and without Bottling.
+  const ids: string[] = [];
+  for (const [name, start] of [
+    ["Bottling", "2027-03-02"],
+    ["Labels", "2026-11-11"],
+  ]) {
+    const inserted = await page.request.post("/trpc/rows.insert", {
+      data: { tableId, values: { name, start } },
+    });
+    ids.push(
+      ((await inserted.json()) as { result: { data: { id: string } } }).result
+        .data.id,
+    );
+  }
+  const on = (number: number, name: string) =>
+    day(number).getByRole("button", { name });
+  await expect(on(11, "Labels")).toBeVisible();
+  const bottle = (start: string) =>
+    send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: ids[0], values: { start } }],
+    });
+  await bottle("2026-11-12");
+  await expect(on(12, "Bottling")).toBeVisible();
+  await send(page, "rows.deleteMany", { tableId, rowIds: ids });
+  await expect(on(11, "Labels")).toHaveCount(0);
   await expect(list).toHaveCount(0);
   await counted("3 without a date").click();
   await expect(list.getByRole("listitem")).toHaveCount(3);
@@ -2792,7 +2873,7 @@ test("a date and time is filtered by hours and minutes from now", async ({
 test("a calendar's address is cut only once it is confirmed", async ({
   page,
 }) => {
-  await signUpWithTable(page, "Feed Keeper");
+  const { email } = await signUpWithTable(page, "Feed Keeper");
   await fourRows(page);
   await newView(page, "Calendar");
   await page.getByRole("button", { name: "Subscribe" }).click();
@@ -2816,6 +2897,37 @@ test("a calendar's address is cut only once it is confirmed", async ({
   await expect(asking).toBeHidden();
   await expect(address).not.toHaveValue(first);
   expect((await page.request.get(first)).status()).toBe(404);
+
+  // Kept to reading, which takes no row out, this account is offered none.
+  const control = new pg.Client({ connectionString: journeysDatabaseUrl() });
+  await control.connect();
+  try {
+    await control.query("begin");
+    await control.query(
+      "select set_config('tableurdb.user_id', id::text, true) from users where email = $1",
+      [email],
+    );
+    const keeper = await control.query<{ id: string }>(
+      "insert into users (email, display_name) values ($1, 'Feed owner') returning id",
+      [`owner-of-${email}`],
+    );
+    const given = await control.query<{ id: string }>(
+      "update attributions set user_id = $1 where scope = 'base' and user_id = (select id from users where email = $2) returning scope_id as id",
+      [keeper.rows[0]?.id, email],
+    );
+    for (const { id } of given.rows) {
+      await control.query(
+        "insert into attributions (user_id, role, scope, scope_id) select id, 'reader', 'base', $2 from users where email = $1",
+        [email, id],
+      );
+    }
+    await control.query("commit");
+  } finally {
+    await control.end();
+  }
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Scale" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Subscribe" })).toHaveCount(0);
 });
 
 test.describe("a calendar of hours, and a list of many tables", () => {

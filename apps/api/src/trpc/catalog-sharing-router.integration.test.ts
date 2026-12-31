@@ -589,10 +589,10 @@ describe("the links and feeds of a base", () => {
           .toISOString()
           .slice(0, 10);
 
-      /** The feed of a calendar with these settings: each event's name. */
-      async function named(
+      /** The feed of a calendar with these settings, line by line. */
+      async function told(
         config: Record<string, unknown>,
-        now = NOW,
+        now: Date,
       ): Promise<string[]> {
         const view = await world.owner.call().catalog.createView({
           tableId: planId,
@@ -610,9 +610,15 @@ describe("the links and feeds of a base", () => {
           "https://grid.example.org",
           now,
         );
-        return [...(document ?? "").matchAll(/^SUMMARY:(.*)\r$/gm)].map(
-          (line) => line[1] ?? "",
-        );
+        return (document ?? "").split("\r\n");
+      }
+
+      /** Each event's name. */
+      async function named(config: Record<string, unknown>, now = NOW) {
+        const lines = await told(config, now);
+        return lines
+          .filter((line) => line.startsWith("SUMMARY:"))
+          .map((line) => line.slice("SUMMARY:".length));
       }
 
       beforeAll(async () => {
@@ -640,6 +646,7 @@ describe("the links and feeds of a base", () => {
             {
               title: "Today",
               starts: day(0),
+              ends: day(2),
               who: [world.viewerId],
               call: "2026-06-15T22:30:00.000Z",
             },
@@ -685,6 +692,36 @@ describe("the links and feeds of a base", () => {
         });
         try {
           expect(await call()).toBe("16/06/2026\\, 00:30");
+        } finally {
+          await writeSettings(world.db, world.ownerId, {
+            defaultTimeZone: "UTC",
+          });
+        }
+      });
+
+      it("ends a row on the day its calendar does, though one date keeps a time and the other none", async () => {
+        const ends = async (startColumn: string, endColumn: string) => {
+          const lines = await told({ startColumn, endColumn }, NOW);
+          const at = lines.indexOf("SUMMARY:Today");
+          return lines
+            .slice(0, at)
+            .filter((line) => /^DT(START|END)/.test(line))
+            .slice(-2);
+        };
+        await writeSettings(world.db, world.ownerId, {
+          defaultTimeZone: "Europe/Paris",
+        });
+        try {
+          // Until half past midnight on the 16th there, a day's end is the
+          // day after its last; then from that moment to the end of the 17th.
+          expect(await ends("starts", "call")).toEqual([
+            "DTSTART;VALUE=DATE:20260615",
+            "DTEND;VALUE=DATE:20260617",
+          ]);
+          expect(await ends("call", "ends")).toEqual([
+            "DTSTART:20260615T223000Z",
+            "DTEND:20260617T220000Z",
+          ]);
         } finally {
           await writeSettings(world.db, world.ownerId, {
             defaultTimeZone: "UTC",

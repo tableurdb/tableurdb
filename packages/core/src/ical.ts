@@ -2,7 +2,8 @@
  * An iCalendar document (RFC 5545) of a calendar view's rows, as a
  * calendar application subscribes to it: one VEVENT per row.
  */
-import { plusDays } from "./iso-date";
+import { dayInZone, plusDays } from "./iso-date";
+import { instantAtWall } from "./typed-text";
 
 /** A day (`2026-02-28`), or an instant (ISO 8601 with its zone). */
 export type CalendarMoment = { date: string } | { instant: string };
@@ -68,6 +69,30 @@ function moment(
   return Number.isNaN(instant.getTime())
     ? undefined
     : `${name}:${utc(instant)}`;
+}
+
+/**
+ * An end said the way its start is, as an event's two must be: for one that
+ * starts on a day, the day the end falls on; for one that starts at a time,
+ * the last moment of the end's day.
+ */
+export function endLikeStart(
+  start: CalendarMoment,
+  end: CalendarMoment,
+  zones: { start: string; end: string },
+): CalendarMoment | undefined {
+  if ("date" in start) {
+    if ("date" in end) return end;
+    const instant = new Date(end.instant);
+    return Number.isNaN(instant.getTime())
+      ? undefined
+      : { date: dayInZone(instant, zones.end) };
+  }
+  if ("instant" in end) return end;
+  const midnight = Date.parse(`${end.date}T00:00:00Z`) + 24 * HOUR;
+  return Number.isNaN(midnight)
+    ? undefined
+    : { instant: new Date(instantAtWall(midnight, zones.start)).toISOString() };
 }
 
 /**
