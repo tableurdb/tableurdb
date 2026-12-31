@@ -48,6 +48,30 @@ export type ListLine = {
   folded: boolean;
 };
 
+/** The row that one names in the link a list nests by, but for itself. */
+export function linkAbove(
+  row: RowItem,
+  parent: string | undefined,
+): string | undefined {
+  const value = parent && row[parent as keyof RowItem];
+  const id = isLinkArray(value) ? value[0]?.id : undefined;
+  return id === row.id ? undefined : id;
+}
+
+/** The row each names there, among those read. */
+export function linksAbove(
+  rows: readonly RowItem[],
+  parent: string | undefined,
+): ReadonlyMap<string, string> {
+  const known = new Set(rows.map((row) => row.id));
+  const linked = new Map<string, string>();
+  for (const row of rows) {
+    const id = linkAbove(row, parent);
+    if (id !== undefined && known.has(id)) linked.set(row.id, id);
+  }
+  return linked;
+}
+
 /**
  * The rows in the order a list draws them: each under the row its link
  * names, in the view's own order among the rows of one parent. A row whose
@@ -61,17 +85,7 @@ export function listLines(
   parent: string | undefined,
   folded: Folded,
 ): ListLine[] {
-  const known = new Set(rows.map((row) => row.id));
-  const linked = new Map<string, string>();
-  if (parent) {
-    for (const row of rows) {
-      const value = row[parent as keyof RowItem];
-      const id = isLinkArray(value) ? value[0]?.id : undefined;
-      if (id !== undefined && id !== row.id && known.has(id)) {
-        linked.set(row.id, id);
-      }
-    }
-  }
+  const linked = linksAbove(rows, parent);
   // A row that is its own ancestor has no top: it goes under no other.
   const looped = (start: string): boolean => {
     const seen = new Set<string>();

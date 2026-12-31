@@ -31,3 +31,23 @@ export function cellLets(
     rowLets(row, states, { fields: [column.name] })
   );
 }
+
+/**
+ * Whether the state of a row lets a link of its own table lead to it, or
+ * leave it. Read both ways, the rows that name it are a field of its own; on
+ * a client's table, a row that is sealed gains and loses none (the server
+ * asks both).
+ */
+export function linkedRowLets(
+  row: RowItem,
+  link: CatalogColumn,
+  external: boolean,
+  columns: readonly CatalogColumn[],
+  states: TableContextValue["states"],
+): boolean {
+  const other = link.relation?.inverseColumnId;
+  if (external) return rowLets(row, states, { fields: [] });
+  if (!other) return true;
+  const listed = columns.find(({ id }) => id === other);
+  return rowLets(row, states, { fields: listed ? [listed.name] : [] });
+}

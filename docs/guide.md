@@ -264,7 +264,10 @@ the card leaves out. A text is written in the row's panel.
 A list puts each row under another by a link to a row of the same table, the
 one chosen under "Rows under". "+" on a line asks for the title of a row under
 it: press Enter to add it and type the next one, Escape to stop. "Add a row",
-at the end of the list, does the same under no row.
+at the end of the list, does the same under no row. Drag a line to put its row
+elsewhere: on the middle of another it goes under it, on an edge beside it. "⋯"
+on a line moves its row a step at a time, as Alt+Shift and an arrow do. A view
+that sorts keeps the order of its sort: there, a row is only put under another.
 
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them. "Enlarge"

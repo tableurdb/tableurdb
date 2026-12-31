@@ -720,7 +720,7 @@ msgid "{0, plural, one {# row selected} other {# rows selected}}"
 msgstr "{0, plural, one {# fila seleccionada} other {# filas seleccionadas}}"
 
 #. placeholder {0}: line.children
-#: components/views/list-view.tsx
+#: components/views/list-line.tsx
 msgid "{0, plural, one {# row under it} other {# rows under it}}"
 msgstr "{0, plural, one {# fila subordinada} other {# filas subordinadas}}"
 
@@ -1810,6 +1810,10 @@ msgstr "{name}: {columns} columnas de ancho de 12, {rows, plural, one {# fila} o
 msgid "{name}: {message}"
 msgstr "{name}: {message}"
 
+#: components/views/list-view.tsx
+msgid "{name}: {nth} of {count}"
+msgstr "{name}: {nth} de {count}"
+
 #: components/admin/people-file-dialog.tsx
 msgid "{name}: {ready} of {total} lines in order."
 msgstr "{name}: {ready} de {total} líneas en orden."
@@ -1825,6 +1829,14 @@ msgstr "{name}: se han descartado ejecuciones tras esperar su turno más tiempo 
 #: components/shell/notification-items.ts
 msgid "{name}: runs were dropped after waiting more than {longest} for their turn"
 msgstr "{name}: se han descartado ejecuciones tras esperar su turno más de {longest}"
+
+#: components/views/list-view.tsx
+msgid "{name}: under “{holder}”"
+msgstr "{name}: debajo de «{holder}»"
+
+#: components/views/list-view.tsx
+msgid "{name}: under no other row"
+msgstr "{name}: debajo de ninguna otra fila"
 
 #: components/shell/notification-items.ts
 msgid "{name}'s account locked after failed sign-ins"
@@ -3702,6 +3714,7 @@ msgstr "Acciones"
 #: components/admin/sources-tab.tsx
 #: components/shell/sidebar.tsx
 #: components/views/card-menu.tsx
+#: components/views/list-line.tsx
 msgid "Actions for {name}"
 msgstr "Acciones para {name}"
 
@@ -3928,11 +3941,11 @@ msgstr "Añadir una fila a partir de una plantilla"
 msgid "Add a row to {group}"
 msgstr "Añadir una fila a «{group}»"
 
-#: components/views/list-view.tsx
+#: components/views/list-line.tsx
 msgid "Add a row under {name}"
 msgstr "Añadir una fila debajo de «{name}»"
 
-#: components/views/list-view.tsx
+#: components/views/list-line.tsx
 msgid "Add a row under this one"
 msgstr "Añadir una fila debajo de esta"
 
@@ -12212,6 +12225,7 @@ msgstr "Vínculos escritos en una celda"
 msgid "Links: not imported"
 msgstr "Vínculos: no se importan"
 
+#: components/shell/shortcut-list.ts
 #: components/table/view-kinds.ts
 msgid "List"
 msgstr "Lista"
@@ -12868,9 +12882,14 @@ msgstr "Desplazarse entre las celdas"
 msgid "Move between cells. With Shift, or by dragging, select several."
 msgstr "Desplácese entre las celdas. Con Mayús, o arrastrando, seleccione varias."
 
+#: components/shell/shortcut-list.ts
+msgid "Move between rows (← folds one, → unfolds it)"
+msgstr "Pasar de una fila a otra (← la contrae, → la expande)"
+
 #: components/dashboards/dashboard-list.tsx
 #: components/fields/field-settings.tsx
 #: components/shell/sidebar.tsx
+#: components/views/list-view.tsx
 msgid "Move down"
 msgstr "Bajar"
 
@@ -12881,6 +12900,14 @@ msgstr "Mover antes"
 #: components/views/map-view.tsx
 msgid "Move east"
 msgstr "Mover al este"
+
+#: components/shell/shortcut-list.ts
+msgid "Move it out of the row it is under"
+msgstr "Sacarla de la fila de la que depende"
+
+#: components/shell/shortcut-list.ts
+msgid "Move it under the row before it"
+msgstr "Ponerla debajo de la fila anterior"
 
 #: components/dashboards/dashboard-board.tsx
 msgid "Move later"
@@ -12894,6 +12921,10 @@ msgstr "Mover a la izquierda"
 #: components/views/map-view.tsx
 msgid "Move north"
 msgstr "Mover al norte"
+
+#: components/views/list-view.tsx
+msgid "Move out of “{name}”"
+msgstr "Sacar de «{name}»"
 
 #: components/shell/sidebar.tsx
 msgid "Move out of folder"
@@ -12940,6 +12971,10 @@ msgstr "Bajar la fila"
 msgid "Move the row up"
 msgstr "Subir la fila"
 
+#: components/shell/shortcut-list.ts
+msgid "Move the row up or down among those beside it"
+msgstr "Subir o bajar la fila entre sus vecinas"
+
 #: components/settings/base-workspace.tsx
 #: components/views/card-menu.tsx
 msgid "Move to"
@@ -12961,9 +12996,14 @@ msgstr "Mover al principio"
 msgid "Move to the trash"
 msgstr "Mover a la papelera"
 
+#: components/views/list-view.tsx
+msgid "Move under “{name}”"
+msgstr "Poner debajo de «{name}»"
+
 #: components/dashboards/dashboard-list.tsx
 #: components/fields/field-settings.tsx
 #: components/shell/sidebar.tsx
+#: components/views/list-view.tsx
 msgid "Move up"
 msgstr "Subir"
 
@@ -14239,6 +14279,10 @@ msgstr "No bloqueada"
 msgid "Not measured for this file store"
 msgstr "No se mide en este almacenamiento de archivos"
 
+#: components/views/use-list-moves.ts
+msgid "Not moved: “{name}” is itself under “{holder}”"
+msgstr "No se ha movido: «{name}» está a su vez debajo de «{holder}»"
+
 #: components/table/take-settings.tsx
 msgid "Not offered, since “{name}” names a field there that you do not see or that was deleted: {parts}."
 msgstr "No se ofrece, porque «{name}» nombra ahí un campo que usted no ve o que se eliminó: {parts}."
@@ -14978,6 +15022,10 @@ msgstr "Abra la navegación para llegar a sus bases y tablas."
 #: components/shell/product-tour.tsx
 msgid "Open the navigation, then Search, to jump to a base or a table. Press ? for every shortcut."
 msgstr "Abra la navegación y después Buscar para ir a una base o a una tabla. Pulse ? para ver todos los atajos."
+
+#: components/shell/shortcut-list.ts
+msgid "Open the row"
+msgstr "Abrir la fila"
 
 #: components/shell/shortcut-list.ts
 msgid "Open the row (or {shift} {enter})"

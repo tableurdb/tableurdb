@@ -1,0 +1,162 @@
+import { useLingui } from "@lingui/react/macro";
+import { useMemo } from "react";
+import { toast } from "sonner";
+import { sayAndReport } from "../../lib/act";
+import { useErrorText } from "../../lib/errors";
+import { formerPlace } from "../../lib/row-place";
+import { trpc } from "../../lib/trpc";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+import { groupLevels } from "../grid/group-layout";
+import { groupTakes, valuesForGroup } from "../grid/group-values";
+import { rowLets } from "../record/row-status-model";
+import { cellLets, linkedRowLets } from "../table/cell-lets";
+import { useTable } from "../table/table-context";
+import { linkAbove } from "./list-lines";
+import { liesUnder, type ListPlace, listTree, withMoved } from "./list-moves";
+import { useCarriedCards } from "./use-carried-cards";
+import type { ViewProps } from "./view-common";
+
+/**
+ * The rows of a list as they are arranged by hand: under another by the link
+ * the list nests by, and in the order rows keep of their own, where they keep
+ * one. A row sent somewhere is drawn there while it is saved.
+ */
+export function useListMoves(
+  props: ViewProps,
+  parent: CatalogColumn | undefined,
+  title: (row: RowItem) => string,
+) {
+  const { t } = useLingui();
+  const table = useTable();
+  const errorText = useErrorText();
+  const { carried, carry } = useCarriedCards(props.readsEnd);
+  const { rows: read, onMoveRows, canEdit, allColumns } = props;
+  const name = parent?.name;
+  const rows = useMemo(
+    () => withMoved(read, name, carried),
+    [read, name, carried],
+  );
+  const tree = useMemo(() => listTree(rows, name), [rows, name]);
+  const levels = groupLevels(name ? [{ column: name }] : [], allColumns);
+  const linkTo = (under: RowItem | undefined) =>
+    under ? [{ id: under.id, label: title(under) }] : [];
+
+  const places = canEdit && onMoveRows !== undefined;
+  const nests =
+    canEdit &&
+    valuesForGroup([[]], levels, allColumns) !== null &&
+    levels.length > 0;
+  const mayPlace = (row: RowItem) =>
+    places && rowLets(row, table.states, { fields: [] });
+  const mayNest = (row: RowItem) =>
+    nests && parent !== undefined && cellLets(row, parent, table.states);
+  const leaves = (row: RowItem, { under }: ListPlace) =>
+    tree.named(row.id) !== under?.id;
+  const letsGo = (rowId: string | undefined) => {
+    const holder = rows.find(({ id }) => id === rowId);
+    return (
+      !holder ||
+      !parent ||
+      linkedRowLets(
+        holder,
+        parent,
+        Boolean(table.table.external),
+        allColumns,
+        table.states,
+      )
+    );
+  };
+  /**
+   * Whether a row may go there, by who asks, its state and its fields, and by
+   * the states of the rows it leaves and joins.
+   */
+  const goes = (row: RowItem, place: ListPlace) =>
+    leaves(row, place)
+      ? mayNest(row) &&
+        letsGo(tree.named(row.id)) &&
+        letsGo(place.under?.id) &&
+        groupTakes(
+          row,
+          [linkTo(place.under)],
+          levels,
+          allColumns,
+          table.people.members,
+        )
+      : mayPlace(row);
+
+  /** The row that one names, read by itself where the view has not. */
+  async function nextAbove(rowId: string): Promise<string | undefined> {
+    const held = table.rowNow(rowId);
+    if (held) return linkAbove(held, name);
+    const { rows: found } = await trpc.rows.get.query({
+      tableId: table.table.id,
+      rowIds: [rowId],
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    return found[0] && linkAbove(found[0], name);
+  }
+  /**
+   * Writes a row there. What changes is told from the row as the move before
+   * left it, taken or not, and not from what was drawn meanwhile.
+   */
+  async function save(
+    known: RowItem,
+    { under, beside }: ListPlace,
+    former: ReturnType<typeof formerPlace>,
+  ) {
+    const held = linkAbove(known, name);
+    const changes =
+      held !== under?.id &&
+      // Under a row that the view does not show, it stays there.
+      (under !== undefined || rows.some(({ id }) => id === held));
+    if (changes && under && (await liesUnder(under.id, known.id, nextAbove))) {
+      toast.error(
+        t`Not moved: “${{ name: title(under) }}” is itself under “${{ holder: title(known) }}”`,
+      );
+      return null;
+    }
+    const values = changes
+      ? valuesForGroup([linkTo(under)], levels, allColumns)
+      : {};
+    if (!values) return null;
+    const went = await table.carryRow(
+      known.id,
+      values,
+      beside && { place: beside, back: former },
+      changes && name
+        ? { [name]: known[name as keyof RowItem] as never }
+        : undefined,
+    );
+    return went ? values : null;
+  }
+
+  /** Sends a row there, in one step to undo. Says whether it went. */
+  function send(rowId: string, place: ListPlace): Promise<boolean> {
+    const row = read.find(({ id }) => id === rowId);
+    if (!row || !goes(row, place)) return Promise.resolve(false);
+    const beside = mayPlace(row) ? place.beside : undefined;
+    const former = formerPlace(
+      rows.findIndex(({ id }) => id === rowId),
+      (index) => rows[index],
+    );
+    return carry(row, { to: place.under?.id ?? "", place: beside }, (known) =>
+      save(known, { under: place.under, beside }, former).catch(
+        (cause: unknown) => {
+          sayAndReport(cause, errorText);
+          return null;
+        },
+      ),
+    );
+  }
+
+  return {
+    /** The rows read, each where it was last sent. */
+    rows,
+    tree,
+    /** Whether a row dropped on a line goes under it, and beside it. */
+    sides: { nests, places },
+    movable: (row: RowItem) => mayPlace(row) || mayNest(row),
+    goes,
+    send,
+  };
+}
