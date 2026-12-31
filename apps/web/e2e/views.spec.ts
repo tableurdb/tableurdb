@@ -1989,6 +1989,7 @@ test.describe("a timeline", () => {
 
     // The scale is named by the span it shows.
     await expect(scale.locator("option")).toHaveText([
+      "4 weeks",
       "Month",
       "Quarter",
       "Year",
@@ -2057,6 +2058,26 @@ test.describe("a timeline", () => {
       details.getByText("28/11/2026", { exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
+
+    // Four weeks begin with this one, whatever the month they end in, and
+    // move by two.
+    await scale.selectOption("weeks");
+    await expect(page.getByText("16 Nov – 13 Dec 2026")).toBeVisible();
+    await expect(bar("Harvest")).toBeInViewport();
+    await page.getByRole("button", { name: "Next period" }).click();
+    await expect(page.getByText("30 Nov – 27 Dec 2026")).toBeVisible();
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await expect(page.getByText("2 – 29 Nov 2026")).toBeVisible();
+    await expect(bar("Harvest")).toBeInViewport();
+    // Gone back to a month by its arrows, the weeks begin with today's again.
+    await scale.selectOption("day");
+    await page.getByRole("button", { name: "Next period" }).click();
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await expect(page.getByText("November 2026")).toBeVisible();
+    await scale.selectOption("weeks");
+    await expect(page.getByText("16 Nov – 13 Dec 2026")).toBeVisible();
+    await scale.selectOption("day");
 
     // Another period starts at its first day; back to this one, on today.
     await page.getByRole("button", { name: "Next period" }).click();

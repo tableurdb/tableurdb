@@ -60,7 +60,7 @@ import {
   daysBetween,
   daysOf,
   dayValue,
-  thisMonth,
+  thisDay,
   type DayField,
 } from "./view-days";
 import {
@@ -87,7 +87,12 @@ import {
 } from "./timeline-links";
 
 const DAY = 86_400_000;
-const SCALE: Record<TimelineScale, number> = { day: 40, week: 12, month: 4 };
+const SCALE: Record<TimelineScale, number> = {
+  weeks: 28,
+  day: 40,
+  week: 12,
+  month: 4,
+};
 const ROW = 36;
 /** The axis over the lines, in two lines of its own. */
 const HEADER = 40;
@@ -95,6 +100,13 @@ const HEADER = 40;
 const AXIS_NAME = 20;
 /** The width of a bar's edge that takes one of its dates, in pixels. */
 const GRIP = 6;
+/** How a period is named at each scale, from its first day to its last. */
+const PERIOD_NAMES: Record<TimelineScale, Intl.DateTimeFormatOptions> = {
+  weeks: { day: "numeric", month: "short", year: "numeric" },
+  day: { month: "long", year: "numeric" },
+  week: { month: "short", year: "numeric" },
+  month: { year: "numeric" },
+};
 const NO_LEVELS: never[] = [];
 
 function utcDay(date: Date): number {
@@ -131,7 +143,7 @@ export function TimelineView(
   const filtered =
     view.filtersDisabled !== true && (view.filter?.conditions.length ?? 0) > 0;
   const scale = timelineScale(props.config.timelineScale);
-  const period = timelinePeriod(props.focus, scale);
+  const period = timelinePeriod(props.focus, scale, useWeekStart());
   // Same setup prompt as the calendar and the kanban: the reason, and a
   // way to add the field when the person may change the schema.
   if (!startColumn) {
@@ -152,27 +164,19 @@ export function TimelineView(
     );
   }
   const intl = intlLocale(locale);
-  const lastDay = new Date(
-    period.next.getFullYear(),
-    period.next.getMonth(),
-    0,
-  );
-  const periodLabel =
-    scale === "day"
-      ? new Intl.DateTimeFormat(intl, {
-          month: "long",
-          year: "numeric",
-        }).format(period.first)
-      : scale === "week"
-        ? new Intl.DateTimeFormat(intl, {
-            month: "short",
-            year: "numeric",
-          }).formatRange(period.first, lastDay)
-        : new Intl.DateTimeFormat(intl, { year: "numeric" }).format(
-            period.first,
-          );
+  const periodLabel = new Intl.DateTimeFormat(
+    intl,
+    PERIOD_NAMES[scale],
+  ).formatRange(period.first, period.last);
   const step = (direction: -1 | 1) =>
     props.onFocus(shiftPeriod(props.focus, scale, direction));
+  // Another scale opens on today where this one shows it: from November, four
+  // weeks begin with the current one, not with that of the first.
+  const changeScale = (to: TimelineScale) => {
+    const today = thisDay();
+    if (period.first <= today && today <= period.last) props.onFocus(today);
+    props.onPatch({ timelineScale: to });
+  };
   // A row without a date takes the day it is dropped on, and its start
   // alone is written: an end it already has stays.
   const written = props.canEdit ? writtenDate(startColumn) : undefined;
@@ -212,7 +216,7 @@ export function TimelineView(
         <Button
           size="xs"
           variant="outline"
-          onClick={() => props.onFocus(thisMonth())}
+          onClick={() => props.onFocus(thisDay())}
         >
           {t`Today`}
         </Button>
@@ -251,11 +255,10 @@ export function TimelineView(
               className="h-7 w-28 text-xs"
               value={scale}
               onChange={(event) =>
-                props.onPatch({
-                  timelineScale: timelineScale(event.target.value),
-                })
+                changeScale(timelineScale(event.target.value))
               }
             >
+              <option value="weeks">{t`4 weeks`}</option>
               <option value="day">{t`Month`}</option>
               <option value="week">{t`Quarter`}</option>
               <option value="month">{t`Year`}</option>
@@ -500,7 +503,9 @@ function TimelineLines(
   // A month by its short name; over a day, the letter of its weekday.
   const named = new Intl.DateTimeFormat(
     intl,
-    scale === "day" ? { weekday: "narrow" } : { month: "short" },
+    scale === "day" || scale === "weeks"
+      ? { weekday: "narrow" }
+      : { month: "short" },
   );
   // Over a year they would be a stripe every few pixels.
   const weekends =

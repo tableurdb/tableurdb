@@ -10,6 +10,12 @@ describe("what a timeline's axis is ruled by", () => {
     );
     expect(over).toHaveLength(30);
     expect(under.at(-1)).toEqual({ at: 29, days: 1, day: "2026-11-30" });
+    const weeks = axisParts(
+      { from: "2026-11-16", days: 28 },
+      "weeks",
+      "monday",
+    );
+    expect(weeks.over).toHaveLength(28);
   });
 
   it("is the months of a quarter over the weeks that begin in them", () => {

@@ -219,7 +219,9 @@ of a row's last day, or its lower edge along the hours, to make it last
 longer or less; drag over free days, or down free hours, to add a row that
 takes them. A row without a date is on no day:
 the bar of a calendar and of a timeline counts those, and lists them beside
-the days. Drop one on a day to give it that date. "Row title" names the rows
+the days. Drop one on a day to give it that date. A timeline's "Scale" shows
+a year, a quarter or a month, or four weeks from the current one, whatever
+month they end in; the arrows move those by two. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary
 one. "Subscribe" gives you a private address that a calendar application
 reads. Each event says the name and the dates of its row; choose there the

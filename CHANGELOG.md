@@ -14,6 +14,8 @@ first.
   rows under a header for each value, folded by a click. A bar dragged to another one's
   lines takes what that group holds, and its new days with it, in one step to undo. A row
   without a date takes the group it is dropped on, too.
+- **A timeline shows four weeks from the current one,** whatever month they end in: "4 weeks",
+  under "Scale". The arrows move by two, so that half of what one read stays in view.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
   last day to another day or, by the week and by the day, its lower edge down the hours, by
   the quarter. A row without an end is given one so.
@@ -52,6 +54,8 @@ first.
 
 ### Fixed
 
+- **The history of a view names a timeline's scale as its bar does:** a quarter was told as
+  "Week", a year as "Month".
 - **A calendar, a timeline and a map show at once a row someone else brings into them,**
   and let go of one taken out: until then a row given a day of the month on the screen was
   drawn after a reload alone.

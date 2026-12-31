@@ -12,7 +12,7 @@ import {
 } from "./timeline-period";
 
 describe("dayAcross", () => {
-  const november = timelinePeriod(new Date(2026, 10, 1), "day");
+  const november = timelinePeriod(new Date(2026, 10, 1), "day", "monday");
 
   it("is the day under a point of the axis", () => {
     expect(dayAcross(0, 40, november)).toEqual({ index: 0, day: "2026-11-01" });
@@ -32,17 +32,17 @@ describe("dayAcross", () => {
 describe("timelinePeriod", () => {
   it("shows the month, the quarter, or the year that holds the focus", () => {
     const focus = new Date(2026, 10, 1);
-    expect(timelinePeriod(focus, "day")).toMatchObject({
+    expect(timelinePeriod(focus, "day", "monday")).toMatchObject({
       from: "2026-11-01",
       to: "2026-11-30",
       days: 30,
     });
-    expect(timelinePeriod(focus, "week")).toMatchObject({
+    expect(timelinePeriod(focus, "week", "monday")).toMatchObject({
       from: "2026-10-01",
       to: "2026-12-31",
       days: 92,
     });
-    expect(timelinePeriod(focus, "month")).toMatchObject({
+    expect(timelinePeriod(focus, "month", "monday")).toMatchObject({
       from: "2026-01-01",
       to: "2026-12-31",
       days: 365,
@@ -50,10 +50,27 @@ describe("timelinePeriod", () => {
   });
 
   it("counts a leap February", () => {
-    expect(timelinePeriod(new Date(2028, 1, 1), "day")).toMatchObject({
-      to: "2028-02-29",
-      days: 29,
+    expect(timelinePeriod(new Date(2028, 1, 1), "day", "monday")).toMatchObject(
+      {
+        to: "2028-02-29",
+        days: 29,
+      },
+    );
+  });
+
+  it("shows four weeks from the one that holds the focus, past a month's end", () => {
+    // A Thursday.
+    const focus = new Date(2026, 10, 19);
+    expect(timelinePeriod(focus, "weeks", "monday")).toMatchObject({
+      from: "2026-11-16",
+      to: "2026-12-13",
+      days: 28,
     });
+    expect(timelinePeriod(focus, "weeks", "sunday").from).toBe("2026-11-15");
+    // The first day of a week is of its own.
+    expect(timelinePeriod(new Date(2026, 10, 16), "weeks", "monday").from).toBe(
+      "2026-11-16",
+    );
   });
 });
 
@@ -117,8 +134,18 @@ describe("shiftPeriod", () => {
   });
 });
 
+describe("shiftPeriod by weeks", () => {
+  it("moves by two of the four, and back", () => {
+    const thursday = new Date(2026, 10, 19);
+    const next = shiftPeriod(thursday, "weeks", 1);
+    expect(next).toEqual(new Date(2026, 11, 3));
+    expect(shiftPeriod(next, "weeks", -1)).toEqual(thursday);
+  });
+});
+
 describe("timelineScale", () => {
-  it("keeps a known scale and falls back to weeks", () => {
+  it("keeps a known scale and falls back to a quarter", () => {
+    expect(timelineScale("weeks")).toBe("weeks");
     expect(timelineScale("day")).toBe("day");
     expect(timelineScale("month")).toBe("month");
     expect(timelineScale("decade")).toBe("week");

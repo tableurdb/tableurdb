@@ -377,7 +377,11 @@ const shape = {
   startColumn: columnNameSchema,
   endColumn: columnNameSchema,
   colorColumn: columnNameSchema,
-  timelineScale: z.enum(["day", "week", "month"]),
+  /**
+   * What a timeline shows at once: four weeks, a month (`day`), a quarter
+   * (`week`) or a year (`month`), by what its axis was first ruled in.
+   */
+  timelineScale: z.enum(["weeks", "day", "week", "month"]),
   /** What a calendar shows at once; a month when unset. */
   calendarScale: z.enum(["month", "week", "day"]),
   /** A calendar's months and weeks are of five days. */

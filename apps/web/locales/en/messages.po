@@ -2215,6 +2215,11 @@ msgstr "30 days"
 msgid "36 hours"
 msgstr "36 hours"
 
+#: components/history/setting-words.ts
+#: components/views/timeline-view.tsx
+msgid "4 weeks"
+msgstr "4 weeks"
+
 #: components/admin/integrations-tab.tsx
 msgid "465 for TLS from the start, or 587 with STARTTLS."
 msgstr "465 for TLS from the start, or 587 with STARTTLS."
