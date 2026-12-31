@@ -118,8 +118,12 @@ describe("a request whose client leaves", () => {
     await close?.();
   });
 
-  /** The statements of this database that wait for the table, or those alike. */
-  const waiting = async (alike = "%") => {
+  /**
+   * The statements that name the table and wait for it, or those alike. The
+   * application's queue runs beside the requests: every ten minutes it asks
+   * for the size of each table, whose name it gives as a value.
+   */
+  const waiting = async (alike = `%"${physicalName}"%`) => {
     const { rows } = await owner.query<{ count: string }>(
       `select count(*) as count from pg_stat_activity
         where datname = current_database() and wait_event_type = 'Lock'
@@ -332,7 +336,10 @@ describe("a request whose client leaves", () => {
         method: "tools/call",
         params: { name, arguments: { tableId, ...given } },
       });
-      await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(1);
+      // PostgreSQL shows a statement's beginning alone: who the token is of.
+      await expect
+        .poll(() => waiting('select "u"."id"%'), { timeout: 5_000 })
+        .toBe(1);
       leave();
       await new Promise((resolve) => setTimeout(resolve, 200));
     }, "delegated_accesses");
