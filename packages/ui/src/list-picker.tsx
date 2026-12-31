@@ -59,11 +59,33 @@ type ListPickerProps = {
 
 export function ListPicker(props: ListPickerProps) {
   const { contains } = useFilter({ sensitivity: "base" });
-  const { selected, onToggle, typed } = props;
+  const { selected, onToggle, typed, inputValue, filter } = props;
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (typed && search.current) typeIn(search.current, typed);
   }, [typed]);
+  // Enter picks the first option that matches what is typed. The library goes
+  // to it when what is typed changes the list; left as it was, a base's only
+  // person, no option was chosen, and Enter did nothing. A list its caller
+  // filters still holds the options of what was typed before.
+  const before = useRef(inputValue);
+  useEffect(() => {
+    const longer = inputValue.length > before.current.length;
+    before.current = inputValue;
+    if (!filter || !longer) return;
+    // The library's own choice is drawn first.
+    queueMicrotask(() => {
+      if (list.current?.querySelector("[data-focused]") !== null) return;
+      search.current?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  }, [inputValue, filter]);
   const change = (keys: Selection) => {
     if (keys === "all") return;
     const next = new Set([...keys].map(String));
@@ -74,10 +96,10 @@ export function ListPicker(props: ListPickerProps) {
   };
   return (
     <Autocomplete
-      inputValue={props.inputValue}
+      inputValue={inputValue}
       onInputChange={props.onInputChange}
       filter={
-        props.filter ? (text, typed) => contains(text, typed.trim()) : undefined
+        filter ? (text, typed) => contains(text, typed.trim()) : undefined
       }
     >
       {/* An option brought into view stops under the search, not behind it. */}
@@ -96,6 +118,7 @@ export function ListPicker(props: ListPickerProps) {
           />
         </TextField>
         <ListBox
+          ref={list}
           aria-label={props.listLabel}
           items={props.options}
           selectionMode={props.selectionMode}
