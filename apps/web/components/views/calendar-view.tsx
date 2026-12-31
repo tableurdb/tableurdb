@@ -15,7 +15,6 @@ import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets, fieldTakesChanges } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
-  cardColumns,
   CardFieldsPicker,
   ColumnPicker,
   TitlePicker,
@@ -28,6 +27,7 @@ import {
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 import { CalendarFeedButton } from "./calendar-feed";
+import { cardColumns } from "./card-fields";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
 import { tracedDates } from "./calendar-trace";
@@ -777,6 +777,7 @@ export function CalendarView(
       name={title(row)}
       when={whenSaid(row, startDay, endDay, intl)}
       columns={told}
+      people={table.people}
     />
   );
   /** A row's event on a day, wherever that day draws it. */

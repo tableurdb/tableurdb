@@ -4,6 +4,7 @@ import {
   FOLDED_ROWS,
   foldedPlaces,
   laneAt,
+  linesRead,
   takenDays,
 } from "./timeline-groups";
 
@@ -70,6 +71,32 @@ describe("the group of a timeline's line", () => {
     expect(lane(4)).toEqual(["North/Bob", 3, 4]);
     expect(lane(0)).toEqual(["North", 0, 4]);
     expect(lane(7)).toEqual(["South/Ada", 6, 7]);
+  });
+});
+
+describe("the lines of a page that reads the first rows alone", () => {
+  it("are those rows, and every group: one whose rows were not read too", () => {
+    const items = [
+      group("Ada"),
+      row(0),
+      row(1),
+      group("Bob"),
+      row(2),
+      row(3),
+      group("Cy"),
+      row(4),
+      { type: "limit" } as const,
+    ];
+    expect(linesRead(items, 3)).toEqual([
+      group("Ada"),
+      row(0),
+      row(1),
+      group("Bob"),
+      row(2),
+      group("Cy"),
+      { type: "limit" },
+    ]);
+    expect(linesRead(items, 5)).toEqual(items);
   });
 });
 

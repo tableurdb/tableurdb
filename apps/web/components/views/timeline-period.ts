@@ -75,6 +75,19 @@ export function timelinePeriod(
 }
 
 /**
+ * The moment another scale opens on: today where the period shown holds it.
+ * From November, four weeks begin with the current one, not with that of the
+ * first.
+ */
+export function momentShown(
+  period: Pick<TimelinePeriod, "first" | "last">,
+  focus: Date,
+  today: Date,
+): Date {
+  return period.first <= today && today <= period.last ? today : focus;
+}
+
+/**
  * Pixels a day takes: the scale's own, or more when the whole period is
  * narrower than the axis that shows it. At a wide screen's width a
  * quarter left the right fifth of the axis empty; stretched, it fills it,

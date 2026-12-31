@@ -13,10 +13,10 @@ import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle } from "@tableurdb/ui";
 import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
+import { cardColumns } from "./card-fields";
 import { CardOpener } from "./card-opener";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
-  cardColumns,
   CardFields,
   CardFieldsPicker,
   TitlePicker,

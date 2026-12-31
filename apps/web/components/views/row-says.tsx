@@ -1,9 +1,11 @@
 import { rowStateWord, useRowStates } from "../fields/use-row-states";
 import { useLingui } from "@lingui/react/macro";
-import { useTable } from "../table/table-context";
-import type { CatalogColumn, RowItem } from "../../lib/types";
 import { shownText } from "../../lib/formatted-text";
+import { useLocale } from "../../lib/i18n";
+import type { People } from "../../lib/people";
+import type { CatalogColumn } from "../../lib/types";
 import { drawnFields } from "./card-fields";
+import type { DatedRow } from "./view-days";
 
 /**
  * In words, what a cell draws: a box, and the state a row is in. Nothing for
@@ -30,16 +32,19 @@ export function RowSays({
   name,
   when,
   columns,
+  people,
 }: {
-  row: RowItem;
+  row: DatedRow;
   name: string;
   /** Its days, or its hours. */
   when?: string | undefined;
   columns: readonly CatalogColumn[];
+  /** Those its fields may name. */
+  people: People;
 }) {
   const wordsOf = useWordsOfDrawn();
   const { t } = useLingui();
-  const table = useTable();
+  const { locale } = useLocale();
   return (
     <div className="flex flex-col gap-0.5 break-words">
       {/* What it is drawn on is named so already. */}
@@ -50,7 +55,7 @@ export function RowSays({
       {drawnFields(row, columns)
         .filter(({ error }) => error === null)
         .map(({ column, value }) => {
-          const said = shownText(value, column, table.locale, table.people);
+          const said = shownText(value, column, locale, people);
           return (
             <div key={column.name} className="line-clamp-3">
               {t`${{ field: column.label }}: ${{ value: wordsOf(value, column) ?? said }}`}

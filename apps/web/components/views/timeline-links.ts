@@ -1,7 +1,7 @@
 import { ownValue } from "@tableurdb/core";
 import { isLinkArray } from "../../lib/format";
-import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
-import { daysOf, type DayField } from "./view-days";
+import type { CatalogColumn, ViewConfig } from "../../lib/types";
+import { type DatedRow, daysOf, type DayField } from "./view-days";
 
 /** A day, in milliseconds. */
 const DAY = 86_400_000;
@@ -39,11 +39,11 @@ export function dependencyColumn(
 
 /** The rows a row comes after, as its link names them. */
 export function predecessorsOf(
-  row: RowItem,
+  row: DatedRow,
   column: string | undefined,
 ): Array<{ id: string; label: string }> {
   if (!column) return [];
-  const value = row[column as keyof RowItem];
+  const value = ownValue(row, column);
   return isLinkArray(value) ? value : [];
 }
 
@@ -58,7 +58,7 @@ const placeOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
  * day its cell shows. None without a start.
  */
 export function barSpan(
-  row: RowItem,
+  row: DatedRow,
   start: DayField,
   end: DayField | undefined,
 ): BarSpan | null {
@@ -69,7 +69,7 @@ export function barSpan(
 }
 
 /** An instant a row holds, in milliseconds; none where it holds no date. */
-function instantOf(row: RowItem, field: DayField | undefined): number | null {
+function instantOf(row: DatedRow, field: DayField | undefined): number | null {
   const value = field && ownValue(row, field.name);
   const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
   return Number.isNaN(at) ? null : at;
@@ -80,8 +80,8 @@ function instantOf(row: RowItem, field: DayField | undefined): number | null {
  * where both dates keep one, by whole days otherwise, as the bars are drawn.
  */
 export function startsEarly(
-  row: RowItem,
-  after: RowItem,
+  row: DatedRow,
+  after: DatedRow,
   start: DayField,
   end: DayField | undefined,
 ): boolean {
@@ -108,6 +108,36 @@ export type ArrowLine = {
   /** Those of them it starts before the end of. */
   early: ReadonlySet<string>;
 };
+
+/**
+ * The lines on screen as their arrows are drawn from: what each row comes
+ * after, and which of those it starts before the end of. `rowOf` gives an
+ * earlier row wherever it is; one it does not know draws no warning.
+ */
+export function arrowLines(input: {
+  lines: ReadonlyArray<{ row: DatedRow; middle: number }>;
+  dependency: string | undefined;
+  start: DayField;
+  end: DayField | undefined;
+  rowOf: (id: string) => DatedRow | undefined;
+}): ArrowLine[] {
+  const { dependency, start, end } = input;
+  return input.lines.map(({ row, middle }) => {
+    const rowId = String(row.id);
+    const after = predecessorsOf(row, dependency).map((item) => item.id);
+    const early = after.filter((id) => {
+      const earlier = id === rowId ? undefined : input.rowOf(id);
+      return earlier && startsEarly(row, earlier, start, end);
+    });
+    return {
+      rowId,
+      middle,
+      span: barSpan(row, start, end),
+      after,
+      early: new Set(early),
+    };
+  });
+}
 
 /** An arrow from the end of a row's bar to the start of a row after it. */
 export type Arrow = {

@@ -1794,11 +1794,11 @@ msgstr "{name} ha desbloqueado una fila en {table}"
 msgid "{name}, an administrator, is not a member and can read this base until {until}, without changing anything. Their reason: {reason}"
 msgstr "{name}, que administra la instancia, no es miembro y puede leer esta base hasta las {until}, sin cambiar nada. Su motivo: {reason}"
 
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "{name}, comes after {rows}"
 msgstr "{name}, va después de {rows}"
 
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "{name}, comes after {rows}, starts before {early} ends"
 msgstr "{name}, va después de {rows}, empieza antes de que termine {early}"
 
@@ -2225,7 +2225,7 @@ msgid "36 hours"
 msgstr "36 horas"
 
 #: components/history/setting-words.ts
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "4 weeks"
 msgstr "4 semanas"
 
@@ -6458,7 +6458,7 @@ msgstr "Contraer {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Collapse all"
 msgstr "Contraer todo"
 
@@ -8883,7 +8883,7 @@ msgstr "Expandir {name}"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Expand all"
 msgstr "Expandir todo"
 
@@ -12797,7 +12797,7 @@ msgstr "De lunes a viernes"
 #: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/views/calendar-parts.tsx
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Month"
 msgstr "Mes"
 
@@ -13370,7 +13370,7 @@ msgstr "Mes siguiente"
 msgid "Next one: {date}. None is made when nothing has changed since the last."
 msgstr "Próximo: {date}. No se crea ninguno si nada ha cambiado desde el último."
 
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Next period"
 msgstr "Periodo siguiente"
 
@@ -13884,6 +13884,7 @@ msgstr "Este miembro no puede ver ninguna fila."
 
 #: components/public/public-calendar.tsx
 #: components/public/public-kanban.tsx
+#: components/public/public-timeline.tsx
 #: components/public/public-view.tsx
 msgid "No row matches this search."
 msgstr "Ninguna fila coincide con esta búsqueda."
@@ -13915,6 +13916,7 @@ msgstr "Ninguna fila que contar."
 msgid "No row without a date."
 msgstr "Ninguna fila sin fecha."
 
+#: components/public/public-timeline.tsx
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "Ninguna fila en este periodo."
@@ -15682,7 +15684,7 @@ msgstr "Archivo anterior"
 msgid "Previous month"
 msgstr "Mes anterior"
 
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Previous period"
 msgstr "Periodo anterior"
 
@@ -15948,7 +15950,7 @@ msgstr "Cantidad"
 
 #: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Quarter"
 msgstr "Trimestre"
 
@@ -17687,7 +17689,7 @@ msgstr "Indique por qué se hace cargo de estas bases"
 
 #: components/history/setting-words.ts
 #: components/views/calendar-parts.tsx
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Scale"
 msgstr "Escala"
 
@@ -20688,6 +20690,7 @@ msgstr "Los primeros {shown} de {total} lugares"
 
 #: components/dashboards/view-widget.tsx
 #: components/public/public-calendar.tsx
+#: components/public/public-timeline.tsx
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
@@ -23105,6 +23108,7 @@ msgstr "Tiempo agotado"
 msgid "Time zone"
 msgstr "Zona horaria"
 
+#: components/public/public-timeline.tsx
 #: components/table/view-kinds.ts
 #: components/views/timeline-view.tsx
 msgid "Timeline"
@@ -23227,7 +23231,7 @@ msgstr "hoy"
 #: components/dashboards/widget-form.tsx
 #: components/table/with-values.tsx
 #: components/views/calendar-parts.tsx
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Today"
 msgstr "Hoy"
 
@@ -23695,7 +23699,7 @@ msgstr "Deshaga un cambio."
 msgid "Unexpected character"
 msgstr "Carácter inesperado"
 
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Unfold to see its days"
 msgstr "Despliéguelo para ver sus días"
 
@@ -24979,7 +24983,7 @@ msgstr "Segundo factor incorrecto"
 
 #: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
-#: components/views/timeline-view.tsx
+#: components/views/timeline-parts.tsx
 msgid "Year"
 msgstr "Año"
 

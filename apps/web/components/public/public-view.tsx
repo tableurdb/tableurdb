@@ -20,6 +20,7 @@ import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { calendarScale } from "../views/calendar-period";
+import { timelineScale } from "../views/timeline-period";
 import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
@@ -46,6 +47,7 @@ import { type GridItem, itemsRead } from "../grid/group-layout";
 import { PublicCalendar } from "./public-calendar";
 import { FormClosed, PublicForm } from "./public-form";
 import { PublicKanban } from "./public-kanban";
+import { PublicTimeline } from "./public-timeline";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 import { refusedAs, useErrorText } from "../../lib/errors";
 import { useLocale } from "../../lib/i18n";
@@ -603,6 +605,20 @@ export function PublicView({
                 hidesWeekends={config.hideWeekends === true}
                 allowCopy={data.allowCopy}
                 titleColumn={config.titleColumn}
+                cardFields={config.cardFields}
+              />
+            ) : data.view.timeline ? (
+              // So is a timeline, on its axis.
+              <PublicTimeline
+                token={token}
+                access={access}
+                columns={columns}
+                timeline={data.view.timeline}
+                opensAt={timelineScale(config.timelineScale)}
+                allowCopy={data.allowCopy}
+                titleColumn={config.titleColumn}
+                cardFields={config.cardFields}
+                dependency={config.dependencyColumn}
               />
             ) : data.view.kanban ? (
               // A kanban whose link shows the field it stacks by is

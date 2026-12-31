@@ -1973,7 +1973,8 @@ test.describe("a timeline", () => {
     expect(tinted.some((x) => Math.abs(x - from - 5 * aDay) < 1)).toBe(true);
     // Its days are said where a pointer rests, and after its name from the
     // keyboard.
-    const days = page.getByRole("tooltip", { name: "16 – 27 Nov 2026" });
+    const inWords = /16\s?–\s?27 Nov 2026/;
+    const days = page.getByRole("tooltip", { name: inWords });
     await bar("Harvest").hover();
     await expect(days).toBeVisible();
     await page.mouse.move(0, 0);
@@ -1982,9 +1983,7 @@ test.describe("a timeline", () => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(bar("Harvest")).toBeFocused();
-    await expect(bar("Harvest")).toHaveAccessibleDescription(
-      "16 – 27 Nov 2026",
-    );
+    await expect(bar("Harvest")).toHaveAccessibleDescription(inWords);
     await page.keyboard.press("Escape");
     await expect(days).toBeHidden();
 
@@ -2076,7 +2075,7 @@ test.describe("a timeline", () => {
     await expect(page.getByText("30 Nov – 27 Dec 2026")).toBeVisible();
     await page.getByRole("button", { name: "Previous period" }).click();
     await page.getByRole("button", { name: "Previous period" }).click();
-    await expect(page.getByText("2 – 29 Nov 2026")).toBeVisible();
+    await expect(page.getByText(/^2\s?–\s?29 Nov 2026$/)).toBeVisible();
     await expect(bar("Harvest")).toBeInViewport();
     // Gone back to a month by its arrows, the weeks begin with today's again.
     await scale.selectOption("day");

@@ -117,16 +117,16 @@ describe("shownDaysSchema", () => {
   const takes = (from: string, to: string) =>
     shownDaysSchema.safeParse({ from, to }).success;
 
-  it("takes the six weeks a month's page shows, and one day", () => {
+  it("takes the six weeks a month's page shows, a leap year, and one day", () => {
     expect(MONTH_PAGE_WEEKS).toBe(6);
     // Monday 26 October to Sunday 6 December: the page of November 2026.
     expect(takes("2026-10-26", "2026-12-06")).toBe(true);
+    expect(takes("2028-01-01", "2028-12-31")).toBe(true);
     expect(takes("2026-11-05", "2026-11-05")).toBe(true);
   });
 
-  it("refuses one day more than a month's page", () => {
-    expect(takes("2026-10-26", "2026-12-07")).toBe(false);
-    expect(takes("2026-01-01", "2026-12-31")).toBe(false);
+  it("refuses one day more than a leap year", () => {
+    expect(takes("2028-01-01", "2029-01-01")).toBe(false);
   });
 
   it("refuses days out of their order", () => {

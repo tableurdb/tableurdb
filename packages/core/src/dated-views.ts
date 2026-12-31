@@ -117,14 +117,17 @@ function dayMillis(day: string): number {
   );
 }
 
+/** The longest a dated view shows at once, in days: a timeline's year. */
+const LONGEST_SHOWN = 366;
+
 /**
- * The days a link's calendar asks the rows of: two days that exist, in
- * their order, and no more of them than a month's page shows.
+ * The days a link's calendar or timeline asks the rows of: two days that
+ * exist, in their order, and no more of them than a year holds.
  */
 export const shownDaysSchema = z
   .object({ from: daySchema, to: daySchema })
   .refine(
     ({ from, to }) =>
       from <= to &&
-      dayMillis(to) - dayMillis(from) < MONTH_PAGE_WEEKS * 7 * 86_400_000,
+      dayMillis(to) - dayMillis(from) < LONGEST_SHOWN * 86_400_000,
   );

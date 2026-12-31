@@ -17,7 +17,7 @@ import { useLocale } from "../../lib/i18n";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
-import { drawnFields } from "./card-fields";
+import { cardColumns, drawnFields } from "./card-fields";
 import { CellValueView } from "../fields/cell-value";
 import { groupLevels } from "../grid/group-layout";
 import { valuesForGroup } from "../grid/group-values";
@@ -36,7 +36,6 @@ import {
 import { namedRow } from "./named-row";
 import { type ComingRow, TitleForm, useComingRows } from "./title-form";
 import {
-  cardColumns,
   CardFieldsPicker,
   ColumnPicker,
   TitlePicker,

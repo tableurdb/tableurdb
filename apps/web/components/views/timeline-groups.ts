@@ -71,3 +71,15 @@ export function takenDays(spans: readonly BarSpan[]): TakenDays[] {
   }
   return taken;
 }
+
+/**
+ * The lines a page of the first `read` rows draws, when it reads no others:
+ * those rows, and every group, whose header says what it holds though none of
+ * its rows was read.
+ */
+export function linesRead(
+  items: readonly GridItem[],
+  read: number,
+): readonly GridItem[] {
+  return items.filter((item) => item.type !== "row" || item.index < read);
+}

@@ -1013,7 +1013,7 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
     tableId,
     rows: [
       { name: "Workshop", due: dayOf(0, 7), until: dayOf(0, 9) },
-      { name: "Review", due: dayOf(0, 12) },
+      { name: "Review", due: dayOf(0, 12), status: "Done" },
       // More rows than a day names.
       ...Array.from({ length: 8 }, (_, index) => ({
         name: `Crowd ${String(index + 1)}`,
@@ -1076,6 +1076,14 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   const review = day(12).getByRole("button", { name: "Review" });
   expect(await copyRefused(review)).toBe(true);
   expect(await selected(review)).toBe(false);
+
+  // Pointed at, it says its first fields, as its maker reads them there until
+  // others are chosen.
+  await reader.mouse.move(0, 0);
+  await review.hover();
+  await expect(
+    reader.getByRole("tooltip").getByText("Status: Done"),
+  ).toBeVisible();
 
   // A row opens on the fields the link shows of it, and changes nothing.
   await review.click();
@@ -1195,6 +1203,299 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await expect(reader.getByRole("button", { name: "Next month" })).toHaveCount(
     0,
   );
+  await someone.close();
+});
+
+// A timeline's link is the timeline its maker sees: it was a list of cards,
+// which said nothing of when, nor of what waits for what.
+test("a timeline's link shows its bars, its groups and its arrows, and opens a row's fields", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Tim Timeline");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  for (const name of ["start", "due"]) {
+    await made("catalog.addColumn", { tableId, name, fieldType: "date" });
+  }
+  await made("catalog.addRelation", {
+    tableId,
+    name: "after",
+    label: "After",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  const rows = [
+    ["Design", "To do", "2026-11-16", "2026-11-20"],
+    ["Build", "To do", "2026-11-19", "2026-11-26"],
+    ["Ship", "Done", "2026-11-27", "2026-11-27"],
+    ["Thaw", "Done", "2027-02-10", "2027-02-12"],
+    ["Undated", "To do", null, null],
+  ] as const;
+  const ids: Record<string, string> = {};
+  for (const [name, status, start, due] of rows) {
+    ids[name] = (
+      await made("rows.insert", {
+        tableId,
+        values: { name, status, ...(start ? { start, due } : {}) },
+      })
+    ).id;
+  }
+  await made("rows.setLinks", {
+    tableId,
+    rowId: ids.Build,
+    column: "after",
+    targetIds: [ids.Design],
+  });
+  const settings = {
+    startColumn: "start",
+    endColumn: "due",
+    dependencyColumn: "after",
+  };
+  const plan = await made("catalog.createView", {
+    tableId,
+    name: "Plan",
+    viewType: "timeline",
+    config: settings,
+  });
+  const { token } = await made("catalog.createShare", { viewId: plan.id });
+
+  const someone = await browser.newContext(from("198.51.100.191"));
+  const reader = await someone.newPage();
+  await reader.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  // Nothing the timeline asks is refused: it asks only what a link gives.
+  const refused: string[] = [];
+  reader.on("response", (response) => {
+    if (response.status() >= 400) refused.push(response.url());
+  });
+  await reader.goto(`/s/${token}`);
+  await expect(reader.getByRole("heading", { name: "Plan" })).toBeVisible();
+  /** A row's name at the head of its line, then its bar. */
+  const line = (name: string) =>
+    reader.getByRole("button", { name, exact: true });
+  const build = reader.getByRole("button", {
+    name: "Build, comes after Design, starts before Design ends",
+  });
+  await expect(line("Design")).toHaveCount(2);
+  await expect(line("Build")).toHaveCount(1);
+  await expect(build).toBeInViewport();
+  await expect(reader.locator("path.stroke-danger")).toHaveCount(1);
+  // A row with no date, or of another quarter, has no line here.
+  await expect(line("Undated")).toHaveCount(0);
+  await expect(line("Thaw")).toHaveCount(0);
+  // Five days, then eight: each bar is as long as its row lasts.
+  const wide = async (bar: Locator) => (await bar.boundingBox())?.width ?? 0;
+  expect((await wide(build)) / (await wide(line("Design").last()))).toBeCloseTo(
+    8 / 5,
+    1,
+  );
+  expect(await accessibilityViolations(reader)).toEqual([]);
+
+  // Pointed at, a bar says its days and its first fields, as its maker reads
+  // them there until others are chosen.
+  await reader.mouse.move(0, 0);
+  await build.hover();
+  const told = reader.getByRole("tooltip");
+  await expect(told.getByText("Status: To do")).toBeVisible();
+  // A browser writes a range with spaces around its dash, or without.
+  await expect(told).toContainText(/19\s?–\s?26 Nov 2026/);
+
+  // A row opens on the fields the link shows of it, from its bar or its
+  // name, and changes nothing; it is not copied.
+  expect(await copyRefused(build)).toBe(true);
+  expect(await selected(build)).toBe(false);
+  await build.click();
+  const card = reader.getByRole("dialog", { name: "Build" });
+  await expect(card.getByText("due", { exact: true })).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await reader.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await line("Design").first().click();
+  await expect(reader.getByRole("dialog", { name: "Design" })).toBeVisible();
+  await reader.keyboard.press("Escape");
+
+  // The quarters are walked, and a visitor may read another length: four
+  // weeks begin with the current one, a year holds them all.
+  await reader.getByRole("button", { name: "Next period" }).click();
+  await expect(line("Thaw")).toHaveCount(2);
+  await expect(line("Design")).toHaveCount(0);
+  await reader.getByRole("button", { name: "Today" }).click();
+  await expect(line("Design")).toHaveCount(2);
+  // Back on this quarter by the arrows, one was reading its first month:
+  // the four weeks are still those of today.
+  await reader.getByRole("button", { name: "Previous period" }).click();
+  await expect(line("Design")).toHaveCount(0);
+  await reader.getByRole("button", { name: "Next period" }).click();
+  await expect(line("Design")).toHaveCount(2);
+  const scale = reader.getByRole("combobox", { name: "Scale" });
+  await expect(scale).toHaveValue("week");
+  await scale.selectOption("weeks");
+  await expect(
+    reader.getByText("16 Nov – 13 Dec 2026", { exact: true }),
+  ).toBeVisible();
+  await expect(line("Ship")).toHaveCount(2);
+  await scale.selectOption("month");
+  await expect(line("Ship")).toHaveCount(2);
+  await expect(line("Thaw")).toHaveCount(0);
+
+  // A search keeps the period, and says when it finds nothing in it.
+  await reader.getByLabel("Search").fill("Ship");
+  await expect(line("Design")).toHaveCount(0);
+  await expect(line("Ship")).toHaveCount(2);
+  await reader.getByLabel("Search").fill("zzzz-no-such-row");
+  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await reader.getByLabel("Search").fill("");
+  await expect(line("Design")).toHaveCount(2);
+
+  // Grouped by its maker, it is grouped here. Folded, a group says the days
+  // its rows take, and those where it has two.
+  await made("catalog.updateView", {
+    viewId: plan.id,
+    patch: {
+      timelineScale: "day",
+      groupBy: [{ column: "status", direction: "asc" }],
+    },
+  });
+  await reader.reload();
+  await expect(scale).toHaveValue("day");
+  const head = (name: string) =>
+    reader.getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(head("To do")).toHaveAttribute("aria-expanded", "true");
+  await expect(line("Design")).toHaveCount(2);
+  // Its group says its status: what is told of a row in place does not again.
+  await reader.mouse.move(0, 0);
+  await build.hover();
+  await expect(told).toBeVisible();
+  await expect(told.getByText("Status: To do")).toHaveCount(0);
+  await head("To do").click();
+  await expect(line("Design")).toHaveCount(0);
+  await expect(line("Ship")).toHaveCount(2);
+  await expect(reader.locator("[data-taken='1']")).toHaveCount(2);
+  await expect(reader.locator("[data-taken='2']")).toHaveText("2");
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await reader.getByRole("button", { name: "Collapse all" }).click();
+  await expect(line("Ship")).toHaveCount(0);
+  await reader.getByRole("button", { name: "Expand all" }).click();
+  await expect(line("Design")).toHaveCount(2);
+
+  // On a phone the names leave the axis most of the page, opened on today.
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await reader.reload();
+  await expect(line("Design").first()).toBeInViewport();
+  await expect(line("Design").last()).toBeInViewport();
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await reader.setViewportSize({ width: 1280, height: 720 });
+  expect(refused).toEqual([]);
+
+  // Its maker hides the date: the page open becomes cards at its next read,
+  // since the rows a period holds would say what that field keeps.
+  await made("catalog.updateView", {
+    viewId: plan.id,
+    patch: { hiddenFields: ["start"] },
+  });
+  await reader.getByRole("button", { name: "Next period" }).click();
+  const cards = reader.getByRole("region", { name: "Rows" });
+  await expect(cards.getByText("Undated", { exact: true })).toBeVisible();
+  await expect(reader.getByRole("button", { name: "Next period" })).toHaveCount(
+    0,
+  );
+  await someone.close();
+});
+
+// A reader goes from one period to the next: each is read from its first line,
+// what was folded stays so, and rows past those a page reads are said missing.
+test("a timeline's link reads each period from its first row, and keeps its groups folded", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Theo Timeline");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "start",
+    fieldType: "date",
+  });
+  const many = (count: number, name: string, status: string, start: string) =>
+    Array.from({ length: count }, (_, index) => ({
+      name: `${name} ${String(index + 1)}`,
+      status,
+      start,
+    }));
+  for (const rows of [
+    [
+      ...many(30, "Autumn", "To do", "2026-11-16"),
+      ...many(30, "Winter", "To do", "2027-01-04"),
+      // More than a link reads of one period, and a group after them.
+      ...many(1, "Summer", "To do", "2028-07-03"),
+    ],
+    many(500, "Crowd", "In progress", "2028-07-04"),
+    many(500, "Crowd", "In progress", "2028-07-04"),
+    many(3, "Late", "Done", "2028-07-05"),
+  ]) {
+    await made("rows.insertMany", { tableId, rows });
+  }
+  const plan = await made("catalog.createView", {
+    tableId,
+    name: "Plan",
+    viewType: "timeline",
+    config: {
+      startColumn: "start",
+      groupBy: [{ column: "status", direction: "asc" }],
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: plan.id });
+
+  const someone = await browser.newContext(from("198.51.100.193"));
+  const reader = await someone.newPage();
+  await reader.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await reader.goto(`/s/${token}`);
+  /** A row's name at the head of its line, then its bar. */
+  const line = (name: string) =>
+    reader.getByRole("button", { name, exact: true });
+  const head = (name: string) =>
+    reader.getByRole("button", { name: new RegExp(`^${name}`) });
+  const next = reader.getByRole("button", { name: "Next period" });
+
+  // Read to its last line, a quarter leaves the next one at its first.
+  await expect(line("Autumn 1").last()).toBeInViewport();
+  await line("Autumn 1").last().hover();
+  await reader.mouse.wheel(0, 5000);
+  await expect(line("Autumn 30").last()).toBeInViewport();
+  await next.click();
+  await expect(line("Winter 1").first()).toBeInViewport();
+  await expect(line("Winter 1").last()).toBeInViewport();
+
+  // Folded, the groups stay so past a quarter that has no row.
+  await reader.getByRole("button", { name: "Collapse all" }).click();
+  await expect(line("Winter 1")).toHaveCount(0);
+  await next.click();
+  await expect(reader.getByText("No rows in this period.")).toBeVisible();
+  await reader.getByRole("button", { name: "Previous period" }).click();
+  await expect(head("To do")).toHaveAttribute("aria-expanded", "false");
+  await expect(line("Winter 1")).toHaveCount(0);
+
+  // The rows of a group past those read cannot be had here: its line says so,
+  // folded or not, and the groups after it stay.
+  for (let quarter = 0; quarter < 6; quarter += 1) await next.click();
+  const cut = reader.getByText("The first 1,000 of 1,004 rows", {
+    exact: true,
+  });
+  await expect(head("In progress")).toBeVisible();
+  await reader.getByRole("button", { name: "Collapse all" }).click();
+  // In the bar, on the group half read and on the one that is not.
+  await expect(cut).toHaveCount(3);
+  await expect(reader.getByText("Unfold to see its days")).toHaveCount(0);
+  await reader.getByRole("button", { name: "Expand all" }).click();
+  await expect(line("Summer 1")).toHaveCount(2);
+  await head("In progress").click();
+  await expect(head("Done")).toBeVisible();
+  await expect(cut).toHaveCount(3);
+  await head("Done").click();
+  await head("Done").click();
+  await expect(head("In progress")).toBeVisible();
+  await expect(cut).toHaveCount(3);
+  expect(await accessibilityViolations(reader)).toEqual([]);
   await someone.close();
 });
 
