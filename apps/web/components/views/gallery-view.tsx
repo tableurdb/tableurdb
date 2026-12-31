@@ -14,14 +14,15 @@ import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
 import { CardOpener } from "./card-opener";
 import {
+  cardColumns,
   CardFields,
   CardFieldsPicker,
-  cardColumns,
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
+  ViewChoices,
   type ViewProps,
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
@@ -137,9 +138,6 @@ export function GalleryView(props: ViewProps) {
   const exclude = cover ? [cover] : [];
   const fields = cardColumns(props.config, props.columns, exclude);
   const cardFields = props.config.cardFields;
-  const titleChoices = props.columns.filter(
-    (column) => column.fieldType !== "attachment",
-  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const [lanes, setLanes] = useState(1);
   useEffect(() => {
@@ -240,14 +238,11 @@ export function GalleryView(props: ViewProps) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">
         <ViewChoices>
-          <ColumnPicker
+          <TitlePicker
             label={t`Card title`}
             value={titleName}
-            columns={titleChoices}
-            allowNone
-            // Unset, a card is named by the row's primary field.
-            noneLabel={t`Primary field`}
-            onChange={(value) => props.onPatch({ titleColumn: value })}
+            columns={props.columns}
+            onPatch={props.onPatch}
           />
           {attachments.length > 0 ? (
             <ColumnPicker

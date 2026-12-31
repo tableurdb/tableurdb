@@ -125,7 +125,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   collapsedStacks: msg`Folded columns`,
   coverColumn: msg`Cover`,
   coverFit: msg`Fit`,
-  titleColumn: msg`Card title`,
+  titleColumn: msg`Title`,
   cardFields: msg`Fields of the card`,
   startColumn: msg`Start`,
   endColumn: msg`End`,

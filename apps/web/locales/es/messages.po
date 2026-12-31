@@ -5753,7 +5753,6 @@ msgstr "¿No puede usar su llave de acceso? Use un código de recuperación"
 msgid "Card fields"
 msgstr "Campos de la tarjeta"
 
-#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 #: components/views/kanban-view.tsx
 msgid "Card title"
@@ -7664,6 +7663,7 @@ msgstr "Las bases, las tablas, los campos, las vistas y los paneles eliminados e
 #: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/values-editor.tsx
+#: components/views/view-common.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Campo eliminado"
@@ -15605,9 +15605,7 @@ msgstr "Precio"
 
 #: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
-#: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
-#: components/views/list-view.tsx
+#: components/views/view-common.tsx
 msgid "Primary field"
 msgstr "Campo principal"
 
@@ -17154,7 +17152,10 @@ msgstr "Plantillas de fila de una tabla"
 msgid "Row templates…"
 msgstr "Plantillas de fila…"
 
+#: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/map-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Row title"
 msgstr "Título de la fila"
 

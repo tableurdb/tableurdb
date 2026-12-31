@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A calendar, a timeline and a map name their rows by the field you choose.** "Row
+  title", in the bar of the view, as a list has it: until then they took the primary
+  field, unless the setting was sent by the API. A calendar's address names its events
+  the same way.
+
 ### Changed
 
 - **Answers to public forms have a limit of their own:** 60 a minute from one address,

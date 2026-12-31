@@ -2201,7 +2201,12 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await send(page, "rows.insertMany", {
     tableId,
     rows: [
-      { name: "Harvest", start: "2026-11-16", due: "2026-11-27" },
+      {
+        name: "Harvest",
+        notes: "Hillside",
+        start: "2026-11-16",
+        due: "2026-11-27",
+      },
       { name: "Pruning" },
       { name: "Tasting", due: "2026-11-20" },
       { name: "Racking" },
@@ -2225,6 +2230,25 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(waiting("Harvest")).toHaveCount(0);
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A row goes by the field chosen to name it, wherever its view lists it.
+  const title = page.getByRole("combobox", { name: "Row title" });
+  await title.selectOption("notes");
+  await expect(day(16).getByRole("button", { name: "Hillside" })).toBeVisible();
+  await expect(waiting("Pruning")).toHaveCount(0);
+  // Hidden from the view, that field is still the one the picker says.
+  const hide = async (shown: boolean) => {
+    await page.getByRole("button", { name: /^(Fields|\d+ hidden)/ }).click();
+    await page.getByRole("checkbox", { name: "Notes" }).setChecked(shown);
+    await page.keyboard.press("Escape");
+  };
+  await hide(false);
+  await expect(title.locator("option:checked")).toHaveText("Notes");
+  await title.selectOption({ label: "Primary field" });
+  await expect(title.getByRole("option", { name: "Notes" })).toHaveCount(0);
+  await hide(true);
+  await expect(day(16).getByRole("button", { name: "Harvest" })).toBeVisible();
+  await expect(waiting("Pruning")).toBeVisible();
 
   // Dropped on a day, the row is on it and has left the list.
   await carry(page, waiting("Pruning"), day(10), { x: 30, y: 60 });
@@ -2290,6 +2314,9 @@ test("the rows without a date are listed, and dropped on a day", async ({
   // At the head of its line, then by its bar.
   const bar = (name: string) =>
     page.getByRole("button", { name, exact: true }).nth(1);
+  await title.selectOption("notes");
+  await expect(bar("Hillside")).toBeVisible();
+  await title.selectOption({ label: "Primary field" });
   const harvest = await bar("Harvest").boundingBox();
   const from = await waiting("Pruning").boundingBox();
   if (!harvest || !from) throw new Error("no bar, or nothing to carry");

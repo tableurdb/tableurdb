@@ -16,12 +16,13 @@ import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
   ColumnPicker,
-  ViewChoices,
+  TitlePicker,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
-  ViewSetupPrompt,
+  ViewChoices,
   type ViewProps,
+  ViewSetupPrompt,
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 import { CalendarFeedButton } from "./calendar-feed";
@@ -682,6 +683,12 @@ export function CalendarView(
               onChange={(value) => props.onPatch({ endColumn: value })}
             />
           ) : null}
+          <TitlePicker
+            label={t`Row title`}
+            value={titleColumn}
+            columns={props.columns}
+            onPatch={props.onPatch}
+          />
         </ViewChoices>
         {props.total > props.rows.length ? (
           // The page read does not hold every row of these days: each says

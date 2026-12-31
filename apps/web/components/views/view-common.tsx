@@ -186,17 +186,26 @@ export function ColumnPicker({
   noneLabel?: string;
 }) {
   const { t } = useLingui();
+  const { table } = useTable();
+  // One the view still names and cannot take: shown as the first choice, it
+  // could not be changed for that one.
+  const kept =
+    value && !columns.some((column) => column.name === value)
+      ? (table.columns.find((column) => column.name === value)?.label ??
+        t`Deleted field`)
+      : null;
   return (
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       {label}
       <Select
-        className="h-7 w-44 text-xs"
+        className="h-7 w-40 text-xs"
         value={value ?? ""}
         onChange={(event) => onChange(event.target.value || null)}
       >
         {allowNone || !value ? (
           <option value="">{noneLabel ?? t`None`}</option>
         ) : null}
+        {kept === null ? null : <option value={value}>{kept}</option>}
         {columns.map((column) => (
           <option key={column.name} value={column.name}>
             {column.label}
@@ -204,6 +213,31 @@ export function ColumnPicker({
         ))}
       </Select>
     </label>
+  );
+}
+
+/** The field a view's rows go by: left unset, the primary one. */
+export function TitlePicker({
+  label,
+  value,
+  columns,
+  onPatch,
+}: {
+  label: string;
+  value: string | undefined;
+  columns: readonly CatalogColumn[];
+  onPatch: (patch: { titleColumn: string | null }) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <ColumnPicker
+      label={label}
+      value={value}
+      columns={columns.filter((column) => column.fieldType !== "attachment")}
+      allowNone
+      noneLabel={t`Primary field`}
+      onChange={(titleColumn) => onPatch({ titleColumn })}
+    />
   );
 }
 
