@@ -14,11 +14,15 @@ import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { useRows } from "../grid/use-rows";
-import { calendarPeriod, calendarScale } from "../views/calendar-period";
+import {
+  calendarPeriod,
+  calendarScale,
+  showsWeekends,
+} from "../views/calendar-period";
 import { placeColumns, placeFilter } from "../views/map-places";
 import { timelinePeriod, timelineScale } from "../views/timeline-period";
 import { useToday } from "../views/use-clock";
-import { countsAcross, thisMonth } from "../views/view-days";
+import { countOnWeekends, countsAcross, thisMonth } from "../views/view-days";
 import { dayField } from "./field-roles";
 import { readKey } from "./view-patch";
 import {
@@ -213,17 +217,15 @@ export function useViewRows(input: {
     }),
     enabled: countedBy !== undefined,
   });
-  const counts = useMemo(
-    () =>
-      countedBy && dayCounts.data
-        ? countsAcross(
-            dayCounts.data.groups,
-            calendarEnd !== undefined,
-            calendarShown.drawn,
-          )
-        : undefined,
-    [countedBy, calendarEnd, calendarShown, dayCounts.data],
-  );
+  const { counts, weekendCount } = useMemo(() => {
+    if (!countedBy || !dayCounts.data) return {};
+    const { groups } = dayCounts.data;
+    const across = [calendarEnd !== undefined, calendarShown.drawn] as const;
+    return {
+      counts: countsAcross(groups, ...across),
+      weekendCount: countOnWeekends(groups, ...across),
+    };
+  }, [countedBy, calendarEnd, calendarShown, dayCounts.data]);
   // The counts are a figure of the table: read again once its rows have
   // changed, or a day went on counting a row that had left it.
   const countAgain = dayCounts.refetch;
@@ -247,9 +249,11 @@ export function useViewRows(input: {
           : undefined,
     [calendarField, calendarShown, timelineField, timelineFocus, timelineAt],
   );
+  const weekends =
+    !calendarField || showsWeekends(calendarAt, config.hideWeekends);
   const newRowValues = useCallback(
-    () => prefillForDays(placedBy, shownDays, new Date(), pickedDay),
-    [placedBy, shownDays, pickedDay],
+    () => prefillForDays(placedBy, shownDays, new Date(), pickedDay, weekends),
+    [placedBy, shownDays, pickedDay, weekends],
   );
   const onCalendarFocus = useCallback(
     (day: string | undefined) => {
@@ -339,6 +343,7 @@ export function useViewRows(input: {
       readView: rows.readAgain,
     },
     counts,
+    weekendCount,
     /** The days' counts could not be read: a day then counts only the rows drawn. */
     dayCountsFailed: countedBy !== undefined && dayCounts.isError,
     dayCountsError: dayCounts.error,

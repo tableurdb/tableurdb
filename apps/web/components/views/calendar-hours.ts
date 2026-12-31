@@ -6,6 +6,7 @@ import {
   daysBetween,
   daysOf,
   minuteOf,
+  type DatedRow,
   type DayField,
   type DayKept,
 } from "./view-days";
@@ -26,8 +27,6 @@ const LEAST_DRAWN = 30;
 
 /** A row carried along the hours stops at each quarter: in minutes. */
 export const DROP_STEP = 15;
-
-type DatedRow = Readonly<Record<string, unknown>>;
 
 /** The instant of a day's minute, as a field that keeps a time takes it. */
 export function instantAt(day: string, minute: number, kept: DayKept): string {
@@ -217,6 +216,36 @@ export function landingMinute(down: number, had?: number): number {
     Math.round(minute / DROP_STEP) * DROP_STEP,
     WHOLE_DAY - DROP_STEP,
   );
+}
+
+/**
+ * The quarter of an hour `down` pixels from a day's midnight: the nearest,
+ * the one before or the one after, never outside its day.
+ */
+export function quarterAt(
+  day: string,
+  down: number,
+  kept: DayKept,
+  to: "near" | "down" | "up" = "near",
+): string {
+  const round = { near: Math.round, down: Math.floor, up: Math.ceil }[to];
+  const minute = Math.min(
+    Math.max(round(((down / HOUR_HEIGHT) * 60) / DROP_STEP) * DROP_STEP, 0),
+    WHOLE_DAY,
+  );
+  return minute === WHOLE_DAY
+    ? instantAt(addDays(day, 1), 0, kept)
+    : instantAt(day, minute, kept);
+}
+
+/**
+ * An end drawn along the hours, a quarter after its start at least: the page
+ * draws an hour that the night the clocks go forward does not have.
+ */
+export function endPast(starts: string, ends: string): string {
+  return new Date(
+    Math.max(Date.parse(ends), Date.parse(starts) + DROP_STEP * 60_000),
+  ).toISOString();
 }
 
 /** The half-hour a day was pressed on, for the row added there. */

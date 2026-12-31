@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   cn,
   Popover,
   PopoverContent,
@@ -141,16 +142,72 @@ export function ScalePicker({
   );
 }
 
+/**
+ * Whether weekends are drawn. Left out, the rows on them alone are counted
+ * beside the period: a press shows them again.
+ */
+export function WeekendsChoice({
+  hidden,
+  onHidden,
+}: {
+  hidden: boolean;
+  onHidden: (hidden: boolean) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Checkbox
+        checked={hidden}
+        onChange={(event) => onHidden(event.target.checked)}
+      />
+      {t`Hide weekends`}
+    </label>
+  );
+}
+
+/** How many rows are on weekends left out, and the way to them. */
+export function OnWeekends({
+  rows,
+  atLeast,
+  onShow,
+}: {
+  rows: number;
+  /** They are those of a page that does not hold every row of the period. */
+  atLeast: boolean;
+  onShow: () => void;
+}) {
+  if (rows <= 0) return null;
+  return (
+    <Button size="xs" variant="ghost" onClick={onShow}>
+      {atLeast
+        ? plural(rows, {
+            one: "At least # row on a hidden weekend",
+            other: "At least # rows on hidden weekends",
+          })
+        : plural(rows, {
+            one: "# row on a hidden weekend",
+            other: "# rows on hidden weekends",
+          })}
+    </Button>
+  );
+}
+
 /** The days of a week over the month's page, from its first. */
-export function Weekdays() {
+export function Weekdays({ weekends }: { weekends: boolean }) {
   const { locale } = useLocale();
   const weekdays = weekdayNames(
     intlLocale(locale),
     useNarrowScreen(),
     useWeekStart(),
+    weekends,
   );
   return (
-    <div className="grid grid-cols-7 border-b border-l border-b-strong-border border-l-rule bg-head text-xs text-muted-foreground">
+    <div
+      className={cn(
+        "grid border-b border-l border-b-strong-border border-l-rule bg-head text-xs text-muted-foreground",
+        weekends ? "grid-cols-7" : "grid-cols-5",
+      )}
+    >
       {weekdays.map(({ whole, shown }) => (
         <div
           key={whole}
@@ -269,13 +326,13 @@ export function DayCount({ total }: { total: number }) {
   );
 }
 
-/** How far an arrow key moves the chosen day, on a month's page. */
-const MONTH_KEYS: Record<string, number> = {
+/** How far an arrow key moves the chosen day, on a page of whole weeks. */
+const monthKeys = (weekends: boolean): Record<string, number> => ({
   ArrowLeft: -1,
   ArrowRight: 1,
-  ArrowUp: -7,
-  ArrowDown: 7,
-};
+  ArrowUp: weekends ? -7 : -5,
+  ArrowDown: weekends ? 7 : 5,
+});
 
 /** Along a week drawn by its hours, which the other two arrows scroll. */
 export const WEEK_KEYS: Record<string, number> = {
@@ -361,6 +418,7 @@ export function DayCell({
   today,
   picked,
   tabStop,
+  weekends,
   short,
   lit,
   onPick,
@@ -372,6 +430,8 @@ export function DayCell({
   inMonth: boolean;
   /** The day chosen: for "Add a row", or to list its rows on a phone. */
   picked: boolean;
+  /** Its page draws weekends: a week is of seven days, or of five. */
+  weekends: boolean;
   /** A phone's day: its rows are counted, and listed under the month. */
   short?: boolean | undefined;
   /** Something carried is over it. */
@@ -385,7 +445,7 @@ export function DayCell({
       {...cell}
       {...dayStop(
         { day, name, today, tabStop, onPick, onStep, onEnter },
-        MONTH_KEYS,
+        monthKeys(weekends),
       )}
       className={cn(
         // A day is a square of the sheet, ruled as the grid is; a day of
@@ -394,8 +454,8 @@ export function DayCell({
         short ? "min-h-12" : "min-h-28",
         isWeekend(day) && "bg-muted/35",
         !inMonth && "bg-head text-muted-foreground",
-        lit && "bg-selection",
         picked && "bg-selection/40",
+        lit && "bg-selection",
       )}
     >
       <span className={cn("self-end", dayMark(today))}>
@@ -415,12 +475,14 @@ export function DayCell({
 export function MonthPage({
   ref,
   busy,
+  weekends,
   short,
   children,
 }: {
   ref: Ref<HTMLDivElement>;
   /** Its rows are being read. */
   busy: boolean;
+  weekends: boolean;
   short: boolean;
   children: ReactNode;
 }) {
@@ -429,7 +491,8 @@ export function MonthPage({
       ref={ref}
       aria-busy={busy}
       className={cn(
-        "grid auto-rows-[minmax(min-content,auto)] grid-cols-7 overflow-y-auto border-l border-rule",
+        "grid auto-rows-[minmax(min-content,auto)] overflow-y-auto border-l border-rule",
+        weekends ? "grid-cols-7" : "grid-cols-5",
         short ? "max-h-[50%] shrink-0" : "min-h-0 flex-1",
       )}
     >

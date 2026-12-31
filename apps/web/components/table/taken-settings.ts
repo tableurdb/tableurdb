@@ -49,6 +49,7 @@ const PART_OF: Record<Setting, SettingPart | null> = {
   colorColumn: "layout",
   timelineScale: "layout",
   calendarScale: "layout",
+  hideWeekends: "layout",
   placeColumn: "layout",
   latitudeColumn: "layout",
   longitudeColumn: "layout",

@@ -27,7 +27,7 @@ export const READER_DAY: DayKept = { withTime: true };
 export type DayField = DayKept & { name: string };
 
 /** A row as these views read it: its dates, under its fields' names. */
-type DatedRow = Readonly<Record<string, unknown>>;
+export type DatedRow = Readonly<Record<string, unknown>>;
 
 /** A date's day where the reader is, as a date field keeps it. */
 export function isoDay(date: Date): string {
@@ -116,6 +116,16 @@ function endsWithItsDay(row: DatedRow, start: DayField, end: DayField) {
   );
 }
 
+/**
+ * The last of a row's days that a calendar draws: where it leaves weekends out,
+ * the one before the weekend the row ends on.
+ */
+export function lastDrawn({ from, to }: ShownDays, weekends: boolean): string {
+  let day = to;
+  while (!weekends && day > from && isWeekend(day)) day = addDays(day, -1);
+  return day;
+}
+
 /** The minute of its day that a field's cell shows for an instant. */
 export function minuteOf(value: string, kept: DayKept): number {
   const at = parseAbsolute(value, kept.zone ?? getLocalTimeZone());
@@ -184,17 +194,27 @@ export function thisMonth(): Date {
 /**
  * The day a row added to a view takes so that the view shows it: a day
  * the person has chosen when it is still among the days shown, otherwise
- * today when the days shown hold it, their first day otherwise.
+ * today when the days shown hold it, their first day otherwise. Where the
+ * view leaves weekends out, the Monday after one, or the Friday before when
+ * the days shown end on it.
  */
 export function dayToAdd(
   shown: ShownDays,
   today: string,
   preferred?: string | null,
+  weekends = true,
 ): string {
-  if (preferred && preferred >= shown.from && preferred <= shown.to) {
-    return preferred;
-  }
-  return today >= shown.from && today <= shown.to ? today : shown.from;
+  const within = (day: string) => day >= shown.from && day <= shown.to;
+  const day =
+    preferred && within(preferred)
+      ? preferred
+      : within(today)
+        ? today
+        : shown.from;
+  if (weekends || !isWeekend(day)) return day;
+  const sunday = dayDate(day).getDay() === 0;
+  const monday = addDays(day, sunday ? 1 : 2);
+  return within(monday) ? monday : addDays(day, sunday ? -2 : -1);
 }
 
 /**
@@ -259,6 +279,38 @@ export function inDayOrder<Row extends DatedRow>(
   return [...several, ...others].map((item) => item.row);
 }
 
+/** Rows as a read groups them: by the day they start, then by the day they end. */
+type DayGroups = readonly {
+  keys: readonly unknown[];
+  depth: number;
+  count: number;
+}[];
+
+const laterOf = (day: string, other: string) =>
+  day.localeCompare(other) > 0 ? day : other;
+const earlierOf = (day: string, other: string) =>
+  day.localeCompare(other) > 0 ? other : day;
+
+/** The days shown that each group's rows cover: none where `to` comes first. */
+function coveredDays(
+  groups: DayGroups,
+  withEnd: boolean,
+  shown: ShownDays,
+): Array<ShownDays & { count: number }> {
+  return groups.flatMap(({ keys, depth, count }) => {
+    const [from, end] = keys;
+    if (depth !== (withEnd ? 2 : 1) || typeof from !== "string") return [];
+    const to = withEnd && typeof end === "string" && end > from ? end : from;
+    return [
+      {
+        from: laterOf(from, shown.from),
+        to: earlierOf(to, shown.to),
+        count,
+      },
+    ];
+  });
+}
+
 /**
  * How many rows each day shown holds, from a read grouped by the day a
  * row starts and, when the view names an end, by the day it ends: a row
@@ -267,26 +319,37 @@ export function inDayOrder<Row extends DatedRow>(
  * rows it draws.
  */
 export function countsAcross(
-  groups: readonly { keys: readonly unknown[]; depth: number; count: number }[],
+  groups: DayGroups,
   withEnd: boolean,
   shown: ShownDays,
 ): Map<string, number> | undefined {
   if (groups.length >= MAX_GROUPS) return undefined;
   const counts = new Map<string, number>();
-  for (const group of groups) {
-    if (group.depth !== (withEnd ? 2 : 1)) continue;
-    const from = group.keys[0];
-    if (typeof from !== "string") continue;
-    const end = withEnd ? group.keys[1] : null;
-    const to = typeof end === "string" && end > from ? end : from;
-    const last = to < shown.to ? to : shown.to;
-    let day = from > shown.from ? from : shown.from;
-    while (day <= last) {
-      counts.set(day, (counts.get(day) ?? 0) + group.count);
-      day = addDays(day, 1);
+  for (const { from, to, count } of coveredDays(groups, withEnd, shown)) {
+    for (let day = from; day <= to; day = addDays(day, 1)) {
+      counts.set(day, (counts.get(day) ?? 0) + count);
     }
   }
   return counts;
+}
+
+/**
+ * How many of those rows are on weekends alone, which a calendar may leave
+ * out; undefined as above.
+ */
+export function countOnWeekends(
+  groups: DayGroups,
+  withEnd: boolean,
+  shown: ShownDays,
+): number | undefined {
+  if (groups.length >= MAX_GROUPS) return undefined;
+  let rows = 0;
+  for (const { from, to, count } of coveredDays(groups, withEnd, shown)) {
+    let day = from;
+    while (day <= to && isWeekend(day)) day = addDays(day, 1);
+    if (from <= to && day > to) rows += count;
+  }
+  return rows;
 }
 
 /**
@@ -299,14 +362,18 @@ export function weekdayNames(
   intl: string,
   narrow: boolean,
   weekStart: WeekStart,
+  weekends = true,
 ): Array<{ shown: string; whole: string }> {
   const shown = new Intl.DateTimeFormat(intl, {
     weekday: narrow ? "narrow" : "short",
   });
   const whole = new Intl.DateTimeFormat(intl, { weekday: "long" });
-  return Array.from({ length: 7 }, (_, index) => {
-    // The first of January 2024 is a Monday.
-    const day = new Date(2024, 0, 1 - daysIntoWeek(1, weekStart) + index);
-    return { shown: shown.format(day), whole: whole.format(day) };
-  });
+  // The first of January 2024 is a Monday.
+  const first = isoDay(new Date(2024, 0, 1 - daysIntoWeek(1, weekStart)));
+  return Array.from({ length: 7 }, (_, index) => addDays(first, index))
+    .filter((day) => weekends || !isWeekend(day))
+    .map((day) => ({
+      shown: shown.format(dayDate(day)),
+      whole: whole.format(dayDate(day)),
+    }));
 }

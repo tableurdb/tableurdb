@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RowItem } from "../../lib/types";
 import {
   addDays,
+  countOnWeekends,
   countsAcross,
   dayOf,
   daysBetween,
@@ -10,6 +11,7 @@ import {
   dayValue,
   inDayOrder,
   isoDay,
+  lastDrawn,
   partOn,
   rowsByDay,
   todayOf,
@@ -85,6 +87,21 @@ describe("a field that keeps its own zone", () => {
 });
 
 describe("dayToAdd", () => {
+  it("is no day of a weekend left out, and stays among those shown", () => {
+    const july = { from: "2026-07-01", to: "2026-07-31" };
+    // A Saturday, then a Sunday: the Monday after.
+    expect(dayToAdd(july, "2026-07-18", null, false)).toBe("2026-07-20");
+    expect(dayToAdd(july, "2026-07-19", null, false)).toBe("2026-07-20");
+    expect(dayToAdd(july, "2026-07-15", "2026-07-19", false)).toBe(
+      "2026-07-20",
+    );
+    expect(dayToAdd(july, "2026-07-19", null)).toBe("2026-07-19");
+    // A month that ends on a weekend: the Friday before.
+    const may = { from: "2026-05-01", to: "2026-05-31" };
+    expect(dayToAdd(may, "2026-05-31", null, false)).toBe("2026-05-29");
+    expect(dayToAdd(may, "2026-05-30", null, false)).toBe("2026-05-29");
+  });
+
   const march = { from: "2026-03-01", to: "2026-03-31" };
 
   it("is today when the days shown hold it, their first and last included", () => {
@@ -251,6 +268,18 @@ describe("daysOf", () => {
     expect(
       daysOf(event("undated", null, "2026-03-06"), starts, ends),
     ).toBeNull();
+  });
+});
+
+describe("lastDrawn", () => {
+  it("is a row's last day, or the one before the weekend left out it ends on", () => {
+    // From a Thursday.
+    const until = (to: string, weekends = false) =>
+      lastDrawn({ from: "2026-07-16", to }, weekends);
+    expect(until("2026-07-18", true)).toBe("2026-07-18");
+    expect(until("2026-07-18")).toBe("2026-07-17");
+    expect(until("2026-07-19")).toBe("2026-07-17");
+    expect(until("2026-07-20")).toBe("2026-07-20");
   });
 });
 
@@ -444,6 +473,33 @@ describe("countsAcross", () => {
   });
 });
 
+describe("countOnWeekends", () => {
+  // From a Wednesday to the Tuesday after.
+  const shown = { from: "2026-07-15", to: "2026-07-21" };
+
+  it("counts the rows whose days shown are all of a weekend", () => {
+    const groups = [
+      // A day's own line, which holds the pairs under it.
+      { keys: ["2026-07-18", null], depth: 1, count: 9 },
+      { keys: ["2026-07-18", null], depth: 2, count: 3 },
+      { keys: ["2026-07-18", "2026-07-19"], depth: 2, count: 2 },
+      { keys: ["2026-07-19", "2026-07-20"], depth: 2, count: 4 },
+      { keys: ["2026-07-17", "2026-07-18"], depth: 2, count: 5 },
+      { keys: ["2026-07-16", null], depth: 2, count: 6 },
+      { keys: ["2026-07-11", null], depth: 2, count: 7 },
+      { keys: [null, "2026-07-18"], depth: 2, count: 8 },
+    ];
+    expect(countOnWeekends(groups, true, shown)).toBe(5);
+    expect(countOnWeekends(groups, false, shown)).toBe(9);
+  });
+
+  it("gives no count when the read gave as many groups as it may", () => {
+    const group = { keys: ["2026-07-18"], depth: 1, count: 1 };
+    const full = Array.from({ length: MAX_GROUPS }, () => group);
+    expect(countOnWeekends(full, false, shown)).toBeUndefined();
+  });
+});
+
 describe("partOn", () => {
   const days = { from: "2026-11-05", to: "2026-11-07" };
 
@@ -461,6 +517,16 @@ describe("partOn", () => {
 });
 
 describe("weekdayNames", () => {
+  it("names five days without weekends", () => {
+    for (const weekStart of ["monday", "sunday", "saturday"] as const) {
+      expect(
+        weekdayNames("en-GB", false, weekStart, false).map(
+          ({ whole }) => whole,
+        ),
+      ).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
+    }
+  });
+
   it("names a phone's columns by one letter, read out whole", () => {
     // Portuguese writes its short names whole: too wide for a phone's day.
     expect(weekdayNames("pt-PT", false, "monday")[0]?.shown).toBe("segunda");

@@ -5,7 +5,14 @@ import {
   type WeekStart,
 } from "@tableurdb/core";
 import type { ViewConfig } from "../../lib/types";
-import { addDays, dayDate, daysBetween, isoDay } from "./view-days";
+import {
+  addDays,
+  dayDate,
+  daysBetween,
+  isoDay,
+  isWeekend,
+  type DatedRow,
+} from "./view-days";
 
 /** What a calendar shows at once: a month, a week, or a day. */
 export type CalendarScale = NonNullable<ViewConfig["calendarScale"]>;
@@ -84,12 +91,32 @@ export function openedOn(
     : day;
 }
 
-/** Every day from the first shown to the last. */
-export function daysShown(shown: ShownDays): string[] {
+/** Whether weekends are drawn: a day alone is, whichever it is. */
+export function showsWeekends(
+  scale: CalendarScale,
+  hidden: boolean | undefined,
+): boolean {
+  return scale === "day" || hidden !== true;
+}
+
+/** Every day from the first shown to the last, weekends left out or not. */
+export function daysShown(shown: ShownDays, weekends = true): string[] {
   return Array.from(
     { length: daysBetween(shown.from, shown.to) + 1 },
     (_, index) => addDays(shown.from, index),
-  );
+  ).filter((day) => weekends || !isWeekend(day));
+}
+
+/** How many rows are on days that are not drawn, and on none that is. */
+export function rowsUndrawn(
+  byDay: ReadonlyMap<string, readonly DatedRow[]>,
+  days: readonly string[],
+): number {
+  const idsOf = (rows: readonly DatedRow[] | undefined) =>
+    (rows ?? []).map(({ id }) => id);
+  const drawn = new Set(days.flatMap((day) => idsOf(byDay.get(day))));
+  const all = new Set([...byDay.values()].flatMap(idsOf));
+  return all.size - drawn.size;
 }
 
 /** Whether a day is one of those shown. */

@@ -2,7 +2,7 @@ import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
 import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { type PointerEvent, useRef, useState } from "react";
 import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -12,7 +12,7 @@ import type { RowsQuery } from "../grid/use-rows";
 import { LoadFailed } from "../shell/load-failed";
 import { grants, type RowItem } from "../../lib/types";
 import { dayField, writtenDate } from "../table/field-roles";
-import { cellLets } from "../table/cell-lets";
+import { cellLets, fieldTakesChanges } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
   ColumnPicker,
@@ -28,6 +28,15 @@ import { useLingui } from "@lingui/react/macro";
 import { CalendarFeedButton } from "./calendar-feed";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
+import { tracedDates } from "./calendar-trace";
+import {
+  type Along,
+  type PagePoint,
+  pagePoint,
+  pressedFree,
+  usePageDrag,
+  usePressedTwice,
+} from "./page-drag";
 import { StretchEdge, useStretch } from "./stretch-edge";
 import {
   dayHours,
@@ -49,10 +58,12 @@ import {
   MonthPage,
   MoreOfDay,
   NAMED_ON_DAY,
+  OnWeekends,
   PeriodSteps,
   ScalePicker,
   stepToDay,
   Weekdays,
+  WeekendsChoice,
   type DayStop,
 } from "./calendar-parts";
 import {
@@ -61,6 +72,8 @@ import {
   daysShown,
   holdsDay,
   openedOn,
+  rowsUndrawn,
+  showsWeekends,
   type CalendarScale,
 } from "./calendar-period";
 import {
@@ -70,6 +83,7 @@ import {
   HoursPage,
   hoursSaid,
   LandingLine,
+  NewRowHours,
   NowLine,
 } from "./hours-page";
 import { withPlaced } from "./undated-rows-model";
@@ -85,10 +99,12 @@ import {
   dayToAdd,
   dayValue,
   inDayOrder,
+  lastDrawn,
   minuteOf,
   partOn,
   rowsByDay,
   undrawnOnDay,
+  type DatedRow,
   type DayPart,
 } from "./view-days";
 
@@ -321,21 +337,43 @@ function ChosenRows(props: {
   );
 }
 
+/** Whether a double click is of the day it falls on, by both its clicks. */
+type PressedTwice = ReturnType<typeof usePressedTwice>;
+
+/** A day was pressed where it is free: a row may be drawn from there. */
+type OnTrace = (event: PointerEvent<HTMLElement>, along: Along) => void;
+
 /** An event was dropped on a day: row `rowId`, taken on `from`. */
 type OnMove = (rowId: string, day: string, from: string | undefined) => void;
+
+/** A row is drawn from where a mouse or a pen presses a free day. */
+function drawsFrom(onTrace: OnTrace | undefined, along: Along) {
+  return (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    if (pressedFree(event)) onTrace?.(event, along);
+  };
+}
 
 /** A day of the month's page: it takes the rows carried to it. */
 function Day({
   onCreate,
+  pressedTwice,
+  onTrace,
   onMove,
+  traced,
   children,
   ...cell
 }: Omit<DayStop, "onEnter"> & {
   inMonth: boolean;
   /** The day chosen for "Add a row" from the toolbar. */
   picked: boolean;
+  weekends: boolean;
   children: React.ReactNode;
   onCreate?: (() => void) | undefined;
+  pressedTwice: PressedTwice;
+  onTrace?: OnTrace | undefined;
+  /** The row being drawn takes this day. */
+  traced: boolean;
   onMove: OnMove;
   /** A phone's day: its rows are counted, and listed under the month. */
   short?: boolean;
@@ -348,10 +386,13 @@ function Day({
     <DayCell
       {...dropProps}
       {...cell}
+      onDoubleClick={(event) => {
+        if (pressedTwice(event)) onCreate?.();
+      }}
+      onPointerDown={drawsFrom(onTrace, "days")}
       ref={ref}
-      lit={isDropTarget}
+      lit={isDropTarget || traced}
       onEnter={onCreate}
-      onDoubleClick={onCreate}
     >
       {children}
     </DayCell>
@@ -365,6 +406,9 @@ function Day({
 function HoursColumn({
   onCreate,
   onCreateAt,
+  pressedTwice,
+  onTrace,
+  traced,
   onMove,
   onMoveTo,
   landsAt,
@@ -376,6 +420,10 @@ function HoursColumn({
 > & {
   onCreate?: (() => void) | undefined;
   onCreateAt?: ((minute: number) => void) | undefined;
+  pressedTwice: PressedTwice;
+  onTrace?: OnTrace | undefined;
+  /** The row being drawn stands over this day's hours. */
+  traced: boolean;
   onMove: OnMove;
   /**
    * An event was dropped `down` pixels from midnight; `from` is the day it was
@@ -408,16 +456,23 @@ function HoursColumn({
     <HoursDay
       {...day}
       onEnter={onCreate}
-      lit={top.isDropTarget}
-      top={{ ...top.dropProps, ref: topRef, onDoubleClick: onCreate }}
+      lit={top.isDropTarget || traced}
+      top={{
+        ...top.dropProps,
+        onDoubleClick: (event) => {
+          if (pressedTwice(event)) onCreate?.();
+        },
+        onPointerDown: drawsFrom(onTrace, "days"),
+        ref: topRef,
+      }}
       hours={
         hours
           ? {
               ...along.dropProps,
               ref: hoursRef,
+              onPointerDown: drawsFrom(onTrace, "hours"),
               onDoubleClick: (event) => {
-                // On an event, both clicks were its own.
-                if ((event.target as Element).closest("button")) return;
+                if (!pressedTwice(event)) return;
                 const { top } = event.currentTarget.getBoundingClientRect();
                 onCreateAt?.(pressedMinute(event.clientY - top));
               },
@@ -446,6 +501,8 @@ export function CalendarView(
     onPickDay: (day: string) => void;
     /** The view, for its private iCal feed. */
     viewId?: string;
+    /** The rows on weekends alone, counted by the database as `counts` are. */
+    weekendCount?: number | undefined;
     /** The days' counts could not be read: a day then counts the rows drawn. */
     countsFailed?: boolean;
     countsError?: unknown;
@@ -494,6 +551,24 @@ export function CalendarView(
       void table.updateCells([{ rowId: row.id, values, seen }]);
     },
   });
+  const createWith = async (values: Record<string, string>) => {
+    const id = await props.onCreate(values);
+    if (id) table.openRecord(id);
+  };
+  const tracedOn = (
+    what: { from: PagePoint; along: Along },
+    to: PagePoint | null,
+  ) =>
+    to && placing && endDay
+      ? tracedDates({ ...what, to, start: placing, end: endDay })
+      : null;
+  const pressedTwice = usePressedTwice();
+  // Drawn on free days or down free hours, a row is added with both dates.
+  const trace = usePageDrag<{ from: PagePoint; along: Along }>((what, at) => {
+    const values = tracedOn(what, at);
+    if (values) void createWith(values);
+    return values !== null;
+  });
   if (!start || !placing) {
     // A date is there, kept in TableurDB beside a client's rows: it
     // cannot choose the rows of a month, and another one would not either.
@@ -529,7 +604,11 @@ export function CalendarView(
     endMoves &&
     cellLets(row, end, table.states);
   const addable = props.canAdd && writtenDate(start) !== undefined;
-  const days = daysShown(period.drawn);
+  const hidden = props.config.hideWeekends === true;
+  const weekends = showsWeekends(scale, hidden);
+  const days = daysShown(period.drawn, weekends);
+  const hideWeekends = (hide: boolean) =>
+    props.onPatch({ hideWeekends: hide ? true : null });
   // A row without a date takes the day it is dropped on, and its start alone
   // is written: an end it already has stays.
   const datable = (row: RowItem) =>
@@ -551,17 +630,17 @@ export function CalendarView(
     partOn(daysOf(row, startDay, endDay), day);
   const todayKey = props.today;
   // The day "Add a row" would take is where the keyboard enters the page.
-  const tabStop = dayToAdd(period.own, todayKey, props.pickedDay);
+  const tabStop = dayToAdd(period.own, todayKey, props.pickedDay, weekends);
   function stepDay(index: number, by: number) {
     const key = stepToDay(pageRef.current, days, period.own, index, by);
     if (key) props.onPickDay(key);
   }
   /** Another scale opens on the day chosen, on today or on the first shown. */
   function onScale(next: CalendarScale) {
-    const picked = props.pickedDay === tabStop;
+    const from = dayToAdd(period.own, todayKey, props.pickedDay);
     props.onPatch({ calendarScale: next });
-    props.onFocus(openedOn(tabStop, next, todayKey, weekStart));
-    if (picked) props.onPickDay(tabStop);
+    props.onFocus(openedOn(from, next, todayKey, weekStart));
+    if (props.pickedDay === from) props.onPickDay(from);
   }
   function move(rowId: string, day: string, from: string | undefined) {
     const row = props.rows.find((item) => item.id === rowId);
@@ -614,16 +693,33 @@ export function CalendarView(
   }
   const intl = intlLocale(locale);
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full" });
-  const createWith = (value: string) =>
-    void props
-      .onCreate({ [start.name]: value })
-      .then((id) => id && table.openRecord(id));
   const createOn = (day: string) =>
-    addable ? () => createWith(dayValue(day, startDay, null)) : undefined;
+    addable
+      ? () => void createWith({ [start.name]: dayValue(day, startDay, null) })
+      : undefined;
   const createAt = (day: string) =>
     addable
-      ? (minute: number) => createWith(instantAt(day, minute, startDay))
+      ? (minute: number) =>
+          void createWith({ [start.name]: instantAt(day, minute, startDay) })
       : undefined;
+  // A calendar without an end has nothing to draw: a row is of one day.
+  const onTrace =
+    addable && end && endMoves && fieldTakesChanges(end)
+      ? (event: PointerEvent<HTMLElement>, along: Along) => {
+          const from = pagePoint(event.clientX, event.clientY);
+          if (from) trace.take({ from, along });
+        }
+      : undefined;
+  const drawn = trace.held && tracedOn(trace.held.what, trace.held.at);
+  const drawnDays = drawn && daysOf(drawn, startDay, endDay);
+  /** Where the row being drawn stands along a day's hours, if it does. */
+  const drawnAlong = (day: string) =>
+    drawn && drawnDays && holdsDay(drawnDays, day)
+      ? dayHours([drawn], day, startDay, endDay, { over: 1, beside: 1 })
+          .timed[0]
+      : undefined;
+  const drawnOver = (day: string) =>
+    drawnDays !== null && holdsDay(drawnDays, day) && !drawnAlong(day);
   const hour = new Intl.DateTimeFormat(intl, {
     timeStyle: "short",
     timeZone: startDay.zone,
@@ -637,10 +733,10 @@ export function CalendarView(
       ? hour.format(new Date(value))
       : "";
   };
-  const hoursText = (row: RowItem, roomy: boolean) =>
+  const hoursText = (row: DatedRow, roomy: boolean) =>
     hoursSaid({
       hour,
-      starts: String(row[start.name as keyof RowItem]),
+      starts: String(row[start.name]),
       ends: endInstant(row, startDay, endDay),
       roomy,
     });
@@ -674,9 +770,10 @@ export function CalendarView(
   });
   /** The edge a row is stretched by, on the last of the days it is drawn. */
   const edgeOf = (row: RowItem, day: string, along: "days" | "hours") => {
-    const last = daysOf(row, startDay, endDay)?.to === day;
+    const covered = daysOf(row, startDay, endDay);
+    const last = covered !== null && lastDrawn(covered, weekends) === day;
     return last && stretchable(row) ? (
-      <StretchEdge along={along} onTake={() => stretch.take(row, along)} />
+      <StretchEdge along={along} onTake={() => stretch.take(row, along, day)} />
     ) : null;
   };
   /** The minute a row stretched along the hours would end at, on its day. */
@@ -714,6 +811,9 @@ export function CalendarView(
         />
         <ViewChoices>
           <ScalePicker scale={scale} onScale={onScale} />
+          {scale === "day" ? null : (
+            <WeekendsChoice hidden={hidden} onHidden={hideWeekends} />
+          )}
           <ColumnPicker
             label={t`Date`}
             value={start.name}
@@ -750,6 +850,16 @@ export function CalendarView(
           </Loading>
         ) : null}
         <div className="ml-auto flex items-center gap-2 max-md:gap-1">
+          <OnWeekends
+            rows={
+              weekends ? 0 : (props.weekendCount ?? rowsUndrawn(byDay, days))
+            }
+            atLeast={
+              props.weekendCount === undefined &&
+              props.total > props.rows.length
+            }
+            onShow={() => hideWeekends(false)}
+          />
           <UndatedButton undated={undated} />
           {/* A feed takes rows out: only for whoever may. */}
           {props.viewId && grants(table.table.role, "data.export") ? (
@@ -775,6 +885,8 @@ export function CalendarView(
             (stretch.held.along === "days"
               ? "[&_*]:cursor-ew-resize"
               : "[&_*]:cursor-ns-resize"),
+          // Drawn over, the days' own words are not chosen.
+          trace.held && "select-none",
         )}
       >
         {/* A phone has room for the month or for the list, not for both. */}
@@ -782,8 +894,13 @@ export function CalendarView(
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {squares ? (
               <>
-                <Weekdays />
-                <MonthPage ref={pageRef} busy={props.loading} short={narrow}>
+                <Weekdays weekends={weekends} />
+                <MonthPage
+                  ref={pageRef}
+                  busy={props.loading}
+                  weekends={weekends}
+                  short={narrow}
+                >
                   {days.map((key, index) => {
                     const inMonth = holdsDay(period.own, key);
                     const read = rowsOf(key);
@@ -792,6 +909,7 @@ export function CalendarView(
                         {...stopOf(key, index)}
                         key={key}
                         inMonth={inMonth}
+                        weekends={weekends}
                         // On a phone the chosen day is the one listed, picked
                         // or not.
                         picked={
@@ -804,6 +922,9 @@ export function CalendarView(
                           : {})}
                         onMove={move}
                         onCreate={createOn(key)}
+                        pressedTwice={pressedTwice}
+                        onTrace={onTrace}
+                        traced={drawnDays !== null && holdsDay(drawnDays, key)}
                       >
                         {narrow ? (
                           <DayCount
@@ -835,6 +956,7 @@ export function CalendarView(
                 {days.map((key, index) => {
                   const { whole, timed, drawn } = hoursOf(key);
                   const endLine = endsAt(key);
+                  const ghost = drawnAlong(key);
                   return (
                     <HoursColumn
                       {...stopOf(key, index)}
@@ -847,6 +969,9 @@ export function CalendarView(
                       onMoveTo={moveTo}
                       onCreate={createOn(key)}
                       onCreateAt={createAt(key)}
+                      pressedTwice={pressedTwice}
+                      onTrace={onTrace}
+                      traced={drawnOver(key)}
                       landsAt={({ down, byTop, carried }) =>
                         landsAt({
                           row: props.rows.find(
@@ -889,6 +1014,12 @@ export function CalendarView(
                           </div>
                         );
                       })}
+                      {ghost ? (
+                        <NewRowHours
+                          placed={ghost}
+                          time={hoursText(ghost.row, true)}
+                        />
+                      ) : null}
                       {key === todayKey ? <NowLine kept={startDay} /> : null}
                       {endLine === null ? null : (
                         <LandingLine minute={endLine} />

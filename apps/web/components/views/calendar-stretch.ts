@@ -2,23 +2,32 @@
  * What a calendar's row writes when its end is dragged: to another day on a
  * month's page or over a week's hours, to another quarter of an hour along
  * them. Its start stays, and its end never goes past it.
+ *
+ * The edge is on the last of its days the calendar draws (`lastDrawn`), which
+ * its end may be past: let go where the edge is, the row ends where it did.
  */
-import { DROP_STEP, HOUR_HEIGHT, instantAt, WHOLE_DAY } from "./calendar-hours";
+import { endPast, quarterAt } from "./calendar-hours";
 import { barDragValues } from "./timeline-drag";
-import { addDays, daysBetween, daysOf, type DayField } from "./view-days";
-
-type DatedRow = Readonly<Record<string, unknown>>;
+import {
+  type DatedRow,
+  type DayField,
+  dayOf,
+  daysBetween,
+  daysOf,
+} from "./view-days";
 
 /** Its end on this day, at the time it had. Null when nothing changes. */
 export function stretchedToDay(input: {
   row: DatedRow;
   day: string;
+  /** The day its edge was taken on. */
+  edge: string;
   start: DayField;
   end: DayField;
 }): Record<string, string> | null {
-  const { row, day, start, end } = input;
+  const { row, day, edge, start, end } = input;
   const days = daysOf(row, start, end);
-  if (!days) return null;
+  if (!days || day === edge) return null;
   const held = (field: DayField) => {
     const value = row[field.name];
     return { ...field, value: typeof value === "string" ? value : null };
@@ -40,23 +49,19 @@ export function stretchedToMinute(input: {
   row: DatedRow;
   day: string;
   down: number;
+  /** The day its edge was taken on. */
+  edge: string;
   start: DayField;
   end: DayField;
 }): Record<string, string> | null {
-  const { row, day, down, start, end } = input;
+  const { row, day, down, edge, start, end } = input;
   const starts = row[start.name];
   if (typeof starts !== "string") return null;
-  const quarter = Math.round(((down / HOUR_HEIGHT) * 60) / DROP_STEP);
-  const minute = Math.min(Math.max(quarter * DROP_STEP, 0), WHOLE_DAY);
-  const at =
-    minute === WHOLE_DAY
-      ? instantAt(addDays(day, 1), 0, start)
-      : instantAt(day, minute, start);
-  const ends = new Date(
-    Math.max(Date.parse(at), Date.parse(starts) + DROP_STEP * 60_000),
-  ).toISOString();
+  const ends = endPast(starts, quarterAt(day, down, start));
   const had = row[end.name];
-  return typeof had === "string" && Date.parse(had) === Date.parse(ends)
-    ? null
-    : { [end.name]: ends };
+  if (typeof had !== "string") return { [end.name]: ends };
+  const past = Date.parse(had) - Date.parse(ends);
+  // The bottom of a day is the first minute of the next.
+  const stays = day === edge && dayOf(ends, start) !== day;
+  return past === 0 || (stays && past > 0) ? null : { [end.name]: ends };
 }

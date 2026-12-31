@@ -38,6 +38,7 @@ const DISPLAY_KEYS = [
   "endColumn",
   "timelineScale",
   "calendarScale",
+  "hideWeekends",
   "form",
 ] as const;
 

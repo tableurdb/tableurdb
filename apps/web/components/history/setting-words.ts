@@ -132,6 +132,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   colorColumn: msg`Colour`,
   timelineScale: msg`Scale`,
   calendarScale: msg`Scale`,
+  hideWeekends: msg`Hide weekends`,
   description: msg`Description`,
   goOn: msg`Goes on after a failure`,
   aside: msg`Set aside`,
