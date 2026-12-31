@@ -50,12 +50,14 @@ export type TableContextValue = {
   /**
    * Carries a row to another group or stack of the view, by the values that
    * put it there, then beside a row where one is named: one step to undo.
+   * `seen` is as in `updateCells`. Whether its values were taken.
    */
   carryRow: (
     rowId: string,
     values: Record<string, CellValue | LinkValue[]>,
     to?: CarriedPlace,
-  ) => Promise<void>;
+    seen?: Record<string, CellValue>,
+  ) => Promise<boolean>;
   /** Sets a link cell's rows. Resolves once the server took them. */
   setLinks: (
     rowId: string,
@@ -78,6 +80,8 @@ export type TableContextValue = {
   askFirst: (press: AskedPress) => void;
   /** Opens a row's panel, on one of its tabs when asked so. */
   openRecord: (rowId: string, on?: PanelTab) => void;
+  /** The row open in the panel, which the view marks among its own. */
+  openRowId: string | undefined;
   rowsById: ReadonlyMap<string, RowItem>;
   /**
    * A row as the page holds it at the moment asked, for what ends long after

@@ -19,6 +19,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import { useTable, type CellValue } from "../table/table-context";
+import { OPEN_LINE, useOpenRowInView } from "./open-row";
 import { type AxisPart, axisParts, weekendsOf } from "./timeline-axis";
 import {
   barHoldsName,
@@ -381,6 +382,9 @@ function TimelineLines(
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
   const lines = virtualizer.getVirtualItems();
+  useOpenRowInView(props.indexOfRow, (place) => {
+    virtualizer.scrollToIndex(place, { align: "auto" });
+  });
   const first = lines[0]?.index ?? 0;
   const last = lines.at(-1)?.index ?? 0;
   const { ensure } = props;
@@ -485,9 +489,13 @@ function TimelineLines(
                     type="button"
                     onClick={() => table.openRecord(row.id)}
                     className={cn(
-                      "block h-full w-full truncate border-b border-border px-3 text-left text-sm hover:bg-muted",
+                      "relative block h-full w-full truncate border-b border-border px-3 text-left text-sm hover:bg-muted",
                       titleFormat(row),
+                      table.openRowId === row.id && OPEN_LINE,
                     )}
+                    aria-current={
+                      table.openRowId === row.id ? "true" : undefined
+                    }
                   >
                     {title(row)}
                   </button>

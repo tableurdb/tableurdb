@@ -142,13 +142,28 @@ export function rowsLayout(input: {
     : "onePage";
 }
 
-/** Whether a field takes a value as a cell: what the server asks of a row. */
-function takes(column: CatalogColumn, value: CellValue): boolean {
+/** The people of the base, by whom a field of people is written. */
+export type Members = ReadonlyArray<{ readonly id: string }>;
+
+/**
+ * Whether a field takes a value as a cell: what the server asks of a row. It
+ * gives none to a person who has left the base.
+ */
+export function takes(
+  column: CatalogColumn,
+  value: CellValue,
+  members: Members,
+): boolean {
   try {
     assertCellValue(column, value);
-    return true;
+    return (
+      column.kind !== "users" ||
+      !Array.isArray(value) ||
+      value.every((id) => members.some((person) => person.id === id))
+    );
   } catch {
-    // A filter holds what a cell may not: half an address, "me".
+    // A filter holds what a cell may not: half an address, "me". So does an
+    // old row: an option its list has lost.
     return false;
   }
 }
@@ -162,12 +177,13 @@ function takes(column: CatalogColumn, value: CellValue): boolean {
 export function prefillFromFilter(
   filter: FilterGroup | undefined,
   columns: readonly CatalogColumn[],
+  members: Members,
 ): Record<string, CellValue> {
   if (!filter || filter.conjunction !== "and") return {};
   const values: Record<string, CellValue> = {};
   for (const node of filter.conditions) {
     if ("conjunction" in node) {
-      Object.assign(values, prefillFromFilter(node, columns));
+      Object.assign(values, prefillFromFilter(node, columns, members));
       continue;
     }
     const column = columns.find((item) => item.name === node.column);
@@ -176,11 +192,11 @@ export function prefillFromFilter(
       node.op === "is" &&
       (typeof node.value === "string" ||
         typeof node.value === "number" ||
-        typeof node.value === "boolean")
+        typeof node.value === "boolean") &&
+      node.value !== "" &&
+      takes(column, node.value, members)
     ) {
-      if (node.value !== "" && takes(column, node.value)) {
-        values[column.name] = node.value;
-      }
+      values[column.name] = node.value;
     }
     if (
       node.op === "has_any_of" &&
@@ -188,7 +204,9 @@ export function prefillFromFilter(
       column.fieldType === "multi_select"
     ) {
       // The first of them the list still has.
-      const kept = node.value.find((option) => takes(column, [option]));
+      const kept = node.value.find((option) =>
+        takes(column, [option], members),
+      );
       if (kept !== undefined) values[column.name] = [kept];
     }
   }
@@ -203,9 +221,10 @@ export function prefillFromFilter(
 export function prefillFromFigure(
   behind: RowsBehind | undefined,
   columns: readonly CatalogColumn[],
+  members: Members,
 ): Record<string, CellValue> {
   if (!behind) return {};
-  const values = prefillFromFilter(behind.filter, columns);
+  const values = prefillFromFilter(behind.filter, columns, members);
   for (const { column: name, span, keys } of behind.groups ?? []) {
     const column = columns.find((item) => item.name === name);
     // The step a funnel is read from is the first of those it keeps.
@@ -213,7 +232,7 @@ export function prefillFromFigure(
     if (!column || !isEditableColumn(column) || span || key == null) continue;
     const value = column.kind === "boolean" ? key === "true" : key;
     // Not a day in a field that keeps a time, which has no such value.
-    if (value !== "" && takes(column, value)) values[name] = value;
+    if (value !== "" && takes(column, value, members)) values[name] = value;
   }
   return values;
 }

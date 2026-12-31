@@ -1107,13 +1107,19 @@ test.describe("a list", () => {
 
     // A line keeps its own height when those above it go: none lies over the
     // next, one field drawn under some names and not under others.
-    await send(page, "rows.insertMany", {
-      tableId,
-      rows: ["Oats", "Rye", "Wheat"].map((name) => ({
-        name,
-        notes: "Sown in autumn",
-      })),
+    const sown = await page.request.post("/trpc/rows.insertMany", {
+      data: {
+        tableId,
+        rows: ["Oats", "Rye", "Wheat"].map((name) => ({
+          name,
+          notes: "Sown in autumn",
+        })),
+      },
     });
+    expect(sown.ok(), await sown.text()).toBe(true);
+    const wheat =
+      ((await sown.json()) as { result: { data: { ids: string[] } } }).result
+        .data.ids[2] ?? "";
     await expect(line("Wheat")).toBeVisible();
     const overlaps = async () => {
       const boxes = await tree
@@ -1155,6 +1161,33 @@ test.describe("a list", () => {
     await expect(line("Apple")).toBeFocused();
     await page.keyboard.press("End");
     await expect(line("Wheat")).toBeFocused();
+
+    // The panel goes from a row to the next as they are drawn, one made last
+    // among those of its parent, and its line is the one marked.
+    await send(page, "rows.setLinks", {
+      tableId,
+      rowId: wheat,
+      column: "parent",
+      targetIds: [ids.Fruit],
+    });
+    await expect(line("Wheat")).toHaveAttribute("aria-level", "2");
+    await line("Gala").click();
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const marked = tree.locator("[aria-current=true]");
+    await expect(marked).toContainText("Gala");
+    await panel.getByRole("button", { name: "Next row" }).click();
+    await expect(panel.getByRole("heading", { name: "Wheat" })).toBeVisible();
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toContainText("Wheat");
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(marked).toHaveCount(0);
+    await send(page, "rows.setLinks", {
+      tableId,
+      rowId: wheat,
+      column: "parent",
+      targetIds: [],
+    });
+    await expect(line("Wheat")).toHaveAttribute("aria-level", "1");
 
     // The pointer folds by the arrow, and a row opens from the keyboard.
     await line("Apple").locator("svg").first().click();

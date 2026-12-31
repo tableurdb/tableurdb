@@ -6,6 +6,7 @@ import {
 } from "../../lib/unsent-words";
 import type { RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
+import { drawnBeside, type DrawnOrder } from "./drawn-order";
 import {
   type FilesComing,
   type FilesComingChange,
@@ -52,8 +53,10 @@ export function useRecordPanel(input: {
   nameRow: (rowId: string | null, from: string | null) => void;
   rowsById: ReadonlyMap<string, RowItem>;
   rows: RowsState;
+  /** The order the view draws its rows in, where it is not the one read. */
+  order: DrawnOrder | null;
 }) {
-  const { rowsById, rows, nameRow } = input;
+  const { rowsById, rows, nameRow, order } = input;
   const named = input.rowId ?? null;
   // The panel opens and closes at once, while what was clicked still has the
   // keyboard to give back; the address follows, a moment later. Wherever it
@@ -93,7 +96,13 @@ export function useRecordPanel(input: {
   // The row beside is read when it is asked for, if the view has not read
   // it: the rows read have gaps, and the next of them may be far below.
   const beside = (step: -1 | 1) => {
-    const place = row ? neighbourPlace(rows, row.id, step) : undefined;
+    if (!row) return undefined;
+    const drawn = order
+      ? drawnBeside(order, row.id, rows.indexOfRow(row.id), step)
+      : undefined;
+    if (drawn === null) return undefined;
+    if (typeof drawn === "string") return () => show(drawn);
+    const place = drawn ?? neighbourPlace(rows, row.id, step);
     if (place === undefined) return undefined;
     const read = rows.rowAt(place);
     if (read) return () => show(read.id);
@@ -121,6 +130,8 @@ export function useRecordPanel(input: {
   // showed is there no more.
   const lacks = recordId && !row ? (apart?.lacks ?? "reading") : undefined;
   return {
+    /** The row the panel shows, read yet or not. */
+    rowId: recordId ?? undefined,
     row,
     open,
     close,

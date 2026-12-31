@@ -37,6 +37,7 @@ import { useScreenActions } from "../shell/screen-actions";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
+import { useOpenRowInView } from "../views/open-row";
 import { ChangeFieldDialog } from "./change-field-dialog";
 import { cellWidths, fittedWidth } from "./column-fit";
 import {
@@ -146,7 +147,7 @@ type GridProps = {
     rowIds: string[],
     place: RowPlace,
     back: RowPlace | null,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onResize: (widths: Readonly<Record<string, number>>) => void;
   onReorder: (from: string, to: string) => void;
   onAggregate: (column: string, fn: AggregateFn | null) => void;
@@ -485,6 +486,9 @@ export function GridView(props: GridProps) {
       });
     },
   });
+  useOpenRowInView(rows.indexOfRow, (place) => {
+    rowVirtualizer.scrollToIndex(lineOfRow(items, place), { align: "auto" });
+  });
 
   // Presence and the screen reader's active cell follow the selection
   // without re-rendering the grid.
@@ -743,6 +747,7 @@ export function GridView(props: GridProps) {
         gutter={gutter}
         frozenCount={frozenCount}
         tint={row && props.tintOf ? props.tintOf(row) : undefined}
+        open={row !== undefined && row.id === table.openRowId}
         checked={row ? ticks.has(row.id) : false}
         onCheck={(value, through) => {
           if (row) ticks.tick(row.id, position, value, through);

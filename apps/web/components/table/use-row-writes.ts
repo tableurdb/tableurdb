@@ -784,7 +784,7 @@ export function useRowWrites(input: {
       const ids = await insertRows(
         [
           {
-            ...prefillFromFilter(input.filter, columns),
+            ...prefillFromFilter(input.filter, columns, people.members),
             ...input.linked,
             ...sentValues(values as Record<string, HeldValue>),
           },
@@ -793,7 +793,7 @@ export function useRowWrites(input: {
       );
       return ids[0];
     },
-    [insertRows, input.filter, input.linked, columns],
+    [insertRows, input.filter, input.linked, columns, people.members],
   );
 
   /** Puts rows beside another, and reads the view again. */
@@ -823,13 +823,20 @@ export function useRowWrites(input: {
   // Rows put beside another by hand; undone by putting them back beside
   // the row they followed.
   const moveRows = useCallback(
-    async (rowIds: string[], place: RowPlace, back: RowPlace | null) => {
-      if (!(await tryPlace(rowIds, place)) || !back) return;
-      push({
-        label: t`Move`,
-        undo: () => placeRows(rowIds, back),
-        redo: () => placeRows(rowIds, place),
-      });
+    async (
+      rowIds: string[],
+      place: RowPlace,
+      back: RowPlace | null,
+    ): Promise<boolean> => {
+      if (!(await tryPlace(rowIds, place))) return false;
+      if (back) {
+        push({
+          label: t`Move`,
+          undo: () => placeRows(rowIds, back),
+          redo: () => placeRows(rowIds, place),
+        });
+      }
+      return true;
     },
     [tryPlace, placeRows, push, t],
   );
@@ -838,33 +845,42 @@ export function useRowWrites(input: {
    * Carries a row to another group or stack of the view: the values that
    * put it there, then, where rows keep an order of their own, its place
    * beside another. One step to undo; refused its values, the row stays
-   * where it was.
+   * where it was. `seen` is what it held as it was taken.
    */
   const carryRow = useCallback(
     async (
       rowId: string,
       values: Record<string, HeldValue>,
       to?: CarriedPlace,
-    ): Promise<void> => {
+      seen?: Record<string, CellValue>,
+    ): Promise<boolean> => {
       if (Object.keys(values).length === 0) {
-        if (to) await moveRows([rowId], to.place, to.back);
-        return;
+        return to === undefined || moveRows([rowId], to.place, to.back);
       }
       const updates = writeValues([{ rowId, values }], columns);
       const reason = await ask(touchedFields(updates));
-      if (reason === false) return;
-      await keepCells(updates, updates, reason, {
-        carries: true,
-        save: async () => {
-          if (to) await tryPlace([rowId], to.place);
-        },
-        undo: async () => {
-          if (to?.back) await placeRows([rowId], to.back);
-        },
-        redo: async () => {
-          if (to) await placeRows([rowId], to.place);
-        },
-      });
+      if (reason === false) return false;
+      const save = () =>
+        keepCells(
+          updates,
+          [{ rowId, values, ...(seen ? { seen } : {}) }],
+          reason,
+          {
+            carries: true,
+            save: async () => {
+              if (to) await tryPlace([rowId], to.place);
+            },
+            undo: async () => {
+              if (to?.back) await placeRows([rowId], to.back);
+            },
+            redo: async () => {
+              if (to) await placeRows([rowId], to.place);
+            },
+          },
+        );
+      // Its values, then its place: a page left between the two would leave
+      // the row where its new group puts it.
+      return to ? whileUnsent(save) : save();
     },
     [columns, ask, keepCells, moveRows, tryPlace, placeRows],
   );

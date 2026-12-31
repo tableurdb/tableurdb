@@ -117,7 +117,28 @@ describe("valuesSeen", () => {
     ...columns,
     { name: "files", fieldType: "attachment", kind: "text", access: "write" },
     { name: "doc", fieldType: "json", kind: "text", access: "write" },
+    {
+      name: "client",
+      fieldType: "relation_one_to_many",
+      kind: "relations",
+      access: "write",
+    },
   ] as unknown as CatalogColumn[];
+
+  it("takes a link's rows by their ids where they were said to be seen, and only there", () => {
+    const acme = [{ id: "a1", label: "Acme" }];
+    const values = { client: [{ id: "b2", label: "Beta" }] };
+    const seen = (more: object) =>
+      valuesSeen(
+        [{ rowId: "r1", values, ...more }],
+        [{ rowId: "r1", values: { client: acme } }],
+        typed,
+      );
+    expect(seen({ seen: { client: acme } })).toEqual([{ client: ["a1"] }]);
+    expect(seen({ seen: { client: null } })).toEqual([{ client: [] }]);
+    // What the page holds of a link may be a part of it.
+    expect(seen({})).toEqual([{}]);
+  });
 
   it("takes what the page held, as each field writes it", () => {
     const seen = valuesSeen(

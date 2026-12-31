@@ -22,6 +22,7 @@ import {
   useRowStates,
 } from "../fields/use-row-states";
 import { rowLets } from "../record/row-status-model";
+import { OPEN_LINE } from "../views/open-row";
 import { marginColumn } from "./margin-column";
 import { type GridSelection, useEditingRow } from "./selection";
 
@@ -146,6 +147,8 @@ export function GridDataRow(props: {
   frozenCount: number;
   /** The colour the view gives it, if any. */
   tint: string | undefined;
+  /** It is the row open in the panel. */
+  open: boolean;
   checked: boolean;
   /** Its box is pressed; `through`: with Shift, those before it too. */
   onCheck: (checked: boolean, through: boolean) => void;
@@ -182,6 +185,7 @@ export function GridDataRow(props: {
       selection={selection}
       rowId={row?.id}
       rowIndex={index + 2}
+      current={props.open}
       className="group/row absolute left-0 flex"
       style={{
         top: props.line.top,
@@ -223,6 +227,7 @@ export function GridDataRow(props: {
           marginColumn(props.frozenCount) === -1 &&
             "border-r-2 border-r-margin",
           props.tint && `row-tint-${props.tint}`,
+          props.open && OPEN_LINE,
         )}
         style={{ width: props.gutter, height: props.rowHeight }}
       >
@@ -335,6 +340,8 @@ function EditingRow(props: {
   className?: string;
   style?: CSSProperties;
   onContextMenu?: () => void;
+  /** It is the row open in the panel. */
+  current?: boolean;
   /** Where a row dropped on this one goes, when rows move by hand. */
   drop?: ListSlot & {
     rowId: string;
@@ -362,6 +369,7 @@ function EditingRow(props: {
       ref={ref}
       role="row"
       aria-rowindex={props.rowIndex}
+      aria-current={props.current ? "true" : undefined}
       className={cn(props.className, editing && "z-editing")}
       style={props.style}
       onContextMenu={props.onContextMenu}

@@ -33,6 +33,8 @@ type Step = {
   row: RowItem;
   circuit: StatusCircuit;
   transition: StatusTransition;
+  /** Told whether the row has taken it; the first answer stands. */
+  settle: (taken: boolean) => void;
 };
 
 /** A step that makes a sealed row writable again is confirmed first. */
@@ -53,15 +55,16 @@ function reopens(step: Step): boolean {
  * 0130): the fields it wants filled, a reason, a signature, a confirmation
  * when it makes a sealed row writable again. What the server refuses is
  * said in the dialog that asked, which keeps what was typed. `take` starts
- * it, from the row's panel or a kanban's drop; `dialogs` draws what it
- * asks, where the caller puts it.
+ * it, from the row's panel or a kanban's drop, and says in the end whether
+ * the row has taken it; `dialogs` draws what it asks, where the caller puts
+ * it.
  */
 export function useTakeStep(): {
   take: (
     row: RowItem,
     circuit: StatusCircuit,
     transition: StatusTransition,
-  ) => void;
+  ) => Promise<boolean>;
   busy: boolean;
   dialogs: ReactNode;
 } {
@@ -88,31 +91,42 @@ export function useTakeStep(): {
       throw error;
     }
     setBusy(false);
+    current.settle(true);
   }
 
   function take(
     row: RowItem,
     circuit: StatusCircuit,
     transition: StatusTransition,
-  ) {
-    const next = { row, circuit, transition };
+  ): Promise<boolean> {
     const blank = blankFields(row, transition, table.table.columns);
     if (blank.length > 0) {
       // Known here: nobody writes a reason or signs for a step that waits.
       const name = circuitWord(i18n, "transition", transition);
       const fields = blank.join(", ");
       toast.error(t`“${name}” needs a value in: ${fields}`);
-      return;
+      return Promise.resolve(false);
     }
-    setStep(next);
-    // A signed step asks its reason, when it needs one, with the proof.
-    if (transition.signature !== "none") setAsking("sign");
-    else if (transition.requireReason) setAsking("reason");
-    else if (reopens(next)) setAsking("confirm");
-    else run(next).catch((cause: unknown) => sayAndReport(cause, errorText));
+    return new Promise((settle) => {
+      const next = { row, circuit, transition, settle };
+      setStep(next);
+      // A signed step asks its reason, when it needs one, with the proof.
+      if (transition.signature !== "none") setAsking("sign");
+      else if (transition.requireReason) setAsking("reason");
+      else if (reopens(next)) setAsking("confirm");
+      else {
+        run(next).catch((cause: unknown) => {
+          settle(false);
+          sayAndReport(cause, errorText);
+        });
+      }
+    });
   }
 
-  const close = () => setAsking(null);
+  const close = () => {
+    setAsking(null);
+    step?.settle(false);
+  };
   const label = step ? circuitWord(i18n, "transition", step.transition) : "";
   const reopening = !step
     ? ""

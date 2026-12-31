@@ -177,7 +177,7 @@ test("a kanban has a column for each linked row, two of one name apart, and so d
     tableId: clients.id,
     rows: [{ name: "Acme" }, { name: "Martin" }, { name: "Martin" }],
   });
-  const [acme, north, south] = ids;
+  const [acme = "", north = "", south = ""] = ids;
   await send(page, "catalog.addRelation", {
     tableId,
     name: "client",
@@ -185,15 +185,19 @@ test("a kanban has a column for each linked row, two of one name apart, and so d
     kind: "one_to_many",
     targetTableId: clients.id,
   });
-  await send(page, "rows.insertMany", {
-    tableId,
-    rows: [
-      { name: "Ash", client: [north] },
-      { name: "Birch", client: [south] },
-      { name: "Cedar", client: [acme] },
-      { name: "Dogwood" },
-    ],
-  });
+  const { ids: cards } = await send<{ ids: string[] }>(
+    page,
+    "rows.insertMany",
+    {
+      tableId,
+      rows: [
+        { name: "Ash", client: [north] },
+        { name: "Birch", client: [south] },
+        { name: "Cedar", client: [acme] },
+        { name: "Dogwood" },
+      ],
+    },
+  );
   const view = await send<{ id: string }>(page, "catalog.createView", {
     tableId,
     name: "Clients' board",
@@ -242,6 +246,40 @@ test("a kanban has a column for each linked row, two of one name apart, and so d
   await expect(panel).toHaveCount(0);
   await carry(page, card(column("Acme"), "Cedar"), column("No value"));
   await expect(card(column("No value"), "Cedar")).toBeVisible();
+
+  // One that waits for the card sent before it, and that someone else moves
+  // meanwhile, stays where they put it.
+  const waiting: Array<() => void> = [];
+  let slow = true;
+  await page.route("**/trpc/rows.updateMany**", async (route) => {
+    if (slow) await new Promise<void>((go) => waiting.push(go));
+    await route.continue();
+  });
+  await carry(page, card(column("No value"), "Dogwood"), column("Acme"));
+  await expect.poll(() => waiting.length).toBe(1);
+  await carry(page, card(holding("Ash"), "Ash"), column("Acme"));
+  await expect(card(column("Acme"), "Ash")).toBeVisible();
+  const readAgain = page.waitForResponse("**/trpc/*rows.read*");
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: cards[0], values: { client: [south] } }],
+  });
+  await readAgain;
+  slow = false;
+  waiting[0]?.();
+  await expect(
+    page.getByText(/^Someone changed this value while you were changing it/),
+  ).toBeVisible();
+  await expect(card(holding("Birch"), "Ash")).toBeVisible();
+  await expect(card(column("Acme"), "Dogwood")).toBeVisible();
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [
+      { rowId: cards[0], values: { client: [north] } },
+      { rowId: cards[3], values: { client: [] } },
+    ],
+  });
+  await expect(card(column("No value"), "Dogwood")).toBeVisible();
 
   // A grid grouped by the link takes a row to another group the same way.
   await page.getByRole("link", { name: "By client", exact: true }).click();
@@ -466,4 +504,447 @@ test("a card goes where it is dropped in another column, and a column folded sta
   });
   await page.reload();
   await expect(folded("Under way")).toBeVisible();
+});
+
+test("the card open in the panel is marked, and the next is the next one drawn", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Card Reader");
+  const { tableId } = idsIn(page);
+  const many = Array.from({ length: 30 }, (_, at) => `Ash ${String(at + 1)}`);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      ...many.map((name) => ({ name, status: "To do" })),
+      { name: "Oak", status: "In progress" },
+      { name: "Pine", status: "Done" },
+      { name: "Loose", status: null },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  const marked = page.getByRole("main").locator("[aria-current=true]");
+  const next = panel.getByRole("button", { name: "Next row" });
+  const previous = panel.getByRole("button", { name: "Previous row" });
+  const shows = async (name: string) => {
+    await expect(
+      panel.getByRole("heading", { name: `Edit Name ${name}`, exact: true }),
+    ).toBeVisible();
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toHaveText(name);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+  };
+
+  // The cards that hold no value are drawn first, and read last.
+  await card(page.getByRole("main"), "Loose").click();
+  await shows("Loose");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await shows("Ash 1");
+  await previous.click();
+  await shows("Loose");
+
+  // A column folded is passed over; one longer than the screen is brought
+  // to the card opened, from the next column back to its last.
+  await column("In progress")
+    .getByRole("button", { name: /^Collapse column/ })
+    .click();
+  await card(column("Done"), "Pine").click();
+  await shows("Pine");
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await shows("Ash 30");
+  await next.click();
+  await shows("Pine");
+  await previous.click();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Opened by its address, a card far below is brought into view too, and
+  // so is its row in the grid.
+  const steps = page.url();
+  await page.reload();
+  await shows("Ash 30");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(marked).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.getByRole("link", { name: "Grid", exact: true }).click();
+  const line = page.getByRole("row").and(page.locator("[aria-current=true]"));
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Ash 2" })
+    .first()
+    .getByRole("button", { name: "Expand row" })
+    .click();
+  await expect(line).toContainText("Ash 2");
+  for (let step = 0; step < 18; step += 1) await next.click();
+  await expect(line).toContainText("Ash 20");
+  // Wider than the page, a row is all there by its number.
+  await expect(line.getByRole("rowheader")).toBeInViewport({ ratio: 1 });
+
+  // So is one far below what is read as the view opens.
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 300 }, (_, at) => ({
+      name: `Elm ${String(at + 1)}`,
+      status: "Done",
+    })),
+  });
+  const openAt = (address: string, at: number) => {
+    const link = new URL(address);
+    link.searchParams.set("row", ids[at] ?? "");
+    return page.goto(link.href);
+  };
+  const grid = page.url();
+  await openAt(steps, 249);
+  await shows("Elm 250");
+  await openAt(grid, 249);
+  await expect(line).toContainText("Elm 250");
+  await expect(line.getByRole("rowheader")).toBeInViewport({ ratio: 1 });
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  // Not under who has gone on in the view before it is found.
+  const cell = (name: string) =>
+    page.getByRole("gridcell", { name: `Name: ${name}`, exact: true });
+  await page.getByRole("grid").evaluate((node) => node.scrollTo(0, 0));
+  await expect(cell("Ash 1")).toBeVisible();
+  let found = () => {};
+  const looked = new Promise<void>((asked) => {
+    void page.route("**/trpc/*rows.place*", async (route) => {
+      asked();
+      await new Promise<void>((answer) => {
+        found = answer;
+      });
+      await route.continue();
+    });
+  });
+  await openAt(grid, 279);
+  await expect(panel.getByRole("heading", { name: /Elm 280/ })).toBeVisible();
+  await looked;
+  await cell("Ash 2").hover();
+  await page.mouse.wheel(0, 64);
+  await expect
+    .poll(() => page.getByRole("grid").evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  const read = page.waitForResponse("**/trpc/*rows.read*");
+  found();
+  await read;
+  await page.waitForLoadState("networkidle");
+  await expect(cell("Ash 5")).toBeInViewport();
+  await expect(line).toHaveCount(0);
+});
+
+test("a card is sent to another column from its menu, a hidden one included, and the keyboard goes on", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Card Sender");
+  const { tableId } = idsIn(page);
+  const many = Array.from({ length: 450 }, (_, at) => `Oak ${String(at + 1)}`);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      ...["Ash", "Birch", "Cedar"].map((name) => ({ name, status: "To do" })),
+      ...many.map((name) => ({ name, status: "In progress" })),
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+    config: { hideEmptyStacks: true },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const cards = (name: string) =>
+    column(name)
+      .getByRole("button", { name: /^Move / })
+      .evaluateAll((handles) =>
+        handles.map((item) =>
+          (item.getAttribute("aria-label") ?? "").replace("Move ", ""),
+        ),
+      );
+  const actions = (name: string) =>
+    page.getByRole("button", { name: `Actions for ${name}`, exact: true });
+  const choose = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true }).click();
+  const said = (name: string) =>
+    expect(page.getByText(`Moved to ${name}`, { exact: true })).toBeVisible();
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+
+  // An end of its own column: only those it is not at.
+  await expect(actions("Birch")).toHaveCSS("opacity", "0");
+  await card(column("To do"), "Birch").hover();
+  await expect(actions("Birch")).toHaveCSS("opacity", "1");
+  await actions("Birch").click();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "No value",
+    "In progress",
+    "Done",
+    "Move to the top",
+    "Move to the bottom",
+  ]);
+  await choose("Move to the bottom");
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Cedar", "Birch"]);
+  await card(column("To do"), "Birch").hover();
+  await actions("Birch").click();
+  await expect(
+    page.getByRole("menuitem", { name: "Move to the bottom" }),
+  ).toHaveCount(0);
+  await choose("Move to the top");
+  await expect.poll(() => cards("To do")).toEqual(["Birch", "Ash", "Cedar"]);
+
+  // Into a column longer than what is read of it: after its last card, which
+  // no column drawn beside it has had read.
+  await card(column("To do"), "Ash").hover();
+  await actions("Ash").click();
+  await choose("In progress");
+  await said("In progress");
+  await expect.poll(() => cards("To do")).toEqual(["Birch", "Cedar"]);
+  await page.reload();
+  await card(column("In progress"), "Oak 1").click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await panel.getByRole("button", { name: "Close" }).click();
+  await column("In progress")
+    .getByRole("group", { name: "Oak 1", exact: true })
+    .evaluate((item) => {
+      const list = item.closest(".overflow-y-auto");
+      list?.scrollTo(0, list.scrollHeight);
+    });
+  await expect(async () => {
+    await column("In progress").evaluate((item) => {
+      const list = item.querySelector(".overflow-y-auto");
+      list?.scrollTo(0, list.scrollHeight);
+    });
+    expect((await cards("In progress")).slice(-2)).toEqual(["Oak 450", "Ash"]);
+  }).toPass();
+
+  // To a column hidden while it is empty, where no card can be dropped; from
+  // the keyboard, which goes on with the card that comes in its place.
+  await card(column("To do"), "Birch").focus();
+  await page.keyboard.press("Tab");
+  await expect(actions("Birch")).toBeFocused();
+  await expect(actions("Birch")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Done");
+  await page.keyboard.press("Enter");
+  await said("Done");
+  await expect.poll(() => cards("Done")).toEqual(["Birch"]);
+  await expect(card(column("To do"), "Cedar")).toBeFocused();
+
+  // One step back takes the card where it was.
+  await card(column("To do"), "Cedar").hover();
+  await actions("Cedar").click();
+  await choose("No value");
+  await said("No value");
+  await expect(column("To do")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => cards("To do")).toEqual(["Cedar"]);
+
+  // A column that would refuse the card is not offered: that of no value once
+  // the field asks for one, that of an option its list has lost.
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "status",
+    required: true,
+    config: {
+      options: ["To do", "In progress"].map((name) => ({
+        name,
+        color: "gray",
+      })),
+    },
+  });
+  await page.reload();
+  await expect.poll(() => cards("Done")).toEqual(["Birch"]);
+  await actions("Cedar").press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText(["In progress"]);
+});
+
+test("a card is drawn where it is dropped while it is saved, and goes back when it is not", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Slow Board");
+  const { tableId } = idsIn(page);
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", status: "To do" },
+      { name: "Birch", status: "To do" },
+      { name: "Cedar", status: "To do" },
+      { name: "Elm", status: "In progress" },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const cards = (name: string) =>
+    column(name)
+      .getByRole("group")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+
+  // Every write of values waits for the test: the network is slow.
+  const waiting: Array<(how: "sent" | "lost") => void> = [];
+  let slow = true;
+  await page.route("**/trpc/rows.updateMany**", async (route) => {
+    const how = await new Promise<"sent" | "lost">((answer) => {
+      if (slow) waiting.push(answer);
+      else answer("sent");
+    });
+    await (how === "sent" ? route.continue() : route.abort());
+  });
+  /** What the board shows from now on, each time it changes. */
+  const film = () =>
+    page.evaluate(() => {
+      const shown: string[] = [];
+      Object.assign(window, { shown });
+      const look = () => {
+        const now = ["To do", "In progress"]
+          .map((name) =>
+            [
+              ...document.querySelectorAll(
+                `section[aria-label="${name}"] [role=group]`,
+              ),
+            ]
+              .map((one) => one.getAttribute("aria-label"))
+              .join(" "),
+          )
+          .join(" | ");
+        if (shown.at(-1) !== now) shown.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+  const filmed = () =>
+    page.evaluate(() => (window as unknown as { shown: string[] }).shown);
+
+  await film();
+  await carry(page, card(column("To do"), "Ash"), column("In progress"));
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Ash"]);
+  // The next one goes after it, and is saved after it.
+  await carry(page, card(column("To do"), "Birch"), column("In progress"));
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Elm", "Ash", "Birch"]);
+  await expect.poll(() => waiting.length).toBe(1);
+  waiting[0]?.("sent");
+  await expect.poll(() => waiting.length).toBe(2);
+  const placed = page.waitForResponse("**/trpc/rows.move**");
+  waiting[1]?.("sent");
+  await placed;
+  await expect(page.getByRole("status").getByText(/^Saved/)).toBeVisible();
+  // Read again meanwhile, the board has not moved: no card went back.
+  await page.waitForLoadState("networkidle");
+  expect(await filmed()).toEqual([
+    "Ash Birch Cedar | Elm",
+    "Birch Cedar | Elm Ash",
+    "Cedar | Elm Ash Birch",
+  ]);
+  await page.reload();
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Elm", "Ash", "Birch"]);
+
+  /** Whether the browser asks before it leaves the page. */
+  const asks = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  expect(await asks()).toBe(false);
+  // Never saved, it goes back where it was.
+  await carry(page, card(column("To do"), "Cedar"), column("In progress"));
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Elm", "Ash", "Birch", "Cedar"]);
+  await expect.poll(() => waiting.length).toBe(3);
+  // Its place is written after its values: a page left now would lose it.
+  expect(await asks()).toBe(true);
+  waiting[2]?.("lost");
+  await expect.poll(() => cards("To do")).toEqual(["Cedar"]);
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Elm", "Ash", "Birch"]);
+
+  // Two cards wait for the one before them, one sent up its own column and
+  // one to another, while someone else moves both: their move is kept.
+  await carry(page, card(column("In progress"), "Elm"), column("To do"));
+  await expect.poll(() => waiting.length).toBe(4);
+  await page.getByRole("button", { name: "Actions for Birch" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Move to the top" }).press("Enter");
+  await expect.poll(() => cards("In progress")).toEqual(["Birch", "Ash"]);
+  await carry(page, card(column("In progress"), "Ash"), column("To do"));
+  await expect.poll(() => cards("To do")).toEqual(["Cedar", "Elm", "Ash"]);
+  const readAgain = page.waitForResponse("**/trpc/*rows.read*");
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: ids
+      .slice(0, 2)
+      .map((rowId) => ({ rowId, values: { status: "Done" } })),
+  });
+  await readAgain;
+  slow = false;
+  waiting[3]?.("sent");
+  await expect(
+    page.getByText(/^Someone changed this value while you were changing it/),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await cards("Done")).toSorted())
+    .toEqual(["Ash", "Birch"]);
+  await expect.poll(() => cards("To do")).toEqual(["Cedar", "Elm"]);
+  await page.reload();
+  await expect
+    .poll(async () => (await cards("Done")).toSorted())
+    .toEqual(["Ash", "Birch"]);
+  await expect.poll(() => cards("To do")).toEqual(["Cedar", "Elm"]);
+});
+
+test("a finger finds a card's menu without a pointer over it", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Card Finger");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Ash", status: "To do" }],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  await expect(boardOf(page).column("To do")).toBeVisible();
+  const phone = await browser.newContext({
+    ...from("198.51.100.171"),
+    storageState: await page.context().storageState(),
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 780 },
+  });
+  const held = await phone.newPage();
+  await held.goto(page.url());
+  const actions = held.getByRole("button", { name: "Actions for Ash" });
+  await actions.scrollIntoViewIfNeeded();
+  await expect(actions).toHaveCSS("opacity", "1");
+  await actions.tap();
+  await held.getByRole("menuitem", { name: "Done", exact: true }).tap();
+  await expect(
+    boardOf(held).column("Done").getByRole("button", { name: "Move Ash" }),
+  ).toHaveCount(1);
+  await phone.close();
 });

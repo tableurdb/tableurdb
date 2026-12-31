@@ -3683,6 +3683,7 @@ msgstr "Aktionen"
 #: components/admin/notify-channels.tsx
 #: components/admin/sources-tab.tsx
 #: components/shell/sidebar.tsx
+#: components/views/card-menu.tsx
 msgid "Actions for {name}"
 msgstr "Aktionen für {name}"
 
@@ -12892,12 +12893,21 @@ msgid "Move the row up"
 msgstr "Zeile nach oben verschieben"
 
 #: components/settings/base-workspace.tsx
+#: components/views/card-menu.tsx
 msgid "Move to"
 msgstr "Verschieben nach"
 
 #: components/shell/sidebar.tsx
 msgid "Move to {name}"
 msgstr "Nach {name} verschieben"
+
+#: components/views/card-menu.tsx
+msgid "Move to the bottom"
+msgstr "Ganz nach unten verschieben"
+
+#: components/views/card-menu.tsx
+msgid "Move to the top"
+msgstr "Ganz nach oben verschieben"
 
 #: components/admin/base-admin-page.tsx
 msgid "Move to the trash"
@@ -12932,6 +12942,10 @@ msgstr "hat die Zeile in einen anderen Status verschoben"
 #: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "hat die Zeile in einen anderen Status verschoben, als der Ablauf der Tabelle geändert wurde"
+
+#: components/views/kanban-view.tsx
+msgid "Moved to {name}"
+msgstr "Nach {name} verschoben"
 
 #: components/admin/base-admin-page.tsx
 msgid "Moved to the trash"
@@ -13992,7 +14006,9 @@ msgstr "Keine ungelesenen Benachrichtigungen"
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
+#: components/views/card-menu.tsx
 #: components/views/kanban-parts.tsx
+#: components/views/kanban-view.tsx
 msgid "No value"
 msgstr "Kein Wert"
 

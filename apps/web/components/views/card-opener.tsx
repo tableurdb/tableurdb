@@ -12,17 +12,21 @@ export function CardOpener({
   onOpen,
   className,
   twoLines,
+  current,
 }: {
   name: string;
   onOpen: () => void;
   className?: string;
   /** The name goes on to a second line before it is cut: a phone's card. */
   twoLines?: boolean;
+  /** Its row is the one open in the panel. */
+  current?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-current={current ? "true" : undefined}
       className={cn(
         "w-full cursor-pointer text-left font-medium after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring",
         twoLines ? "line-clamp-2 break-words" : "block truncate",

@@ -48,7 +48,7 @@ export function useFirstSteps(row: RowItem | undefined): {
           ? t`Submit the row for review`
           : circuitWord(i18n, "transition", step),
       take: () => {
-        if (row && circuit) steps.take(row, circuit, step);
+        if (row && circuit) void steps.take(row, circuit, step);
       },
     })),
     dialogs: steps.dialogs,
@@ -157,7 +157,9 @@ function TransitionAction(props: {
         size="xs"
         variant={props.transition.key === "unlock" ? "ghost" : "outline"}
         disabled={disabled}
-        onClick={() => steps.take(props.row, props.circuit, props.transition)}
+        onClick={() =>
+          void steps.take(props.row, props.circuit, props.transition)
+        }
       >
         {iconKey === "lock" ? (
           <Lock className="h-3.5 w-3.5" aria-hidden />
