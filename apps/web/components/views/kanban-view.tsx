@@ -4,22 +4,24 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import {
-  type DropPoint,
-  useRowDrag,
-  useRowDrop,
-  useRowPlaceDrop,
-} from "../../lib/drag";
+import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { formerPlace, placeAmong, type RowPlace } from "../../lib/row-place";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
+import { whileUnsent } from "../../lib/unsent-changes";
 import { optionsOf } from "../fields/cell-value";
 import { groupLevels, groupValuesOf } from "../grid/group-layout";
-import { valuesForGroup, valuesToMove } from "../grid/group-values";
+import { groupTakes, valuesForGroup, valuesToMove } from "../grid/group-values";
 import { useGroupWords } from "../grid/group-words";
 import { cellLets } from "../table/cell-lets";
-import { type TableContextValue, useTable } from "../table/table-context";
+import { TellOrder } from "../table/drawn-order";
+import {
+  type CellValue,
+  type TableContextValue,
+  useTable,
+} from "../table/table-context";
+import { type CarriedCard, withCarried } from "./carried-cards";
 import { FoldedStack, OpenStack, StacksLeftOut } from "./kanban-parts";
 import { FiguresPicker, StackFigures } from "./stack-figures";
 import { aggregatePatch } from "../table/field-menu";
@@ -38,7 +40,10 @@ import { useTakeStep } from "../record/take-step";
 import { useTableCircuit } from "../record/use-table-circuit";
 import { LoadFailed } from "../shell/load-failed";
 import { rowStateWord } from "../fields/use-row-states";
+import { CardMenu, type CardWays, type StackEnd } from "./card-menu";
 import { CardOpener } from "./card-opener";
+import { OPEN_CARD, useOpenRowInView } from "./open-row";
+import { useCarriedCards } from "./use-carried-cards";
 import {
   cardColumns,
   CardFields,
@@ -54,6 +59,22 @@ import {
 } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 
+/** How a card is sent somewhere without a pointer that carries it. */
+type Sending = {
+  /** Whether its menu has anything to offer. */
+  open: (row: RowItem) => boolean;
+  waysOf: (row: RowItem, place: number) => CardWays;
+  /**
+   * Sends it to an end of a stack, from its place in the view's order, and
+   * says whether it went.
+   */
+  send: (
+    row: RowItem,
+    from: number | undefined,
+    to: { stack: string; end: StackEnd },
+  ) => Promise<boolean>;
+};
+
 /** A place to drop a card shows that the keyboard is on it. */
 const DROP_FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
@@ -68,6 +89,7 @@ function Card({
   titleColumn,
   tint,
   onPlace,
+  menu,
 }: {
   row: RowItem;
   /** The stack the card is in, and its place in the view's order. */
@@ -81,12 +103,15 @@ function Card({
   tint?: string;
   /** A card dropped on this one: where it goes, and where it was. */
   onPlace?: (rowId: string, place: RowPlace, from: number | undefined) => void;
+  /** What moves it without carrying it. */
+  menu: ((name: string) => ReactNode) | undefined;
 }) {
   const { t } = useLingui();
   const table = useTable();
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
   const name = title(row);
+  const current = table.openRowId === row.id;
   const slot = { list: stack, index };
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
     row.id,
@@ -124,18 +149,22 @@ function Card({
       <div
         {...dragProps}
         className={cn(
-          "relative rounded-sm border border-border bg-card p-2.5 pr-7 text-sm hover:border-strong-border",
+          "group/card relative rounded-sm border border-border bg-card p-2.5 pr-7 text-sm hover:border-strong-border",
+          menu && "pointer-coarse:pr-14",
           isDragging && "opacity-50",
           tint && `row-tint-${tint}`,
+          current && OPEN_CARD,
         )}
       >
         <CardOpener
           twoLines={narrow}
+          current={current}
           name={name}
           onOpen={() => table.openRecord(row.id)}
           className={titleFormat(row)}
         />
         <CardFields row={row} columns={fields} />
+        {menu?.(name)}
         {draggable ? (
           <DragHandle
             {...dragButtonProps}
@@ -155,6 +184,7 @@ function Stack({
   start,
   count,
   rowAt,
+  indexOfRow,
   ensure,
   fields,
   canEdit,
@@ -167,6 +197,8 @@ function Stack({
   onAdd,
   onMove,
   onPlace,
+  onLast,
+  sending,
 }: {
   id: string;
   label: string;
@@ -176,6 +208,7 @@ function Stack({
   /** The stack's rows, as the database counts them. */
   count: number;
   rowAt: (index: number) => RowItem | undefined;
+  indexOfRow: ((rowId: string) => number | undefined) | undefined;
   ensure: (start: number, end: number) => void;
   fields: readonly CatalogColumn[];
   canEdit: boolean;
@@ -203,6 +236,9 @@ function Stack({
     place: RowPlace,
     from: number | undefined,
   ) => void;
+  /** A card put in the stack from the keyboard, and where it was. */
+  onLast: (rowId: string, from: number | undefined) => void;
+  sending: Sending;
 }) {
   const { t } = useLingui();
   const narrow = useNarrowScreen();
@@ -211,8 +247,15 @@ function Stack({
   const { dropProps, isDropTarget } = useRowDrop(ref, (rowId, _from, at) => {
     const from = at.carried?.rowId === rowId ? at.carried : undefined;
     const own = from?.list === id;
+    if (!at.pointed) {
+      // From the keyboard, put in the stack and beside no card: last.
+      onLast(rowId, from?.index);
+      return;
+    }
     const place =
-      onPlace && canEdit ? placeIn(at, own ? from.index : undefined) : null;
+      onPlace && canEdit
+        ? placeIn(at.down, own ? from.index : undefined)
+        : null;
     if (place) onPlace?.(rowId, id, place, from?.index);
     else if (!own) onMove(rowId, id);
   });
@@ -230,11 +273,37 @@ function Stack({
     getItemKey: (index) => rowAt(start + index)?.id ?? `waiting-${index}`,
   });
   const cards = virtualizer.getVirtualItems();
+  useOpenRowInView(indexOfRow, (place) => {
+    if (collapsed || place < start || place >= start + count) return;
+    virtualizer.scrollToIndex(place - start, { align: "auto" });
+    // A board is wider than its screen: its column too comes into view.
+    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+  // A card sent away by its menu takes the keyboard with it: the one that
+  // comes in its place has it next, so that a stack is gone through.
+  const sent = useRef<{ rowId: string; place: number } | null>(null);
+  useEffect(() => {
+    const left = sent.current;
+    if (!left || rowAt(left.place)?.id === left.rowId) return;
+    const holds = document.activeElement;
+    // Its menu closes, or what its step asks is answered, first.
+    if (holds?.closest("[role=menu], [role=dialog], [role=alertdialog]"))
+      return;
+    sent.current = null;
+    if (holds !== document.body) return;
+    const drawn = [
+      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-index]") ?? []),
+    ];
+    const next =
+      drawn.find((card) => Number(card.dataset.index) === left.place - start) ??
+      drawn.at(-1);
+    (next?.querySelector<HTMLElement>("button") ?? ref.current)?.focus();
+  });
   /**
    * Where a card dropped on the stack and on none of its cards goes: between
-   * the two the pointer is between, or last. From the keyboard, last.
+   * the two the pointer is between, or last.
    */
-  function placeIn(at: DropPoint, from: number | undefined): RowPlace | null {
+  function placeIn(pointer: number, from: number | undefined): RowPlace | null {
     const top = ref.current?.getBoundingClientRect().top ?? 0;
     const drawn = [
       ...(listRef.current?.querySelectorAll<HTMLElement>("[data-index]") ?? []),
@@ -246,11 +315,7 @@ function Stack({
         ? [{ id: row.id, index, middle: box.top + box.height / 2 - top }]
         : [];
     });
-    const last = rowAt(start + count - 1);
-    if (!at.pointed) {
-      return last && start + count - 1 !== from ? { after: last.id } : null;
-    }
-    return placeAmong(drawn, at.down, from);
+    return placeAmong(drawn, pointer, from);
   }
   const first = start + (cards[0]?.index ?? 0);
   const last = start + (cards.at(-1)?.index ?? 0);
@@ -304,6 +369,36 @@ function Stack({
                     fields={fields}
                     titleColumn={titleColumn}
                     tint={tintOf?.(row)}
+                    menu={
+                      sending.open(row)
+                        ? (name) => (
+                            <CardMenu
+                              name={name}
+                              ways={() =>
+                                sending.waysOf(row, start + virtual.index)
+                              }
+                              onSend={(to) => {
+                                const place = start + virtual.index;
+                                const leaving = { rowId: row.id, place };
+                                sent.current = leaving;
+                                void sending
+                                  .send(
+                                    row,
+                                    place,
+                                    "stack" in to
+                                      ? { stack: to.stack.id, end: "bottom" }
+                                      : { stack: id, end: to.end },
+                                  )
+                                  .then((went) => {
+                                    // Refused, it is back: nothing took its place.
+                                    if (!went && sent.current === leaving)
+                                      sent.current = null;
+                                  });
+                              }}
+                            />
+                          )
+                        : undefined
+                    }
                     draggable={canEdit && movable(row)}
                     narrow={narrow}
                   />
@@ -351,6 +446,7 @@ export function KanbanView(props: ViewProps) {
   const circuitRead = useTableCircuit(table.table.id);
   const circuit = circuitRead.data;
   const steps = useTakeStep();
+  const { carried, carry } = useCarriedCards(props.readsEnd);
   // The board goes across: which of its stacks were in view.
   const board = useRef<HTMLDivElement>(null);
   useKeptPlace({
@@ -430,12 +526,26 @@ export function KanbanView(props: ViewProps) {
   }
   const mayStep = byState && grants(table.role, "rows.transition");
   const firstState = circuit?.states.find((state) => state.isInitial)?.key;
-  const placed = stackPlaces(props.groups);
+  const read = stackPlaces(props.groups);
+  // What is drawn: a card sent somewhere is there while it is saved.
+  const {
+    places: placed,
+    rowAt,
+    indexOfRow,
+  } = withCarried(
+    {
+      rows: props.rows,
+      places: read,
+      rowAt: props.rowAt,
+      indexOfRow: props.indexOfRow ?? (() => undefined),
+    },
+    carried,
+  );
   const stacks = byState
     ? stateStacks(table.states)
     : kanbanStacks(
         offeredStacks(stack, table),
-        [...placed].map(([id, { value }]) => ({
+        [...read].map(([id, { value }]) => ({
           id,
           value,
           label: groupWords.title({ column: stack.name, value, label: id }),
@@ -457,11 +567,37 @@ export function KanbanView(props: ViewProps) {
   function setAllFolded(fold: boolean) {
     foldTo(fold ? visible.map((item) => item.id) : []);
   }
-  /** Takes the step from a row's state to `target`, or says there is none. */
-  function stepTo(row: RowItem, target: string) {
-    const from =
-      typeof row.tableurdb_status === "string" ? row.tableurdb_status : "";
-    if (from === target) return;
+  /** The stack a row is in by what it holds. */
+  const heldIn = (row: RowItem) =>
+    byState
+      ? String(row.tableurdb_status)
+      : stackId(groupValuesOf(row, levels)[0]);
+  /** What puts a row in its stack, as the person sees it (ADR 0103). */
+  const seenIn = (row: RowItem): Record<string, CellValue> => ({
+    [stack.name]: row[stack.name as keyof RowItem] as CellValue,
+  });
+  /** The stack a row's card is drawn in: where it was last sent, if it was. */
+  const stackOf = (row: RowItem) =>
+    carried.findLast((card) => card.rowId === row.id)?.to ?? heldIn(row);
+  const onMoveRows = props.onMoveRows;
+  /** Whether a stack's cards take a place by hand: not where rows are sealed. */
+  const placesIn = (target: string) =>
+    onMoveRows !== undefined &&
+    (!byState ||
+      rowLets({ tableurdb_status: target }, table.states, { fields: [] }));
+  /**
+   * Takes the step from a row's state to `target`, or says there is none. Its
+   * card waits there for what the step asks, then takes its place. Says
+   * whether it was taken.
+   */
+  async function stepTo(
+    row: RowItem,
+    target: string,
+    place: CarriedCard["place"],
+    placeThere: () => Promise<RowPlace | undefined>,
+  ): Promise<boolean> {
+    const from = stackOf(row);
+    if (from === target) return false;
     const step =
       circuit && mayStep
         ? allowedTransitions(circuit, from, table.role).find(
@@ -472,13 +608,21 @@ export function KanbanView(props: ViewProps) {
       toast.error(
         t`No step you may take leads from ${{ from: rowStateWord(table.states, from, i18n) }} to ${{ to: rowStateWord(table.states, target, i18n) }}.`,
       );
-      return;
+      return false;
     }
-    steps.take(row, circuit, step);
+    return carry(row, { to: target, place }, async () => {
+      const to = await placeThere();
+      const take = async () => {
+        if (!(await steps.take(row, circuit, step))) return null;
+        // After the step: the state it leaves may let no row be moved.
+        if (!to || !(await onMoveRows?.([row.id], to, null)))
+          void props.readAgain?.();
+        return { tableurdb_status: target };
+      };
+      // A page left between the two would lose its place.
+      return to ? whileUnsent(take) : take();
+    });
   }
-  /** The stack a row is in, by its id. */
-  const stackOf = (row: RowItem) =>
-    byState ? row.tableurdb_status : stackId(groupValuesOf(row, levels)[0]);
   /** What takes a row to a stack; says so where its field takes no value. */
   function valuesTo(row: RowItem, target: string) {
     const values = valuesToMove(
@@ -490,15 +634,41 @@ export function KanbanView(props: ViewProps) {
     if (!values) toast.error(t`This field is read-only`);
     return values;
   }
+  /**
+   * Puts a row in a stack, at a place there when one is said, and draws its
+   * card there at once. The server is told what the person saw it hold, and
+   * refuses to undo what someone else has made of it since.
+   */
+  function carryTo(
+    row: RowItem,
+    target: string,
+    place: CarriedCard["place"],
+    from: number | undefined,
+    placeThere: () => Promise<RowPlace | undefined>,
+  ): Promise<boolean> {
+    const back = placeBefore(row, from);
+    return carry(row, { to: target, place }, async (known) => {
+      const to = await placeThere();
+      const values = heldIn(known) === target ? {} : valuesTo(known, target);
+      if (!values) return null;
+      const went = await table.carryRow(
+        row.id,
+        values,
+        to && { place: to, back },
+        seenIn(known),
+      );
+      return went ? values : null;
+    });
+  }
   function move(rowId: string, target: string) {
     const row = props.rows.find((item) => item.id === rowId);
+    const nowhere = () => Promise.resolve(undefined);
     if (row && byState) {
-      stepTo(row, target);
+      void stepTo(row, target, undefined, nowhere);
       return;
     }
-    if (!row || stackOf(row) === target) return;
-    const values = valuesTo(row, target);
-    if (values) void table.carryRow(rowId, values);
+    if (!row || stackOf(row) === target || !valuesTo(row, target)) return;
+    void carryTo(row, target, undefined, undefined, nowhere);
   }
   /** What a card added to a stack holds; none where it cannot be put there. */
   function valuesIn(target: string) {
@@ -507,7 +677,85 @@ export function KanbanView(props: ViewProps) {
     // A field nobody writes by hand is left to be empty on a new row.
     return values ?? (target === "" ? {} : null);
   }
-  const onMoveRows = props.onMoveRows;
+  /** Whether a card may leave its stack for another. */
+  const goesTo = (row: RowItem, target: KanbanStack): boolean => {
+    const own = stackOf(row);
+    if (own === target.id) return false;
+    if (byState) {
+      return (
+        circuit !== undefined &&
+        mayStep &&
+        allowedTransitions(circuit, own, table.role).some(
+          (step) => step.toStateKey === target.id,
+        )
+      );
+    }
+    return (
+      props.canEdit &&
+      cellLets(row, stack, table.states) &&
+      groupTakes(
+        row,
+        [target.value],
+        levels,
+        props.allColumns,
+        table.people.members,
+      )
+    );
+  };
+  /** Whether a card may take another place in its stack, by hand. */
+  const mayPlace = (row: RowItem) =>
+    onMoveRows !== undefined &&
+    props.canEdit &&
+    rowLets(row, table.states, { fields: [] });
+  /**
+   * Sends a card to an end of a stack, whose card there is read first when
+   * it is far below. Without an order kept by hand, the view's own places it.
+   * Says whether it went.
+   */
+  async function sendTo(
+    row: RowItem,
+    from: number | undefined,
+    { stack: target, end }: { stack: string; end: StackEnd },
+  ): Promise<boolean> {
+    const own = stackOf(row) === target;
+    const name = stacks.find(({ id }) => id === target)?.label || t`No value`;
+    if (!own && !byState && !valuesTo(row, target)) return false;
+    const run = placesIn(target) ? placed.get(target) : undefined;
+    if (own && !run) return false;
+    const last = run && (end === "top" ? run.start : run.start + run.count - 1);
+    const beside = last === undefined ? undefined : rowAt(last);
+    if (beside?.id === row.id) return false;
+    const placeThere = async (): Promise<RowPlace | undefined> => {
+      if (last === undefined) return undefined;
+      if (!beside) await props.waitFor?.(last, last);
+      const there = beside ?? props.rowAt(last);
+      if (!there || (!beside && stackOf(there) !== target)) return undefined;
+      return end === "top" ? { before: there.id } : { after: there.id };
+    };
+    const went = await (byState && !own
+      ? stepTo(row, target, run && end, placeThere)
+      : carryTo(row, target, run && end, from, placeThere));
+    // The stack it is in now may be far from here, or not drawn at all.
+    if (went && !own) toast.success(t`Moved to ${{ name: name }}`);
+    return went;
+  }
+  /** Where a card was among those of its stack, for undo. */
+  const placeBefore = (row: RowItem, from: number | undefined) =>
+    formerPlace(from, rowAt, (next) => stackOf(next) === stackOf(row));
+  const sending: Sending = {
+    open: (row) =>
+      mayPlace(row) || stacks.some((target) => goesTo(row, target)),
+    waysOf: (row, at) => {
+      const run = placed.get(stackOf(row));
+      const ends: StackEnd[] = [];
+      if (run && mayPlace(row)) {
+        if (at > run.start) ends.push("top");
+        if (at < run.start + run.count - 1) ends.push("bottom");
+      }
+      return { stacks: stacks.filter((target) => goesTo(row, target)), ends };
+    },
+    send: sendTo,
+  };
   // A card dropped beside another: into that card's stack first, when it
   // came from another, then at its place there.
   function place(
@@ -516,28 +764,28 @@ export function KanbanView(props: ViewProps) {
     to: RowPlace,
     from: number | undefined,
   ) {
-    if (!onMoveRows) return;
     const row = props.rows.find((item) => item.id === rowId);
-    // Into another state's stack, the step is the move: its card takes the
-    // place the database gives it there.
+    const there = () => Promise.resolve(to);
     if (row && byState && stackOf(row) !== target) {
-      stepTo(row, target);
+      void stepTo(row, target, to, there);
       return;
     }
-    const values =
-      row !== undefined && stackOf(row) !== target ? valuesTo(row, target) : {};
-    if (!values) return;
-    void table.carryRow(rowId, values, {
-      place: to,
-      back: formerPlace(
-        from,
-        props.rowAt,
-        (next) => row !== undefined && stackOf(next) === stackOf(row),
-      ),
-    });
+    if (!row || (stackOf(row) !== target && !valuesTo(row, target))) return;
+    void carryTo(row, target, to, from, there);
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <TellOrder
+        tell={props.onOrder}
+        order={{
+          runs: visible.map(({ id }) => ({
+            // The order the rows are read in, which the panel goes through.
+            start: read.get(id)?.start ?? 0,
+            count: read.get(id)?.count ?? 0,
+            folded: folded.has(id),
+          })),
+        }}
+      />
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">
         <ViewChoices>
           <ColumnPicker
@@ -616,7 +864,8 @@ export function KanbanView(props: ViewProps) {
               color={item.color}
               start={placed.get(item.id)?.start ?? 0}
               count={placed.get(item.id)?.count ?? 0}
-              rowAt={props.rowAt}
+              rowAt={rowAt}
+              indexOfRow={props.indexOfRow && indexOfRow}
               ensure={props.ensure}
               fields={fields}
               canEdit={byState ? mayStep : props.canEdit}
@@ -650,7 +899,14 @@ export function KanbanView(props: ViewProps) {
                   }
                 : {})}
               onMove={move}
-              {...(onMoveRows
+              onLast={(rowId, from) => {
+                const row = props.rows.find((one) => one.id === rowId);
+                if (row) {
+                  void sendTo(row, from, { stack: item.id, end: "bottom" });
+                }
+              }}
+              sending={sending}
+              {...(placesIn(item.id)
                 ? {
                     onPlace: (
                       rowId: string,

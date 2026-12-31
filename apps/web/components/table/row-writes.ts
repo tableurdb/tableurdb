@@ -143,9 +143,10 @@ export function valuesBefore(
 /**
  * What the person saw in the fields each update changes: what its editor
  * showed when it opened, else what the page held when they acted. Each
- * value travels as its field's type writes it, a document as its text. A
- * value too long to travel is left out, and so are a link's rows, which
- * the server does not compare: their field is then not compared.
+ * value travels as its field's type writes it, a document as its text, a
+ * link as the ids of its rows. A value too long to travel is left out, and so
+ * are the rows of a link that nobody says were seen, which the page may hold
+ * in part: their field is then not compared.
  */
 export function valuesSeen(
   given: readonly CellUpdate[],
@@ -162,9 +163,11 @@ export function valuesSeen(
     };
     return Object.fromEntries(
       Object.entries(seen).flatMap(([key, value]) => {
-        if (isLinkField(types.get(key) ?? "text")) return [];
+        const type = types.get(key) ?? "text";
+        const link = isLinkField(type);
+        if (link && !Object.hasOwn(update.seen ?? {}, key)) return [];
         const sent = cellValueSchema.safeParse(
-          asWritten(types.get(key) ?? "text", value),
+          link ? linkedIds(value) : asWritten(type, value),
         );
         return sent.success ? [[key, sent.data]] : [];
       }),

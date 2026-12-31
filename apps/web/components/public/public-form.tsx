@@ -215,15 +215,7 @@ export function heldAsSeen(
     [],
     columns,
   );
-  const links = columns.filter(
-    ({ name, fieldType }) => isLinkField(fieldType) && names.includes(name),
-  );
-  return {
-    ...seen,
-    ...Object.fromEntries(
-      links.map(({ name }) => [name, linkedIds(ownValue(values, name))]),
-    ),
-  };
+  return seen ?? {};
 }
 
 /** A form as its link opens it. */

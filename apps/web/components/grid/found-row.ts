@@ -2,7 +2,12 @@ import type { FoundRow } from "../../lib/kept-places";
 import type { RowsState } from "./use-rows";
 
 /** What says that the person has gone on in the grid by themselves. */
-const GESTURES = ["wheel", "pointerdown", "keydown", "touchmove"] as const;
+export const GESTURES = [
+  "wheel",
+  "pointerdown",
+  "keydown",
+  "touchmove",
+] as const;
 
 /** Makes a cell of a row active; false if the row is another. */
 type Choose = (index: number, found: FoundRow) => boolean;

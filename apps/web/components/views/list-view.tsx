@@ -18,7 +18,9 @@ import type { RowItem } from "../../lib/types";
 import { drawnFields } from "./card-fields";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
+import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
+import { OPEN_LINE, useOpenRowInView } from "./open-row";
 import {
   LIST_CEILING,
   listLines,
@@ -112,6 +114,16 @@ export function ListView(props: ViewProps) {
       else virtualizer.scrollToOffset(0);
       return true;
     },
+  });
+
+  const order = useMemo(
+    () => ({ rows: lines.map(({ row }) => row.id) }),
+    [lines],
+  );
+  useTellOrder(props.onOrder, order);
+  useOpenRowInView(props.indexOfRow, (_place, rowId) => {
+    const line = lines.findIndex(({ row }) => row.id === rowId);
+    if (line >= 0) virtualizer.scrollToIndex(line, { align: "auto" });
   });
 
   // One line takes the Tab key; the arrows move from it, as in a tree.
@@ -249,9 +261,13 @@ export function ListView(props: ViewProps) {
                     data-line={virtual.index}
                     tabIndex={virtual.index === at ? 0 : -1}
                     className={cn(
-                      "flex cursor-pointer items-start gap-1 py-2 pr-4 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      "relative flex cursor-pointer items-start gap-1 py-2 pr-4 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       tint && `row-tint-${tint}`,
+                      table.openRowId === line.row.id && OPEN_LINE,
                     )}
+                    aria-current={
+                      table.openRowId === line.row.id ? "true" : undefined
+                    }
                     style={{ paddingLeft: 12 + (line.level - 1) * INDENT }}
                     onClick={() => {
                       setActive(virtual.index);

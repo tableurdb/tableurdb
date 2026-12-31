@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { groupLevels } from "./group-layout";
-import { valuesForGroup, valuesToMove } from "./group-values";
+import { groupTakes, valuesForGroup, valuesToMove } from "./group-values";
 
 const column = (name: string, rest: Partial<CatalogColumn> = {}) =>
   ({
@@ -197,5 +197,56 @@ describe("valuesToMove", () => {
     expect(
       valuesToMove(row({ total: "1" }), ["2"], levelsOf("total"), columns),
     ).toBeNull();
+  });
+});
+
+describe("groupTakes", () => {
+  const owner = "4b0f2a3e-6c1d-4e8a-9f27-1d5c3b7a9e60";
+  const fields = [
+    column("status", {
+      fieldType: "single_select",
+      config: {
+        options: [
+          { name: "To do", color: "gray" },
+          { name: "Done", color: "green" },
+        ],
+      },
+    }),
+    column("owner", { kind: "users", fieldType: "user" }),
+    ...columns.filter(({ name }) => name === "client" || name === "total"),
+  ];
+  const held = row({ status: "To do", owner: null, client: [] });
+  const goes = (name: string, value: unknown, asked = false) => {
+    const all = fields.map((field) => ({ ...field, required: asked }));
+    return groupTakes(
+      held,
+      [value],
+      groupLevels([{ column: name }], all),
+      all,
+      [{ id: owner }],
+    );
+  };
+
+  it("is one whose values the row's fields take", () => {
+    expect(goes("status", "Done")).toBe(true);
+    expect(goes("status", null)).toBe(true);
+    expect(goes("owner", [owner])).toBe(true);
+    expect(goes("client", [{ id: "a1", label: "Acme" }], true)).toBe(true);
+  });
+
+  it("is not that of an option the list has lost, nor of a computed field", () => {
+    expect(goes("status", "Postponed")).toBe(false);
+    expect(goes("total", "12")).toBe(false);
+  });
+
+  it("is not that of a person who has left the base", () => {
+    expect(goes("owner", ["0d5e8c37-1f42-4b96-a7c8-52e9d1b60f34"])).toBe(false);
+  });
+
+  it("is not that of no value where the field asks for one", () => {
+    expect(goes("status", null, true)).toBe(false);
+    expect(goes("status", "Done", true)).toBe(true);
+    // Empty already, it would stay so: nothing is written.
+    expect(goes("client", null, true)).toBe(true);
   });
 });

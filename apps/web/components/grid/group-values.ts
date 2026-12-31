@@ -1,6 +1,7 @@
-import { isLinkArray, linksOneRow } from "@tableurdb/core";
+import { isBlankCell, isLinkArray, linksOneRow } from "@tableurdb/core";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { HeldValue } from "../table/row-writes";
+import { type Members, takes } from "../table/view-read";
 import { dayValue } from "../views/view-days";
 import { isEditableColumn } from "./grid-clipboard";
 import { isSharedLink } from "./grid-links";
@@ -60,4 +61,26 @@ export function valuesToMove(
         : [],
     ),
   );
+}
+
+/**
+ * Whether the server would take a row to a group: not to that of no value
+ * where a field asks for one, nor to that of an option its list has lost, or
+ * of a person who has left the base.
+ */
+export function groupTakes(
+  row: RowItem,
+  group: readonly unknown[],
+  levels: readonly GroupLevel[],
+  columns: readonly CatalogColumn[],
+  members: Members,
+): boolean {
+  const values = valuesToMove(row, group, levels, columns);
+  if (!values) return false;
+  return columns.every((column) => {
+    const value = values[column.name];
+    if (value === undefined) return true;
+    if (isBlankCell(value)) return !column.required;
+    return isLinkArray(value) || takes(column, value, members);
+  });
 }

@@ -14,6 +14,7 @@ import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
 import { CardOpener } from "./card-opener";
+import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
   cardColumns,
   CardFields,
@@ -218,6 +219,9 @@ export function GalleryView(props: ViewProps) {
       return true;
     },
   });
+  useOpenRowInView(props.indexOfRow, (place) => {
+    virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
+  });
   const regroup = useRegroup({
     levels,
     columns: props.allColumns,
@@ -368,6 +372,7 @@ export function GalleryView(props: ViewProps) {
                 const image = files.find((file) => file.thumb);
                 const tint = props.tintOf?.(row);
                 const locked = !rowLets(row, table.states, { fields: [] });
+                const current = table.openRowId === row.id;
                 return (
                   <div key={row.id} {...cell}>
                     <MovableCard
@@ -382,6 +387,7 @@ export function GalleryView(props: ViewProps) {
                         className={cn(
                           "relative flex w-full flex-col overflow-hidden rounded-sm border border-border bg-card hover:border-strong-border",
                           tint && `row-tint-${tint}`,
+                          current && OPEN_CARD,
                         )}
                       >
                         {cover ? (
@@ -412,6 +418,7 @@ export function GalleryView(props: ViewProps) {
                         <div className="p-3">
                           <CardOpener
                             twoLines={narrow}
+                            current={current}
                             name={title(row)}
                             onOpen={() => table.openRecord(row.id)}
                             // Clear of the handle at the card's corner.

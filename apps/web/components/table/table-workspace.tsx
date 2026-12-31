@@ -32,6 +32,7 @@ import { LoadFailed } from "../shell/load-failed";
 import { NotShared } from "../shell/not-shared";
 import { ProductTour } from "../shell/product-tour";
 import { RowCards } from "../views/row-cards";
+import { useOpenRowRead } from "../views/open-row";
 import type { ViewProps } from "../views/view-common";
 import { DEFAULT_FROZEN, orderColumns, visibleColumns } from "./column-layout";
 import { fieldTakesChanges } from "./cell-lets";
@@ -61,6 +62,7 @@ import { useFieldChanges } from "./use-field-changes";
 import { useNewRow } from "./use-new-row";
 import { useAddOptions } from "./use-add-options";
 import { useReason } from "./use-reason";
+import { type DrawnOrder, sameOrder } from "./drawn-order";
 import { useRecordPanel } from "./use-record-panel";
 import { FigureBar } from "./figure-bar";
 import { viewForFigure } from "./figure-scope";
@@ -331,13 +333,22 @@ function OpenTable({
   // from there.
   const loaded = rows.loadedRows();
   const loadedById = new Map(loaded.map((row) => [row.id, row]));
+  const [order, setOrder] = useState<DrawnOrder | null>(null);
+  // Told again with each drawing of the view: the same one changes nothing.
+  const tellOrder = useCallback(
+    (next: DrawnOrder | null) =>
+      setOrder((now) => (sameOrder(now, next) ? now : next)),
+    [],
+  );
   const record = useRecordPanel({
     person: session.data?.id,
     rowId,
     nameRow: useNameRow({ baseId, tableId, viewId }, linked),
     rowsById: loadedById,
     rows,
+    order,
   });
+  useOpenRowRead(record.rowId, rows, read.layout !== "onePage");
   // A row asked for on one of its tabs: by a mark of the grid, or the list
   // of the changes proposed to the table's rows.
   const [panelAsk, setPanelAsk] = useState<PanelAsk | null>(null);
@@ -395,8 +406,8 @@ function OpenTable({
       ? viewList.find(({ id }) => id === figure.viewId)
       : undefined;
   const grouped = {
-    ...prefillFromFilter(readBy?.config.filter, allColumns),
-    ...prefillFromFigure(only.behind, allColumns),
+    ...prefillFromFilter(readBy?.config.filter, allColumns, people.members),
+    ...prefillFromFigure(only.behind, allColumns, people.members),
   };
   const reason = useReason(allColumns);
   const addOptions = useAddOptions(tableId);
@@ -617,6 +628,7 @@ function OpenTable({
     reading,
     askFirst: (press) => setDialog({ kind: "press", press }),
     openRecord,
+    openRowId: record.rowId,
     rowsById,
     rowNow: writes.rowNow,
     choicesFolded: narrow && !settingsOpen,
@@ -634,7 +646,12 @@ function OpenTable({
     rows: loaded,
     total: rows.total,
     rowAt: rows.rowAt,
+    indexOfRow: rows.indexOfRow,
     ensure: rows.ensure,
+    waitFor: rows.waitFor,
+    readAgain: rows.readAgain,
+    readsEnd: rows.readsEnd,
+    onOrder: tellOrder,
     columns: visible,
     allColumns: ordered,
     config,
@@ -1026,7 +1043,7 @@ function OpenTable({
           columns={ordered}
           external={external !== null}
           initial={{
-            ...prefillFromFilter(asked, allColumns),
+            ...prefillFromFilter(asked, allColumns, people.members),
             ...grouped,
             ...newRow.filling,
           }}

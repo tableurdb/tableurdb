@@ -19,6 +19,13 @@ first.
 - **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
   days, wider, and says how many rows are on a weekend alone, so that none is lost from
   sight. Its link does the same, and its visitor may show them.
+- **A kanban's card is sent to another column from its menu,** "⋯" beside its handle: any
+  column that takes it, those off the screen and the empty ones a view hides included, or
+  by its steps on a kanban by state; or to the top or the bottom of its own. By a finger,
+  by the pointer or from the keyboard, which goes on with the next card.
+- **The row open in the panel is marked in its view:** a kanban's or a gallery's card is
+  outlined, a line of a grid, a list or a timeline carries a bar on the panel's side.
+  Opened by its address or by "Next", it is brought into view.
 - **A calendar, a timeline and a map name their rows by the field you choose.** "Row
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events
@@ -76,6 +83,13 @@ first.
 - **Enter picks the first match of a list that is searched,** though what is typed leaves the
   list as it was: the only person of a base, or options that all match, had to be reached
   with an arrow first.
+- **A card dropped in a column is drawn there at once,** not back where it was until the
+  server has answered. Refused, it goes back; moved meanwhile by someone else, it stays
+  where they put it. Several dropped one after the other are saved in that order, and the
+  browser asks before it leaves a page whose card is half saved.
+- **"Previous" and "Next" in a row's panel follow what is drawn** on a kanban and a list:
+  from the last card of a column to the first of the next one, a folded column passed over,
+  and from a row to those under it. They followed the order the rows are read in.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The
   lines of a list no longer lie over one another once a row is folded. A field chosen for
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer

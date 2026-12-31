@@ -3683,6 +3683,7 @@ msgstr "Ações"
 #: components/admin/notify-channels.tsx
 #: components/admin/sources-tab.tsx
 #: components/shell/sidebar.tsx
+#: components/views/card-menu.tsx
 msgid "Actions for {name}"
 msgstr "Ações para {name}"
 
@@ -12900,12 +12901,21 @@ msgid "Move the row up"
 msgstr "Mover a linha para cima"
 
 #: components/settings/base-workspace.tsx
+#: components/views/card-menu.tsx
 msgid "Move to"
 msgstr "Mover para"
 
 #: components/shell/sidebar.tsx
 msgid "Move to {name}"
 msgstr "Mover para {name}"
+
+#: components/views/card-menu.tsx
+msgid "Move to the bottom"
+msgstr "Mover para o fim"
+
+#: components/views/card-menu.tsx
+msgid "Move to the top"
+msgstr "Mover para o início"
 
 #: components/admin/base-admin-page.tsx
 msgid "Move to the trash"
@@ -12940,6 +12950,10 @@ msgstr "passou a linha para outro estado"
 #: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "passou a linha para outro estado quando o circuito da tabela mudou"
+
+#: components/views/kanban-view.tsx
+msgid "Moved to {name}"
+msgstr "Movido para {name}"
 
 #: components/admin/base-admin-page.tsx
 msgid "Moved to the trash"
@@ -14000,7 +14014,9 @@ msgstr "Nenhuma notificação por ler"
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
+#: components/views/card-menu.tsx
 #: components/views/kanban-parts.tsx
+#: components/views/kanban-view.tsx
 msgid "No value"
 msgstr "Sem valor"
 

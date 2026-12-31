@@ -168,9 +168,60 @@ test.describe("a kanban by the row's state", () => {
     ).toBeVisible();
     await expect.poll(() => cardsOf("Submitted")).toEqual(["Alpha"]);
 
+    // Its menu offers the states a step leads to, and no other.
+    await page.getByRole("button", { name: "Actions for Alpha" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem")).toHaveText(["Locked"]);
+    await page.keyboard.press("Escape");
+    const placedThere = () => page.waitForResponse(/\/trpc\/rows\.move/);
+    await page.getByRole("button", { name: "Actions for Bravo" }).focus();
+    await page.keyboard.press("Enter");
+    const last = placedThere();
+    await page.getByRole("menuitem", { name: "Submitted" }).click();
+    await expect.poll(() => cardsOf("Submitted")).toEqual(["Alpha", "Bravo"]);
+    await last;
+
+    // Dropped under another card, it stays there once the step is taken.
+    const first = stack("Submitted").getByRole("group", { name: "Alpha" });
+    const { height } = (await first.boundingBox()) ?? { height: 0 };
+    // A page left between the step and its place would lose the place.
+    const held: Array<() => void> = [];
+    await page.route("**/trpc/rows.move**", async (route) => {
+      await new Promise<void>((go) => held.push(go));
+      await route.continue();
+    });
+    const asks = () =>
+      page.evaluate(
+        () =>
+          !window.dispatchEvent(
+            new Event("beforeunload", { cancelable: true }),
+          ),
+      );
+    expect(await asks()).toBe(false);
+    const saved = placedThere();
+    await carry(
+      page,
+      stack("Draft").getByRole("group", { name: "Charlie" }),
+      first,
+      { x: 60, y: height - 6 },
+    );
+    const placed = ["Alpha", "Charlie", "Bravo"];
+    await expect.poll(() => cardsOf("Submitted")).toEqual(placed);
+    await expect.poll(() => held.length).toBe(1);
+    expect(await asks()).toBe(true);
+    held[0]?.();
+    await saved;
+    await expect.poll(asks).toBe(false);
+    await page.unroute("**/trpc/rows.move**");
+    await page.reload();
+    await expect.poll(() => cardsOf("Submitted")).toEqual(placed);
+
     // Locked, then a signature: the step asks it, and nothing moves unsigned.
     await carryTo("Alpha", "Locked");
     await expect.poll(() => cardsOf("Locked")).toEqual(["Alpha"]);
+    // Its rows are sealed: no card there is a place to drop another beside.
+    await expect(stack("Submitted").getByRole("group")).toHaveCount(2);
+    await expect(stack("Locked").getByRole("group")).toHaveCount(0);
     await carryTo("Alpha", "Signed");
     const sign = page.getByRole("dialog", { name: "Sign" });
     await expect(sign).toBeVisible();
@@ -243,9 +294,13 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     // Nothing was said of a drag: what is said stays a few seconds.
     await expect(dragStarted).toHaveCount(0);
 
-    // A card is picked up by its handle, the stop after the card itself,
+    // A card is picked up by its handle, the stop after the card and its menu,
     // carried to a stack with Tab, and dropped there with Enter: last, as
     // it is put beside no card. The stack keeps the keyboard.
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Actions for Bravo" }),
+    ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(handle("Bravo")).toBeFocused();
     await expect(handle("Bravo")).toHaveCSS("outline-style", "solid");
@@ -314,7 +369,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     });
     await page.reload();
     const ordered: string[] = [];
-    page.on("request", (request) => {
+    page.on("requestfinished", (request) => {
       if (request.url().includes("rows.move")) ordered.push(request.url());
     });
     const why = page.getByRole("dialog", { name: "Reason for the change" });
@@ -331,7 +386,8 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await expect
       .poll(() => cardsOf("In progress"))
       .toEqual(["Charlie", "Delta", "Alpha", "Bravo"]);
-    expect(ordered).toHaveLength(1);
+    // The card is drawn there as it is dropped, and saved a moment later.
+    await expect.poll(() => ordered.length).toBe(1);
     await send(page, "catalog.updateColumn", {
       ...status,
       requireReason: false,

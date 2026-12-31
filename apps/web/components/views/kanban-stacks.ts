@@ -4,7 +4,7 @@ import { groupPath } from "../grid/group-layout";
 import type { Groups } from "../grid/use-rows";
 
 /** Where a stack's rows start, how many there are, and what they hold. */
-type StackPlace = { start: number; count: number; value: unknown };
+export type StackPlace = { start: number; count: number; value: unknown };
 
 export type KanbanStack = {
   /** What tells it from the others: "" for the rows that hold nothing. */

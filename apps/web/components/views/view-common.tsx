@@ -19,6 +19,7 @@ import { CellValueView } from "../fields/cell-value";
 import { drawnFields } from "./card-fields";
 import { EmptyState } from "../shell/notebook-page";
 import { formatClass } from "../table/cell-format";
+import type { DrawnOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
 import type { ViewPatch } from "../table/view-toolbar";
@@ -41,8 +42,18 @@ export type ViewProps = {
   total: number;
   /** A row by its place in the view, once its page is read. */
   rowAt: (index: number) => RowItem | undefined;
+  /** The place of a row, once its page is read. */
+  indexOfRow?: (rowId: string) => number | undefined;
   /** Reads the pages that hold these places, if not read yet. */
   ensure: (start: number, end: number) => void;
+  /** The same, and says when they are there. */
+  waitFor?: (start: number, end: number) => Promise<boolean>;
+  /** Reads every page again: what was just done changed the rows. */
+  readAgain?: () => Promise<unknown>;
+  /** Resolves once the pages read again have answered. */
+  readsEnd?: () => Promise<void>;
+  /** Told the order the rows are drawn in, by a view that draws them in another. */
+  onOrder?: (order: DrawnOrder | null) => void;
   columns: readonly CatalogColumn[];
   allColumns: readonly CatalogColumn[];
   config: ViewConfig;
@@ -77,7 +88,7 @@ export type ViewProps = {
     rowIds: string[],
     place: RowPlace,
     back: RowPlace | null,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /**
    * Opens the field editor to add a field this view needs, on the type it
    * needs. Unset when the person cannot change the table's schema.

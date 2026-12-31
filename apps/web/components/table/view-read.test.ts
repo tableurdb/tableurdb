@@ -70,11 +70,16 @@ const typed = [
   {
     name: "owner",
     fieldType: "user",
-    kind: "text",
+    kind: "users",
     access: "write",
     config: {},
   },
 ] as unknown as CatalogColumn[];
+
+/** The people of the base. */
+const ada = "4b0f2a3e-6c1d-4e8a-9f27-1d5c3b7a9e60";
+const bo = "9c2e7d14-3a5b-4f60-8d19-6e0b4c8f2a71";
+const people = [{ id: ada }, { id: bo }];
 
 const scope = {
   conjunction: "and" as const,
@@ -210,6 +215,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         columns,
+        people,
       ),
     ).toEqual({ name: "Alpha", tags: ["a"] });
   });
@@ -229,6 +235,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         typed,
+        people,
       ),
     ).toEqual({});
   });
@@ -245,6 +252,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         typed,
+        people,
       ),
     ).toEqual({ mail: "ada@example.org", amount: "12.5", done: true });
     // Half an address, a word for a number, "me" for a person, an option
@@ -264,6 +272,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         typed,
+        people,
       ),
     ).toEqual({ name: "Alpha", tags: ["a"] });
     expect(
@@ -276,6 +285,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         typed,
+        people,
       ),
     ).toEqual({ stage: "Draft", tags: ["b"] });
   });
@@ -285,6 +295,7 @@ describe("prefillFromFilter", () => {
       prefillFromFilter(
         { conjunction: "or", conditions: own.conditions },
         columns,
+        people,
       ),
     ).toEqual({});
     expect(
@@ -298,6 +309,7 @@ describe("prefillFromFilter", () => {
           ],
         },
         columns,
+        people,
       ),
     ).toEqual({});
   });
@@ -310,9 +322,10 @@ describe("prefillFromFilter", () => {
           conditions: [{ conjunction: "and", conditions: own.conditions }],
         },
         columns,
+        people,
       ),
-    ).toEqual(prefillFromFilter(own, columns));
-    expect(prefillFromFilter(own, columns)).not.toEqual({});
+    ).toEqual(prefillFromFilter(own, columns, people));
+    expect(prefillFromFilter(own, columns, people)).not.toEqual({});
   });
 });
 
@@ -346,9 +359,12 @@ describe("prefillFromFigure", () => {
           ],
         },
         fields,
+        people,
       ),
     ).toEqual({ region: "North", paid: false });
-    expect(prefillFromFigure(group("day", "2026-03-02"), fields)).toEqual({
+    expect(
+      prefillFromFigure(group("day", "2026-03-02"), fields, people),
+    ).toEqual({
       day: "2026-03-02",
     });
   });
@@ -362,17 +378,19 @@ describe("prefillFromFigure", () => {
       conjunction: "and" as const,
       conditions: [is("region", "North"), is("paid", true)],
     };
-    expect(prefillFromFigure({ filter } as never, fields)).toEqual({
+    expect(prefillFromFigure({ filter } as never, fields, people)).toEqual({
       region: "North",
       paid: true,
     });
     // One or the other is no value to take.
     const either = { ...filter, conjunction: "or" as const };
-    expect(prefillFromFigure({ filter: either } as never, fields)).toEqual({});
+    expect(
+      prefillFromFigure({ filter: either } as never, fields, people),
+    ).toEqual({});
   });
 
   it("gives nothing where a group names no value, or one not to be written", () => {
-    expect(prefillFromFigure(undefined, fields)).toEqual({});
+    expect(prefillFromFigure(undefined, fields, people)).toEqual({});
     for (const behind of [
       group("region", null),
       group("day", "2026-03-01", "month"),
@@ -381,7 +399,7 @@ describe("prefillFromFigure", () => {
       group("title", "O-1"),
       group("gone", "x"),
     ]) {
-      expect(prefillFromFigure(behind, fields)).toEqual({});
+      expect(prefillFromFigure(behind, fields, people)).toEqual({});
     }
   });
 });

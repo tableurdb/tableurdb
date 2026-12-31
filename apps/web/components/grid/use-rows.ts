@@ -128,6 +128,8 @@ export type RowsState = Snapshot & {
   refresh: () => void;
   /** The same, for what waits until the rows are there. */
   readAgain: () => Promise<unknown>;
+  /** Resolves once the last reading of every page has answered. */
+  readsEnd: () => Promise<void>;
   /** Reloads the pages loaded, once for a burst of changes others made. */
   refreshSoon: () => void;
   /** Rows currently loaded, in order, for selection math and clipboard. */
@@ -180,6 +182,8 @@ export class RowPages {
   private readonly inflight = new Map<number, number>();
   /** How many times each page was asked: only its last read is kept. */
   private readonly asked = new Map<number, number>();
+  /** The last reading of every page, over or not. */
+  private lastReading: Promise<unknown> = Promise.resolve();
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
   private reloading = false;
   private reloadAgain = false;
@@ -523,10 +527,20 @@ export class RowPages {
       });
     }
     const pages = again.length > 0 ? again : [0];
-    return Promise.all([
+    this.lastReading = Promise.all([
       this.readApart(),
       ...pages.map((page) => this.fetchPage(page, true)),
     ]);
+    return this.lastReading;
+  };
+
+  readonly readsEnd = async (): Promise<void> => {
+    // One asked meanwhile takes the place of the one waited for.
+    let waited: Promise<unknown> | undefined;
+    while (waited !== this.lastReading) {
+      waited = this.lastReading;
+      await waited;
+    }
   };
 
   /** Reloads the pages already loaded, now: what the person just did. */
@@ -867,6 +881,7 @@ export function useRows(
       waitFor: store.waitFor,
       refresh: store.refresh,
       readAgain: store.readAgain,
+      readsEnd: store.readsEnd,
       refreshSoon: store.refreshSoon,
       loadedRows: store.loadedRows,
       patchLocal: store.patchLocal,
