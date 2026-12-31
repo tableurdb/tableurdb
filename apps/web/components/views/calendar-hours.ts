@@ -16,7 +16,7 @@ import {
  */
 
 /** A day, in minutes. */
-const WHOLE_DAY = 24 * 60;
+export const WHOLE_DAY = 24 * 60;
 
 /** Pixels an hour takes. */
 export const HOUR_HEIGHT = 48;
@@ -25,7 +25,7 @@ export const HOUR_HEIGHT = 48;
 const LEAST_DRAWN = 30;
 
 /** A row carried along the hours stops at each quarter: in minutes. */
-const DROP_STEP = 15;
+export const DROP_STEP = 15;
 
 type DatedRow = Readonly<Record<string, unknown>>;
 

@@ -99,16 +99,20 @@ export function daysOf(
 }
 
 /**
- * Whether a row of less than a day ends at midnight: an evening until then
- * takes nothing of the day that begins there. One that lasts longer keeps its
- * last day: a field that keeps a time may hold whole days, each at midnight.
+ * Whether a row ends at the midnight its last day ends with: an evening until
+ * then takes nothing of the day that begins there. One of a day or more that
+ * starts at midnight too keeps its last day: a field that keeps a time may hold
+ * whole days, each at midnight.
  */
 function endsWithItsDay(row: DatedRow, start: DayField, end: DayField) {
   const [from, to] = [row[start.name], row[end.name]];
   if (!start.withTime || !end.withTime) return false;
   if (typeof from !== "string" || typeof to !== "string") return false;
+  const lasts = Date.parse(to) - Date.parse(from);
   return (
-    Date.parse(to) - Date.parse(from) < 86_400_000 && minuteOf(to, end) === 0
+    lasts > 0 &&
+    minuteOf(to, end) === 0 &&
+    (lasts < 86_400_000 || minuteOf(from, start) !== 0)
   );
 }
 

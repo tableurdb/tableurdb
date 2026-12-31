@@ -232,6 +232,14 @@ describe("daysOf", () => {
       from: "2026-03-06",
       to: "2026-03-07",
     });
+    // From eight in the evening, or ten in the morning, to the midnight that
+    // ends the day after: two days, not a third that begins there.
+    for (const start of ["2026-03-06T19:00:00Z", "2026-03-06T09:00:00Z"]) {
+      expect(days(start, "2026-03-07T23:00:00Z")).toEqual({
+        from: "2026-03-06",
+        to: "2026-03-07",
+      });
+    }
     // Whole days kept at midnight: the last one counts.
     expect(days("2026-03-05T23:00:00Z", "2026-03-07T23:00:00Z")).toEqual({
       from: "2026-03-06",

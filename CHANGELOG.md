@@ -10,6 +10,9 @@ first.
 
 ### Added
 
+- **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
+  last day to another day or, by the week and by the day, its lower edge down the hours, by
+  the quarter. A row without an end is given one so.
 - **A calendar, a timeline and a map name their rows by the field you choose.** "Row
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events
@@ -38,8 +41,9 @@ first.
   days** when pointed at and to a screen reader, and stays the row one holds while others
   come and go. "Today" goes back to today within the period too, another scale opens on the
   month one was in, and a page left open overnight moves on to the new day.
-- **An evening that ends at midnight is of its own day alone** on a month and a timeline, as
-  it was along the hours.
+- **A row that ends at midnight does not take the day that begins there** on a month and a
+  timeline, as it was along the hours. One that starts at midnight too, and lasts a day or
+  more, keeps its last day.
 - **A calendar's address ends a row on the day the calendar does** where one of its dates
   keeps a time and the other none: a phone showed the first day alone.
 - "Subscribe" is offered on a calendar to those who may take rows out, and to nobody else.
