@@ -25,6 +25,21 @@ const widget = (page: Page, title: string): Locator =>
     has: page.getByRole("heading", { name: title, exact: true }),
   });
 
+/**
+ * The next page opened here is told of what changes in these channels. Until
+ * then, a clock moved ahead of the server's makes it say that it has read for
+ * that long, and missed what was written before it opened.
+ */
+async function followed(page: Page, channels: string[]) {
+  const link = await page.waitForEvent("websocket");
+  const left = new Set(channels);
+  await link.waitForEvent("framereceived", ({ payload }) => {
+    const said = JSON.parse(String(payload)) as Record<string, unknown>;
+    if (said["type"] === "subscribed") left.delete(String(said["channel"]));
+    return left.size === 0;
+  });
+}
+
 /** What the server answers whoever asked too much this minute. */
 const TOO_MANY = {
   error: {
@@ -298,7 +313,7 @@ async function figuresOf(page: Page) {
     { dashboardId: board.id },
   );
   const address = `/b/${baseId}/dashboards/${board.id}`;
-  return { address, token, billed: billed.id };
+  return { address, token, billed: billed.id, channels: [baseId, tableId] };
 }
 
 test("a dashboard's figures are whole, hold the months without a row, and say since when they stand", async ({
@@ -385,20 +400,22 @@ test("a dashboard says when its figures were read, reads them again, and takes t
   browser,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const { address, token, billed } = await figuresOf(page);
+  const { address, token, billed, channels } = await figuresOf(page);
   const alone = (shown: Page) =>
     shown.evaluate(() => document.fullscreenElement !== null);
   const again = (shown: Page) =>
     shown.getByRole("button", { name: "Read the figures again" });
   const whole = (shown: Page) =>
     shown.getByRole("button", { name: "Full screen", exact: true });
-  const holds = async (shown: Page, at: string) => {
+  const holds = async (shown: Page, at: string, live?: Promise<void>) => {
     await shown.clock.install({ time: new Date("2026-03-02T10:00:30Z") });
     await shown.goto(at);
     const amount = widget(shown, "Billed").getByRole("paragraph").first();
     await expect(amount).toHaveText("€1,234,567.89");
     const read = shown.getByText(/^Figures read at /);
     const first = (await read.textContent()) ?? "";
+
+    await live;
 
     // Less than a minute later: nothing reads them again by itself.
     await shown.clock.runFor(45_000);
@@ -439,7 +456,7 @@ test("a dashboard says when its figures were read, reads them again, and takes t
     await expect(late).toHaveCount(0);
     await expect(read).toBeVisible();
   };
-  await holds(page, address);
+  await holds(page, address, followed(page, channels));
 
   // Arranged, it is not there to be read from afar.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
