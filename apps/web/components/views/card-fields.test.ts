@@ -1,6 +1,7 @@
 import { ROW_ERRORS } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
-import { drawnFields } from "./card-fields";
+import type { CatalogColumn } from "../../lib/types";
+import { cardColumns, drawnFields } from "./card-fields";
 
 const columns = ["done", "paid", "score", "note", "tags", "total"].map(
   (name) => ({ name }),
@@ -38,5 +39,38 @@ describe("drawnFields", () => {
     expect(
       drawnFields({ total: null, [ROW_ERRORS]: { total: "DIV0" } }, columns),
     ).toEqual([{ column: { name: "total" }, value: null, error: "DIV0" }]);
+  });
+});
+
+describe("cardColumns", () => {
+  const fields = [
+    "name",
+    "status",
+    "phone",
+    "due",
+    "room",
+    "floor",
+    "note",
+  ].map((name) => ({ name, isPrimary: name === "name" }) as CatalogColumn);
+  const told = (cardFields: string[] | undefined, exclude: string[] = []) =>
+    cardColumns({ cardFields }, fields, exclude).map(({ name }) => name);
+
+  it("tells the first four until some are chosen, never the row's own name", () => {
+    expect(told(undefined)).toEqual(["status", "phone", "due", "room"]);
+    expect(told(undefined, ["due", ""])).toEqual([
+      "status",
+      "phone",
+      "room",
+      "floor",
+    ]);
+  });
+
+  it("tells those chosen in their order, or none, and none that is gone", () => {
+    expect(told(["note", "status", "gone"])).toEqual(["note", "status"]);
+    expect(told([])).toEqual([]);
+  });
+
+  it("leaves out what the view says already, though it was chosen", () => {
+    expect(told(["note", "status"], ["status"])).toEqual(["note"]);
   });
 });

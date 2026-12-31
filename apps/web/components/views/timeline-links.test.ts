@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import {
   arrowHead,
+  arrowLines,
   arrowPath,
   arrowsBetween,
   barSpan,
@@ -85,14 +86,14 @@ describe("the links a timeline draws dependencies by", () => {
       { id: "r1", label: "Design" },
     ]);
     expect(predecessorsOf(row, undefined)).toEqual([]);
-    expect(predecessorsOf({ id: "r3" } as RowItem, "after")).toEqual([]);
+    expect(predecessorsOf({ id: "r3" }, "after")).toEqual([]);
   });
 });
 
 describe("bars, and the arrows between them", () => {
   const span = (from: string, to?: string) =>
     barSpan(
-      { id: "x", start: from, end: to ?? null } as unknown as RowItem,
+      { id: "x", start: from, end: to ?? null },
       { name: "start", withTime: false },
       { name: "end", withTime: false },
     );
@@ -109,11 +110,7 @@ describe("bars, and the arrows between them", () => {
     });
     expect(span("2026-03-02", "2026-02-01")?.until).toBe(day("2026-03-03"));
     expect(
-      barSpan(
-        { id: "x" } as RowItem,
-        { name: "start", withTime: false },
-        undefined,
-      ),
+      barSpan({ id: "x" }, { name: "start", withTime: false }, undefined),
     ).toBeNull();
   });
 
@@ -135,8 +132,8 @@ describe("bars, and the arrows between them", () => {
     const design = { id: "a", start: "2026-03-02", end: "2026-03-04" };
     const early = (start: string | null) =>
       startsEarly(
-        { id: "b", start } as unknown as RowItem,
-        design as unknown as RowItem,
+        { id: "b", start },
+        design,
         { name: "start", withTime: false },
         { name: "end", withTime: false },
       );
@@ -152,8 +149,8 @@ describe("bars, and the arrows between them", () => {
       endKeepsTime = true,
     ) =>
       startsEarly(
-        { id: "b", ...row } as unknown as RowItem,
-        { id: "a", ...after } as unknown as RowItem,
+        { id: "b", ...row },
+        { id: "a", ...after },
         { name: "start", withTime: true, zone: "UTC" },
         { name: "end", withTime: endKeepsTime, zone: "UTC" },
       );
@@ -178,6 +175,40 @@ describe("bars, and the arrows between them", () => {
     const day = { start: "2026-03-02T08:00:00Z", end: "2026-03-03" };
     expect(early({ start: "2026-03-03T14:00:00Z" }, day, false)).toBe(true);
     expect(early({ start: "2026-03-04T00:00:00Z" }, day, false)).toBe(false);
+  });
+
+  it("reads what each line comes after, and which of those it is early for", () => {
+    const row = (id: string, start: string, end: string, after: string[]) => ({
+      id,
+      start,
+      end,
+      after: after.map((name) => ({ id: name, label: name })),
+    });
+    const design = row("design", "2026-03-02", "2026-03-04", []);
+    const build = row("build", "2026-03-04", "2026-03-09", [
+      "design",
+      "build",
+      "gone",
+    ]);
+    const lines = (dependency?: string) =>
+      arrowLines({
+        lines: [{ row: build, middle: 58 }],
+        dependency,
+        start: { name: "start", withTime: false },
+        end: { name: "end", withTime: false },
+        rowOf: (id) => [design, build].find((item) => item.id === id),
+      });
+    // Neither itself, nor a row nothing is known of, says it is early.
+    expect(lines("after")).toEqual([
+      {
+        rowId: "build",
+        middle: 58,
+        span: { from: day("2026-03-04"), until: day("2026-03-10") },
+        after: ["design", "build", "gone"],
+        early: new Set(["design"]),
+      },
+    ]);
+    expect(lines()[0]).toMatchObject({ after: [], early: new Set() });
   });
 
   it("draws an arrow between two lines on screen, held to the period", () => {

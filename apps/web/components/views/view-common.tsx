@@ -301,21 +301,6 @@ export function CardFields({
   );
 }
 
-export function cardColumns(
-  config: ViewConfig,
-  columns: readonly CatalogColumn[],
-  exclude: readonly string[],
-) {
-  // What the view already says of the card, such as its stack, is not said on
-  // it again, though it was picked before: the picker offers it no more.
-  const told = columns.filter((column) => !exclude.includes(column.name));
-  return config.cardFields
-    ? config.cardFields
-        .map((name) => told.find((column) => column.name === name))
-        .filter((column): column is CatalogColumn => Boolean(column))
-    : told.filter((column) => !column.isPrimary).slice(0, 4);
-}
-
 /**
  * Pick which fields a view tells of a row: on its cards or, in a view that
  * draws none, where a row is pointed at.

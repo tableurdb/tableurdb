@@ -10,9 +10,14 @@ first.
 
 ### Added
 
+- **A timeline is sent as a timeline:** its public link shows its bars, its groups and the
+  arrows between its rows, over four weeks, a month, a quarter or a year, in place of a
+  list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row
+  without a date, which the cards gave, is no longer on it, as on a calendar's. A view
+  that hides the date its rows are placed by still gives cards.
 - **A row of a calendar or a timeline says the essentials where it is pointed at,** by the
   mouse or from the keyboard: its name in full, its dates and hours, and the fields chosen
-  under "Details", without opening its panel.
+  under "Details", without opening its panel. On their links too, of the fields these show.
 - **A timeline is grouped by person, by room or by machine:** "Group", in its bar, puts the
   rows under a header for each value, folded by a click. A bar dragged to another one's
   lines takes what that group holds, and its new days with it, in one step to undo. A row

@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
+import { cardColumns } from "./card-fields";
 import { CardOpener } from "./card-opener";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
@@ -14,7 +15,6 @@ import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { StackFigures } from "./stack-figures";
 import {
   CardFields,
-  cardColumns,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,

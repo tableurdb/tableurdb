@@ -6,7 +6,7 @@ import {
 } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import {
-  linkCalendar,
+  linkDates,
   linkGroups,
   linkKanban,
   publicConfig,
@@ -32,6 +32,12 @@ describe("a view's settings on a public link", () => {
       stackColumn: "name",
       cardFields: ["name"],
     });
+  });
+
+  it("names the link a timeline draws its arrows by only when it is shown", () => {
+    const config: ViewConfig = { dependencyColumn: "after" };
+    expect(publicConfig(config, ["name", "after"])).toEqual(config);
+    expect(publicConfig(config, ["name"])).toEqual({});
   });
 
   it("opens a calendar and a timeline at the scale their maker chose", () => {
@@ -211,7 +217,7 @@ describe("a view's settings on a public link", () => {
   });
 });
 
-describe("the dates a link's calendar places its rows by", () => {
+describe("the dates a link places its rows by", () => {
   const columns = [
     { name: "title", kind: "text" },
     { name: "starts", kind: "date" },
@@ -223,36 +229,41 @@ describe("the dates a link's calendar places its rows by", () => {
 
   it("are the view's own, and its first date when it names none", () => {
     expect(
-      linkCalendar(
+      linkDates(
         "calendar",
         { startColumn: "ends", endColumn: "starts" },
         columns,
         every,
       ),
     ).toEqual({ start: "ends", end: "starts", ordered: false });
-    expect(linkCalendar("calendar", {}, columns, every)).toEqual({
+    expect(linkDates("calendar", {}, columns, every)).toEqual({
       start: "starts",
       ordered: false,
     });
   });
 
+  it("are a timeline's as they are a calendar's", () => {
+    const config = { startColumn: "starts", endColumn: "ends" };
+    expect(linkDates("timeline", config, columns, every)).toEqual({
+      start: "starts",
+      end: "ends",
+      ordered: false,
+    });
+    expect(linkDates("timeline", config, columns, ["title"])).toBeNull();
+  });
+
   it("are none for another kind of view, or a table without a date", () => {
     expect(
-      linkCalendar("kanban", { startColumn: "starts" }, columns, every),
+      linkDates("kanban", { startColumn: "starts" }, columns, every),
     ).toBeNull();
     expect(
-      linkCalendar(
-        "calendar",
-        {},
-        [{ name: "title", kind: "text" }],
-        ["title"],
-      ),
+      linkDates("calendar", {}, [{ name: "title", kind: "text" }], ["title"]),
     ).toBeNull();
   });
 
   it("are none when the link does not show the date, never another date in its place", () => {
     expect(
-      linkCalendar("calendar", { startColumn: "starts" }, columns, [
+      linkDates("calendar", { startColumn: "starts" }, columns, [
         "title",
         "ends",
       ]),
@@ -261,7 +272,7 @@ describe("the dates a link's calendar places its rows by", () => {
 
   it("leave out an end the link does not show, or that is the start itself", () => {
     expect(
-      linkCalendar(
+      linkDates(
         "calendar",
         { startColumn: "starts", endColumn: "ends" },
         columns,
@@ -269,7 +280,7 @@ describe("the dates a link's calendar places its rows by", () => {
       ),
     ).toEqual({ start: "starts", ordered: false });
     expect(
-      linkCalendar(
+      linkDates(
         "calendar",
         { startColumn: "starts", endColumn: "starts" },
         columns,
@@ -280,13 +291,13 @@ describe("the dates a link's calendar places its rows by", () => {
 
   it("take no date kept beside a client's rows, as the app's calendar takes none", () => {
     expect(
-      linkCalendar("calendar", { startColumn: "kept" }, columns, every),
+      linkDates("calendar", { startColumn: "kept" }, columns, every),
     ).toEqual({ start: "starts", ordered: false });
   });
 
   it("say that the view orders its rows", () => {
     expect(
-      linkCalendar(
+      linkDates(
         "calendar",
         { sort: [{ column: "title", direction: "asc" }] },
         columns,

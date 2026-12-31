@@ -1,5 +1,5 @@
 import {
-  linkCalendar,
+  linkDates,
   type LinkGroup,
   linkGroups,
   linkKanban,
@@ -183,9 +183,9 @@ type OpenedView = {
   fields: readonly string[];
 };
 
-/** The dates an opened link's calendar places its rows by, or none. */
-function calendarOf(opened: OpenedView) {
-  return linkCalendar(
+/** The dates an opened link's view places its rows by, or none. */
+function datesOf(opened: OpenedView) {
+  return linkDates(
     opened.view.viewType,
     opened.config,
     publicColumns(opened.engine, opened.rows),
@@ -485,9 +485,12 @@ export const shareRouter = t.router({
             viewType: opened.view.viewType,
             config: publicConfig(opened.config, opened.fields),
             window,
-            // The dates a calendar's link places its rows by, when it
-            // shows them: its page is then a calendar.
-            calendar: calendarOf(opened),
+            // The dates a calendar's or a timeline's link places its rows
+            // by, when it shows them: its page is then drawn as its view.
+            calendar:
+              opened.view.viewType === "calendar" ? datesOf(opened) : null,
+            timeline:
+              opened.view.viewType === "timeline" ? datesOf(opened) : null,
             // The field a kanban's link stacks its cards by, when it
             // shows it: its page is then a board.
             kanban: kanbanOf(opened),
@@ -533,7 +536,8 @@ export const shareRouter = t.router({
         search: z.string().trim().min(1).max(200).optional(),
         timeZone: z.string().max(64).optional(),
         sort: readerSort,
-        // The days a calendar's link shows: the rows on them, and no other.
+        // The days a calendar's or a timeline's link shows: the rows on
+        // them, and no other.
         days: shownDaysSchema.optional(),
         // A kanban's link reads its board in two ways. `stacks` asks how
         // many rows each stack holds, by its field's value; `stack` asks
@@ -556,10 +560,10 @@ export const shareRouter = t.router({
           { id: opened.view.id, config: opened.config },
           opened.share.createdBy,
         );
-        const calendar = input.days ? calendarOf(opened) : null;
-        // Days are asked of a calendar that shows its dates, and of no
-        // other link: they would choose rows by a field it keeps to itself.
-        if (input.days && !calendar) throw new AppError("invalid_filter");
+        const dates = input.days ? datesOf(opened) : null;
+        // Days are asked of a view that shows its dates, and of no other
+        // link: they would choose rows by a field it keeps to itself.
+        if (input.days && !dates) throw new AppError("invalid_filter");
         const stacked = input.stacks === true || input.stack !== undefined;
         const kanban = stacked ? kanbanOf(opened) : null;
         // Stacks are asked of a board that shows the field it stacks by,
@@ -574,11 +578,11 @@ export const shareRouter = t.router({
           {
             ...scope,
             ...(groupBy.length > 0 ? { groupBy } : {}),
-            ...(input.days && calendar
+            ...(input.days && dates
               ? {
                   filter: andFilters(
                     scope.filter,
-                    rowsAcross(calendar.start, calendar.end, input.days),
+                    rowsAcross(dates.start, dates.end, input.days),
                   ),
                 }
               : {}),

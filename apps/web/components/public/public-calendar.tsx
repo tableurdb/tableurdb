@@ -1,5 +1,5 @@
 import { ceilingOf, ownValue } from "@tableurdb/core";
-import { cn, Loading, SkeletonText } from "@tableurdb/ui";
+import { cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { Fragment, useRef, useState } from "react";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
+import { NO_PEOPLE } from "../../lib/people";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
@@ -33,6 +34,7 @@ import {
   dayRoom,
   endAlongHours,
   endInstant,
+  whenSaid,
 } from "../views/calendar-hours";
 import {
   calendarPeriod,
@@ -51,6 +53,8 @@ import {
   hoursSaid,
   NowLine,
 } from "../views/hours-page";
+import { cardColumns } from "../views/card-fields";
+import { RowSays } from "../views/row-says";
 import { useToday } from "../views/use-clock";
 import {
   dayDate,
@@ -84,6 +88,7 @@ export function PublicCalendar({
   opensAt,
   hidesWeekends,
   titleColumn,
+  cardFields,
   allowCopy,
 }: {
   token: string;
@@ -96,6 +101,8 @@ export function PublicCalendar({
   /** Whether it leaves weekends out: a visitor may show them. */
   hidesWeekends: boolean;
   titleColumn?: string | undefined;
+  /** What an event tells of its row where it is pointed at. */
+  cardFields?: readonly string[] | undefined;
   allowCopy: boolean;
 }) {
   const { t } = useLingui();
@@ -174,6 +181,12 @@ export function PublicCalendar({
   // The day listed under the month on a phone: the one chosen, else today.
   const chosenKey = dayToAdd(period.own, todayKey, pickedDay, weekends);
   const chosen = rowsOf(chosenKey);
+  // Its name and its dates are said already.
+  const told = cardColumns({ cardFields }, columns, [
+    start.name,
+    endCell?.name ?? "",
+    titleField?.name ?? "",
+  ]);
   const guard = copyGuard(allowCopy);
   const chip = (
     row: LinkRow,
@@ -182,27 +195,39 @@ export function PublicCalendar({
   ) => {
     const time = timeOf(row, day);
     return (
-      <EventChip
-        label={title(row)}
-        time={
-          time && drawn.lines
-            ? hoursSaid({
-                hour,
-                starts: String(ownValue(row, start.name)),
-                ends: endInstant(row, start, end),
-                roomy: drawn.roomy === true,
-              })
-            : time
+      <Tooltip
+        content={
+          <RowSays
+            row={row}
+            name={title(row)}
+            when={whenSaid(row, start, endCell, intl)}
+            columns={told}
+            people={NO_PEOPLE}
+          />
         }
-        part={partOf(row, day)}
-        joined={drawn.joined ?? false}
-        lines={drawn.lines}
-        format={titleFormat(row)}
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpened(row);
-        }}
-      />
+      >
+        <EventChip
+          label={title(row)}
+          time={
+            time && drawn.lines
+              ? hoursSaid({
+                  hour,
+                  starts: String(ownValue(row, start.name)),
+                  ends: endInstant(row, start, end),
+                  roomy: drawn.roomy === true,
+                })
+              : time
+          }
+          part={partOf(row, day)}
+          joined={drawn.joined ?? false}
+          lines={drawn.lines}
+          format={titleFormat(row)}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpened(row);
+          }}
+        />
+      </Tooltip>
     );
   };
   const hoursOf = (day: string) =>

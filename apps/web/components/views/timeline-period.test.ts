@@ -4,6 +4,7 @@ import {
   barTarget,
   dayAcross,
   dayWidth,
+  momentShown,
   namesWidth,
   openingScroll,
   shiftPeriod,
@@ -71,6 +72,26 @@ describe("timelinePeriod", () => {
     expect(timelinePeriod(new Date(2026, 10, 16), "weeks", "monday").from).toBe(
       "2026-11-16",
     );
+  });
+});
+
+describe("momentShown", () => {
+  const november = timelinePeriod(new Date(2026, 10, 1), "day", "monday");
+
+  it("is today while the period shown holds it, its last day included", () => {
+    const first = new Date(2026, 10, 1);
+    expect(momentShown(november, first, new Date(2026, 10, 19))).toEqual(
+      new Date(2026, 10, 19),
+    );
+    expect(momentShown(november, first, new Date(2026, 10, 30))).toEqual(
+      new Date(2026, 10, 30),
+    );
+  });
+
+  it("is what one was reading in another period", () => {
+    const first = new Date(2026, 10, 1);
+    expect(momentShown(november, first, new Date(2026, 11, 1))).toBe(first);
+    expect(momentShown(november, first, new Date(2026, 9, 31))).toBe(first);
   });
 });
 

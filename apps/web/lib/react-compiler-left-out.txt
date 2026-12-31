@@ -57,5 +57,5 @@ components/views/gallery-view.tsx GalleryView
 components/views/kanban-view.tsx Stack
 components/views/list-view.tsx ListView
 components/views/row-cards.tsx RowCards
-components/views/timeline-view.tsx TimelineLines
+components/views/timeline-parts.tsx useLinesInSight
 lib/resize-handle.ts useResizeHandle

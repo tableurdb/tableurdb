@@ -36,6 +36,7 @@ const DISPLAY_KEYS = [
   "cardFields",
   "startColumn",
   "endColumn",
+  "dependencyColumn",
   "timelineScale",
   "calendarScale",
   "hideWeekends",
@@ -48,6 +49,7 @@ const ONE_FIELD_KEYS = [
   "titleColumn",
   "startColumn",
   "endColumn",
+  "dependencyColumn",
 ] as const;
 
 type Form = NonNullable<ViewConfig["form"]>;
@@ -139,25 +141,25 @@ export function publicConfig(
 }
 
 /**
- * What a link's calendar is drawn from: the fields it places its rows by,
- * and whether its view orders them, a day then keeping that order.
+ * What a link's calendar or timeline is drawn from: the fields it places its
+ * rows by, and whether its view orders them, a day then keeping that order.
  */
-export type LinkCalendar = { start: string; end?: string; ordered: boolean };
+export type LinkDates = { start: string; end?: string; ordered: boolean };
 
 /**
- * The dates a link's calendar places its rows by: those its maker's
- * calendar does, among `columns`, the table's fields as its maker reads
+ * The dates a link's calendar or timeline places its rows by: those its
+ * maker's view does, among `columns`, the table's fields as its maker reads
  * them, while the link shows them. A start the link does not show leaves
- * no calendar: the rows a month holds would say what that field keeps. An
- * end it does not show leaves each row on the day it starts.
+ * neither: the rows a month holds would say what that field keeps. An end it
+ * does not show leaves each row on the day it starts.
  */
-export function linkCalendar(
+export function linkDates(
   viewType: string,
   config: Pick<ViewConfig, "startColumn" | "endColumn" | "sort">,
   columns: readonly { name: string; kind: string; controlPlane?: boolean }[],
   fields: readonly string[],
-): LinkCalendar | null {
-  if (viewType !== "calendar") return null;
+): LinkDates | null {
+  if (viewType !== "calendar" && viewType !== "timeline") return null;
   const start = startField(config, columns);
   if (!start || !fields.includes(start.name)) return null;
   const end = endField(config, columns);

@@ -41,6 +41,7 @@ import { useTableCircuit } from "../record/use-table-circuit";
 import { LoadFailed } from "../shell/load-failed";
 import { rowStateWord } from "../fields/use-row-states";
 import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
+import { cardColumns } from "./card-fields";
 import { CardMenu, type CardWays, type StackEnd } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { namedRow, type NamedRow } from "./named-row";
@@ -49,7 +50,6 @@ import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import { useComingRows } from "./title-form";
 import { useCarriedCards } from "./use-carried-cards";
 import {
-  cardColumns,
   CardFields,
   CardFieldsPicker,
   ColumnPicker,

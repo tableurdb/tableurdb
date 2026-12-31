@@ -44,7 +44,7 @@ describe("a public link drawn as its view", () => {
 
   /** A view of the table with these settings, and its link. */
   const linkOf = async (
-    viewType: "calendar" | "kanban" | "grid" | "gallery",
+    viewType: "calendar" | "timeline" | "kanban" | "grid" | "gallery",
     name: string,
     config: Record<string, unknown>,
   ) => {
@@ -67,6 +67,7 @@ describe("a public link drawn as its view", () => {
   };
   /** The dates the link's page places its rows by, as it says them. */
   const calendarOf = async (token: string) => (await drawnAs(token)).calendar;
+  const timelineOf = async (token: string) => (await drawnAs(token)).timeline;
   /** The field the link's board stacks its cards by, as it says it. */
   const kanbanOf = async (token: string) => (await drawnAs(token)).kanban;
 
@@ -211,7 +212,42 @@ describe("a public link drawn as its view", () => {
     expect((await named(token)).total).toBe(6);
   });
 
-  it("takes days for a calendar only", async () => {
+  it("gives a timeline the rows its period crosses, by the dates it shows", async () => {
+    const dates = { startColumn: "starts", endColumn: "ends" };
+    const token = await linkOf("timeline", "Plan", dates);
+    expect(await timelineOf(token)).toEqual({
+      start: "starts",
+      end: "ends",
+      ordered: false,
+    });
+    expect(await calendarOf(token)).toBeNull();
+    // A year at once, or what crosses a month's edge.
+    const year = { from: "2026-01-01", to: "2026-12-31" };
+    expect((await named(token, { days: year })).names).toEqual([
+      "Across",
+      "After",
+      "Before",
+      "Inside",
+    ]);
+    expect((await named(token, { days: NOVEMBER })).names).toEqual([
+      "Across",
+      "Inside",
+    ]);
+
+    const kept = await linkOf("timeline", "No dates", {
+      ...dates,
+      hiddenFields: ["starts"],
+    });
+    expect(await timelineOf(kept)).toBeNull();
+    expect(
+      await errorCode(
+        visitor.call().share.rows({ token: kept, days: NOVEMBER }),
+      ),
+    ).toBe("invalid_filter");
+    expect((await named(kept)).total).toBe(6);
+  });
+
+  it("takes days for a view of dates only", async () => {
     const { token } = await owner
       .call()
       .catalog.createShare({ viewId: gridId });
@@ -259,11 +295,10 @@ describe("a public link drawn as its view", () => {
     expect(await calendarOf(token)).toEqual({ start: "starts", ordered: true });
   });
 
-  it("refuses more days than a month's page, and days out of their order", async () => {
+  it("refuses more days than a year, and days out of their order", async () => {
     const token = await calendarLink("Bounds", { startColumn: "starts" });
     for (const days of [
-      { from: "2026-10-26", to: "2026-12-07" },
-      { from: "2026-01-01", to: "2026-12-31" },
+      { from: "2026-01-01", to: "2027-01-02" },
       { from: "2026-11-10", to: "2026-11-09" },
       { from: "2026-11-31", to: "2026-12-01" },
     ]) {

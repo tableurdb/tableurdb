@@ -361,10 +361,12 @@ this one, and hide it there.
 A view, a form, or a whole base can also be opened by a link, with a
 password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
-as its calendar, by the month, the week or the day, as long as the view
-shows the date its rows are placed by; a shared kanban as its columns, as long as the view
-shows the field it stacks by; a shared grid, gallery or timeline under its
-groups, those whose field the view shows.
+as its calendar, by the month, the week or the day, and a shared timeline as its
+bars, over the length its reader chooses, as long as the view shows the date
+their rows are placed by. A row without a date is on neither. A shared kanban is
+drawn as its columns, as long as the view shows the field it stacks by. A shared
+grid, gallery or timeline is drawn under its groups, those whose field the view
+shows, and a timeline's arrows are drawn when the view shows the link they come from.
 
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,

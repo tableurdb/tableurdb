@@ -16,7 +16,7 @@ import { useLocale } from "../../lib/i18n";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
-import { drawnFields } from "./card-fields";
+import { cardColumns, drawnFields } from "./card-fields";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { useTellOrder } from "../table/drawn-order";
@@ -29,7 +29,6 @@ import {
   parentColumns,
 } from "./list-lines";
 import {
-  cardColumns,
   CardFieldsPicker,
   ColumnPicker,
   TitlePicker,
