@@ -121,6 +121,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   color: msg`Colour`,
   format: msg`Format rules`,
   stackColumn: msg`Columns by`,
+  laneColumn: msg`Lanes by`,
   hideEmptyStacks: msg`Hide empty columns`,
   collapsedStacks: msg`Folded columns`,
   coverColumn: msg`Cover`,

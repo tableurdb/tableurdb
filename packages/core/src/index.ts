@@ -323,8 +323,10 @@ export {
 export {
   canGroupBy,
   canSortBy,
+  canLaneBy,
   canStackBy,
   linksOneRow,
+  laneField,
   stackField,
 } from "./field-roles";
 export { MCP_TOOLS } from "./mcp-tools";

@@ -23,19 +23,22 @@ export function stackId(value: unknown): string {
 
 /**
  * Where each stack's rows start in the view's grouped order, and how many
- * there are, by the stack's id: the database groups them.
+ * there are, by the stack's id: the database groups them. At `depth` 2, where
+ * they are grouped in lanes first, by the id of the stack in its lane
+ * (`stackIn`).
  */
 export function stackPlaces(
   groups: Groups | undefined,
+  depth: 1 | 2 = 1,
 ): Map<string, StackPlace> {
   const places = new Map<string, StackPlace>();
   for (const group of groups ?? []) {
-    if (group.depth !== 1 || group.start === undefined) continue;
-    const value = group.keys[0] ?? null;
-    places.set(stackId(value), {
+    if (group.depth !== depth || group.start === undefined) continue;
+    const values = group.keys.slice(0, depth);
+    places.set(groupPath(values), {
       start: group.start,
       count: group.count,
-      value,
+      value: values[depth - 1] ?? null,
     });
   }
   return places;

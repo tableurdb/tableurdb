@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   canGroupBy,
+  canLaneBy,
   canSortBy,
   canStackBy,
+  laneField,
   linksOneRow,
   stackField,
 } from "./field-roles";
@@ -105,6 +107,36 @@ describe("stackField", () => {
     expect(stackField({}, [name, keptStage])).toBeUndefined();
     expect(
       stackField({ stackColumn: "kept_stage" }, [name, keptStage]),
+    ).toBeUndefined();
+  });
+});
+
+describe("laneField", () => {
+  const columns = [name, stage, owner, client];
+
+  it("is the field the view names, and none unless it does", () => {
+    expect(laneField({ laneColumn: "owner" }, columns)).toBe(owner);
+    expect(laneField({}, columns)).toBeUndefined();
+    // A field the table no longer has, or that stacks nothing.
+    expect(laneField({ laneColumn: "gone" }, columns)).toBeUndefined();
+    expect(laneField({ laneColumn: "name" }, columns)).toBeUndefined();
+  });
+
+  it("is another than the stacks', named or not", () => {
+    expect(laneField({ laneColumn: "stage" }, columns)).toBeUndefined();
+    const config = { stackColumn: "owner", laneColumn: "stage" };
+    expect(laneField(config, columns)).toBe(stage);
+    expect(
+      laneField({ stackColumn: "owner", laneColumn: "owner" }, columns),
+    ).toBeUndefined();
+  });
+
+  it("is never the row's state, which a step changes", () => {
+    const state = field("state", "row_state");
+    expect(canStackBy(state)).toBe(true);
+    expect(canLaneBy(state)).toBe(false);
+    expect(
+      laneField({ stackColumn: "stage", laneColumn: "state" }, [stage, state]),
     ).toBeUndefined();
   });
 });

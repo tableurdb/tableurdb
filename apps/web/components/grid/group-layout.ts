@@ -54,8 +54,14 @@ export type GroupLevel = {
 
 const SEPARATOR = "\u0000";
 
-function pathOf(labels: readonly string[]): string {
-  return labels.join(SEPARATOR);
+/** A group's path from what tells its value at each level, outermost first. */
+export function joinPath(names: readonly string[]): string {
+  return names.join(SEPARATOR);
+}
+
+/** What tells a group's value at each level, from its path (`joinPath`). */
+export function splitPath(path: string): string[] {
+  return path.split(SEPARATOR);
 }
 
 /**
@@ -70,7 +76,7 @@ function identityOf(value: unknown): string {
 
 /** What names a group in a view (`GridItem.key`), from its values. */
 export function groupPath(values: readonly unknown[]): string {
-  return pathOf(values.map(identityOf));
+  return joinPath(values.map(identityOf));
 }
 
 /**
@@ -286,7 +292,7 @@ export function layoutFromRows(
   for (const row of rows) {
     const keys = keysOf(row);
     keys.forEach((_, depth) => {
-      const path = pathOf(keys.slice(0, depth + 1));
+      const path = joinPath(keys.slice(0, depth + 1));
       seen.set(path, (seen.get(path) ?? 0) + 1);
     });
   }
@@ -297,8 +303,8 @@ export function layoutFromRows(
     const keys = values.map(identityOf);
     let hidden = false;
     for (let depth = 0; depth < keys.length; depth += 1) {
-      const path = pathOf(keys.slice(0, depth + 1));
-      const changed = path !== pathOf(previous.slice(0, depth + 1));
+      const path = joinPath(keys.slice(0, depth + 1));
+      const changed = path !== joinPath(previous.slice(0, depth + 1));
       if (changed && !hidden) {
         const label = cellText(values[depth]);
         const color = levels[depth]?.colorOf?.(label);

@@ -43,23 +43,25 @@ export function valuesForGroup(
   return values;
 }
 
-/** The values that take a row to a group, of the levels where it is not. */
+/**
+ * The values that take a row to a group, of the levels where it is not: one
+ * that takes no value by hand holds back no row that stays in it.
+ */
 export function valuesToMove(
   row: RowItem,
   group: readonly unknown[],
   levels: readonly GroupLevel[],
   columns: readonly CatalogColumn[],
 ): Record<string, HeldValue> | null {
-  const values = valuesForGroup(group, levels, columns, row);
-  if (!values) return null;
   const held = groupValuesOf(row, levels);
-  return Object.fromEntries(
-    levels.flatMap(({ column }, depth) =>
-      depth < group.length &&
-      groupPath([held[depth]]) !== groupPath([group[depth]])
-        ? [[column, values[column] ?? null]]
-        : [],
-    ),
+  const changed = [...group.keys()].filter(
+    (depth) => groupPath([held[depth]]) !== groupPath([group[depth]]),
+  );
+  return valuesForGroup(
+    changed.map((depth) => group[depth]),
+    changed.flatMap((depth) => levels[depth] ?? []),
+    columns,
+    row,
   );
 }
 

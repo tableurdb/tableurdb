@@ -258,7 +258,12 @@ field makes them: a single select, a person, or a link to one row. By a
 person, everyone of the base has a column, and a card dropped in one is
 theirs; by a link, each row your cards are linked to has one. A kanban draws
 200 columns, those that hold cards first. "Figures" puts a sum, an average or
-a count at the head of each column, of all its rows.
+a count at the head of each column, of all its rows. "Lanes by" names a second
+field: the columns are drawn once more under each of its values, for each
+person or each project. A card dropped in another lane takes that value too, in
+one step to undo; dropped on a lane's name, it stays in its column. Press the
+name to fold the lane, for you alone. A public link keeps the columns and leaves
+the lanes out.
 
 Drag a card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden included, or to the top or the

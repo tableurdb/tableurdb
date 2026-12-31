@@ -19,6 +19,8 @@ type StackProps = Omit<
 > & {
   /** The stack's own name; none for the rows whose field holds nothing. */
   label: string;
+  /** The lane it is in, which its name read aloud says too. */
+  lane?: string | undefined;
   color?: string | undefined;
   /** Its rows, as the database counts them. */
   count: number;
@@ -29,6 +31,7 @@ type StackProps = Omit<
 /** A stack folded to a narrow strip: its count, and its name upright. */
 export function FoldedStack({
   label,
+  lane,
   color,
   count,
   onToggle,
@@ -41,7 +44,7 @@ export function FoldedStack({
   return (
     <section
       {...section}
-      aria-label={name}
+      aria-label={lane === undefined ? name : `${name}, ${lane}`}
       className={cn(
         "flex w-10 shrink-0 flex-col items-center rounded-sm bg-muted/70 py-2",
         className,
@@ -73,6 +76,7 @@ export function OpenStack({
   menu,
   figures,
   label,
+  lane,
   color,
   count,
   onToggle,
@@ -91,7 +95,7 @@ export function OpenStack({
   return (
     <section
       {...section}
-      aria-label={name}
+      aria-label={lane === undefined ? name : `${name}, ${lane}`}
       className={cn(
         "flex w-72 shrink-0 flex-col rounded-sm bg-muted/70 p-2",
         className,
@@ -122,6 +126,16 @@ export function OpenStack({
       {figures}
       {children}
     </section>
+  );
+}
+
+/** Says that a board leaves lanes out, and how to see them. */
+export function LanesLeftOut() {
+  const { t } = useLingui();
+  return (
+    <p className="px-1 text-xs text-muted-foreground">
+      {t`This board has more lanes than are drawn: filter the view to see the others.`}
+    </p>
   );
 }
 

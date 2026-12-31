@@ -20,8 +20,10 @@ export type StackEnd = "top" | "bottom";
 
 /** Where a card may be sent. */
 export type CardWays = {
-  /** The other stacks that take it. */
+  /** The other stacks that take it, in its lane where the board has some. */
   stacks: readonly KanbanStack[];
+  /** Its stack in the other lanes that take it. */
+  lanes: readonly KanbanStack[];
   /** The ends of its own that it is not at, where cards keep an order. */
   ends: readonly StackEnd[];
 };
@@ -76,7 +78,7 @@ export function CardMenu({
   );
 }
 
-const NO_MOVES: CardWays = { stacks: [], ends: [] };
+const NO_MOVES: CardWays = { stacks: [], lanes: [], ends: [] };
 
 function CardMenuItems({
   changes,
@@ -86,8 +88,25 @@ function CardMenuItems({
   onChange: (column: CatalogColumn) => void;
 }) {
   const { t } = useLingui();
-  const { stacks, ends } = moves?.ways() ?? NO_MOVES;
+  const { stacks, lanes, ends } = moves?.ways() ?? NO_MOVES;
   const onSend = (to: Parameters<CardMoves["onSend"]>[0]) => moves?.onSend(to);
+  const places = (among: readonly KanbanStack[]) =>
+    among.map((stack) => {
+      const label = stack.label || t`No value`;
+      return (
+        <DropdownMenuItem
+          key={stack.id || "__empty"}
+          textValue={label}
+          onSelect={() => onSend({ stack })}
+        >
+          {stack.color ? (
+            <OptionBadge color={stack.color}>{label}</OptionBadge>
+          ) : (
+            <span className="truncate">{label}</span>
+          )}
+        </DropdownMenuItem>
+      );
+    });
   return (
     <>
       {changes.length > 0 ? (
@@ -104,30 +123,23 @@ function CardMenuItems({
           ))}
         </DropdownMenuSection>
       ) : null}
-      {changes.length > 0 && stacks.length + ends.length > 0 ? (
+      {changes.length > 0 && stacks.length + lanes.length + ends.length > 0 ? (
         <DropdownMenuSeparator />
       ) : null}
       {stacks.length > 0 ? (
         <DropdownMenuSection title={t`Move to`}>
-          {stacks.map((stack) => {
-            const label = stack.label || t`No value`;
-            return (
-              <DropdownMenuItem
-                key={stack.id || "__empty"}
-                textValue={label}
-                onSelect={() => onSend({ stack })}
-              >
-                {stack.color ? (
-                  <OptionBadge color={stack.color}>{label}</OptionBadge>
-                ) : (
-                  <span className="truncate">{label}</span>
-                )}
-              </DropdownMenuItem>
-            );
-          })}
+          {places(stacks)}
         </DropdownMenuSection>
       ) : null}
-      {stacks.length > 0 && ends.length > 0 ? <DropdownMenuSeparator /> : null}
+      {stacks.length > 0 && lanes.length > 0 ? <DropdownMenuSeparator /> : null}
+      {lanes.length > 0 ? (
+        <DropdownMenuSection title={t`Move to the lane`}>
+          {places(lanes)}
+        </DropdownMenuSection>
+      ) : null}
+      {stacks.length + lanes.length > 0 && ends.length > 0 ? (
+        <DropdownMenuSeparator />
+      ) : null}
       {ends.includes("top") ? (
         <DropdownMenuItem onSelect={() => onSend({ end: "top" })}>
           <ArrowUpToLine className="h-4 w-4" aria-hidden />

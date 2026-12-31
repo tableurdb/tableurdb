@@ -29,6 +29,7 @@ French translations live in `apps/web/locales/fr/messages.po`. German, Spanish, 
 | Second factor     | Second factor                                            | Not “two-factor authentication”, “2FA”, or “MFA”                                                                                 |
 | Sign-up           | Create an account                                        | “Sign-up” is the noun (sign-up domains); the action is “create an account”, not “sign up” or “register”                          |
 | Card              | Card                                                     | A row drawn as a card in the kanban and the gallery (“Add a card”, “Card fields”); a row everywhere else                         |
+| Lane              | Lane                                                     | What a kanban's columns are repeated in, one for each value of a second field; not “swimlane” (French: couloir)                  |
 | Pivot table       | Pivot table                                              | A dashboard widget; its lines are a field's values, not rows (French: tableau croisé, lignes, colonnes)                          |
 | Person field      | Collaborator                                             | The field that holds people of the base; not “user field”                                                                        |
 | Invite / grant    | Invite, Add                                              | Prefer the verb people look for                                                                                                  |
@@ -66,6 +67,7 @@ with no space inside.
 | dashboard / widget                 | Dashboard / Widget                              | panel / widget                                    | painel / widget                                     |
 | pivot table                        | Pivot-Tabelle                                   | tabla dinámica                                    | tabela dinâmica                                     |
 | card                               | Karte                                           | tarjeta                                           | cartão                                              |
+| lane (kanban)                      | Bahn                                            | carril                                            | faixa                                               |
 | to share; a share                  | teilen; Freigabe                                | compartir; enlace compartido                      | partilhar; partilha                                 |
 | link (URL), public link            | Link, öffentlicher Link                         | enlace, enlace público                            | link, link público                                  |
 | link field, linked row             | Verknüpfungsfeld, verknüpfte Zeile              | campo de vínculo, fila vinculada                  | campo de ligação, linha ligada                      |

@@ -80,3 +80,29 @@ export function stackField<Field extends RoleField>(
   const stacking = columns.filter(canStackBy);
   return stacking.find(isList) ?? stacking[0];
 }
+
+/**
+ * A kanban can put its cards in lanes by the field, across its stacks: any
+ * that it stacks by, but the row's state. A card changes state by a step,
+ * which may ask for a reason: its stacks say it, one at a time.
+ */
+export function canLaneBy(column: RoleField): boolean {
+  return canStackBy(column) && column.fieldType !== "row_state";
+}
+
+/**
+ * The field a kanban's lanes are made by: the one its view names, another
+ * than its stacks'. None unless a view asks for them.
+ */
+export function laneField<Field extends RoleField>(
+  config: {
+    stackColumn?: string | undefined;
+    laneColumn?: string | undefined;
+  },
+  columns: readonly Field[],
+): Field | undefined {
+  const named = columns.find((column) => column.name === config.laneColumn);
+  return named && canLaneBy(named) && named !== stackField(config, columns)
+    ? named
+    : undefined;
+}

@@ -2,7 +2,7 @@ import { rowsAcross } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import {
-  kanbanStack,
+  kanbanFields,
   keepsOwnRows,
   pastOnePage,
   placingFields,
@@ -147,17 +147,24 @@ describe("rowsQuery", () => {
   });
 });
 
-describe("kanbanStack", () => {
+describe("kanbanFields", () => {
   it("is the field the view names, or the first list of options", () => {
-    expect(kanbanStack("kanban", { stackColumn: "tags" }, columns)).toBe(
+    expect(kanbanFields("kanban", { stackColumn: "tags" }, columns)).toEqual([
       "tags",
-    );
-    expect(kanbanStack("kanban", {}, columns)).toBe("stage");
+    ]);
+    expect(kanbanFields("kanban", {}, columns)).toEqual(["stage"]);
+  });
+
+  it("is that of the lanes first, where the view has some", () => {
+    const own = [...columns, { name: "phase", fieldType: "single_select" }];
+    expect(
+      kanbanFields("kanban", { laneColumn: "phase" }, own as typeof columns),
+    ).toEqual(["phase", "stage"]);
   });
 
   it("is nothing for another kind of view, or a table with no list", () => {
-    expect(kanbanStack("grid", {}, columns)).toBeUndefined();
-    expect(kanbanStack("kanban", {}, columns.slice(0, 1))).toBeUndefined();
+    expect(kanbanFields("grid", { laneColumn: "stage" }, columns)).toEqual([]);
+    expect(kanbanFields("kanban", {}, columns.slice(0, 1))).toEqual([]);
   });
 });
 

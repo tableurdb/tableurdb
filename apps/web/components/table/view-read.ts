@@ -1,14 +1,15 @@
 import {
-  stackField,
   assertCellValue,
   ceilingOf,
   filterColumnNames,
   type FilterGroup,
   groupsRows,
+  laneField,
   type PageSettings,
   type RowsBehind,
   type RowsKept,
   type ShownDays,
+  stackField,
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
@@ -113,16 +114,19 @@ export function rowsQuery(input: {
 }
 
 /**
- * The field a kanban stacks its cards by (`stackField`). Nothing for
- * another kind of view.
+ * The fields a kanban reads its cards by, the outermost first: that of its
+ * lanes, where it has some (`laneField`), then that of its stacks
+ * (`stackField`). None for another kind of view.
  */
-export function kanbanStack(
+export function kanbanFields(
   viewType: string,
   config: ViewConfig,
   columns: readonly CatalogColumn[],
-): string | undefined {
-  if (viewType !== "kanban") return undefined;
-  return stackField(config, columns)?.name;
+): string[] {
+  const stack = viewType === "kanban" ? stackField(config, columns) : undefined;
+  if (!stack) return [];
+  const lane = laneField(config, columns);
+  return lane ? [lane.name, stack.name] : [stack.name];
 }
 
 /**

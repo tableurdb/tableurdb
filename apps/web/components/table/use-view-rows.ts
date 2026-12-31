@@ -25,7 +25,7 @@ import { countOnWeekends, countsAcross, thisDay } from "../views/view-days";
 import { dayField } from "./field-roles";
 import { readKey } from "./view-patch";
 import {
-  kanbanStack,
+  kanbanFields,
   pastOnePage,
   placingFields,
   prefillForDays,
@@ -171,20 +171,23 @@ export function useViewRows(input: {
   const [kept, setKept] = useState({ key: asked, query: askedQuery });
   if (kept.key !== asked) setKept({ key: asked, query: askedQuery });
   const query = kept.key === asked ? kept.query : askedQuery;
-  // A kanban reads its rows grouped by its stack field: each stack is the
-  // rows from where its group starts, read as the stack scrolls.
-  const stack = kanbanStack(viewType, config, columns);
-  const readQuery = useMemo(
+  // A kanban reads its rows grouped by its stack field, in each of its lanes
+  // where it has some: each stack is the rows from where its group starts,
+  // read as the stack scrolls.
+  const [outer, inner] = kanbanFields(viewType, config, columns);
+  const stackedBy = useMemo(
     () =>
-      stack
-        ? {
-            ...query,
-            groupBy: [{ column: stack, direction: "asc" as const }],
-          }
-        : query,
-    [query, stack],
+      [outer, inner].flatMap((column) =>
+        column ? [{ column, direction: "asc" as const }] : [],
+      ),
+    [outer, inner],
   );
-  const layout = rowsLayout({ viewType, grouped, stacked: Boolean(stack) });
+  const stacked = stackedBy.length > 0;
+  const readQuery = useMemo(
+    () => (stacked ? { ...query, groupBy: stackedBy } : query),
+    [query, stacked, stackedBy],
+  );
+  const layout = rowsLayout({ viewType, grouped, stacked });
   const placedNames = useMemo(
     () => placingFields(scope, layout, config.groupBy),
     [scope, layout, config.groupBy],
@@ -330,9 +333,9 @@ export function useViewRows(input: {
   return {
     rows,
     layout,
-    /** What the rows shown were asked with, and a kanban's stacks. */
+    /** What the rows shown were asked with, and what a kanban groups them by. */
     query,
-    stack,
+    stackedBy,
     undated: {
       tableId,
       query: undatedQuery,

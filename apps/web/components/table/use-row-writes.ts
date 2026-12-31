@@ -874,7 +874,8 @@ export function useRowWrites(input: {
    * Carries a row to another group or stack of the view: the values that
    * put it there, then, where rows keep an order of their own, its place
    * beside another. One step to undo; refused its values, the row stays
-   * where it was. `seen` is what it held as it was taken.
+   * where it was. `seen` is what it held as it was taken,
+   * `told` the reason given for it already.
    */
   const carryRow = useCallback(
     async (
@@ -882,12 +883,13 @@ export function useRowWrites(input: {
       values: Record<string, HeldValue>,
       to?: CarriedPlace,
       seen?: Record<string, CellValue>,
+      told?: string,
     ): Promise<boolean> => {
       if (Object.keys(values).length === 0) {
         return to === undefined || moveRows([rowId], to.place, to.back);
       }
       const updates = writeValues([{ rowId, values }], columns);
-      const reason = await ask(touchedFields(updates));
+      const reason = told ?? (await ask(touchedFields(updates)));
       if (reason === false) return false;
       const save = () =>
         keepCells(

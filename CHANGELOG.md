@@ -19,6 +19,12 @@ first.
   come after says which of them it now runs into, one behind the other, and "Move after it"
   puts each after the one before it, by whole days and for as long as it lasts, those the
   view leaves out too. It is one step to undo.
+- **A kanban has lanes:** "Lanes by" draws its columns once more for each person, each
+  project or each value of a list. A card carried to another lane, by the pointer, from the
+  keyboard or from its menu, takes that value and its column's in one step to undo; dropped
+  on a lane's name, it keeps its column. By state, it takes its step first. A lane counts its
+  cards, each of its columns has its own figures, and it folds for whoever folds it. A
+  public link shows the columns without lanes.
 - **A row of a calendar or a timeline says the essentials where it is pointed at,** by the
   mouse or from the keyboard: its name in full, its dates and hours, and the fields chosen
   under "Details", without opening its panel. On their links too, of the fields these show.
