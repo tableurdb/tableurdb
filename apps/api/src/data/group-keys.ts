@@ -31,7 +31,7 @@ export function groupedColumns(
 ): readonly GroupedColumn[] {
   const held = fieldsHolding(engine, "people");
   const asked = (name: string) => held.has(name) && names.includes(name);
-  const { states } = engine.table;
+  const states = engine.table.states?.map(({ key }) => key);
   const people = new Map<string, string>();
   return engine.table.columns.map((column) => {
     const known =

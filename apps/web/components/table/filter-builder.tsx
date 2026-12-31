@@ -18,7 +18,7 @@ import { Button, Checkbox, cn, Input, Select, Textarea } from "@tableurdb/ui";
 import { Plus, Trash2 } from "lucide-react";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
-import { useRowStates } from "../fields/use-row-states";
+import { rowStateWord, useRowStates } from "../fields/use-row-states";
 import { useLingui } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
@@ -35,6 +35,7 @@ import {
   leastCount,
   lookedUpOptions,
   namesPeople,
+  namesStates,
   takenCount,
   typedAs,
   typedFilterNumber,
@@ -141,17 +142,24 @@ const STATE_OPERATORS: ReadonlySet<FilterOperator> = new Set([
 export function operatorsFor(column: CatalogColumn): FilterOperator[] {
   const ops = filterOperatorsFor(column.kind);
   if (column.kind === "links") return ops.filter((op) => !SET_OPS.has(op));
-  // A person a lookup brings is a key: a part of a text finds none of them.
-  if (column.kind === "array" && namesPeople(column)) {
+  // A person or a state a lookup brings is a key: a part of a text finds none
+  // of them.
+  if (column.kind === "array" && (namesPeople(column) || namesStates(column))) {
     return ops.filter((op) => op !== "contains" && op !== "not_contains");
   }
   // Long text its database holds apart: a pattern reads it, "is" cannot.
   if (column.noCompare) {
     return ops.filter((op) => !COMPARING_OPERATORS.has(op));
   }
-  // A row's state is one of its circuit's: chosen, never typed.
-  if (column.fieldType === "row_state") {
-    return ops.filter((op) => STATE_OPERATORS.has(op));
+  // A state is one of its circuit's: chosen, never typed. A row always has
+  // one; what a rollup reads may have none.
+  if (column.kind === "text" && namesStates(column)) {
+    return ops.filter(
+      (op) =>
+        STATE_OPERATORS.has(op) ||
+        (column.fieldType !== "row_state" &&
+          (op === "is_empty" || op === "is_not_empty")),
+    );
   }
   if (column.kind === "text" && column.fieldType !== "single_select") {
     return ops.filter((op) => op !== "is_any_of" && op !== "is_none_of");
@@ -403,8 +411,12 @@ function ValueInput({
   people: People;
   onChange: (value: FilterValue | undefined) => void;
 }) {
-  const { t } = useLingui();
-  const states = useRowStates();
+  const { t, i18n } = useLingui();
+  const inView = useRowStates();
+  const states = (column.states ?? inView).map(({ key }) => ({
+    value: key,
+    label: rowStateWord(column.states ?? inView, key, i18n),
+  }));
   const catalog = useCatalog(column.computed !== null);
   const { op, value } = condition;
   if (op === "is_empty" || op === "is_not_empty") return null;
@@ -511,7 +523,7 @@ function ValueInput({
         ? [value]
         : [];
     const brought =
-      column.kind === "array" && !namesPeople(column)
+      column.kind === "array" && !namesPeople(column) && !namesStates(column)
         ? lookedUpOptions(
             column,
             (catalog.data ?? []).flatMap((base) => base.tables),
@@ -529,8 +541,8 @@ function ValueInput({
             label: person.displayName,
           })),
         ]
-      : column.fieldType === "row_state"
-        ? states.map((state) => ({ value: state.key, label: state.label }))
+      : namesStates(column)
+        ? states
         : (brought ?? optionsOf(column).map((option) => option.name)).map(
             (name) => ({ value: name, label: name }),
           );
@@ -557,7 +569,7 @@ function ValueInput({
       </div>
     );
   }
-  if (column.fieldType === "row_state" && (op === "is" || op === "is_not")) {
+  if (namesStates(column) && (op === "is" || op === "is_not")) {
     return (
       <Select
         aria-label={t`Value`}
@@ -567,7 +579,7 @@ function ValueInput({
       >
         <option value="">—</option>
         {states.map((state) => (
-          <option key={state.key} value={state.key}>
+          <option key={state.value} value={state.value}>
             {state.label}
           </option>
         ))}

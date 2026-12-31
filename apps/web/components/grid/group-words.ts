@@ -2,7 +2,6 @@ import { isLinkArray } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { shownText } from "../../lib/formatted-text";
 import type { CatalogColumn } from "../../lib/types";
-import { rowStateWord } from "../fields/use-row-states";
 import { type TableContextValue, useTable } from "../table/table-context";
 
 /** A group, by the field it is of and the value its rows hold. */
@@ -26,9 +25,9 @@ export function useGroupWords(columns: readonly CatalogColumn[]): GroupWords {
 /** The same outside a table's page, for a public link's. */
 export function useGroupWordsOf(
   columns: readonly CatalogColumn[],
-  table: Pick<TableContextValue, "locale" | "people" | "states">,
+  table: Pick<TableContextValue, "locale" | "people">,
 ): GroupWords {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const columnOf = (group: GroupValue) =>
     columns.find((column) => column.name === group.column);
   const words = (group: GroupValue) => {
@@ -36,9 +35,6 @@ export function useGroupWordsOf(
     const { value } = group;
     if (!column) return group.label || t`No value`;
     if (column.kind === "boolean") return value === true ? t`Yes` : t`No`;
-    if (column.fieldType === "row_state" && typeof value === "string") {
-      return rowStateWord(table.states, value, i18n);
-    }
     // A linked row nothing names is still a row.
     if (isLinkArray(value) && value.length > 0) {
       return value.map((link) => link.label || "—").join(", ");

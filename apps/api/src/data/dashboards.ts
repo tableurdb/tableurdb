@@ -32,6 +32,7 @@ import {
   type FilterGroup,
   type MetricFn,
   type ReadSpec,
+  type RowState,
   type UpsertWidgetInput,
   type WidgetMade,
   widgetSize,
@@ -48,7 +49,6 @@ import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
 import { readerAccess, readerEngine } from "./acl.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
 import { everyDate } from "./chart-dates.js";
-import type { RowState } from "./engine.js";
 import { liveColumn, liveDashboard, liveTable, liveView } from "./live.js";
 import {
   aggregateRows,

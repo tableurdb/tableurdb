@@ -58,6 +58,28 @@ describe("operatorsFor", () => {
 });
 
 describe("a condition on a field looked up", () => {
+  it("chooses a state among those of the table it comes from", () => {
+    const states = [{ key: "draft", label: "Received" }];
+    expect(
+      operatorsFor(column({ name: "their_states", kind: "array", states })),
+    ).toEqual(["has_any_of", "has_none_of", "is_empty", "is_not_empty"]);
+    // The first of them, which a row that is linked to none does not have.
+    expect(
+      operatorsFor(
+        column({ name: "their_first", kind: "text", states }),
+      ).sort(),
+    ).toEqual(
+      [
+        "is",
+        "is_not",
+        "is_any_of",
+        "is_none_of",
+        "is_empty",
+        "is_not_empty",
+      ].sort(),
+    );
+  });
+
   it("is never a part of a text where the values are people", () => {
     const brought = column({ name: "their_tags", kind: "array" });
     expect(operatorsFor(brought)).toContain("contains");

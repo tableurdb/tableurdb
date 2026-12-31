@@ -13,6 +13,7 @@ import {
   parseServerVersion,
   SYNC_SCHEMA,
   ceilingOf,
+  type RowState,
   type WeekStart,
 } from "@tableurdb/core";
 import type { ColumnRow, Database, RelationRow, TableRow } from "@tableurdb/db";
@@ -21,9 +22,6 @@ import { readGateSettings } from "../settings.js";
 import { liveColumn, liveTable } from "./live.js";
 
 export type { ColumnRow, TableRow };
-
-/** A state a row can be in: its key, and the name its circuit gives it. */
-export type RowState = { key: string; label: string };
 
 export type CatalogRows = {
   tables: TableRow[];
@@ -318,7 +316,7 @@ function toEngineTable(
     columns: engineColumns,
     ...(primary ? { primaryColumn: primary.name } : {}),
     ...(rows.states?.has(table.id)
-      ? { states: (rows.states.get(table.id) ?? []).map(({ key }) => key) }
+      ? { states: rows.states.get(table.id) ?? [] }
       : {}),
     ...(serverVersion ? { serverVersion } : {}),
   };

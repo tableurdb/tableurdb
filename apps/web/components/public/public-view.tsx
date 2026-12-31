@@ -209,7 +209,6 @@ export function PublicRows({
   const words = useGroupWordsOf(columns, {
     locale,
     people: NO_PEOPLE,
-    states: [],
   });
   const header = (item: GridItem) =>
     item.type === "group" ? (

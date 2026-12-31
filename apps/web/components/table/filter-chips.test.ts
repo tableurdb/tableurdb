@@ -16,7 +16,9 @@ const words: ChipWords = {
     ({ days_ago: "N days ago", past_hours: "the past N hours" })[mode] ??
     (op === "is_within" ? "rolling" : mode),
   person: (id) => (id === "u1" ? "Ada" : undefined),
-  state: (key) => (key === "draft" ? "Draft" : key),
+  state: (key, of) =>
+    of?.find((state) => state.key === key)?.label ??
+    (key === "draft" ? "Draft" : key),
 };
 
 const field = (
@@ -98,6 +100,10 @@ describe("chipValueText", () => {
     const state = field("text", { fieldType: "row_state" });
     expect(said("draft", state)).toBe("Draft");
     expect(said(["draft", "gone"], state)).toBe("Draft, gone");
+    // Brought from another table, by that table's own words.
+    const states = [{ key: "draft", label: "Received" }];
+    expect(said(["draft"], field("array", { states }))).toBe("Received");
+    expect(said("draft", field("text"))).toBe("draft");
   });
 
   it("leaves a text and a choice as they are, whatever they are called", () => {

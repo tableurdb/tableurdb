@@ -4947,14 +4947,6 @@ msgstr "Apply"
 msgid "Approve"
 msgstr "Approve"
 
-#: components/record/circuit-labels.ts
-msgid "Approved"
-msgstr "Approved"
-
-#: components/record/circuit-labels.ts
-msgid "Approved once"
-msgstr "Approved once"
-
 #: components/shell/new-table-dialog.tsx
 msgid "Are the rows already in a CSV, Excel, or JSON file?"
 msgstr "Are the rows already in a CSV, Excel, or JSON file?"
@@ -7996,7 +7988,6 @@ msgstr "Download the support bundle"
 msgid "Download the view's files"
 msgstr "Download the view's files"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Draft"
@@ -10915,10 +10906,6 @@ msgstr "In progress"
 msgid "In progress ({percent}%)"
 msgstr "In progress ({percent}%)"
 
-#: components/record/circuit-labels.ts
-msgid "In review"
-msgstr "In review"
-
 #: components/settings/person-event-labels.ts
 msgid "In the app"
 msgstr "In the app"
@@ -12332,7 +12319,6 @@ msgstr "Lock, sign and unlock rows, and take the steps a status circuit gives ow
 msgid "locked"
 msgstr "locked"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Locked"
@@ -13417,7 +13403,6 @@ msgstr "Nightly import"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "No"
 msgstr "No"
 
@@ -18814,7 +18799,6 @@ msgid "signed"
 msgstr "signed"
 
 #: components/auth/auth-frame.tsx
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Signed"
@@ -19541,7 +19525,6 @@ msgstr "Submit the row for review"
 msgid "submitted"
 msgstr "submitted"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Submitted"
@@ -25006,7 +24989,6 @@ msgstr "Yellow"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Yes"
 

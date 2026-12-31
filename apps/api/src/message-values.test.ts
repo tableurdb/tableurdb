@@ -156,6 +156,63 @@ describe("messageValues", () => {
     });
   });
 
+  it("says a row's state by its circuit's word, and those a lookup brings", () => {
+    const stateful = {
+      ...table,
+      storage: "native",
+      primaryColumn: "title",
+      states: [
+        { key: "in_review", label: "In review" },
+        { key: "priced", label: "Priced by hand" },
+      ],
+      columns: [
+        ...table.columns,
+        field("state", "row_state"),
+        {
+          ...field("parent", "relation_one_to_many"),
+          relation: {
+            kind: "one_to_many",
+            direction: "forward",
+            targetTableId: "t1",
+            fkColumn: "parent",
+          },
+        },
+        field("their_state", "lookup", { relation: "parent", target: "state" }),
+        ...["max", "concatenate"].map((fn) =>
+          field(fn, "rollup", { relation: "parent", target: "state", fn }),
+        ),
+      ],
+    };
+    const catalog = (more = {}) =>
+      ({
+        table: stateful,
+        tables: new Map([["t1", stateful]]),
+        readable: () => true,
+        ...more,
+      }) as unknown as EngineCatalog;
+    const row = {
+      state: "in_review",
+      their_state: ["priced"],
+      max: "in_review",
+      concatenate: "in_review, priced",
+    };
+    const said = (engine: EngineCatalog) =>
+      messageValues(engine, row, people, { locale: "fr", timeZone: null });
+    expect(said(catalog())).toMatchObject({
+      state: "En revue",
+      their_state: "Priced by hand",
+      max: "En revue",
+      // Joined in one text, they stay the text they are filtered by.
+      concatenate: "in_review, priced",
+    });
+    // What a hidden field brings is named to nobody.
+    const access = {
+      hidden: (_: string, name: string) => name === "state",
+      rowFilter: () => undefined,
+    };
+    expect(said(catalog({ access }))).toMatchObject({ their_state: "priced" });
+  });
+
   it("says nothing of a row that is not there, nor of a field it lacks", () => {
     const style = { locale: "en", timeZone: null } as const;
     expect(Object.keys(messageValues(engine, null, people, style))).toEqual([

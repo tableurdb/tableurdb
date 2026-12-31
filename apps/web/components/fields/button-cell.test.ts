@@ -1,5 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { buttonUrl } from "./button-cell";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+import { addressValues, buttonUrl } from "./button-cell";
+
+describe("addressValues", () => {
+  const field = (name: string, more: object) =>
+    ({
+      name,
+      fieldType: "text",
+      kind: "text",
+      config: {},
+      ...more,
+    }) as unknown as CatalogColumn;
+  const states = [
+    { key: "in_review", label: "In review" },
+    { key: "draft", label: "Received" },
+  ];
+  const values = (locale: "en" | "fr") =>
+    addressValues(
+      {
+        id: "r1",
+        town: "Oslo",
+        cost: 1234.5,
+        state: "in_review",
+        theirs: ["draft", "in_review"],
+      } as unknown as RowItem,
+      {
+        table: { name: "orders" } as never,
+        columns: [
+          field("town", {}),
+          field("cost", { fieldType: "number", kind: "number" }),
+          field("state", { fieldType: "row_state", states }),
+          field("theirs", { fieldType: "lookup", kind: "array", states }),
+        ],
+        locale,
+        people: new Map() as never,
+      },
+    );
+
+  it("says each field as its cell does", () => {
+    expect(values("en")).toMatchObject({
+      record_id: "r1",
+      table: "orders",
+      town: "Oslo",
+      cost: "1,234.5",
+    });
+  });
+
+  it("gives a state by its key, whoever reads", () => {
+    for (const locale of ["en", "fr"] as const) {
+      expect(values(locale)).toMatchObject({
+        state: "in_review",
+        theirs: "draft, in_review",
+      });
+    }
+  });
+});
 
 describe("buttonUrl", () => {
   it("fills the template with encoded values", () => {

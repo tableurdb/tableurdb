@@ -161,6 +161,42 @@ describe("a field of the row's state", () => {
       ["state", named],
     ]);
 
+    // Brought by a lookup, they are told to the table's own readers; a link's
+    // visitor is not told the names no row shows.
+    const { id: boxes } = await owner.call().catalog.createTable({
+      baseId,
+      name: "Boxes",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    const { name: sample } = await owner.call().catalog.addRelation({
+      tableId: boxes,
+      name: "sample",
+      label: "Sample",
+      kind: "one_to_many",
+      targetTableId: tableId,
+      twoWay: false,
+    });
+    const { name: brought } = await owner.call().catalog.addLookup({
+      tableId: boxes,
+      relation: sample,
+      target: "state",
+    });
+    const base = (await owner.call().catalog.list()).find(
+      ({ id }) => id === baseId,
+    );
+    const step = base?.tables
+      .find(({ id }) => id === boxes)
+      ?.columns.find(({ name }) => name === brought);
+    expect(step?.states).toEqual(named);
+    const shown = await owner
+      .call()
+      .catalog.createView({ tableId: boxes, name: "All", viewType: "grid" });
+    const share = await owner.call().catalog.createShare({ viewId: shown.id });
+    const visited = await browser().call().share.open({ token: share.token });
+    expect(
+      visited.columns.find(({ name }) => name === brought)?.states,
+    ).toBeNull();
+
     const board = await owner
       .call()
       .dashboards.create({ baseId, name: "Samples" });

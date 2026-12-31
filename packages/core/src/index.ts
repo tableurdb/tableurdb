@@ -410,6 +410,7 @@ export {
   isLocale,
   type Locale,
 } from "./locales";
+export { type RowState, stateSaid, stateWord } from "./state-words";
 export { EVENT_COLUMNS, type EventColumn } from "./event-columns";
 export {
   acceptedLocale,
@@ -1309,7 +1310,7 @@ export {
   type ReadSpec,
   type RowSort,
 } from "./query/read";
-export { heldIn } from "./query/expressions";
+export { heldIn, statesIn } from "./query/expressions";
 
 export {
   buildCountDuplicates,

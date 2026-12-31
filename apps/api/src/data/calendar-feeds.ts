@@ -55,7 +55,6 @@ import { reachOf } from "../auth/access.js";
 import type { ReadBudget } from "../read-budget.js";
 import { readerEngine } from "./acl.js";
 import { withAudit } from "./audit-context.js";
-import type { RowState } from "./engine.js";
 import { liveBase } from "./live.js";
 import { rowAddress } from "./row-address.js";
 import { readPage, type RowRecord } from "./rows.js";
@@ -116,7 +115,7 @@ async function feedRead(
   view: { tableId: string; config: unknown; bindings: Binding[] },
   userId: string,
 ) {
-  const { engine, rows } = await readerEngine(db, view.tableId, {
+  const { engine } = await readerEngine(db, view.tableId, {
     userId,
     bindings: takingOut(view.bindings),
   });
@@ -129,12 +128,7 @@ async function feedRead(
     engine,
     (name) => !engine.access?.hidden(engine.table.id, name),
   );
-  return {
-    engine,
-    config,
-    columns,
-    states: rows.states?.get(view.tableId) ?? [],
-  };
+  return { engine, config, columns };
 }
 
 /**
@@ -341,13 +335,9 @@ function momentOf(value: unknown, kind: string): CalendarMoment | undefined {
   return kind === "date" ? { date: value.slice(0, 10) } : { instant: value };
 }
 
-/**
- * Writes the fields of a row as a message does, each by its name, and its state
- * by the word its circuit has for it.
- */
+/** Writes the fields of a row as a message does, each by its name. */
 function writer(
   engine: EngineCatalog,
-  states: readonly RowState[],
   people: ReadonlyMap<string, string>,
   style: MessageStyle,
 ) {
@@ -359,12 +349,7 @@ function writer(
   );
   return (row: RowRecord, name: string): string => {
     const field = fields.get(name);
-    if (!field) return "";
-    const value = ownValue(row, name);
-    const state =
-      field.fieldType === "row_state" &&
-      states.find(({ key }) => key === value);
-    return state ? state.label : valueSaid(value, field, named, style);
+    return field ? valueSaid(ownValue(row, name), field, named, style) : "";
   };
 }
 
@@ -425,7 +410,7 @@ export async function calendarFeedDocument(
       .execute();
   }
   const read = await feedRead(db, view, feed.userId);
-  const { engine, config, columns, states } = read;
+  const { engine, config, columns } = read;
   const start = feedDay(view, read, feed);
   if (!start) return null;
   if (feed.dayField === null) {
@@ -515,7 +500,7 @@ export async function calendarFeedDocument(
     ),
     timeZone,
   );
-  const written = writer(engine, states, people, style);
+  const written = writer(engine, people, style);
   const host = new URL(publicUrl).hostname;
   const zones = {
     start: start.zone ?? timeZone,

@@ -14,6 +14,7 @@ import {
   linkColumnConfig,
   readerColumnConfig,
   selectOptionNames,
+  statesIn,
   isListType,
 } from "@tableurdb/core";
 import {
@@ -176,11 +177,14 @@ export function publicColumns(
       /** Pre-v2 fields, kept until every client reads `config`. */
       formula: config.expr ?? null,
       options: isListType(column.fieldType) ? selectOptionNames(config) : null,
-      /** The states of its circuit, for the screens that read no circuit. */
-      states:
-        column.fieldType === "row_state"
-          ? (rows.states?.get(engine.table.id) ?? [])
-          : null,
+      /**
+       * The states its values are keys of: its rows', for the screens that
+       * read no circuit, or those a lookup brings from another table.
+       */
+      states: engineColumn
+        ? (statesIn(engine, engineColumn) ??
+          (column.fieldType === "row_state" ? [] : null))
+        : null,
       computed:
         (column.fieldType === "lookup" || column.fieldType === "rollup") &&
         config.relation !== undefined
@@ -218,6 +222,10 @@ export function linkColumns(
             formula: null,
             computed: null,
             conditionUntold: false,
+            // Another table's circuit is not told: its states go by their
+            // keys, and never by the word a shipped one had before its owner
+            // gave it another.
+            states: column.fieldType === "row_state" ? column.states : null,
           },
         ]
       : [];

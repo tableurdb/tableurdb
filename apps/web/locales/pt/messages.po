@@ -4947,14 +4947,6 @@ msgstr "Aplicar"
 msgid "Approve"
 msgstr "Aprovar"
 
-#: components/record/circuit-labels.ts
-msgid "Approved"
-msgstr "Aprovada"
-
-#: components/record/circuit-labels.ts
-msgid "Approved once"
-msgstr "Aprovada uma vez"
-
 #: components/shell/new-table-dialog.tsx
 msgid "Are the rows already in a CSV, Excel, or JSON file?"
 msgstr "As linhas já estão num ficheiro CSV, Excel ou JSON?"
@@ -7996,7 +7988,6 @@ msgstr "Transferir o pacote de suporte"
 msgid "Download the view's files"
 msgstr "Transferir os ficheiros da vista"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Draft"
@@ -10915,10 +10906,6 @@ msgstr "Em curso"
 msgid "In progress ({percent}%)"
 msgstr "Em curso ({percent}%)"
 
-#: components/record/circuit-labels.ts
-msgid "In review"
-msgstr "Em revisão"
-
 #: components/settings/person-event-labels.ts
 msgid "In the app"
 msgstr "Na aplicação"
@@ -12332,7 +12319,6 @@ msgstr "Bloquear, assinar e desbloquear linhas e dar os passos que um circuito d
 msgid "locked"
 msgstr "bloqueou"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Locked"
@@ -13417,7 +13403,6 @@ msgstr "Importação noturna"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "No"
 msgstr "Não"
 
@@ -18814,7 +18799,6 @@ msgid "signed"
 msgstr "assinou"
 
 #: components/auth/auth-frame.tsx
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Signed"
@@ -19541,7 +19525,6 @@ msgstr "Submeter a linha para revisão"
 msgid "submitted"
 msgstr "submeteu"
 
-#: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
 msgid "Submitted"
@@ -25006,7 +24989,6 @@ msgstr "Amarelo"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
-#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Sim"
 

@@ -94,6 +94,12 @@ first.
 - **A folded group is not read.** With an open group before and after it on the screen, a
   grid, a gallery or a phone's cards read all of its rows, a hundred at a time and all at
   once: a thousand reads for a group of 100,000 rows.
+- **A row's state is said by its name wherever it is written:** in the message of an
+  automation, a copy, the history, a lookup that brings it from another table, and in the
+  language of who reads it on a dashboard sent by an automation and in a calendar's address.
+  A message said "in_review" for "In review". A filter on such a lookup offers the states by
+  their names. A text of yours that looked for the key in a message finds the name there now;
+  a condition, a program, an export and a button's address still have the key.
 - **The history of a view names a timeline's scale as its bar does:** a quarter was told as
   "Week", a year as "Month".
 - **A calendar, a timeline and a map show at once a row someone else brings into them,**

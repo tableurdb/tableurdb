@@ -1,11 +1,12 @@
-import { ownValue } from "@tableurdb/core";
+import { isLocale, ownValue, stateWord } from "@tableurdb/core";
 import { msg } from "@lingui/core/macro";
 import type { I18n, MessageDescriptor } from "@lingui/core";
 
 /**
- * The words for the shipped circuits' templates, states and transitions, in
- * the reader's language: by key, then by the English name the database keeps.
- * One given another name by an owner keeps its key and shows that name.
+ * The words for the shipped circuits' templates and transitions, in the
+ * reader's language: by key, then by the English name the database keeps. One
+ * given another name by an owner keeps its key and shows that name. A state's
+ * are the core's (`stateWord`), which a message and a feed write too.
  */
 type Words = Record<string, Record<string, MessageDescriptor>>;
 
@@ -13,16 +14,6 @@ const TEMPLATES: Words = {
   compliance: { Compliance: msg`Compliance` },
   simple_review: { "Simple review": msg`Simple review` },
   dual_approval: { "Dual approval": msg`Dual approval` },
-};
-
-const STATES: Words = {
-  draft: { Draft: msg`Draft` },
-  submitted: { Submitted: msg`Submitted` },
-  locked: { Locked: msg`Locked` },
-  signed: { Signed: msg`Signed` },
-  in_review: { "In review": msg`In review` },
-  approved_once: { "Approved once": msg`Approved once` },
-  approved: { Approved: msg`Approved` },
 };
 
 const SUBMIT = msg({ message: "Submit", context: "a step of a circuit" });
@@ -39,7 +30,6 @@ const TRANSITIONS: Words = {
 
 const WORDS = {
   template: TEMPLATES,
-  state: STATES,
   transition: TRANSITIONS,
 } as const;
 
@@ -49,9 +39,12 @@ const WORDS = {
  */
 export function circuitWord(
   i18n: I18n,
-  kind: keyof typeof WORDS,
+  kind: "state" | keyof typeof WORDS,
   item: { key: string; label?: string; name?: string },
 ): string {
+  if (kind === "state") {
+    return stateWord(item, isLocale(i18n.locale) ? i18n.locale : "en");
+  }
   const shipped = ownValue(WORDS[kind], item.key) ?? {};
   const given = item.label ?? item.name;
   const word =
