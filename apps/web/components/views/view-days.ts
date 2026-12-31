@@ -69,6 +69,11 @@ export function dayDate(day: string): Date {
   return new Date(year, month, date);
 }
 
+/** Whether a day is a Saturday or a Sunday, which `WORKDAY` passes over. */
+export function isWeekend(day: string): boolean {
+  return dayDate(day).getDay() % 6 === 0;
+}
+
 /** Whole days from one day to another. */
 export function daysBetween(from: string, to: string): number {
   return Math.round(

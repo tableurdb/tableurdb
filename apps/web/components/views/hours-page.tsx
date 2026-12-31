@@ -14,7 +14,7 @@ import { HOUR_HEIGHT, openingHours, type PlacedRow } from "./calendar-hours";
 import { dayMark, dayStop, WEEK_KEYS, type DayStop } from "./calendar-parts";
 import { useMinuteNow } from "./use-clock";
 import { VIEW_BODY } from "./view-common";
-import { dayDate, type DayKept } from "./view-days";
+import { dayDate, isWeekend, type DayKept } from "./view-days";
 
 /**
  * A week or a day of a calendar: a column a day and, where the field that
@@ -185,7 +185,11 @@ export function HoursDay({
       {hours ? (
         <div
           {...hours}
-          className={cn("relative", picked && "bg-selection/40")}
+          className={cn(
+            "relative",
+            isWeekend(stop.day) && "bg-muted/35",
+            picked && "bg-selection/40",
+          )}
           style={{
             height: pixels(24 * 60),
             backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${String(HOUR_HEIGHT - 1)}px, var(--tdb-rule) ${String(HOUR_HEIGHT - 1)}px ${String(HOUR_HEIGHT)}px)`,

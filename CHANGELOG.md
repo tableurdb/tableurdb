@@ -14,6 +14,9 @@ first.
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events
   the same way.
+- **A timeline is read at a glance:** its axis says the day each week begins on, under the
+  months of a quarter and of a year, and the letter of the weekday over each day of a month.
+  Saturdays and Sundays are tinted, on a calendar and its link too.
 
 ### Changed
 
