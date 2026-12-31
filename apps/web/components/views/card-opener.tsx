@@ -25,6 +25,7 @@ export function CardOpener({
   return (
     <button
       type="button"
+      data-opens-card=""
       onClick={onOpen}
       aria-current={current ? "true" : undefined}
       className={cn(

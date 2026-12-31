@@ -68,6 +68,7 @@ export {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Popover,
+  AnchoredPopover,
   PopoverContent,
   PopoverTrigger,
   Sheet,

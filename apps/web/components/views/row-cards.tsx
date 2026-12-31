@@ -6,7 +6,10 @@ import { useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+import { useCardChanges } from "./card-changes";
 import { cardColumns } from "./card-fields";
+import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
@@ -158,20 +161,17 @@ export function RowCards(
                   {t`Add a row`}
                 </button>
               ) : row ? (
-                <div
-                  className={cn(
-                    "relative flex w-full flex-col gap-1 rounded-sm border border-border bg-card p-3 hover:border-strong-border",
-                    props.tintOf?.(row) && `row-tint-${props.tintOf(row)}`,
-                  )}
-                >
-                  <CardOpener
-                    twoLines
-                    name={title(row)}
-                    onOpen={() => table.openRecord(row.id)}
-                    className={titleFormat(row)}
-                  />
-                  <CardFields row={row} columns={fields} />
-                </div>
+                <RowCard
+                  // A change begun on it is its row's: without this, it went
+                  // on with the row that came in its place.
+                  key={row.id}
+                  row={row}
+                  name={title(row)}
+                  nameFormat={titleFormat(row)}
+                  fields={fields}
+                  mayChange={props.canEdit}
+                  tint={props.tintOf?.(row)}
+                />
               ) : (
                 <div
                   aria-hidden
@@ -185,6 +185,53 @@ export function RowCards(
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function RowCard({
+  row,
+  name,
+  nameFormat,
+  fields,
+  mayChange,
+  tint,
+}: {
+  row: RowItem;
+  name: string;
+  nameFormat: string | undefined;
+  fields: readonly CatalogColumn[];
+  /** Whether the fields it shows may be changed on it. */
+  mayChange: boolean;
+  tint: string | undefined;
+}) {
+  const table = useTable();
+  const changes = useCardChanges(row, fields, mayChange);
+  const menu = changes.columns.length > 0;
+  return (
+    <div
+      data-card=""
+      className={cn(
+        "group/card relative flex w-full flex-col gap-1 rounded-sm border border-border bg-card p-3 hover:border-strong-border",
+        tint && `row-tint-${tint}`,
+      )}
+    >
+      <CardOpener
+        twoLines
+        name={name}
+        onOpen={() => table.openRecord(row.id)}
+        className={cn(menu && "pr-7", nameFormat)}
+      />
+      <CardFields row={row} columns={fields} changes={changes} />
+      {menu ? (
+        <CardMenu
+          name={name}
+          changes={changes.columns}
+          onChange={changes.fromMenu}
+          className="top-2.5 right-1.5"
+        />
+      ) : null}
+      {changes.editor}
     </div>
   );
 }

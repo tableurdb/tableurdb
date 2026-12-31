@@ -512,7 +512,7 @@ test.describe("a narrow screen", () => {
     // The row is a card, which opens it; the last card adds one.
     const items = cards.getByRole("listitem");
     await expect(items).toHaveCount(2);
-    await items.first().getByRole("button").click();
+    await items.first().getByRole("button").first().click();
     await expect(row).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(row).toHaveCount(0);

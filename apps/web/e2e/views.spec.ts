@@ -171,7 +171,9 @@ test.describe("a kanban by the row's state", () => {
     // Its menu offers the states a step leads to, and no other.
     await page.getByRole("button", { name: "Actions for Alpha" }).focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("menuitem")).toHaveText(["Locked"]);
+    await expect(
+      page.getByRole("group", { name: "Move to" }).getByRole("menuitem"),
+    ).toHaveText(["Locked"]);
     await page.keyboard.press("Escape");
     const placedThere = () => page.waitForResponse(/\/trpc\/rows\.move/);
     await page.getByRole("button", { name: "Actions for Bravo" }).focus();
@@ -1112,7 +1114,7 @@ test.describe("the row's panel and the browser's buttons", () => {
     // one goes back, as it is by its button.
     await page.setViewportSize({ width: 390, height: 844 });
     const card = (name: string) =>
-      page.getByRole("main").getByRole("button", { name });
+      page.getByRole("main").getByRole("button", { name, exact: true });
     await card("Bravo").click();
     await expect(title("Bravo")).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);

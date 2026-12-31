@@ -12,8 +12,11 @@ import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle } from "@tableurdb/ui";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+import { useCardChanges } from "./card-changes";
 import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
 import { cardColumns } from "./card-fields";
+import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
@@ -112,6 +115,83 @@ function MovableCard(props: {
           />
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** What a card shows of its row: its picture, its name, its fields. */
+function CardFace({
+  row,
+  name,
+  nameFormat,
+  fields,
+  mayChange,
+  cover,
+  fit,
+  tint,
+  narrow,
+}: {
+  row: RowItem;
+  name: string;
+  nameFormat: string | undefined;
+  fields: readonly CatalogColumn[];
+  /** Whether the fields it shows may be changed on it. */
+  mayChange: boolean;
+  cover: string | undefined;
+  fit: ViewProps["config"]["coverFit"];
+  tint: string | undefined;
+  narrow: boolean;
+}) {
+  const table = useTable();
+  const changes = useCardChanges(row, fields, mayChange);
+  const menu = changes.columns.length > 0;
+  const files = coverFiles(row, cover);
+  const image = coverOf(files);
+  const current = table.openRowId === row.id;
+  return (
+    <div
+      data-card=""
+      className={cn(
+        "group/card relative flex w-full flex-col overflow-hidden rounded-sm border border-border bg-card hover:border-strong-border",
+        tint && `row-tint-${tint}`,
+        current && OPEN_CARD,
+      )}
+    >
+      {cover ? (
+        <div className="flex h-36 shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground">
+          {image ? (
+            <CoverImage file={image} fit={fit} className="h-full" />
+          ) : (
+            <>
+              <Paperclip className="h-4 w-4" aria-hidden />
+              {files.length > 0 ? (
+                <span className="ml-1 text-xs">{files.length}</span>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+      <div className="p-3">
+        <CardOpener
+          twoLines={narrow}
+          current={current}
+          name={name}
+          onOpen={() => table.openRecord(row.id)}
+          // Clear of the handle at the card's corner, and of its menu where
+          // that is always there.
+          className={cn("pr-5", menu && "pointer-coarse:pr-12", nameFormat)}
+        />
+        <CardFields row={row} columns={fields} changes={changes} />
+      </div>
+      {menu ? (
+        <CardMenu
+          name={name}
+          changes={changes.columns}
+          onChange={changes.fromMenu}
+          className="top-1.5 right-7"
+        />
+      ) : null}
+      {changes.editor}
     </div>
   );
 }
@@ -324,11 +404,7 @@ export function GalleryView(props: ViewProps) {
                     </div>
                   );
                 }
-                const files = coverFiles(row, cover);
-                const image = coverOf(files);
-                const tint = props.tintOf?.(row);
                 const locked = !rowLets(row, table.states, { fields: [] });
-                const current = table.openRowId === row.id;
                 return (
                   <div key={row.id} {...cell}>
                     <MovableCard
@@ -339,45 +415,17 @@ export function GalleryView(props: ViewProps) {
                       onPlace={place}
                       beside={onMoveRows !== undefined}
                     >
-                      <div
-                        className={cn(
-                          "relative flex w-full flex-col overflow-hidden rounded-sm border border-border bg-card hover:border-strong-border",
-                          tint && `row-tint-${tint}`,
-                          current && OPEN_CARD,
-                        )}
-                      >
-                        {cover ? (
-                          <div className="flex h-36 shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground">
-                            {image ? (
-                              <CoverImage
-                                file={image}
-                                fit={props.config.coverFit}
-                                className="h-full"
-                              />
-                            ) : (
-                              <>
-                                <Paperclip className="h-4 w-4" aria-hidden />
-                                {files.length > 0 ? (
-                                  <span className="ml-1 text-xs">
-                                    {files.length}
-                                  </span>
-                                ) : null}
-                              </>
-                            )}
-                          </div>
-                        ) : null}
-                        <div className="p-3">
-                          <CardOpener
-                            twoLines={narrow}
-                            current={current}
-                            name={title(row)}
-                            onOpen={() => table.openRecord(row.id)}
-                            // Clear of the handle at the card's corner.
-                            className={cn("pr-5", titleFormat(row))}
-                          />
-                          <CardFields row={row} columns={fields} />
-                        </div>
-                      </div>
+                      <CardFace
+                        row={row}
+                        name={title(row)}
+                        nameFormat={titleFormat(row)}
+                        fields={fields}
+                        mayChange={props.canEdit}
+                        cover={cover}
+                        fit={props.config.coverFit}
+                        tint={props.tintOf?.(row)}
+                        narrow={narrow}
+                      />
                     </MovableCard>
                   </div>
                 );

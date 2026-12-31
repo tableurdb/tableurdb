@@ -5852,6 +5852,7 @@ msgstr "Certificat vérifié auprès de"
 #: components/settings/own-address.tsx
 #: components/settings/webhooks-panel.tsx
 #: components/table/link-list.tsx
+#: components/views/card-menu.tsx
 msgid "Change"
 msgstr "Changer"
 

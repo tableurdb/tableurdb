@@ -72,6 +72,9 @@ first.
   level; Enter adds it and waits for the next, and "Add a row", at the end, does the same.
   The field that says which row each is under is filled for you. Where a new row has other
   fields to fill, it opens as before.
+- **A card's fields are changed where it shows them,** on a kanban, a gallery and a phone's
+  cards: press a choice, a person, a linked row, a date or a rating to change it, a box to
+  tick it. The card's menu offers the same, and gives a value to a field that has none.
 
 ### Changed
 
