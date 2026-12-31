@@ -54,6 +54,9 @@ first.
 
 ### Fixed
 
+- **A folded group is not read.** With an open group before and after it on the screen, a
+  grid, a gallery or a phone's cards read all of its rows, a hundred at a time and all at
+  once: a thousand reads for a group of 100,000 rows.
 - **The history of a view names a timeline's scale as its bar does:** a quarter was told as
   "Week", a year as "Month".
 - **A calendar, a timeline and a map show at once a row someone else brings into them,**

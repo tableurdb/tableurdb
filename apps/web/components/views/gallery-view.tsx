@@ -10,6 +10,7 @@ import type { RowItem } from "../../lib/types";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
+import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
@@ -188,18 +189,9 @@ export function GalleryView(props: ViewProps) {
     const line = layout.at(virtual.index);
     return line?.type === "cards" ? line.places : [];
   });
-  const firstCard = drawn[0];
-  const lastCard = drawn.at(-1);
   const endInView =
     (lines.at(-1)?.index ?? 0) >= layout.count - 1 - (canAdd ? 1 : 0);
-  const next = endInView ? readOn : undefined;
-  const { ensure } = props;
-  useEffect(() => {
-    if (firstCard !== undefined && lastCard !== undefined) {
-      ensure(firstCard, lastCard);
-    }
-    if (next !== undefined) ensure(next, next);
-  }, [ensure, firstCard, lastCard, next]);
+  useRowsInView(props.ensure, drawn, endInView ? readOn : undefined);
   useKeptPlace({
     at: props.placeOf,
     scroller: scrollRef,

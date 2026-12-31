@@ -18,6 +18,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 
 import { type GridItem, lineOfRow } from "../grid/group-layout";
 import { useGroupWords } from "../grid/group-words";
+import { useRowsInView } from "../grid/rows-in-view";
 import { useRegroup } from "../grid/use-regroup";
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
@@ -462,15 +463,8 @@ function TimelineLines(
     const item = itemAt(index);
     return item?.type === "row" ? [item.index] : [];
   });
-  const first = places[0];
-  const last = places.at(-1);
-  const next =
-    (lines.at(-1)?.index ?? 0) >= items.length - 1 ? readOn : undefined;
-  const { ensure } = props;
-  useEffect(() => {
-    if (first !== undefined && last !== undefined) ensure(first, last);
-    if (next !== undefined) ensure(next, next);
-  }, [ensure, first, last, next]);
+  const endInView = (lines.at(-1)?.index ?? 0) >= items.length - 1;
+  useRowsInView(props.ensure, places, endInView ? readOn : undefined);
   // A period opens on today when it holds it, and "Today" goes back to it.
   const periodStart = utcDay(period.first);
   const todayIn = daysBetween(period.from, useToday(start));
