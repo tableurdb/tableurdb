@@ -63,6 +63,10 @@ first.
 - **What you fold stays folded:** the groups of a grid, a gallery and a timeline, and the
   rows of a list, all opened again each time one left the view. They are now as you left
   them, on this browser and for you alone, until you sign out.
+- **A plan is typed in a list:** "+" on a line asks for the title of a row under it, at its
+  level; Enter adds it and waits for the next, and "Add a row", at the end, does the same.
+  The field that says which row each is under is filled for you. Where a new row has other
+  fields to fill, it opens as before.
 
 ### Changed
 

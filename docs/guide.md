@@ -253,6 +253,11 @@ picture of the row's files on each card. "⋯" at the head of a column hides it,
 or shows it alone: the view's filter then leaves its rows out, on the view's
 link too, and brings them back once the condition is taken away.
 
+A list puts each row under another by a link to a row of the same table, the
+one chosen under "Rows under". "+" on a line asks for the title of a row under
+it: press Enter to add it and type the next one, Escape to stop. "Add a row",
+at the end of the list, does the same under no row.
+
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them. "Enlarge"
 gives the panel the whole view, to read a long text with its comments beside it.

@@ -3924,6 +3924,14 @@ msgstr "Adicionar uma linha a partir de um modelo"
 msgid "Add a row to {group}"
 msgstr "Adicionar uma linha a «{group}»"
 
+#: components/views/list-view.tsx
+msgid "Add a row under {name}"
+msgstr "Adicionar uma linha abaixo de «{name}»"
+
+#: components/views/list-view.tsx
+msgid "Add a row under this one"
+msgstr "Adicionar uma linha abaixo desta"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Adicionar um segredo"
@@ -13262,6 +13270,7 @@ msgid "New role"
 msgstr "Novo papel"
 
 #: components/table/new-row-dialog.tsx
+#: components/views/list-view.tsx
 msgid "New row"
 msgstr "Nova linha"
 

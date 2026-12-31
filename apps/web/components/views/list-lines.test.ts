@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, RowItem } from "../../lib/types";
-import { listLines, parentColumn, parentColumns } from "./list-lines";
+import {
+  LIST_CEILING,
+  listLines,
+  parentColumn,
+  parentColumns,
+  placeInList,
+  placeUnder,
+  withAdded,
+} from "./list-lines";
 
 const TABLE = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -133,5 +141,99 @@ describe("listLines", () => {
     const lines = listLines(chain, "parent", new Set());
     expect(lines).toHaveLength(4_000);
     expect(lines.at(-1)).toMatchObject({ level: 4_000, children: 0 });
+  });
+});
+
+describe("placeUnder", () => {
+  const rows = [
+    row("house"),
+    row("roof", "house"),
+    row("tiles", "roof"),
+    row("walls", "house"),
+    row("garden"),
+  ];
+  const lines = listLines(rows, "parent", new Set());
+
+  it("is after all that is under a row, a level below it", () => {
+    expect(placeUnder(lines, "house")).toEqual({ at: 4, level: 2 });
+    expect(placeUnder(lines, "roof")).toEqual({ at: 3, level: 3 });
+    expect(placeUnder(lines, "walls")).toEqual({ at: 4, level: 3 });
+    expect(placeUnder(lines, "garden")).toEqual({ at: 5, level: 2 });
+  });
+
+  it("is right after a folded row, whose rows are not drawn", () => {
+    const folded = listLines(rows, "parent", new Set(["house"]));
+    expect(placeUnder(folded, "house")).toEqual({ at: 1, level: 2 });
+  });
+
+  it("is last under no row, and nowhere under one that has gone", () => {
+    expect(placeUnder(lines, undefined)).toEqual({ at: 5, level: 1 });
+    expect(placeUnder([], undefined)).toEqual({ at: 0, level: 1 });
+    expect(placeUnder(lines, "gone")).toBeUndefined();
+  });
+});
+
+describe("withAdded", () => {
+  const rows = [
+    row("house"),
+    row("roof", "house"),
+    row("tiles", "roof"),
+    row("fence"),
+  ];
+  const lines = listLines(rows, "parent", new Set());
+  const seen = (added: Array<{ under?: string; name: string }>) =>
+    withAdded(lines, added).drawn.map((item) =>
+      "line" in item
+        ? lines[item.line]?.row.id
+        : `${"-".repeat(item.level)}${item.added.name}`,
+    );
+
+  it("draws each row being added under its own, whatever is added elsewhere", () => {
+    expect(
+      seen([
+        { under: "house", name: "walls" },
+        { under: "fence", name: "gate" },
+        { under: "house", name: "doors" },
+        { name: "street" },
+      ]),
+    ).toEqual([
+      "house",
+      "roof",
+      "tiles",
+      "--walls",
+      "--doors",
+      "fence",
+      "--gate",
+      "-street",
+    ]);
+  });
+
+  it("puts the deepest first where two rows end together", () => {
+    expect(
+      seen([
+        { under: "house", name: "walls" },
+        { under: "roof", name: "gutter" },
+      ]),
+    ).toEqual(["house", "roof", "tiles", "---gutter", "--walls", "fence"]);
+  });
+
+  it("draws nothing under a row that is not drawn, and says where the lines go", () => {
+    expect(seen([{ under: "gone", name: "lost" }])).toHaveLength(4);
+    const { placeOf } = withAdded(lines, [
+      { under: "roof" },
+      { under: "roof" },
+    ]);
+    expect([0, 1, 2, 3].map(placeOf)).toEqual([0, 1, 2, 5]);
+  });
+});
+
+describe("placeInList", () => {
+  it("is where the row is, and nowhere past the rows a list reads", () => {
+    expect(placeInList(12)).toBe(12);
+    expect(placeInList(LIST_CEILING - 1)).toBe(LIST_CEILING - 1);
+    expect(placeInList(LIST_CEILING)).toBeNull();
+    expect(placeInList(null)).toBeNull();
+    // Not known is not "nowhere".
+    expect(placeInList(undefined)).toBeUndefined();
   });
 });
