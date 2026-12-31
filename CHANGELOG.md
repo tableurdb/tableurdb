@@ -29,6 +29,12 @@ first.
 - **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
   days, wider, and says how many rows are on a weekend alone, so that none is lost from
   sight. Its link does the same, and its visitor may show them.
+- **A row's panel is enlarged over its view:** its fields on one side, its comments and its
+  history on the other. The next row opens as large, until it is put back beside the view.
+- **A kanban's column is hidden from its head,** or shown alone: "⋯" writes it in the view's
+  filter, so that its rows are left out of the view's link too. A column that the filter
+  keeps empty is no longer drawn, and a row added while one is shown alone takes its value;
+  by state, it starts in the first.
 - **A kanban's cards show a picture:** "Cover" names the field of files it is of, as in a
   gallery. A row without a picture keeps a short card.
 - **Cards are typed one after the other in a kanban's column:** "Add a card" asks for the

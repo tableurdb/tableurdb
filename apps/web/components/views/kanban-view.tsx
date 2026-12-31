@@ -1,4 +1,9 @@
-import { canStackBy, stackField } from "@tableurdb/core";
+import {
+  canStackBy,
+  type FilterGroup,
+  filterKeepsOut,
+  stackField,
+} from "@tableurdb/core";
 import { Checkbox, cn, DragHandle, Loading, SkeletonRows } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
@@ -6,6 +11,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
+import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { formerPlace, placeAmong, type RowPlace } from "../../lib/row-place";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
@@ -21,6 +27,7 @@ import {
   type TableContextValue,
   useTable,
 } from "../table/table-context";
+import { awaitStack, useAwaitedStack } from "./awaited-stack";
 import { type CarriedCard, withCarried } from "./carried-cards";
 import { FoldedStack, OpenStack, StacksLeftOut } from "./kanban-parts";
 import { FiguresPicker, StackFigures } from "./stack-figures";
@@ -46,6 +53,13 @@ import { CardOpener } from "./card-opener";
 import { namedRow, type NamedRow } from "./named-row";
 import { ComingCards, NewCard } from "./new-card";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
+import {
+  filterToOnly,
+  filterWithout,
+  mayBeLeftOut,
+  namesStacks,
+} from "./stack-filter";
+import { StackMenu } from "./stack-menu";
 import { useComingRows } from "./title-form";
 import { useCarriedCards } from "./use-carried-cards";
 import {
@@ -229,6 +243,7 @@ function Stack({
   titleColumn,
   cover,
   tintOf,
+  menu,
   figures,
   onToggle,
   onAdd,
@@ -259,6 +274,8 @@ function Stack({
   titleColumn?: string;
   cover: Cover;
   tintOf?: (row: RowItem) => string | undefined;
+  /** What chooses the stacks shown, where the view's filter may say it. */
+  menu: ReactNode;
   /** What the stack's rows add up to, under its name. */
   figures: ReactNode;
   onToggle: () => void;
@@ -375,6 +392,7 @@ function Stack({
     ...dropProps,
     ref,
     tabIndex: -1,
+    "data-stack": id,
     label,
     color,
     count,
@@ -387,7 +405,7 @@ function Stack({
     ({ rowId }) => rowId === undefined || indexOfRow?.(rowId) === undefined,
   );
   return (
-    <OpenStack {...place} figures={figures}>
+    <OpenStack {...place} menu={menu} figures={figures}>
       <div ref={listRef} className="min-h-12 flex-1 overflow-y-auto">
         <div
           className="relative w-full"
@@ -504,6 +522,7 @@ export function KanbanView(props: ViewProps) {
   const { carried, carry } = useCarriedCards(props.readsEnd);
   // The board goes across: which of its stacks were in view.
   const board = useRef<HTMLDivElement>(null);
+  useAwaitedStack(board);
   useKeptPlace({
     at: props.placeOf,
     scroller: board,
@@ -610,13 +629,28 @@ export function KanbanView(props: ViewProps) {
           label: groupWords.title({ column: stack.name, value, label: id }),
         })),
       );
+  const { filter, filtersDisabled } = props.config;
   // An empty table keeps its columns: hiding every empty one would leave
   // nowhere to add the first card.
   const { drawn: visible, cut } = stacksDrawn(
     stacks,
     (id) => placed.get(id)?.count ?? 0,
     hideEmpty && props.total > 0,
+    ({ value }) =>
+      !filtersDisabled &&
+      filter !== undefined &&
+      filterKeepsOut(filter, stack.name, value, table.reading),
   );
+  // A filter put aside would hide nothing.
+  const choosable =
+    visible.length > 1 && !filtersDisabled && namesStacks(stack);
+  /** Filters the view by its stacks, and leaves the keyboard on `next`. */
+  function choose(asked: FilterGroup, next: KanbanStack | undefined) {
+    onceMenuGivesBack(() => {
+      if (next) awaitStack(next.id);
+      props.onPatch({ filter: asked });
+    });
+  }
   // A card's stack is a group of the view's rows by one field: what puts a
   // row there is what puts it in that group.
   const levels = groupLevels([{ column: stack.name }], props.allColumns);
@@ -925,7 +959,7 @@ export function KanbanView(props: ViewProps) {
             {t`Every column is empty.`}
           </p>
         ) : null}
-        {visible.map((item) => {
+        {visible.map((item, at) => {
           const added = props.canAdd ? valuesIn(item.id) : null;
           return (
             <Stack
@@ -952,6 +986,25 @@ export function KanbanView(props: ViewProps) {
               titleColumn={titleName}
               cover={cover}
               tintOf={props.tintOf}
+              menu={
+                choosable ? (
+                  <StackMenu
+                    label={item.label}
+                    onHide={
+                      mayBeLeftOut(stack, item)
+                        ? () =>
+                            choose(
+                              filterWithout(filter, stack, item),
+                              visible[at + 1] ?? visible[at - 1],
+                            )
+                        : undefined
+                    }
+                    onOnly={() =>
+                      choose(filterToOnly(filter, stack, item), item)
+                    }
+                  />
+                ) : null
+              }
               figures={
                 <StackFigures
                   columns={measured}

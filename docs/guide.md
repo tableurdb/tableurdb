@@ -246,13 +246,16 @@ theirs; by a link, each row your cards are linked to has one. A kanban draws
 a count at the head of each column, of all its rows.
 
 Drag a kanban's card by its handle, or press "⋯" beside it to send it to
-another column, one off the screen or hidden while it is empty included, or
-to the top or the bottom of its own. "Add a card" asks for a title: press
-Enter to add it and type the next one, or "Add and open" to fill in the rest.
-"Cover" shows a picture of the row's files on each card.
+another column, one off the screen or hidden included, or to the top or the
+bottom of its own. "Add a card" asks for a title: press Enter to add it and
+type the next one, or "Add and open" to fill in the rest. "Cover" shows a
+picture of the row's files on each card. "⋯" at the head of a column hides it,
+or shows it alone: the view's filter then leaves its rows out, on the view's
+link too, and brings them back once the condition is taken away.
 
 The row open in the panel is marked in its view, and the arrows at the top of
-the panel go to the row before and after it as the view draws them.
+the panel go to the row before and after it as the view draws them. "Enlarge"
+gives the panel the whole view, to read a long text with its comments beside it.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,

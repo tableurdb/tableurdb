@@ -70,6 +70,7 @@ export function FoldedStack({
 
 /** An open stack: its name, its count and what folds it, over its cards. */
 export function OpenStack({
+  menu,
   figures,
   label,
   color,
@@ -78,7 +79,12 @@ export function OpenStack({
   className,
   children,
   ...section
-}: StackProps & { figures?: ReactNode; children: ReactNode }) {
+}: StackProps & {
+  /** What else is done with the stack, beside what folds it. */
+  menu?: ReactNode;
+  figures?: ReactNode;
+  children: ReactNode;
+}) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const name = label || t`No value`;
@@ -100,15 +106,18 @@ export function OpenStack({
         <span className="text-xs text-muted-foreground">
           {formatNumber(count, locale)}
         </span>
-        <button
-          type="button"
-          className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground"
-          aria-expanded
-          aria-label={t`Collapse column ${{ name: name }}`}
-          onClick={onToggle}
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-        </button>
+        <div className="ml-auto flex shrink-0 items-center">
+          {menu}
+          <button
+            type="button"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground"
+            aria-expanded
+            aria-label={t`Collapse column ${{ name: name }}`}
+            onClick={onToggle}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
       </header>
       {figures}
       {children}

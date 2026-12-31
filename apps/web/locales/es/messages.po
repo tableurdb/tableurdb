@@ -3705,6 +3705,10 @@ msgstr "Acciones para {name}"
 msgid "Actions for {widget}"
 msgstr "Acciones para {widget}"
 
+#: components/views/stack-menu.tsx
+msgid "Actions for the column {name}"
+msgstr "Acciones de la columna {name}"
+
 #: components/admin/limits-tab.tsx
 msgid "Actions in an automation"
 msgstr "Acciones de una automatización"
@@ -8486,6 +8490,10 @@ msgstr "termina en"
 msgid "Engine"
 msgstr "Motor"
 
+#: components/record/record-panel.tsx
+msgid "Enlarge"
+msgstr "Ampliar"
+
 #: lib/key-names.ts
 msgctxt "keyboard key"
 msgid "Enter"
@@ -10499,6 +10507,10 @@ msgstr "Ocultar las terminadas"
 #: components/grid/grid-tips.tsx
 msgid "Hide the tips"
 msgstr "Ocultar los consejos"
+
+#: components/views/stack-menu.tsx
+msgid "Hide this column"
+msgstr "Ocultar esta columna"
 
 #: components/table/view-tools.tsx
 msgid "Hide those found"
@@ -14043,6 +14055,7 @@ msgstr "Ninguna notificación sin leer"
 #: components/views/card-menu.tsx
 #: components/views/kanban-parts.tsx
 #: components/views/kanban-view.tsx
+#: components/views/stack-menu.tsx
 msgid "No value"
 msgstr "Sin valor"
 
@@ -18465,6 +18478,10 @@ msgstr "Mostrar todos"
 msgid "Show all the rows of the view"
 msgstr "Mostrar todas las filas de la vista"
 
+#: components/record/record-panel.tsx
+msgid "Show beside the view"
+msgstr "Mostrar junto a la vista"
+
 #: components/shell/notification-bell.tsx
 msgid "Show earlier"
 msgstr "Mostrar las anteriores"
@@ -18495,6 +18512,10 @@ msgstr "Mostrar más"
 #: components/shell/notices.tsx
 msgid "Show one line"
 msgstr "Mostrar una sola línea"
+
+#: components/views/stack-menu.tsx
+msgid "Show only this column"
+msgstr "Mostrar solo esta columna"
 
 #: components/table/view-toolbar.tsx
 msgid "Show or hide fields"

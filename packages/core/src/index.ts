@@ -967,6 +967,7 @@ export { inViewOrder } from "./view-fields";
 export {
   evaluateFilter,
   filterFields,
+  filterKeepsOut,
   type FilterEvalContext,
 } from "./filter-eval";
 

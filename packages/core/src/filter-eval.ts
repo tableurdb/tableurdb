@@ -83,6 +83,35 @@ export function evaluateFilter(
 }
 
 /**
+ * Whether `group` keeps out every row that holds `value` in `column`,
+ * whatever its other fields hold: a board draws no column for such a value.
+ * What it says of another field, or of the reader's attributes, is not known
+ * here, and settles nothing.
+ */
+export function filterKeepsOut(
+  group: FilterGroup,
+  column: string,
+  value: unknown,
+  context: FilterEvalContext,
+): boolean {
+  const settled = (node: FilterGroup): boolean | null | "open" => {
+    const results = node.conditions
+      .map((part) => {
+        if (isFilterGroup(part)) return settled(part);
+        if (part.column !== column || attributeOf(part.value) !== undefined)
+          return "open";
+        return evaluateCondition(part, { [column]: value }, context);
+      })
+      .filter((result) => result !== null);
+    if (results.length === 0) return null;
+    const ends = node.conjunction === "or";
+    if (results.includes(ends)) return ends;
+    return results.includes("open") ? "open" : !ends;
+  };
+  return settled(group) === false;
+}
+
+/**
  * Whether a condition says something of its field as it is now: it has a
  * value, and an operator that the field's kind takes. One that does not is
  * left out of its filter, which then says less than was written.

@@ -165,6 +165,17 @@ test("a kanban has a column for each person, and a card dropped in one is theirs
   ).toHaveCount(1);
   await page.getByLabel("Hide empty columns").check();
   await expect.poll(names).toEqual(["No value", "Bo Guest"]);
+  // Someone's column is hidden, and stays so once the empty ones are back.
+  await column("Bo Guest")
+    .getByRole("button", { name: "Actions for the column Bo Guest" })
+    .click();
+  await page.getByRole("menuitem", { name: "Hide this column" }).click();
+  await expect.poll(names).toEqual(["No value"]);
+  await expect(page.getByText("Owner has none of Bo Guest")).toBeVisible();
+  await page.getByLabel("Hide empty columns").uncheck();
+  await expect.poll(names).toEqual(["No value", "Ada Board"]);
+  await page.getByRole("button", { name: "Remove filter" }).click();
+  await expect.poll(names).toEqual(["No value", "Ada Board", "Bo Guest"]);
 
   // On a public link no one is named: its rows are a list.
   const { token } = await send<{ token: string }>(page, "catalog.createShare", {
@@ -1205,4 +1216,129 @@ test("a finger finds a card's menu without a pointer over it", async ({
   await done.getByRole("button", { name: "Add and open" }).tap();
   await expect(held).toHaveURL(/[?&]row=/);
   await phone.close();
+});
+
+test("a column is hidden from its head, on the board as on its link, and the filter brings it back", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Hedda Hide");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", status: "To do" },
+      { name: "Birch", status: "Done" },
+    ],
+  });
+  const view = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Stages",
+    viewType: "kanban",
+  });
+  const { token } = await send<{ token: string }>(page, "catalog.createShare", {
+    viewId: view.id,
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Stages" }).click();
+  const board = boardOf(page);
+  await expect
+    .poll(board.names)
+    .toEqual(["No value", "To do", "In progress", "Done"]);
+  const act = async (column: string, action: string) => {
+    await board
+      .column(column)
+      .getByRole("button", { name: `Actions for the column ${column}` })
+      .press("Enter");
+    await page.getByRole("menuitem", { name: action }).press("Enter");
+  };
+
+  // Its cards go with it; the keyboard goes to the column beside it.
+  await act("Done", "Hide this column");
+  await expect.poll(board.names).toEqual(["No value", "To do", "In progress"]);
+  await expect(board.column("In progress")).toBeFocused();
+  await act("No value", "Hide this column");
+  await expect.poll(board.names).toEqual(["To do", "In progress"]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // The link draws the same columns, one of them empty, and gives no card
+  // of those hidden.
+  const visitor = await browser.newContext(from("198.51.100.188"));
+  const reader = await visitor.newPage();
+  await reader.goto(`/s/${token}`);
+  const shared = boardOf(reader);
+  await expect.poll(shared.names).toEqual(["To do", "In progress"]);
+  await expect(reader.getByText("1 row")).toBeVisible();
+  await visitor.close();
+
+  // Only one left: nothing to hide any more. A card sent to a column that
+  // is not shown leaves the board.
+  await act("To do", "Show only this column");
+  await expect.poll(board.names).toEqual(["To do"]);
+  await expect(board.column("To do")).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: /^Actions for the column/ }),
+  ).toHaveCount(0);
+  await board
+    .column("To do")
+    .getByRole("button", { name: "Actions for Ash" })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "In progress" }).press("Enter");
+  await expect(page.getByText("Moved to In progress")).toBeVisible();
+  await expect(board.card(board.column("To do"), "Ash")).toHaveCount(0);
+  expect(await board.names()).toEqual(["To do"]);
+
+  // The filter says it, and taken away brings every column back.
+  await page.getByRole("button", { name: "Remove filter" }).click();
+  await expect
+    .poll(board.names)
+    .toEqual(["No value", "To do", "In progress", "Done"]);
+  await expect(board.card(board.column("In progress"), "Ash")).toBeVisible();
+
+  // The column of an option its list has lost is shown alone, and not hidden:
+  // no filter leaves out a value the field does not know.
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "status",
+    config: {
+      options: ["To do", "In progress"].map((name) => ({
+        name,
+        color: "gray",
+      })),
+    },
+  });
+  await page.reload();
+  const ways = board
+    .column("Done")
+    .getByRole("button", { name: "Actions for the column Done" });
+  await ways.press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Show only this column",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(ways).toBeFocused();
+
+  // Nor is one of a field that has come to hold several people: a filter
+  // names each of them, and not the column.
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "owner",
+    label: "Owner",
+    fieldType: "user",
+  });
+  await send(page, "catalog.updateView", {
+    viewId: view.id,
+    patch: { stackColumn: "owner" },
+  });
+  await page.reload();
+  const theirs = page.getByRole("button", { name: /^Actions for the column/ });
+  await expect(theirs).toHaveCount(2);
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "owner",
+    config: { multiple: true },
+  });
+  await page.reload();
+  await expect.poll(board.names).toEqual(["No value", "Hedda Hide"]);
+  await expect(theirs).toHaveCount(0);
 });

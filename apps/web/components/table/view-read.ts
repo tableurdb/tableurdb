@@ -205,24 +205,27 @@ export function prefillFromFilter(
     }
     const column = columns.find((item) => item.name === node.column);
     if (!column || !isEditableColumn(column)) continue;
+    // Said, or the field takes its default and the row is not of the view.
+    if (node.op === "is_empty" && !column.required) values[column.name] = null;
+    const listed = Array.isArray(node.value) ? node.value : [];
+    // A list of one value asks for it, as "is" does.
+    const alone = listed.length === 1 ? listed : [];
+    const asked = node.op === "is_any_of" ? alone[0] : node.value;
     if (
-      node.op === "is" &&
-      (typeof node.value === "string" ||
-        typeof node.value === "number" ||
-        typeof node.value === "boolean") &&
-      node.value !== "" &&
-      takes(column, node.value, members)
+      (node.op === "is" || node.op === "is_any_of") &&
+      (typeof asked === "string" ||
+        typeof asked === "number" ||
+        typeof asked === "boolean") &&
+      asked !== "" &&
+      takes(column, asked, members)
     ) {
-      values[column.name] = node.value;
+      values[column.name] = asked;
     }
-    if (
-      node.op === "has_any_of" &&
-      Array.isArray(node.value) &&
-      column.fieldType === "multi_select"
-    ) {
-      // The first of them the list still has.
-      const kept = node.value.find((option) =>
-        takes(column, [option], members),
+    if (node.op === "has_any_of") {
+      // The first of them the list still has. Of several people, none is
+      // given the row for the others.
+      const kept = (column.fieldType === "multi_select" ? listed : alone).find(
+        (item) => takes(column, [item], members),
       );
       if (kept !== undefined) values[column.name] = [kept];
     }

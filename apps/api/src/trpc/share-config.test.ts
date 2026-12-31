@@ -311,18 +311,60 @@ describe("the field a link's board stacks its cards by", () => {
   it("is the view's own, and its first list of one option when it names none", () => {
     expect(
       linkKanban("kanban", { stackColumn: "size" }, columns, every),
-    ).toEqual({ stack: "size", byLinkedRow: false, hideEmpty: false });
+    ).toEqual({
+      stack: "size",
+      byLinkedRow: false,
+      hideEmpty: false,
+      closed: [],
+    });
     expect(linkKanban("kanban", {}, columns, every)).toEqual({
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      closed: [],
     });
   });
 
   it("says that its view leaves the empty stacks out", () => {
     expect(
       linkKanban("kanban", { hideEmptyStacks: true }, columns, every),
-    ).toEqual({ stack: "stage", byLinkedRow: false, hideEmpty: true });
+    ).toEqual({
+      stack: "stage",
+      byLinkedRow: false,
+      hideEmpty: true,
+      closed: [],
+    });
+  });
+
+  it("says which stacks its view's filter keeps empty", () => {
+    const options = [{ name: "To do" }, { name: "Done" }];
+    const board = (
+      filter: ViewConfig["filter"],
+      more: Pick<ViewConfig, "filtersDisabled"> = {},
+    ) =>
+      linkKanban(
+        "kanban",
+        { filter, ...more },
+        [{ name: "stage", fieldType: "single_select", config: { options } }],
+        ["stage"],
+      )?.closed;
+    const hidden = {
+      conjunction: "and" as const,
+      conditions: [
+        { column: "stage", op: "is_none_of" as const, value: ["Done"] },
+        // A field the link does not show: it settles no stack.
+        { column: "title", op: "is" as const, value: "Ash" },
+      ],
+    };
+    expect(board(undefined)).toEqual([]);
+    expect(board(hidden)).toEqual(["Done"]);
+    expect(board(hidden, { filtersDisabled: true })).toEqual([]);
+    expect(
+      board({
+        conjunction: "and",
+        conditions: [{ column: "stage", op: "is_not_empty" }],
+      }),
+    ).toEqual([""]);
   });
 
   it("is none for another kind of view, or a table without a list", () => {
@@ -402,6 +444,7 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "client",
       byLinkedRow: true,
       hideEmpty: false,
+      closed: [],
     });
     expect(board("title")?.stack).toBe("title");
     for (const name of ["owner", "parts", "tags", "sent"]) {
@@ -414,7 +457,12 @@ describe("the field a link's board stacks its cards by", () => {
   it("takes no list kept beside a client's rows, as the app's board takes none", () => {
     expect(
       linkKanban("kanban", { stackColumn: "kept" }, columns, every),
-    ).toEqual({ stack: "stage", byLinkedRow: false, hideEmpty: false });
+    ).toEqual({
+      stack: "stage",
+      byLinkedRow: false,
+      hideEmpty: false,
+      closed: [],
+    });
   });
 });
 

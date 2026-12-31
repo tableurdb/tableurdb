@@ -315,6 +315,46 @@ describe("prefillFromFilter", () => {
     ).toEqual({ stage: "Draft", tags: ["b"] });
   });
 
+  it("gives the one value a list names, as “is” does, and none of several", () => {
+    const given = (
+      column: string,
+      op: "is_any_of" | "has_any_of",
+      value: string[],
+    ) =>
+      prefillFromFilter(
+        { conjunction: "and", conditions: [{ column, op, value }] },
+        typed,
+        people,
+      );
+    expect(given("stage", "is_any_of", ["Draft"])).toEqual({ stage: "Draft" });
+    expect(given("owner", "has_any_of", [ada])).toEqual({ owner: [ada] });
+    expect(given("stage", "is_any_of", ["Draft", "Idea"])).toEqual({});
+    expect(given("owner", "has_any_of", [ada, bo])).toEqual({});
+    expect(given("stage", "is_any_of", [])).toEqual({});
+    // An option gone, the reader whoever they are.
+    expect(given("stage", "is_any_of", ["Published"])).toEqual({});
+    expect(given("owner", "has_any_of", ["me"])).toEqual({});
+    // Someone who has left the base: the server would refuse the row.
+    const left = "0d5e8c37-1f42-4b96-a7c8-52e9d1b60f34";
+    expect(given("owner", "has_any_of", [left])).toEqual({});
+  });
+
+  it("leaves empty what the view asks to be, and not where a value is asked for", () => {
+    const empty = {
+      conjunction: "and" as const,
+      conditions: ["stage", "owner", "total"].map((column) => ({
+        column,
+        op: "is_empty" as const,
+      })),
+    };
+    expect(prefillFromFilter(empty, typed, people)).toEqual({
+      stage: null,
+      owner: null,
+    });
+    const asked = typed.map((column) => ({ ...column, required: true }));
+    expect(prefillFromFilter(empty, asked, people)).toEqual({});
+  });
+
   it("gives nothing under an “or”, for a computed field, or for another condition", () => {
     expect(
       prefillFromFilter(
