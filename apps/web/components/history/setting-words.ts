@@ -249,7 +249,13 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   period: PERIODS,
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,
-  timelineScale: PERIODS,
+  // By what each shows, as the timeline's own bar names them.
+  timelineScale: {
+    weeks: msg`4 weeks`,
+    day: msg`Month`,
+    week: msg`Quarter`,
+    month: msg`Year`,
+  },
   calendarScale: PERIODS,
   weekday: {
     0: msg`Sunday`,

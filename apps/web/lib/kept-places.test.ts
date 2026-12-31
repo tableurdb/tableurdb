@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KeptMonths, KeptPlaces, searchCourse } from "./kept-places";
+import { KeptMoments, KeptPlaces, searchCourse } from "./kept-places";
 import type { SearchMemory } from "./remembered-search";
 
 /** A tab's store, which can be read again by the page drawn next. */
@@ -100,19 +100,19 @@ describe("the place kept in each view", () => {
   });
 });
 
-describe("the month a table's calendar shows", () => {
+describe("the moment a table's timeline shows", () => {
   it("is found again, and follows the days when it is the current one", () => {
     let now = new Date(2030, 0, 1);
-    const months = new KeptMonths(() => now);
-    expect(months.of("a")).toEqual(now);
-    months.note("a", new Date(2029, 5, 1));
-    months.note("b", new Date(2030, 0, 1));
-    expect(months.of("a")).toEqual(new Date(2029, 5, 1));
-    now = new Date(2030, 1, 1);
-    expect(months.of("b")).toEqual(now);
-    months.note("a", now);
-    now = new Date(2030, 2, 1);
-    expect(months.of("a")).toEqual(now);
+    const moments = new KeptMoments(() => now);
+    expect(moments.of("a")).toEqual(now);
+    moments.note("a", new Date(2029, 5, 1));
+    moments.note("b", new Date(2030, 0, 1));
+    expect(moments.of("a")).toEqual(new Date(2029, 5, 1));
+    now = new Date(2030, 0, 2);
+    expect(moments.of("b")).toEqual(now);
+    moments.note("a", now);
+    now = new Date(2030, 0, 3);
+    expect(moments.of("a")).toEqual(now);
   });
 });
 

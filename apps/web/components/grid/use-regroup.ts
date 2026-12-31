@@ -56,6 +56,9 @@ export function useRegroup(input: {
     /** Whether rows go from a group to another. */
     canTake: settable && input.canEdit,
     take,
+    /** The values that take a row to a group, or null where none do. */
+    valuesTo: (row: RowItem, group: readonly unknown[]) =>
+      valuesToMove(row, group, levels, columns),
     /** A row dropped on another goes to its group, and beside it. */
     drop: (rowId: string, place: RowPlace, from: number | undefined) => {
       const target = rowNow("before" in place ? place.before : place.after);

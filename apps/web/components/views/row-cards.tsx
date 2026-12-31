@@ -2,13 +2,14 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
+import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { StackFigures } from "./stack-figures";
 import {
@@ -69,24 +70,13 @@ export function RowCards(
   const lines = virtualizer.getVirtualItems();
   // The rows in view are read as they come into view; a grouped view that
   // lays out its rows as they are read reads on once its end is in view.
-  let firstRow: number | undefined;
-  let lastRow: number | undefined;
-  for (const line of lines) {
+  const places = lines.flatMap((line) => {
     const item = items[line.index];
-    if (item?.type !== "row") continue;
-    firstRow ??= item.index;
-    lastRow = item.index;
-  }
+    return item?.type === "row" ? [item.index] : [];
+  });
   const lastLine = lines.at(-1)?.index ?? 0;
   const endInView = lastLine >= items.length - 1 - (props.canAdd ? 1 : 0);
-  const next = endInView ? readOn : undefined;
-  const { ensure } = props;
-  useEffect(() => {
-    if (firstRow !== undefined && lastRow !== undefined) {
-      ensure(firstRow, lastRow);
-    }
-    if (next !== undefined) ensure(next, next);
-  }, [ensure, firstRow, lastRow, next]);
+  useRowsInView(props.ensure, places, endInView ? readOn : undefined);
 
   useKeptPlace({
     at: props.placeOf,

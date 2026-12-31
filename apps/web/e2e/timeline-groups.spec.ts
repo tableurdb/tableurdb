@@ -1,0 +1,310 @@
+import { expect, test, type Page } from "./journey";
+import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.188" } });
+
+/** Sends a change to the API with the page's session, as the app does. */
+async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: T } }).result.data;
+}
+
+const tableIdOf = (page: Page) =>
+  /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+
+test("a timeline draws its rows group by group, and a bar goes from one to another", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Timeline Grouper");
+  const tableId = tableIdOf(page);
+  for (const name of ["start", "due"]) {
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      label: name === "start" ? "Start" : "Due",
+      fieldType: "date",
+    });
+  }
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      {
+        name: "Harvest",
+        status: "To do",
+        start: "2026-11-16",
+        due: "2026-11-20",
+      },
+      {
+        name: "Pressing",
+        status: "To do",
+        start: "2026-11-18",
+        due: "2026-11-24",
+      },
+      {
+        name: "Tasting",
+        status: "In progress",
+        start: "2026-11-17",
+        due: "2026-11-19",
+      },
+      { name: "Pruning", notes: "Hillside" },
+      {
+        name: "Racking",
+        status: "In progress",
+        start: "2026-12-14",
+        due: "2026-12-16",
+      },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Season",
+    viewType: "timeline",
+    config: { startColumn: "start", endColumn: "due", timelineScale: "day" },
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "By day",
+    viewType: "timeline",
+    config: {
+      startColumn: "start",
+      endColumn: "due",
+      timelineScale: "day",
+      groupBy: [{ column: "start", direction: "asc" }],
+    },
+  });
+  await page.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await page.reload();
+  await page.getByRole("link", { name: "Season" }).click();
+  const main = page.getByRole("main");
+  /** A row's name at the head of its line, and its bar. */
+  const line = (name: string) =>
+    main.getByRole("button", { name, exact: true }).first();
+  const bar = (name: string) =>
+    main.getByRole("button", { name, exact: true }).nth(1);
+  const header = (name: string) => main.getByRole("button", { name });
+  const top = async (it: ReturnType<typeof line>) =>
+    (await it.boundingBox())?.y ?? Number.NaN;
+  await expect(bar("Harvest")).toBeInViewport();
+
+  // Grouped from the bar, as a grid is.
+  await page.getByRole("button", { name: "Group", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add a level" }).click();
+  await dialog.getByRole("combobox").first().selectOption({ label: "Status" });
+  await page.keyboard.press("Escape");
+  const toDo = header("To do 2");
+  await expect(toDo).toHaveAttribute("aria-expanded", "true");
+  await expect(header("In progress 1")).toBeVisible();
+  expect(await top(line("Tasting"))).toBeGreaterThan(
+    await top(header("In progress 1")),
+  );
+  // A line and its bar are at one height, the headers between them counted.
+  expect(
+    Math.abs((await top(bar("Tasting"))) - (await top(line("Tasting")))),
+  ).toBeLessThan(10);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Handed over by someone else, a row leaves the lines of its former group.
+  const handOver = (status: string) =>
+    send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: ids[1], values: { status } }],
+    });
+  await handOver("In progress");
+  await expect(header("In progress 2")).toBeVisible();
+  await expect(header("To do 1")).toBeVisible();
+  await handOver("To do");
+  await expect(toDo).toBeVisible();
+
+  // Carried down to the other group, a bar takes what that one holds, and
+  // the days it was carried across with it: it says both on the way.
+  const harvest = await bar("Harvest").boundingBox();
+  const tasting = await bar("Tasting").boundingBox();
+  if (!harvest || !tasting) throw new Error("no bar");
+  const at = { x: harvest.x + 100, y: harvest.y + harvest.height / 2 };
+  const onto = tasting.y + tasting.height / 2;
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  // Among the lines of its own group, it goes to none.
+  await page.mouse.move(at.x + 40, at.y + 36, { steps: 4 });
+  await expect(
+    main.getByText("17/11/2026 – 21/11/2026", { exact: true }),
+  ).toBeVisible();
+  await expect(main.locator("[data-lane]")).toHaveCount(0);
+  await page.mouse.move(at.x + 40, onto, { steps: 8 });
+  await expect(
+    main.getByText("In progress · 17/11/2026 – 21/11/2026"),
+  ).toBeVisible();
+  await expect(main.locator("[data-lane]")).toHaveCount(2);
+  // Let go of with Escape, it stays where it was.
+  await page.keyboard.press("Escape");
+  await expect(main.locator("[data-lane]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(toDo).toBeVisible();
+  expect(await bar("Harvest").boundingBox()).toEqual(harvest);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 40, onto, { steps: 8 });
+  await page.mouse.up();
+  await expect(header("In progress 2")).toBeVisible();
+  await expect(header("To do 1")).toBeVisible();
+  await expect(main.locator("[data-lane]")).toHaveCount(0);
+  await expect
+    .poll(async () => (await bar("Harvest").boundingBox())?.x)
+    .toBeCloseTo(harvest.x + 40, 0);
+  // Both are one step to undo.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(toDo).toBeVisible();
+  await expect
+    .poll(async () => (await bar("Harvest").boundingBox())?.x)
+    .toBeCloseTo(harvest.x, 0);
+
+  // A year is four pixels a day: a hand that goes down a little aside
+  // leaves the bar its days.
+  const scale = page.getByRole("combobox", { name: "Scale" });
+  await scale.selectOption("month");
+  await expect(bar("Harvest")).toBeInViewport();
+  const own = await bar("Harvest").boundingBox();
+  const other = await bar("Tasting").boundingBox();
+  if (!own || !other) throw new Error("no bar");
+  await page.mouse.move(own.x + 10, own.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(own.x + 18, other.y + 12, { steps: 8 });
+  await expect(
+    main.getByText("In progress · 16/11/2026 – 20/11/2026"),
+  ).toBeVisible();
+  await page.mouse.up();
+  await expect(header("In progress 3")).toBeVisible();
+  expect((await bar("Harvest").boundingBox())?.x).toBeCloseTo(own.x, 0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(toDo).toBeVisible();
+  await scale.selectOption("day");
+  await expect(bar("Harvest")).toBeInViewport();
+
+  // Folded, a group keeps its header, from a period to the next too.
+  await toDo.click();
+  await expect(line("Pressing")).toHaveCount(0);
+  await header("In progress 1").click();
+  await expect(line("Tasting")).toHaveCount(0);
+  await page.getByRole("button", { name: "Next period" }).click();
+  await expect(header("In progress 1")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await header("In progress 1").click();
+  await expect(line("Racking")).toBeVisible();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(line("Tasting")).toBeVisible();
+
+  // All folded at once, each group says on its line the days its rows take,
+  // and those where it has two.
+  await toDo.click();
+  await expect(line("Pressing")).toBeVisible();
+  const aDay = 40;
+  const start = (await bar("Harvest").boundingBox())?.x ?? Number.NaN;
+  await main.getByRole("button", { name: "Collapse all" }).click();
+  await expect(line("Tasting")).toHaveCount(0);
+  const taken = main.locator("[data-taken]");
+  const days = async () =>
+    (
+      await taken.evaluateAll((all) =>
+        all.map((it) => {
+          const { x, width } = it.getBoundingClientRect();
+          return [x, width, it.textContent] as const;
+        }),
+      )
+    ).map(([x, width, rows]) => [
+      Math.round((x - start) / aDay),
+      Math.round(width / aDay),
+      rows,
+    ]);
+  // Harvest from the 16th to the 20th, Pressing from the 18th to the 24th;
+  // Tasting from the 17th to the 19th.
+  await expect.poll(days).toEqual([
+    [0, 2, ""],
+    [2, 3, "2"],
+    [5, 4, ""],
+    [1, 3, ""],
+  ]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("button", { name: "Expand all" }).click();
+  await expect(taken).toHaveCount(0);
+
+  // A bar goes to a folded group by its line.
+  await header("In progress 1").click();
+  const pressing = await bar("Pressing").boundingBox();
+  const folded = await header("In progress 1").boundingBox();
+  if (!pressing || !folded) throw new Error("no bar, or nowhere");
+  await page.mouse.move(pressing.x + 60, pressing.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(pressing.x + 60, folded.y + 16, { steps: 8 });
+  await page.mouse.up();
+  await expect(header("In progress 2")).toBeVisible();
+  await expect(line("Pressing")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(line("Pressing")).toBeVisible();
+  await header("In progress 1").click();
+  await toDo.click();
+
+  // A row without a date takes the day and the group it is dropped on.
+  await page.getByRole("button", { name: "1 without a date" }).click();
+  const waiting = page
+    .getByRole("region", { name: "Rows without a date" })
+    .getByText("Pruning");
+  const from = await waiting.boundingBox();
+  const over = await bar("Tasting").boundingBox();
+  if (!from || !over) throw new Error("nothing to carry, or nowhere");
+  await page.mouse.move(from.x + 12, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 4, from.y + 24, { steps: 4 });
+  await page.mouse.move(over.x + 10, over.y + 10, { steps: 12 });
+  await expect(main.locator("[data-lane]")).toHaveCount(2);
+  await page.mouse.up();
+  await expect(header("In progress 2")).toBeVisible();
+  await expect
+    .poll(async () => (await bar("Pruning").boundingBox())?.x)
+    .toBeCloseTo(over.x, 0);
+
+  // On a phone a header keeps its width for the group's name.
+  await page.getByRole("button", { name: "0 without a date" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const add = main.getByRole("button", { name: "Add a row to To do" });
+  await expect(add).toHaveCount(0);
+  await expect(header("In progress 2")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // A row added from a header is of its group, and starts today.
+  await add.click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(panel.getByText("19/11/2026", { exact: true })).toBeVisible();
+  await expect(header("To do 3")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Grouped by the day a bar starts on, the axis alone says its days.
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "By day" }).click();
+  const first = await bar("Harvest").boundingBox();
+  const second = await bar("Pressing").boundingBox();
+  if (!first || !second) throw new Error("no bar");
+  await page.mouse.move(first.x + 60, first.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 100, second.y + 12, { steps: 8 });
+  await expect(
+    main.getByText("17/11/2026 – 21/11/2026", { exact: true }),
+  ).toBeVisible();
+  await expect(main.locator("[data-lane]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  // Let go of on another day, it goes under the header of that one, and back.
+  await expect(header("17/11/2026 2")).toBeVisible();
+  await page.mouse.move(first.x + 60, first.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 100, first.y + 12, { steps: 8 });
+  await page.mouse.up();
+  await expect(header("17/11/2026 3")).toBeVisible();
+  await expect(header("16/11/2026")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(header("16/11/2026 1")).toBeVisible();
+  await expect(header("17/11/2026 2")).toBeVisible();
+});

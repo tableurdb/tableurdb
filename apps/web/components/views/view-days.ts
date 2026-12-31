@@ -185,10 +185,10 @@ export function undrawnOnDay(
   return Math.max((count ?? read) - Math.min(shown, read), 0);
 }
 
-/** The first of the current month. */
-export function thisMonth(): Date {
+/** The current day, by the reader's clock. */
+export function thisDay(): Date {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 /**

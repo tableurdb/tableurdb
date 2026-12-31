@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barDragValues, draggedDays } from "./timeline-drag";
+import { barDragValues, carriedDays, draggedDays } from "./timeline-drag";
 
 const start = (value: string | null, withTime = false) => ({
   name: "start",
@@ -21,6 +21,19 @@ describe("draggedDays", () => {
   it("counts none for a move shorter than half a day", () => {
     expect(draggedDays(19, 40)).toBe(0);
     expect(draggedDays(-1, 4)).toBe(0);
+  });
+});
+
+describe("carriedDays", () => {
+  it("leaves a bar its days while the hand goes down a little aside", () => {
+    expect(carriedDays(15, 4)).toBe(0);
+    expect(carriedDays(-15, 4)).toBe(0);
+  });
+
+  it("counts them once the pointer is clearly aside", () => {
+    expect(carriedDays(16, 4)).toBe(4);
+    expect(carriedDays(-40, 40)).toBe(-1);
+    expect(carriedDays(19, 40)).toBe(0);
   });
 });
 

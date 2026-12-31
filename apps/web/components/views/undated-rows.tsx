@@ -12,6 +12,7 @@ import { useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
 import type { RowsQuery } from "../grid/use-rows";
+import type { HeldValue } from "../table/row-writes";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import { EventChip } from "./calendar-parts";
@@ -82,9 +83,9 @@ export function useUndatedRows(input: UndatedRead) {
     onAsked();
   }, [asked]);
 
-  const place = async (row: RowItem, values: Record<string, string>) => {
+  const place = async (row: RowItem, values: Record<string, HeldValue>) => {
     setPlacing((rows) => [...rows, { ...row, ...values }]);
-    const written = await table.updateCells([{ rowId: row.id, values }]);
+    const written = await table.carryRow(row.id, values);
     if (written) await Promise.all([readView(), refetch()]);
     setPlacing((rows) => rows.filter((item) => item.id !== row.id));
   };

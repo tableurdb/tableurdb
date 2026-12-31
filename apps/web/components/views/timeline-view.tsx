@@ -8,16 +8,27 @@ import {
   Tooltip,
 } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRowDrop } from "../../lib/drag";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useWeekStart } from "../../lib/week";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 
+import { type GridItem, lineOfRow } from "../grid/group-layout";
+import { useGroupWords } from "../grid/group-words";
+import { useRowsInView } from "../grid/rows-in-view";
+import { useRegroup } from "../grid/use-regroup";
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
+import type { HeldValue } from "../table/row-writes";
+import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable, type CellValue } from "../table/table-context";
 import { OPEN_LINE, useOpenRowInView } from "./open-row";
 import { type AxisPart, axisParts, weekendsOf } from "./timeline-axis";
@@ -36,9 +47,18 @@ import {
 import {
   barDragValues,
   DRAG_THRESHOLD,
+  carriedDays,
   draggedDays,
   type BarGrip,
 } from "./timeline-drag";
+import {
+  FOLDED_ROWS,
+  foldedPlaces,
+  type GroupLine,
+  type Lane,
+  laneAt,
+  takenDays,
+} from "./timeline-groups";
 import { LoadFailed } from "../shell/load-failed";
 import { useToday } from "./use-clock";
 import { useEarlierRows } from "./use-earlier-rows";
@@ -53,7 +73,7 @@ import {
   daysBetween,
   daysOf,
   dayValue,
-  thisMonth,
+  thisDay,
   type DayField,
 } from "./view-days";
 import {
@@ -80,7 +100,12 @@ import {
 } from "./timeline-links";
 
 const DAY = 86_400_000;
-const SCALE: Record<TimelineScale, number> = { day: 40, week: 12, month: 4 };
+const SCALE: Record<TimelineScale, number> = {
+  weeks: 28,
+  day: 40,
+  week: 12,
+  month: 4,
+};
 const ROW = 36;
 /** The axis over the lines, in two lines of its own. */
 const HEADER = 40;
@@ -88,6 +113,14 @@ const HEADER = 40;
 const AXIS_NAME = 20;
 /** The width of a bar's edge that takes one of its dates, in pixels. */
 const GRIP = 6;
+/** How a period is named at each scale, from its first day to its last. */
+const PERIOD_NAMES: Record<TimelineScale, Intl.DateTimeFormatOptions> = {
+  weeks: { day: "numeric", month: "short", year: "numeric" },
+  day: { month: "long", year: "numeric" },
+  week: { month: "short", year: "numeric" },
+  month: { year: "numeric" },
+};
+const NO_LEVELS: never[] = [];
 
 function utcDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
@@ -111,6 +144,7 @@ export function TimelineView(
   const { locale } = useLocale();
   const table = useTable();
   const undated = useUndatedRows(props.undated);
+  const folds = useState<ReadonlySet<string>>(() => new Set());
   const narrow = useNarrowScreen();
   const dated = props.allColumns.filter(canDateBy);
   // The rows each row comes after, by a link the view chose (ROADMAP 10).
@@ -122,7 +156,7 @@ export function TimelineView(
   const filtered =
     view.filtersDisabled !== true && (view.filter?.conditions.length ?? 0) > 0;
   const scale = timelineScale(props.config.timelineScale);
-  const period = timelinePeriod(props.focus, scale);
+  const period = timelinePeriod(props.focus, scale, useWeekStart());
   // Same setup prompt as the calendar and the kanban: the reason, and a
   // way to add the field when the person may change the schema.
   if (!startColumn) {
@@ -143,36 +177,29 @@ export function TimelineView(
     );
   }
   const intl = intlLocale(locale);
-  const lastDay = new Date(
-    period.next.getFullYear(),
-    period.next.getMonth(),
-    0,
-  );
-  const periodLabel =
-    scale === "day"
-      ? new Intl.DateTimeFormat(intl, {
-          month: "long",
-          year: "numeric",
-        }).format(period.first)
-      : scale === "week"
-        ? new Intl.DateTimeFormat(intl, {
-            month: "short",
-            year: "numeric",
-          }).formatRange(period.first, lastDay)
-        : new Intl.DateTimeFormat(intl, { year: "numeric" }).format(
-            period.first,
-          );
+  const periodLabel = new Intl.DateTimeFormat(
+    intl,
+    PERIOD_NAMES[scale],
+  ).formatRange(period.first, period.last);
   const step = (direction: -1 | 1) =>
     props.onFocus(shiftPeriod(props.focus, scale, direction));
+  // Another scale opens on today where this one shows it: from November, four
+  // weeks begin with the current one, not with that of the first.
+  const changeScale = (to: TimelineScale) => {
+    const today = thisDay();
+    if (period.first <= today && today <= period.last) props.onFocus(today);
+    props.onPatch({ timelineScale: to });
+  };
   // A row without a date takes the day it is dropped on, and its start
   // alone is written: an end it already has stays.
   const written = props.canEdit ? writtenDate(startColumn) : undefined;
   const datable = (row: RowItem) =>
     written !== undefined && cellLets(row, startColumn, table.states);
-  function place(rowId: string, day: string) {
+  function place(rowId: string, day: string, joins?: Joins) {
     const row = undated.rows.find((item) => item.id === rowId);
     if (!row || !written || !datable(row)) return;
     void undated.place(row, {
+      ...joins?.(row),
       [written.name]: dayValue(day, written, null),
     });
   }
@@ -202,7 +229,7 @@ export function TimelineView(
         <Button
           size="xs"
           variant="outline"
-          onClick={() => props.onFocus(thisMonth())}
+          onClick={() => props.onFocus(thisDay())}
         >
           {t`Today`}
         </Button>
@@ -241,11 +268,10 @@ export function TimelineView(
               className="h-7 w-28 text-xs"
               value={scale}
               onChange={(event) =>
-                props.onPatch({
-                  timelineScale: timelineScale(event.target.value),
-                })
+                changeScale(timelineScale(event.target.value))
               }
             >
+              <option value="weeks">{t`4 weeks`}</option>
               <option value="day">{t`Month`}</option>
               <option value="week">{t`Quarter`}</option>
               <option value="month">{t`Year`}</option>
@@ -286,6 +312,7 @@ export function TimelineView(
                 dependency={dependency}
                 scale={scale}
                 period={period}
+                folds={folds}
                 onPlace={undated.open && written ? place : undefined}
               />
             ) : null}
@@ -304,6 +331,9 @@ export function TimelineView(
   );
 }
 
+/** What a row holds to be in the group it was carried to. */
+type Joins = (row: RowItem) => Record<string, HeldValue> | null;
+
 /**
  * The lines of a period, under the bar that chooses it. They are drawn anew
  * for each period, from the first: what was scrolled was the one before.
@@ -318,10 +348,13 @@ function TimelineLines(
     period: ReturnType<typeof timelinePeriod>;
     /** The moment asked for: asked again, the axis goes back to today. */
     focus: Date;
-    /** A row of the list beside was dropped on a day of the axis. */
-    onPlace: ((rowId: string, day: string) => void) | undefined;
+    /** The groups folded, which stay so from a period to the next. */
+    folds: NonNullable<Parameters<typeof useGroupedItems>[2]>;
+    /** A row of the list beside was dropped on a day, in a group or not. */
+    onPlace: ((rowId: string, day: string, joins?: Joins) => void) | undefined;
   },
 ) {
+  const { t } = useLingui();
   const { locale } = useLocale();
   const table = useTable();
   const { startColumn, endColumn, dependency, scale, period } = props;
@@ -331,7 +364,8 @@ function TimelineLines(
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
   // The column of names beside the axis (its own pane: bars never sit under it).
-  const names = namesWidth(useNarrowScreen());
+  const narrow = useNarrowScreen();
+  const names = namesWidth(narrow);
   const weekStart = useWeekStart();
   const scrollRef = useRef<HTMLDivElement>(null);
   const namesScrollRef = useRef<HTMLDivElement>(null);
@@ -341,8 +375,45 @@ function TimelineLines(
   const endMoves =
     startMoves && end?.name !== start.name ? writtenDate(endColumn) : undefined;
   const drag = startMoves ? { start: startMoves, end: endMoves } : undefined;
+  // Grouped, a header goes before the lines of each group, and folds them.
+  const groupBy = props.config.groupBy ?? NO_LEVELS;
+  const grouped = groupBy.length > 0;
+  const groupWords = useGroupWords(props.allColumns);
+  const { items, levels, collapsed, toggle, allFolded, foldAll, readOn } =
+    useGroupedItems(
+      // Without groups, a line is its row's; a row is added from the bar.
+      { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
+      groupBy,
+      props.folds,
+    );
+  const itemAt = (line: number): GridItem | undefined =>
+    grouped ? items[line] : { type: "row", index: line };
+  const rowOn = (line: number) => {
+    const item = itemAt(line);
+    return item?.type === "row" ? props.rowAt(item.index) : undefined;
+  };
+  const regroup = useRegroup({
+    levels,
+    columns: props.allColumns,
+    canEdit: props.canEdit,
+    rowAt: props.rowAt,
+    ordered: false,
+  });
   // A bar stays put where the reader may not change every date it would.
   const dates = [startColumn, endMoves ? endColumn : undefined];
+  // It goes to another group where its row may take what that one holds,
+  // but its own dates: those are the axis's to say.
+  const groupedBy = levels.map(({ column }) =>
+    props.allColumns.find(({ name }) => name === column),
+  );
+  const changesGroup = (row: RowItem) =>
+    regroup.canTake &&
+    groupedBy.every(
+      (column) =>
+        column !== undefined &&
+        !dates.includes(column) &&
+        cellLets(row, column, table.states),
+    );
   const dragOf = (row: RowItem) =>
     dates.every((date) => !date || cellLets(row, date, table.states))
       ? drag
@@ -361,7 +432,7 @@ function TimelineLines(
   // leaves this component as written.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
-    count: props.total,
+    count: grouped ? items.length : props.total,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW,
     overscan: 10,
@@ -370,27 +441,51 @@ function TimelineLines(
   const when = useWhen();
   const sheetRef = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<number | null>(null);
+  // The group a row is carried over, to go to it.
+  const [lane, setLane] = useState<Lane | null>(null);
+  const laneDown = (down: number) =>
+    regroup.canTake ? laneAt(items, Math.floor((down - HEADER) / ROW)) : null;
   const { onPlace } = props;
   const { dropProps } = useRowDrop(
     sheetRef,
-    (rowId, _from, at) =>
-      onPlace?.(rowId, dayAcross(at.across, perDay, period).day),
+    (rowId, _from, at) => {
+      // From the keyboard, a day is chosen and no group.
+      const to = at.pointed ? laneDown(at.down) : null;
+      onPlace?.(
+        rowId,
+        dayAcross(at.across, perDay, period).day,
+        to ? (row) => regroup.valuesTo(row, to.group.values) : undefined,
+      );
+    },
     {
       enabled: onPlace !== undefined,
-      onOver: (at) => setOver(at ? at.across : null),
+      onOver: (at) => {
+        setOver(at ? at.across : null);
+        setLane(at?.pointed ? laneDown(at.down) : null);
+      },
     },
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
   const lines = virtualizer.getVirtualItems();
   useOpenRowInView(props.indexOfRow, (place) => {
-    virtualizer.scrollToIndex(place, { align: "auto" });
+    virtualizer.scrollToIndex(grouped ? lineOfRow(items, place) : place, {
+      align: "auto",
+    });
   });
-  const first = lines[0]?.index ?? 0;
-  const last = lines.at(-1)?.index ?? 0;
-  const { ensure } = props;
-  useEffect(() => {
-    if (lines.length > 0) ensure(first, last);
-  }, [ensure, first, last, lines.length]);
+  const foldedAt = (line: number): GroupLine | undefined => {
+    const item = itemAt(line);
+    return item?.type === "group" && collapsed.has(item.key) ? item : undefined;
+  };
+  // The rows of the lines drawn are read as they come into view, and those of
+  // a folded group, whose days its line shows.
+  const places = lines.flatMap(({ index }) => {
+    const item = itemAt(index);
+    if (item?.type === "row") return [item.index];
+    const folded = foldedAt(index);
+    return folded ? foldedPlaces(folded) : [];
+  });
+  const endInView = (lines.at(-1)?.index ?? 0) >= items.length - 1;
+  useRowsInView(props.ensure, places, endInView ? readOn : undefined);
   // A period opens on today when it holds it, and "Today" goes back to it.
   const periodStart = utcDay(period.first);
   const todayIn = daysBetween(period.from, useToday(start));
@@ -423,7 +518,9 @@ function TimelineLines(
   // A month by its short name; over a day, the letter of its weekday.
   const named = new Intl.DateTimeFormat(
     intl,
-    scale === "day" ? { weekday: "narrow" } : { month: "short" },
+    scale === "day" || scale === "weeks"
+      ? { weekday: "narrow" }
+      : { month: "short" },
   );
   // Over a year they would be a stripe every few pixels.
   const weekends =
@@ -433,7 +530,7 @@ function TimelineLines(
   // The lines on screen, with what each comes after: a row drawn or not,
   // further up, or of another period.
   const linked = lines.flatMap((line) => {
-    const row = props.rowAt(line.index);
+    const row = rowOn(line.index);
     return row ? [{ row, line, after: predecessorsOf(row, dependency) }] : [];
   });
   const earlierRow = useEarlierRows(
@@ -458,6 +555,39 @@ function TimelineLines(
     ? arrowsBetween({ lines: shownLines, min, max, perDay })
     : [];
   const earlyOf = new Map(shownLines.map((line) => [line.rowId, line.early]));
+  const laneShown = lane ? (
+    <div
+      aria-hidden
+      data-lane
+      className="pointer-events-none absolute left-0 w-full bg-selection"
+      style={{
+        top: HEADER + lane.first * ROW,
+        height: (lane.last - lane.first + 1) * ROW,
+      }}
+    />
+  ) : null;
+  const headOf = (group: GroupLine) => {
+    // On a phone the group's name takes the width: a row is added above.
+    const known =
+      props.canAdd && !narrow ? regroup.valuesIn(group.values) : null;
+    return (
+      <GroupHeader
+        group={group}
+        title={groupWords.title(group)}
+        collapsed={collapsed.has(group.key)}
+        onToggle={() => toggle(group.key)}
+        onAdd={
+          known
+            ? () =>
+                void props
+                  .onCreate(known)
+                  .then((id) => id && table.openRecord(id))
+            : undefined
+        }
+      />
+    );
+  };
+  const FoldAll = allFolded ? ChevronsUpDown : ChevronsDownUp;
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
@@ -473,16 +603,47 @@ function TimelineLines(
       >
         <div className="relative" style={{ height: height + axisShown.bar }}>
           <div
-            className="sticky top-0 z-sticky border-b border-border bg-card"
+            className="sticky top-0 z-sticky flex items-center border-b border-border bg-card px-1"
             style={{ height: HEADER }}
-          />
+          >
+            {grouped && items.length > 0 ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                className="min-w-0 text-muted-foreground"
+                onClick={foldAll}
+              >
+                <FoldAll className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="truncate">
+                  {allFolded ? t`Expand all` : t`Collapse all`}
+                </span>
+              </Button>
+            ) : null}
+          </div>
+          {laneShown}
           {lines.map((line) => {
-            const row = props.rowAt(line.index);
+            const item = itemAt(line.index);
+            const at = { top: HEADER + line.start, height: ROW };
+            if (item?.type === "group" || item?.type === "limit") {
+              return (
+                <div
+                  key={item.type === "group" ? `group-${item.key}` : "limit"}
+                  className={cn(
+                    "absolute left-0 flex w-full flex-col justify-center border-b border-border px-1",
+                    item.type === "group" && "bg-muted/40",
+                  )}
+                  style={at}
+                >
+                  {item.type === "group" ? headOf(item) : <GroupLimit />}
+                </div>
+              );
+            }
+            const row = rowOn(line.index);
             return (
               <div
                 key={row?.id ?? line.key}
                 className="absolute left-0 w-full"
-                style={{ top: HEADER + line.start, height: ROW }}
+                style={at}
               >
                 {row ? (
                   <button
@@ -512,7 +673,12 @@ function TimelineLines(
       </div>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-auto"
+        // Folded groups leave nothing on the axis to focus: it takes the
+        // keyboard itself, for the arrows to scroll it.
+        {...(linked.length === 0
+          ? { role: "region", "aria-label": t`Timeline`, tabIndex: 0 }
+          : {})}
+        className="min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         onScroll={(event) => {
           const namesPane = namesScrollRef.current;
           if (
@@ -606,15 +772,31 @@ function TimelineLines(
               aria-hidden
             />
           ) : null}
+          {laneShown}
           {lines.map((line) => {
-            const row = props.rowAt(line.index);
+            const row = rowOn(line.index);
+            const folded = foldedAt(line.index);
             return (
               <div
                 // By its row: one held stays in hand when others move.
                 key={row?.id ?? line.key}
-                className="absolute left-0 w-full border-b border-border/60"
+                className={cn(
+                  "absolute left-0 w-full border-b border-border/60",
+                  itemAt(line.index)?.type === "group" && "bg-muted/40",
+                )}
                 style={{ top: HEADER + line.start, height: ROW }}
               >
+                {folded ? (
+                  <FoldedDays
+                    rows={foldedPlaces(folded).map(props.rowAt)}
+                    count={folded.count}
+                    start={start}
+                    end={end}
+                    min={min}
+                    max={max}
+                    perDay={perDay}
+                  />
+                ) : null}
                 {row ? (
                   <Bar
                     row={row}
@@ -630,10 +812,44 @@ function TimelineLines(
                     tint={props.tintOf?.(row)}
                     onOpen={() => table.openRecord(row.id)}
                     drag={dragOf(row)}
-                    onMove={async (values, seen) => {
-                      await table.updateCells([
-                        { rowId: row.id, values, seen },
-                      ]);
+                    line={line.index}
+                    lanes={
+                      changesGroup(row)
+                        ? {
+                            under: (clientY) => {
+                              const sheet =
+                                sheetRef.current?.getBoundingClientRect();
+                              const to = sheet && laneDown(clientY - sheet.top);
+                              const takes =
+                                to && regroup.valuesTo(row, to.group.values);
+                              return takes && Object.keys(takes).length > 0
+                                ? to
+                                : null;
+                            },
+                            titleOf: ({ group }) => groupWords.title(group),
+                            onOver: setLane,
+                          }
+                        : undefined
+                    }
+                    onMove={async (dates, seen, to) => {
+                      const joins =
+                        to && regroup.valuesTo(row, to.group.values);
+                      const values = { ...dates, ...joins };
+                      // Grouped by one of its dates, it changes group along
+                      // the axis.
+                      const regroups = levels.some(({ column }) =>
+                        Object.hasOwn(values, column),
+                      );
+                      if (!regroups) {
+                        await table.updateCells([
+                          { rowId: row.id, values, seen },
+                        ]);
+                        return;
+                      }
+                      // It stays where it was dropped until its new line is
+                      // read.
+                      if (await table.carryRow(row.id, values, undefined, seen))
+                        await props.readsEnd?.();
                     }}
                   />
                 ) : null}
@@ -676,11 +892,74 @@ function AxisLine(props: {
 }
 
 /** Where a pointer took a bar, and how far it went. */
+/**
+ * The days a folded group's rows take, on its own line: who is free, and who
+ * has two things at once. Its rows, unfolded, say the same one by one.
+ */
+function FoldedDays(props: {
+  /** Those not read yet are missing. */
+  rows: ReadonlyArray<RowItem | undefined>;
+  count: number;
+  start: DayField;
+  end: DayField | undefined;
+  min: number;
+  max: number;
+  perDay: number;
+}) {
+  const { t } = useLingui();
+  const { min, max, perDay } = props;
+  if (props.count > FOLDED_ROWS) {
+    return (
+      <span className="sticky left-0 inline-block px-3 py-2 text-xs text-muted-foreground">
+        {t`Unfold to see its days`}
+      </span>
+    );
+  }
+  const spans = props.rows.flatMap((row) => {
+    const span = row && barSpan(row, props.start, props.end);
+    if (!span) return [];
+    const from = Math.max(span.from, min);
+    const until = Math.min(span.until, max);
+    return from < until ? [{ from, until }] : [];
+  });
+  return (
+    <div aria-hidden className="pointer-events-none">
+      {props.rows.includes(undefined) ? (
+        <span className="sticky left-3 my-3 block h-3 w-24 animate-pulse rounded-sm bg-muted" />
+      ) : (
+        takenDays(spans).map((days) => {
+          const width = ((days.until - days.from) / DAY) * perDay;
+          return (
+            <span
+              key={days.from}
+              data-taken={days.rows}
+              className={cn(
+                "contrast-edge absolute top-2 flex h-5 items-center justify-center overflow-hidden text-xs",
+                days.rows > 1
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-primary/40",
+              )}
+              style={{ left: ((days.from - min) / DAY) * perDay, width }}
+            >
+              {days.rows > 1 && width >= 16 ? days.rows : null}
+            </span>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
 type Held = {
   grip: BarGrip;
   /** Where the pointer was pressed, in the page's pixels. */
   from: number;
+  fromY: number;
   days: number;
+  /** How far down it went, for a bar that may change group. */
+  down: number;
+  /** The group it is over, when it is not its own. */
+  lane: Lane | null;
   /** Past the threshold: a drag, not a click. */
   moved: boolean;
   /** What the row held when it was taken (ADR 0103). */
@@ -704,18 +983,38 @@ function Bar(props: {
   onOpen: () => void;
   /** The fields a drag writes; unset when the bar cannot move. */
   drag: { start: BarField; end: BarField | undefined } | undefined;
+  /** The line it is drawn on, from the first. */
+  line: number;
+  /** The groups it may be carried to; unset when it stays in its own. */
+  lanes:
+    | {
+        /** The one at this height of the page; null for one it is in. */
+        under: (clientY: number) => Lane | null;
+        titleOf: (lane: Lane) => string;
+        onOver: (lane: Lane | null) => void;
+      }
+    | undefined;
   onMove: (
     values: Record<string, string>,
     seen: Record<string, CellValue>,
+    to: Lane | null,
   ) => Promise<void>;
 }) {
   const { t } = useLingui();
   const when = useWhen();
   const [held, setHeld] = useState<Held | null>(null);
   // Drawn where it was dropped until the write is taken or refused.
-  const [saving, setSaving] = useState<Record<string, string> | null>(null);
+  const [saving, setSaving] = useState<{
+    values: Record<string, string>;
+    line: number;
+    down: number;
+  } | null>(null);
   // A press that became a drag does not open the row when it ends.
   const dragged = useRef(false);
+  // Let go of, or gone with its row, it is over no group.
+  const leave = useEffectEvent(() => props.lanes?.onOver(null));
+  const holding = held !== null;
+  useEffect(() => (holding ? () => leave() : undefined), [holding]);
   const valueOf = (name: string): string | null => {
     const value = props.row[name as keyof RowItem];
     return typeof value === "string" ? value : null;
@@ -733,7 +1032,7 @@ function Bar(props: {
           end: props.drag.end ? dateOf(props.drag.end) : undefined,
         })
       : null;
-  const shown = { ...props.row, ...(saving ?? moving ?? {}) };
+  const shown = { ...props.row, ...(saving?.values ?? moving ?? {}) };
   const span = barSpan(shown, props.start, props.end);
   if (!span) return null;
   const { from, until } = span;
@@ -766,19 +1065,23 @@ function Bar(props: {
     const b = when.day(dayDate(days.to));
     return a === b ? a : `${a} – ${b}`;
   };
+  // On its new line, once that is read, it is where it was let go of.
+  const down = saving?.line === props.line ? saving.down : (held?.down ?? 0);
   function release() {
     if (!held) return;
     dragged.current = held.moved;
     setHeld(null);
-    if (!moving) return;
+    const { lane } = held;
+    if (!moving && !lane) return;
+    const values = moving ?? {};
     const seen = Object.fromEntries(
-      Object.keys(moving).map((name) => [
+      Object.keys(values).map((name) => [
         name,
         ownValue(held.seen, name) ?? null,
       ]),
     );
-    setSaving(moving);
-    void props.onMove(moving, seen).finally(() => setSaving(null));
+    setSaving({ values, line: props.line, down: lane ? held.down : 0 });
+    void props.onMove(values, seen, lane).finally(() => setSaving(null));
   }
   // The button is what opens the row, never narrower than a pointer's
   // target; the bar inside it is as wide as its days. A mouse or a pen
@@ -810,7 +1113,10 @@ function Bar(props: {
           setHeld({
             grip: grip === "start" || grip === "end" ? grip : "move",
             from: event.clientX,
+            fromY: event.clientY,
             days: 0,
+            down: 0,
+            lane: null,
             moved: false,
             seen: Object.fromEntries(
               names.flatMap((name) => (name ? [[name, valueOf(name)]] : [])),
@@ -820,10 +1126,21 @@ function Bar(props: {
         onPointerMove={(event) => {
           if (!held) return;
           const pixels = event.clientX - held.from;
-          const moved = held.moved || Math.abs(pixels) >= DRAG_THRESHOLD;
-          const days = moved ? draggedDays(pixels, props.perDay) : 0;
-          if (moved !== held.moved || days !== held.days) {
-            setHeld({ ...held, moved, days });
+          const lanes = held.grip === "move" ? props.lanes : undefined;
+          const down = lanes ? event.clientY - held.fromY : 0;
+          const moved =
+            held.moved ||
+            Math.max(Math.abs(pixels), Math.abs(down)) >= DRAG_THRESHOLD;
+          const lane = (moved && lanes?.under(event.clientY)) || null;
+          const daysOf = lane ? carriedDays : draggedDays;
+          const days = moved ? daysOf(pixels, props.perDay) : 0;
+          if (
+            moved !== held.moved ||
+            days !== held.days ||
+            down !== held.down
+          ) {
+            lanes?.onOver(lane);
+            setHeld({ ...held, moved, days, down, lane });
           }
         }}
         onPointerUp={release}
@@ -838,10 +1155,12 @@ function Bar(props: {
         className={cn(
           "absolute top-1.5 h-6 text-left text-xs select-none",
           props.drag && (held?.moved ? "cursor-grabbing" : "cursor-grab"),
+          down !== 0 && "z-lifted",
         )}
         style={{
           left: ((left - props.min) / DAY) * props.perDay,
           width: barTarget(width),
+          ...(down === 0 ? {} : { transform: `translateY(${String(down)}px)` }),
         }}
       >
         <span
@@ -880,7 +1199,9 @@ function Bar(props: {
             aria-hidden
             className="pointer-events-none absolute bottom-full left-0 z-mark mb-0.5 rounded-sm border border-border bg-card px-1.5 py-0.5 whitespace-nowrap text-foreground shadow-sm"
           >
-            {range()}
+            {held.lane && props.lanes
+              ? `${props.lanes.titleOf(held.lane)} · ${range()}`
+              : range()}
           </span>
         ) : null}
       </button>

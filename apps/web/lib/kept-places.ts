@@ -180,21 +180,22 @@ export class KeptPlaces {
 }
 
 /**
- * The month each table's timeline shows, as long as the page lasts. The
- * current one is not noted: it is another once it has passed.
+ * The moment each table's timeline shows, as long as the page lasts. Today
+ * is not noted: it is another once it has passed.
  */
-export class KeptMonths {
-  private readonly months = new Map<string, Date>();
+export class KeptMoments {
+  private readonly moments = new Map<string, Date>();
 
   constructor(private readonly current: () => Date) {}
 
   of(name: string): Date {
-    return this.months.get(name) ?? this.current();
+    return this.moments.get(name) ?? this.current();
   }
 
-  note(name: string, month: Date): void {
-    if (month.getTime() === this.current().getTime()) this.months.delete(name);
-    else this.months.set(name, month);
+  note(name: string, moment: Date): void {
+    if (moment.getTime() === this.current().getTime()) {
+      this.moments.delete(name);
+    } else this.moments.set(name, moment);
   }
 }
 

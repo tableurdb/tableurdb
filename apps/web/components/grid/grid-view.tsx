@@ -74,6 +74,7 @@ import {
 } from "./group-layout";
 import { useRegroup } from "./use-regroup";
 import { useGroupWords } from "./group-words";
+import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
 import { cellId, GridSelection, useEditedRowId, type Cell } from "./selection";
@@ -360,26 +361,16 @@ export function GridView(props: GridProps) {
     staleTime: 30_000,
   });
   const waiting = proposalCounts.data?.counts;
-  // The rows on screen, by their place in the view: under group headers,
-  // those of the first and last row lines drawn.
-  let firstRow: number | undefined;
-  let lastRow: number | undefined;
-  for (const virtual of virtualRows) {
+  // The rows on screen, by their place in the view, are read.
+  const places = virtualRows.flatMap((virtual) => {
     const item = items[virtual.index];
-    if (item?.type !== "row") continue;
-    firstRow ??= item.index;
-    lastRow = item.index;
-  }
+    return item?.type === "row" ? [item.index] : [];
+  });
   const lastIndex = virtualRows[virtualRows.length - 1]?.index ?? 0;
   const endInView = lastIndex >= items.length - 1 - (canAdd ? 1 : 0);
   const moreToRead =
     grouped && !placed && readSoFar.length < rows.total && endInView;
-  useEffect(() => {
-    if (firstRow !== undefined && lastRow !== undefined) {
-      rows.ensure(firstRow, lastRow);
-    }
-    if (moreToRead) rows.ensure(readSoFar.length, readSoFar.length);
-  }, [firstRow, lastRow, moreToRead, readSoFar.length, rows]);
+  useRowsInView(rows.ensure, places, moreToRead ? readSoFar.length : undefined);
 
   const visibleRowIndexes = useMemo(
     () => items.flatMap((item) => (item.type === "row" ? [item.index] : [])),

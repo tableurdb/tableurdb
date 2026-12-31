@@ -2215,6 +2215,11 @@ msgstr "30 Tage"
 msgid "36 hours"
 msgstr "36 Stunden"
 
+#: components/history/setting-words.ts
+#: components/views/timeline-view.tsx
+msgid "4 weeks"
+msgstr "4 Wochen"
+
 #: components/admin/integrations-tab.tsx
 msgid "465 for TLS from the start, or 587 with STARTTLS."
 msgstr "465 für TLS von Beginn an oder 587 mit STARTTLS."
@@ -6427,6 +6432,7 @@ msgstr "{name} einklappen"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Collapse all"
 msgstr "Alle einklappen"
 
@@ -8843,6 +8849,7 @@ msgstr "{name} ausklappen"
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
+#: components/views/timeline-view.tsx
 msgid "Expand all"
 msgstr "Alle ausklappen"
 
@@ -23049,6 +23056,7 @@ msgid "Time zone"
 msgstr "Zeitzone"
 
 #: components/table/view-kinds.ts
+#: components/views/timeline-view.tsx
 msgid "Timeline"
 msgstr "Zeitachse"
 
@@ -23632,6 +23640,10 @@ msgstr "Änderung rückgängig machen."
 #: lib/errors.ts
 msgid "Unexpected character"
 msgstr "Unerwartetes Zeichen"
+
+#: components/views/timeline-view.tsx
+msgid "Unfold to see its days"
+msgstr "Aufklappen, um die Tage zu sehen"
 
 #: components/grid/grid-header.tsx
 msgid "Unfreeze columns"

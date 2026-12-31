@@ -29,8 +29,8 @@ function parts(
 }
 
 /**
- * What a timeline's axis is ruled by, over two lines: the days of a month one
- * by one, under the weekday each is; past that the months, over the weeks
+ * What a timeline's axis is ruled by, over two lines: the days of a month, or
+ * of four weeks, one by one, under the weekday each is; past that the months, over the weeks
  * that begin in them. A period that opens inside a week leaves its first days
  * without a number of their own: the month's name is over them.
  */
@@ -40,7 +40,7 @@ export function axisParts(
   weekStart: WeekStart,
 ): { over: AxisPart[]; under: AxisPart[] } {
   const { from, days } = period;
-  if (scale === "day") {
+  if (scale === "day" || scale === "weeks") {
     const each = parts(from, days, () => true);
     return { over: each, under: each };
   }

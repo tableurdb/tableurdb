@@ -443,6 +443,7 @@ describe("the fields a link's rows are grouped by", () => {
       { column: "due", direction: "desc" },
     ]);
     expect(kept(["due"], every, "gallery")).toEqual(["due"]);
+    expect(kept(["due"], every, "timeline")).toEqual(["due"]);
     expect(linkGroups("grid", {}, columns, every)).toEqual([]);
   });
 
@@ -458,7 +459,7 @@ describe("the fields a link's rows are grouped by", () => {
   });
 
   it("are none for a view that draws no groups", () => {
-    for (const viewType of ["kanban", "calendar", "timeline", "map", "form"]) {
+    for (const viewType of ["kanban", "calendar", "list", "map", "form"]) {
       expect(kept(["stage"], every, viewType)).toEqual([]);
     }
   });

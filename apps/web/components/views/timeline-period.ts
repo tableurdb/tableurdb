@@ -1,13 +1,23 @@
+import { daysIntoWeek, type WeekStart } from "@tableurdb/core";
 import { addDays, isoDay } from "./view-days";
 
-export type TimelineScale = "day" | "week" | "month";
-
 /** Months one period shows at each scale: a month, a quarter, a year. */
-const MONTHS: Record<TimelineScale, number> = { day: 1, week: 3, month: 12 };
+const MONTHS = { day: 1, week: 3, month: 12 };
+/** Days it shows at the scale of the weeks, and how many a step moves. */
+const WEEKS = 28;
+const WEEKS_STEP = 14;
 
-/** The scale a view keeps, or weeks when what it keeps is unknown. */
+export type TimelineScale = keyof typeof MONTHS | "weeks";
+
+/** The scale a view keeps, or a quarter when what it keeps is unknown. */
 export function timelineScale(value: unknown): TimelineScale {
-  return value === "day" || value === "month" ? value : "week";
+  return value === "weeks" || value === "day" || value === "month"
+    ? value
+    : "week";
+}
+
+function dayLater(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 function monthIndex(date: Date): number {
@@ -21,8 +31,8 @@ function fromIndex(index: number): Date {
 type TimelinePeriod = {
   /** The first day shown. */
   first: Date;
-  /** The day after the last one shown. */
-  next: Date;
+  /** The last one. */
+  last: Date;
   /** The first and last days shown, as ISO dates. */
   from: string;
   to: string;
@@ -31,13 +41,26 @@ type TimelinePeriod = {
 };
 
 /**
- * The period that holds `focus` at this scale: its month, its quarter, or
- * its year. Changing the scale keeps the same moment in view.
+ * The period that holds `focus` at this scale: its month, its quarter, its
+ * year, or the four weeks that begin with its own, which no end of a month
+ * cuts. Changing the scale keeps the same moment in view.
  */
 export function timelinePeriod(
   focus: Date,
   scale: TimelineScale,
+  weekStart: WeekStart,
 ): TimelinePeriod {
+  if (scale === "weeks") {
+    const first = dayLater(focus, -daysIntoWeek(focus.getDay(), weekStart));
+    const last = dayLater(first, WEEKS - 1);
+    return {
+      first,
+      last,
+      from: isoDay(first),
+      to: isoDay(last),
+      days: WEEKS,
+    };
+  }
   const months = MONTHS[scale];
   const index = monthIndex(focus);
   const start = index - (((index % months) + months) % months);
@@ -48,7 +71,7 @@ export function timelinePeriod(
     (Date.UTC(next.getFullYear(), next.getMonth(), 1) -
       Date.UTC(first.getFullYear(), first.getMonth(), 1)) /
     86_400_000;
-  return { first, next, from: isoDay(first), to: isoDay(last), days };
+  return { first, last, from: isoDay(first), to: isoDay(last), days };
 }
 
 /**
@@ -133,11 +156,13 @@ export function dayAcross(
 /**
  * The same month of the period before (`-1`) or after (`1`) this one: a finer
  * scale chosen afterwards shows the moment one had come from, not January.
+ * Four weeks move by two, so that half of what one read stays in view.
  */
 export function shiftPeriod(
   focus: Date,
   scale: TimelineScale,
   step: -1 | 1,
 ): Date {
+  if (scale === "weeks") return dayLater(focus, step * WEEKS_STEP);
   return fromIndex(monthIndex(focus) + step * MONTHS[scale]);
 }

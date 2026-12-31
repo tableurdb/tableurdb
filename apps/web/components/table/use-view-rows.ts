@@ -1,6 +1,5 @@
 import {
   endField,
-  filterColumnNames,
   type RowsKept,
   rowsAcross,
   rowsUndated,
@@ -8,7 +7,7 @@ import {
 } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeptMonths } from "../../lib/kept-places";
+import { KeptMoments } from "../../lib/kept-places";
 import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
@@ -22,12 +21,13 @@ import {
 import { placeColumns, placeFilter } from "../views/map-places";
 import { timelinePeriod, timelineScale } from "../views/timeline-period";
 import { useToday } from "../views/use-clock";
-import { countOnWeekends, countsAcross, thisMonth } from "../views/view-days";
+import { countOnWeekends, countsAcross, thisDay } from "../views/view-days";
 import { dayField } from "./field-roles";
 import { readKey } from "./view-patch";
 import {
   kanbanStack,
   pastOnePage,
+  placingFields,
   prefillForDays,
   rowsLayout,
   rowsQuery,
@@ -35,7 +35,7 @@ import {
 import type { ViewPatch } from "./view-toolbar";
 
 /** What a table's timelines show is found again. */
-const months = new KeptMonths(thisMonth);
+const moments = new KeptMoments(thisDay);
 /** By calendar, the day it was opened on; none for one that shows today. */
 const calendarDays = new Map<string, string>();
 
@@ -105,7 +105,7 @@ export function useViewRows(input: {
   // A timeline reads the rows whose bars cross the period it shows.
   const timelineName = `timeline:${tableId}`;
   const [timelineFocus, setTimelineFocus] = useState(() =>
-    months.of(timelineName),
+    moments.of(timelineName),
   );
   const timelineField =
     viewType === "timeline" ? startField(config, columns) : undefined;
@@ -120,16 +120,16 @@ export function useViewRows(input: {
   const place = mapPlaces?.place;
   const latitude = mapPlaces?.latitude;
   const longitude = mapPlaces?.longitude;
+  const timelineShown = useMemo(
+    () => timelinePeriod(timelineFocus, timelineAt, weekStart),
+    [timelineFocus, timelineAt, weekStart],
+  );
   const scope = useMemo(
     () =>
       calendarStart
         ? rowsAcross(calendarStart, calendarEnd, calendarShown.drawn)
         : timelineStart
-          ? rowsAcross(
-              timelineStart,
-              timelineEnd,
-              timelinePeriod(timelineFocus, timelineAt),
-            )
+          ? rowsAcross(timelineStart, timelineEnd, timelineShown)
           : placeFilter({ place, latitude, longitude }),
     [
       calendarStart,
@@ -137,8 +137,7 @@ export function useViewRows(input: {
       calendarShown,
       timelineStart,
       timelineEnd,
-      timelineFocus,
-      timelineAt,
+      timelineShown,
       place,
       latitude,
       longitude,
@@ -186,10 +185,9 @@ export function useViewRows(input: {
     [query, stack],
   );
   const layout = rowsLayout({ viewType, grouped, stacked: Boolean(stack) });
-  // The dates or the places that say where its rows are drawn.
   const placedNames = useMemo(
-    () => (scope ? filterColumnNames(scope) : []),
-    [scope],
+    () => placingFields(scope, layout, config.groupBy),
+    [scope, layout, config.groupBy],
   );
   const rows = useRows(tableId, readQuery, asked, layout, ready, placedNames);
 
@@ -245,9 +243,9 @@ export function useViewRows(input: {
       calendarField
         ? calendarShown.own
         : timelineField
-          ? timelinePeriod(timelineFocus, timelineAt)
+          ? timelineShown
           : undefined,
-    [calendarField, calendarShown, timelineField, timelineFocus, timelineAt],
+    [calendarField, calendarShown, timelineField, timelineShown],
   );
   const weekends =
     !calendarField || showsWeekends(calendarAt, config.hideWeekends);
@@ -265,9 +263,9 @@ export function useViewRows(input: {
     [calendarName],
   );
   const onFocus = useCallback(
-    (month: Date) => {
-      setTimelineFocus(month);
-      months.note(timelineName, month);
+    (moment: Date) => {
+      setTimelineFocus(moment);
+      moments.note(timelineName, moment);
     },
     [timelineName],
   );

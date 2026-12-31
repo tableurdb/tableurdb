@@ -219,21 +219,28 @@ of a row's last day, or its lower edge along the hours, to make it last
 longer or less; drag over free days, or down free hours, to add a row that
 takes them. A row without a date is on no day:
 the bar of a calendar and of a timeline counts those, and lists them beside
-the days. Drop one on a day to give it that date. "Row title" names the rows
+the days. Drop one on a day to give it that date. A timeline's "Scale" shows
+a year, a quarter or a month, or four weeks from the current one, whatever
+month they end in; the arrows move those by two. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary
 one. "Subscribe" gives you a private address that a calendar application
 reads. Each event says the name and the dates of its row; choose there the
 field that says where it is, and those told in its description. "Group", in
-the bar of a grid or a gallery, puts its rows under a header for each value of
-a field, folded and unfolded by a click. "+" in a header adds a row to its
-group, and a row dropped on the header, or beside a row of the group, joins
-it: its fields take the group's values. The figure chosen under a field of a
-grid, on its last line, is told of each group too. "Columns by", in the bar of
-a kanban, says which field makes its columns: a single select, a person, or a
-link to one row. By a person, everyone of the base has a column, and a card
-dropped in one is theirs; by a link, each row your cards are linked to has
-one. A kanban draws 200 columns, those that hold cards first. "Figures" puts a
-sum, an average or a count at the head of each column, of all its rows.
+the bar of a grid, a gallery or a timeline, puts its rows under a header for
+each value of a field, folded and unfolded by a click. "+" in a header adds a
+row to its group, and a row dropped on the header, or beside a row of the
+group, joins it: its fields take the group's values. A timeline grouped by
+person, by room or by machine is their schedule: drag a bar down to another
+one's lines to hand the row over, and sideways, in the same move, to change
+its days. "Collapse all" leaves a line for each, with the days they have taken
+and a number where they have several rows at once: a bar goes to a folded
+group too. The figure chosen under a field of a grid, on its last line, is
+told of each group too. "Columns by", in the bar of a kanban, says which field
+makes its columns: a single select, a person, or a link to one row. By a
+person, everyone of the base has a column, and a card dropped in one is
+theirs; by a link, each row your cards are linked to has one. A kanban draws
+200 columns, those that hold cards first. "Figures" puts a sum, an average or
+a count at the head of each column, of all its rows.
 
 Drag a kanban's card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden while it is empty included, or
@@ -351,8 +358,8 @@ password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
 as its calendar, by the month, the week or the day, as long as the view
 shows the date its rows are placed by; a shared kanban as its columns, as long as the view
-shows the field it stacks by; a shared grid or gallery under its groups,
-those whose field the view shows.
+shows the field it stacks by; a shared grid, gallery or timeline under its
+groups, those whose field the view shows.
 
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,

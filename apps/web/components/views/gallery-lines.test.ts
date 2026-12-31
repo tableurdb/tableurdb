@@ -40,6 +40,7 @@ describe("groupedLines", () => {
     value: label,
     label,
     count: 0,
+    first: 0,
     depth,
   });
   const row = (index: number): GridItem => ({ type: "row", index });

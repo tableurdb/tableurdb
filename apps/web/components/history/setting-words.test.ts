@@ -88,6 +88,9 @@ describe("settingWords", () => {
       "Échéance",
     );
     expect(value(["watchColumns", "2"], "title")).toBe("Titre");
+    // A timeline's scale as its bar names it, a calendar's by its own word.
+    expect(value(["config", "timelineScale"], "week")).toBe("Quarter");
+    expect(value(["config", "calendarScale"], "week")).toBe("Week");
     expect(value(["events", "1"], "update")).toBe("Change");
   });
 
