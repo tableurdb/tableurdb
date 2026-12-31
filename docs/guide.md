@@ -220,7 +220,8 @@ longer or less; drag over free days, or down free hours, to add a row that
 takes them. A row that only has its end, a delivery or a deadline, is on that
 day, with a dashed edge, and is carried by it. A row without a date is on no day:
 the bar of a calendar and of a timeline counts those, and lists them beside
-the days. Drop one on a day to give it that date. A timeline's "Scale" shows
+the days. Drop one on a day to give it that date, or a row of the days on the
+list to take its dates off. A timeline's "Scale" shows
 a year, a quarter or a month, or four weeks from the current one, whatever
 month they end in; the arrows move those by two. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary

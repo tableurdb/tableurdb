@@ -71,6 +71,7 @@ import {
   useUndatedRows,
   type UndatedRead,
 } from "./undated-rows";
+import { datesMayGo, datesOff } from "./undated-rows-model";
 import {
   dayDate,
   dayValue,
@@ -120,6 +121,9 @@ export function TimelineView(
   const { t } = useLingui();
   const table = useTable();
   const undated = useUndatedRows(props.undated);
+  // A bar carried over the list beside is not on the axis any more.
+  const listRef = useRef<HTMLElement>(null);
+  const [overList, setOverList] = useState(false);
   const narrow = useNarrowScreen();
   const dated = props.allColumns.filter(canDateBy);
   // The rows each row comes after, by a link the view chose (ROADMAP 10).
@@ -169,6 +173,12 @@ export function TimelineView(
       [written.name]: dayValue(day, written, null),
     });
   }
+  const offDays = (row: RowItem) =>
+    written
+      ? datesOff(row, [startColumn, endColumn], (date) =>
+          cellLets(row, date, table.states),
+        )
+      : null;
   const empty = !props.loading && props.total === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -252,6 +262,21 @@ export function TimelineView(
                 scale={scale}
                 period={period}
                 onPlace={undated.open && written ? place : undefined}
+                beside={{
+                  takes: offDays,
+                  holds: ({ clientX, clientY }) => {
+                    const list = listRef.current?.getBoundingClientRect();
+                    return (
+                      list !== undefined &&
+                      clientX >= list.left &&
+                      clientX <= list.right &&
+                      clientY >= list.top &&
+                      clientY <= list.bottom
+                    );
+                  },
+                  onOver: setOverList,
+                  onTake: undated.takeOff,
+                }}
               />
             ) : null}
           </div>
@@ -262,6 +287,13 @@ export function TimelineView(
             titleColumn={props.config.titleColumn}
             movable={datable}
             tintOf={props.tintOf}
+            // A bar is carried by the axis's own drag, which says it is here.
+            off={{
+              ref: listRef,
+              lit: overList,
+              offered:
+                written !== undefined && datesMayGo([startColumn, endColumn]),
+            }}
           />
         ) : null}
       </div>
@@ -282,6 +314,16 @@ function toldByBar(
   ];
 }
 
+/** Where a bar leaves its days: the list beside, while it is open. */
+type Beside = {
+  /** What it writes to leave them; null for one that stays. */
+  takes: (row: RowItem) => Record<string, null> | null;
+  /** Whether a pointer is over the list. */
+  holds: (at: { clientX: number; clientY: number }) => boolean;
+  onOver: (over: boolean) => void;
+  onTake: (row: RowItem, values: Record<string, null>) => Promise<void>;
+};
+
 /** What a row holds to be in the group it was carried to. */
 type Joins = (row: RowItem) => Record<string, HeldValue> | null;
 
@@ -299,6 +341,8 @@ function TimelineLines(
     period: ReturnType<typeof timelinePeriod>;
     /** The moment asked for: asked again, the axis goes back to today. */
     focus: Date;
+    /** The list of the rows without a date, a place to carry a bar to. */
+    beside: Beside;
     /** A row of the list beside was dropped on a day, in a group or not. */
     onPlace: ((rowId: string, day: string, joins?: Joins) => void) | undefined;
   },
@@ -627,6 +671,8 @@ function TimelineLines(
                           }
                         : undefined
                     }
+                    off={props.beside.takes(row)}
+                    beside={props.beside}
                     onMove={async (dates, seen, to) => {
                       const joins =
                         to && regroup.valuesTo(row, to.group.values);
@@ -669,6 +715,8 @@ type Held = {
   down: number;
   /** The group it is over, when it is not its own. */
   lane: Lane | null;
+  /** Over the list beside: it leaves its days there, or stays on them. */
+  off: boolean;
   /** Past the threshold: a drag, not a click. */
   moved: boolean;
   /** What the row held when it was taken (ADR 0103). */
@@ -712,19 +760,25 @@ function Bar(props: {
     seen: Record<string, CellValue>,
     to: Lane | null,
   ) => Promise<void>;
+  /** What takes it off its days; null when it stays on them. */
+  off: Record<string, null> | null;
+  beside: Beside;
 }) {
   const words = useBarWords();
   const [held, setHeld] = useState<Held | null>(null);
   // Drawn where it was dropped until the write is taken or refused.
   const [saving, setSaving] = useState<{
-    values: Record<string, string>;
+    values: Record<string, string | null>;
     line: number;
     down: number;
   } | null>(null);
   // A press that became a drag does not open the row when it ends.
   const dragged = useRef(false);
   // Let go of, or gone with its row, it is over no group.
-  const leave = useEffectEvent(() => props.lanes?.onOver(null));
+  const leave = useEffectEvent(() => {
+    props.lanes?.onOver(null);
+    props.beside.onOver(false);
+  });
   const holding = held !== null;
   useEffect(() => (holding ? () => leave() : undefined), [holding]);
   const valueOf = (name: string): string | null => {
@@ -763,6 +817,12 @@ function Bar(props: {
     dragged.current = held.moved;
     setHeld(null);
     const { lane } = held;
+    if (held.off && props.off) {
+      setSaving({ values: props.off, line: props.line, down: 0 });
+      const row = { ...props.row, ...held.seen };
+      void props.beside.onTake(row, props.off).finally(() => setSaving(null));
+      return;
+    }
     if (!moving && !lane) return;
     const values = moving ?? {};
     const seen = Object.fromEntries(
@@ -810,6 +870,7 @@ function Bar(props: {
             days: 0,
             down: 0,
             lane: null,
+            off: false,
             moved: false,
             seen: Object.fromEntries(
               names.flatMap((name) => (name ? [[name, valueOf(name)]] : [])),
@@ -819,21 +880,26 @@ function Bar(props: {
         onPointerMove={(event) => {
           if (!held) return;
           const pixels = event.clientX - held.from;
-          const lanes = held.grip === "move" ? props.lanes : undefined;
+          const off = held.grip === "move" && props.beside.holds(event);
+          const lanes = held.grip === "move" && !off ? props.lanes : undefined;
           const down = lanes ? event.clientY - held.fromY : 0;
           const moved =
             held.moved ||
+            off ||
             Math.max(Math.abs(pixels), Math.abs(down)) >= DRAG_THRESHOLD;
           const lane = (moved && lanes?.under(event.clientY)) || null;
           const daysOf = lane ? carriedDays : draggedDays;
-          const days = moved ? daysOf(pixels, props.perDay) : 0;
+          // Off the axis, it is drawn where it was.
+          const days = moved && !off ? daysOf(pixels, props.perDay) : 0;
           if (
             moved !== held.moved ||
+            off !== held.off ||
             days !== held.days ||
             down !== held.down
           ) {
-            lanes?.onOver(lane);
-            setHeld({ ...held, moved, days, down, lane });
+            props.lanes?.onOver(lane);
+            props.beside.onOver(off && props.off !== null);
+            setHeld({ ...held, moved, off, days, down, lane });
           }
         }}
         onPointerUp={release}
@@ -849,6 +915,7 @@ function Bar(props: {
           "absolute top-1.5 h-6 text-left text-xs select-none",
           props.drag && (held?.moved ? "cursor-grabbing" : "cursor-grab"),
           down !== 0 && "z-lifted",
+          held?.off && props.off && "opacity-50",
         )}
         style={{
           left: place.left,
@@ -883,7 +950,7 @@ function Bar(props: {
             style={{ left: width - GRIP, width: GRIP }}
           />
         ) : null}
-        {held?.moved ? (
+        {held?.moved && !held.off ? (
           <span
             aria-hidden
             className="pointer-events-none absolute bottom-full left-0 z-mark mb-0.5 rounded-sm border border-border bg-card px-1.5 py-0.5 whitespace-nowrap text-foreground shadow-sm"

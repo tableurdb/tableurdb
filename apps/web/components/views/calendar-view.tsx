@@ -101,7 +101,7 @@ import {
   NewRowHours,
   NowLine,
 } from "./hours-page";
-import { withPlaced } from "./undated-rows-model";
+import { datesMayGo, datesOff, withPlaced } from "./undated-rows-model";
 import {
   UndatedButton,
   UndatedList,
@@ -710,6 +710,21 @@ export function CalendarView(
       if (values) void undated.place(waiting, values);
     }
   }
+  /** A row of the days, and what takes it off them if the reader may. */
+  const offDays = (rowId: string) => {
+    const row = props.rows.find(({ id }) => id === rowId);
+    const values =
+      row &&
+      datesOff(row, [start, end], (date) => cellLets(row, date, table.states));
+    return values ? { row, values } : null;
+  };
+  const drop = {
+    takes: (rowId: string) => offDays(rowId) !== null,
+    onTake: (rowId: string) => {
+      const taken = offDays(rowId);
+      if (taken) void undated.takeOff(taken.row, taken.values);
+    },
+  };
   const intl = intlLocale(locale);
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full" });
   const createOn = (day: string) =>
@@ -1100,6 +1115,11 @@ export function CalendarView(
             titleColumn={titleColumn}
             movable={datable}
             tintOf={props.tintOf}
+            off={
+              editable && !start.required
+                ? { drop, offered: datesMayGo([start, end]) }
+                : undefined
+            }
           />
         ) : null}
       </div>

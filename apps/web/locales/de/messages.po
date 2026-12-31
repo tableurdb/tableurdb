@@ -3003,6 +3003,10 @@ msgstr "Eine hinzugefügte oder geänderte Zeile wird abgelehnt, wenn diese Form
 msgid "A row cannot be placed next to itself"
 msgstr "Eine Zeile kann nicht neben sich selbst platziert werden"
 
+#: components/views/undated-rows.tsx
+msgid "A row dropped here loses its dates."
+msgstr "Eine hier abgelegte Zeile verliert ihre Datumsangaben."
+
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "Eine Zeile enthält zu viel Text oder zu viele Verknüpfungen für eine Basisdatei oder einen Wiederherstellungspunkt (höchstens 4 MiB)"

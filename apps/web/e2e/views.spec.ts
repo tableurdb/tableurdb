@@ -2654,6 +2654,24 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await expect(day(10).getByRole("button")).toHaveCount(0);
   await expect(counted("3 without a date")).toBeVisible();
 
+  // Carried back to the list, a row of the days loses the date it is on.
+  const emptied = page.waitForRequest((request) =>
+    request.url().includes("/trpc/rows.updateMany"),
+  );
+  await carry(page, on(16, "Harvest"), list, { x: 60, y: 200 });
+  expect((await emptied).postDataJSON()).toMatchObject({
+    updates: [{ values: { start: null } }],
+  });
+  await expect(waiting("Harvest")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Harvest/ })).toHaveCount(1);
+  await expect(counted("4 without a date")).toBeVisible();
+  // One of the list, dropped on it, is written nothing.
+  await carry(page, waiting("Harvest"), list, { x: 60, y: 200 });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(day(16).getByRole("button", { name: "Harvest" })).toBeVisible();
+  await expect(waiting("Harvest")).toHaveCount(0);
+  await expect(counted("3 without a date")).toBeVisible();
+
   // Opened from the list and given a date there, it goes to its day too.
   await waiting("Racking").click();
   await expect(panel.getByRole("heading", { name: "Racking" })).toBeVisible();
@@ -2743,6 +2761,71 @@ test("the rows without a date are listed, and dropped on a day", async ({
     await expect(panel.getByText(written, { exact: true })).toBeVisible();
   }
   expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // A bar carried to the list leaves the axis with both its dates.
+  const inList = await list.boundingBox();
+  const held = await bar("Tasting").boundingBox();
+  if (!inList || !held) throw new Error("no list, or no bar");
+  await page.mouse.move(held.x + held.width / 2, held.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(inList.x + 60, inList.y + 200, { steps: 12 });
+  await expect(list).toHaveClass(/bg-selection/);
+  // It is drawn on its days still, not pushed ahead of the pointer.
+  expect((await bar("Tasting").boundingBox())?.x).toBeCloseTo(held.x, 0);
+  // Escape puts it back, and nothing is written.
+  await page.keyboard.press("Escape");
+  await expect(list).not.toHaveClass(/bg-selection/);
+  await page.mouse.up();
+  await expect(waiting("Tasting")).toHaveCount(0);
+  await page.mouse.move(held.x + held.width / 2, held.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(inList.x + 60, inList.y + 200, { steps: 12 });
+  await page.mouse.up();
+  await expect(waiting("Tasting")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasting" })).toHaveCount(1);
+  await expect(list).not.toHaveClass(/bg-selection/);
+  await page.reload();
+  await counted("1 without a date").click();
+  await expect(waiting("Tasting")).toBeVisible();
+
+  // An end the table works out keeps each row on its days: the list does not
+  // offer to take one, and a bar let go of over it stays where it was.
+  const offer = list.getByText("A row dropped here loses its dates.");
+  await expect(offer).toBeVisible();
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "until",
+    fieldType: "formula",
+    formulaSource: 'DATE_ADD({start}, 5, "days")',
+  });
+  await page
+    .getByRole("combobox", { name: "End", exact: true })
+    .selectOption({ label: "until" });
+  await expect
+    .poll(async () => (await bar("Harvest").boundingBox())?.width)
+    .toBeCloseTo(6 * tasting.width, 0);
+  const stays = await bar("Harvest").boundingBox();
+  if (!stays) throw new Error("no bar");
+  await page.mouse.move(stays.x + 60, stays.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(inList.x + 60, inList.y + 200, { steps: 12 });
+  await expect(list).not.toHaveClass(/bg-selection/);
+  expect((await bar("Harvest").boundingBox())?.x).toBeCloseTo(stays.x, 0);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(offer).toHaveCount(0);
+
+  // A calendar says the same of its own list.
+  await newView(page, "Calendar");
+  await counted("1 without a date").click();
+  await expect(offer).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "End", exact: true })
+    .selectOption({ label: "until" });
+  await expect(offer).toHaveCount(0);
+  await expect(waiting("Tasting")).toBeVisible();
   expect(blocked).toEqual([]);
 });
 
