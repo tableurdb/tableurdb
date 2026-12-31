@@ -10,7 +10,9 @@ import {
 import {
   accessibilityViolations,
   refuseUntilPressed,
+  signUp,
   signUpWithTable,
+  uniqueStamp,
   watchPolicy,
 } from "./setup.ts";
 
@@ -2825,6 +2827,152 @@ test.describe("a calendar by the week and by the day", () => {
     await page.reload();
     await expect(event(1, "09:00–12:15 Review")).toBeVisible();
     await expect(event(2, "14:00–12:00 Call, day 1 of 2")).toBeVisible();
+  });
+
+  test("a row is drawn over free days, and down free hours", async ({
+    page,
+    browser,
+  }) => {
+    await signUpWithTable(page, "Tracy Trace");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId);
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "until",
+      label: "Until",
+      fieldType: "date",
+      config: { date: { format: "eu" } },
+    });
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Fair", opens: at(6, 8), closes: at(7, 18) }],
+    });
+    await calendarAt(page, at(3, 11, 20));
+    const day = (number: number) =>
+      page.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} July 2026$`),
+      });
+    const press = async (number: number, y: number) => {
+      const box = await day(number).boundingBox();
+      if (!box) throw new Error("no such day");
+      await page.mouse.move(box.x + 40, y > 0 ? y : box.y + box.height + y, {
+        steps: 8,
+      });
+      return box;
+    };
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const events = page.getByRole("button", { name: /day \d of|^\d\d:\d\d/ });
+
+    await page
+      .getByRole("combobox", { name: "End", exact: true })
+      .selectOption({ label: "Closes" });
+    // Pressed twice, a row of a day is that row's: the day adds none.
+    await expect(events).toHaveCount(2);
+    await day(7).getByRole("button", { name: /Fair/ }).dblclick();
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(events).toHaveCount(2);
+
+    // Given up, nothing is added; let go, a row of three days is.
+    await press(14, -20);
+    await page.mouse.down();
+    await press(16, -20);
+    // The day pressed is of the row as the others are, though it is chosen.
+    for (const number of [14, 15, 16]) {
+      await expect(day(number)).toHaveClass(/bg-selection(?!\/)/);
+    }
+    await page.keyboard.press("Escape");
+    await expect(day(15)).not.toHaveClass(/bg-selection/);
+    await page.mouse.up();
+    await expect(events).toHaveCount(2);
+    await press(16, -20);
+    await page.mouse.down();
+    await press(14, -20);
+    await page.mouse.up();
+    await expect(panel.getByText("14/07/2026 09:00")).toBeVisible();
+    await expect(panel.getByText("16/07/2026 09:00")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(events).toHaveCount(5);
+
+    // Down the hours of a day, every quarter gone over.
+    await day(3).click();
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
+    // Opened on its morning once its rows are read.
+    const clock = day(3).locator(".bg-margin");
+    await expect(clock).toBeInViewport();
+    const now = await clock.boundingBox();
+    if (!now) throw new Error("no time drawn");
+    // Forty-eight pixels an hour, from twenty past eleven.
+    const hour = (at: number) => now.y + (at - 11 - 20 / 60) * 48;
+    await press(2, hour(14.1));
+    await page.mouse.down();
+    await press(2, hour(15.9));
+    await expect(day(2).locator("[data-new-row]")).toHaveText("14:00–16:00");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.mouse.up();
+    await expect(panel.getByText("02/07/2026 14:00")).toBeVisible();
+    await expect(panel.getByText("02/07/2026 16:00")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+      day(2).getByRole("button", { name: /^14:00–16:00/ }),
+    ).toBeVisible();
+    // A click chooses the day, and adds nothing.
+    await press(1, hour(14));
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(day(1)).toHaveAttribute("tabindex", "0");
+    await expect(panel).toHaveCount(0);
+    await expect(events).toHaveCount(1);
+    // An end that keeps no time takes the day.
+    const ends = page.getByRole("combobox", { name: "End", exact: true });
+    await ends.selectOption({ label: "Until" });
+    await expect(clock).toBeInViewport();
+    await press(4, hour(14));
+    await page.mouse.down();
+    await press(4, hour(16));
+    await page.mouse.up();
+    await expect(panel.getByText("04/07/2026 14:00")).toBeVisible();
+    await expect(panel.getByText("04/07/2026", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await ends.selectOption({ label: "Closes" });
+
+    // Who may only read finds no edge to drag, and draws nothing.
+    const own = await browser.newContext({
+      timezoneId: "Europe/Paris",
+      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.189" },
+    });
+    const reader = await own.newPage();
+    const email = `e2e-reader-${uniqueStamp()}@example.com`;
+    await signUp(reader, {
+      email,
+      name: "Rita Reader",
+      password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+    });
+    const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+    await send(page, "catalog.invite", { baseId, email, role: "viewer" });
+    await reader.goto("/");
+    await reader
+      .getByRole("region", { name: "Invitations" })
+      .getByRole("button", { name: "Accept" })
+      .click();
+    await expect(reader.getByText("You joined Lab")).toBeVisible();
+    await reader.clock.setFixedTime(new Date(at(3, 11, 20)));
+    await reader.goto(page.url());
+    await expect(
+      reader.getByRole("button", { name: /^14:00–16:00/ }),
+    ).toBeVisible();
+    await expect(reader.locator("[data-stretch]")).toHaveCount(0);
+    const free = await reader
+      .getByRole("group", { name: /\b1 July 2026$/ })
+      .locator("[data-hours]")
+      .boundingBox();
+    if (!free) throw new Error("no hours");
+    await reader.mouse.move(free.x + 40, 400);
+    await reader.mouse.down();
+    await reader.mouse.move(free.x + 40, 500, { steps: 8 });
+    await expect(reader.locator("[data-new-row]")).toHaveCount(0);
+    await reader.mouse.up();
+    await own.close();
   });
 
   test("lists a week's rows whole for a field of days", async ({ page }) => {

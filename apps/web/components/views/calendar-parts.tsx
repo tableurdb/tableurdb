@@ -394,8 +394,8 @@ export function DayCell({
         short ? "min-h-12" : "min-h-28",
         isWeekend(day) && "bg-muted/35",
         !inMonth && "bg-head text-muted-foreground",
-        lit && "bg-selection",
         picked && "bg-selection/40",
+        lit && "bg-selection",
       )}
     >
       <span className={cn("self-end", dayMark(today))}>

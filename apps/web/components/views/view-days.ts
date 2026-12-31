@@ -27,7 +27,7 @@ export const READER_DAY: DayKept = { withTime: true };
 export type DayField = DayKept & { name: string };
 
 /** A row as these views read it: its dates, under its fields' names. */
-type DatedRow = Readonly<Record<string, unknown>>;
+export type DatedRow = Readonly<Record<string, unknown>>;
 
 /** A date's day where the reader is, as a date field keeps it. */
 export function isoDay(date: Date): string {

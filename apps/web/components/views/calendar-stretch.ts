@@ -3,11 +3,9 @@
  * month's page or over a week's hours, to another quarter of an hour along
  * them. Its start stays, and its end never goes past it.
  */
-import { DROP_STEP, HOUR_HEIGHT, instantAt, WHOLE_DAY } from "./calendar-hours";
+import { endPast, quarterAt } from "./calendar-hours";
 import { barDragValues } from "./timeline-drag";
-import { addDays, daysBetween, daysOf, type DayField } from "./view-days";
-
-type DatedRow = Readonly<Record<string, unknown>>;
+import { type DatedRow, type DayField, daysBetween, daysOf } from "./view-days";
 
 /** Its end on this day, at the time it had. Null when nothing changes. */
 export function stretchedToDay(input: {
@@ -46,15 +44,7 @@ export function stretchedToMinute(input: {
   const { row, day, down, start, end } = input;
   const starts = row[start.name];
   if (typeof starts !== "string") return null;
-  const quarter = Math.round(((down / HOUR_HEIGHT) * 60) / DROP_STEP);
-  const minute = Math.min(Math.max(quarter * DROP_STEP, 0), WHOLE_DAY);
-  const at =
-    minute === WHOLE_DAY
-      ? instantAt(addDays(day, 1), 0, start)
-      : instantAt(day, minute, start);
-  const ends = new Date(
-    Math.max(Date.parse(at), Date.parse(starts) + DROP_STEP * 60_000),
-  ).toISOString();
+  const ends = endPast(starts, quarterAt(day, down, start));
   const had = row[end.name];
   return typeof had === "string" && Date.parse(had) === Date.parse(ends)
     ? null

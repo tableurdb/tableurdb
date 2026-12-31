@@ -217,6 +217,26 @@ export function hourPlace(
   };
 }
 
+/** The row being drawn down a day's hours, and those it would take. */
+export function NewRowHours({
+  placed,
+  time,
+}: {
+  placed: Omit<PlacedRow<unknown>, "row">;
+  time: string;
+}) {
+  return (
+    <div
+      aria-hidden
+      data-new-row
+      className="pointer-events-none absolute z-lifted overflow-hidden rounded border border-primary bg-selection px-1 py-0.5 text-xs font-medium text-foreground tabular-nums"
+      style={hourPlace(placed)}
+    >
+      {time}
+    </div>
+  );
+}
+
 /** Where a row carried over the hours would start. */
 export function LandingLine({ minute }: { minute: number }) {
   const { locale } = useLocale();

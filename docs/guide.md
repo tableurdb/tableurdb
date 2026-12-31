@@ -214,7 +214,8 @@ charts too: Monday, Sunday or Saturday. By the week or by the day, a date
 and time runs down the page by its hours: drop a row where it should start,
 or press an hour twice to add one there. With an "End", drag the right edge
 of a row's last day, or its lower edge along the hours, to make it last
-longer or less. A row without a date is on no day:
+longer or less; drag over free days, or down free hours, to add a row that
+takes them. A row without a date is on no day:
 the bar of a calendar and of a timeline counts those, and lists them beside
 the days. Drop one on a day to give it that date. "Row title" names the rows
 of a calendar, a timeline, a map or a list by another field than the primary

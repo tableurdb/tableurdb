@@ -13,6 +13,9 @@ first.
 - **A row lasts longer on a calendar by its edge:** with an "End", drag the right edge of its
   last day to another day or, by the week and by the day, its lower edge down the hours, by
   the quarter. A row without an end is given one so.
+- **A row is drawn on a calendar:** with an "End", drag over free days, or down free hours, and
+  let go: the row takes them, from the first to the last, and its panel opens to fill in the
+  rest.
 - **A calendar, a timeline and a map name their rows by the field you choose.** "Row
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events
@@ -46,6 +49,8 @@ first.
   more, keeps its last day.
 - **A calendar's address ends a row on the day the calendar does** where one of its dates
   keeps a time and the other none: a phone showed the first day alone.
+- **A double click on a calendar's row opens it, and adds none.** Its panel made the days
+  narrower under the pointer, and the second click added an empty row to another day.
 - "Subscribe" is offered on a calendar to those who may take rows out, and to nobody else.
   A row of several days carried along the hours ends at the same hour the week the clocks
   change, and the line under a row being carried says the minute it will start at. On a
