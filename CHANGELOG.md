@@ -88,6 +88,8 @@ first.
   days** when pointed at and to a screen reader, and stays the row one holds while others
   come and go. "Today" goes back to today within the period too, another scale opens on the
   month one was in, and a page left open overnight moves on to the new day.
+- **The wheel goes down a timeline as far as it is turned** where scrolling is smooth, in
+  Safari among others: it stopped after a line, the names at its left holding the bars back.
 - **A row that ends at midnight does not take the day that begins there** on a month and a
   timeline, as it was along the hours. One that starts at midnight too, and lasts a day or
   more, keeps its last day.

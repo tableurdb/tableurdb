@@ -139,12 +139,27 @@ export function TimelineScaleChoice({
   );
 }
 
+type Pane = Pick<HTMLDivElement, "scrollTop">;
 type Scrolled = { currentTarget: HTMLDivElement };
 
-/** Brings the other pane to the line this one was scrolled to. */
-function follow(other: HTMLDivElement | null, { currentTarget }: Scrolled) {
-  const { scrollTop } = currentTarget;
-  if (other && other.scrollTop !== scrollTop) other.scrollTop = scrollTop;
+/**
+ * Brings the other pane to the line this one was scrolled to. `brought` holds
+ * where each was last brought: a pane found there only follows, and answers
+ * nothing. Sent back, its line held the one that leads, which had gone on
+ * since: a turn of the wheel stopped after a line where scrolling is smooth.
+ */
+export function followPane(
+  brought: WeakMap<Pane, number>,
+  pane: Pane,
+  other: Pane | null,
+): void {
+  const { scrollTop } = pane;
+  if (!other || brought.get(pane) === scrollTop) return;
+  brought.delete(pane);
+  if (other.scrollTop === scrollTop) return;
+  other.scrollTop = scrollTop;
+  // As it was taken: a pane may round it, or stop short of it.
+  brought.set(other, other.scrollTop);
 }
 
 /**
@@ -167,6 +182,7 @@ export function useTimelinePanes({
 }) {
   const names = useRef<HTMLDivElement>(null);
   const axis = useRef<HTMLDivElement>(null);
+  const brought = useRef(new WeakMap<Pane, number>());
   // Its own scrollbar takes height the names must scroll by too, or the two
   // panes stop short of the last line.
   const [shown, setShown] = useState({ width: 0, bar: 0 });
@@ -201,11 +217,13 @@ export function useTimelinePanes({
   return {
     names: {
       ref: names,
-      onScroll: (event: Scrolled) => follow(axis.current, event),
+      onScroll: ({ currentTarget }: Scrolled) =>
+        followPane(brought.current, currentTarget, axis.current),
     },
     axis: {
       ref: axis,
-      onScroll: (event: Scrolled) => follow(names.current, event),
+      onScroll: ({ currentTarget }: Scrolled) =>
+        followPane(brought.current, currentTarget, names.current),
     },
     /** Pixels a day takes. */
     perDay,

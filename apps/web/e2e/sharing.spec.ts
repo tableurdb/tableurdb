@@ -1297,7 +1297,8 @@ test("a timeline's link shows its bars, its groups and its arrows, and opens a r
   await build.hover();
   const told = reader.getByRole("tooltip");
   await expect(told.getByText("Status: To do")).toBeVisible();
-  await expect(told).toContainText("19 – 26 Nov 2026");
+  // A browser writes a range with spaces around its dash, or without.
+  await expect(told).toContainText(/19\s?–\s?26 Nov 2026/);
 
   // A row opens on the fields the link shows of it, from its bar or its
   // name, and changes nothing; it is not copied.
