@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { useInOrder } from "../../lib/in-order";
 import type { RowItem } from "../../lib/types";
-import { whileUnsent } from "../../lib/unsent-changes";
 import type { CarriedCard } from "./carried-cards";
 
 /** What a move wrote in its row; null when it was not taken. */
@@ -28,7 +28,7 @@ export function useCarriedCards(readsEnd: (() => Promise<void>) | undefined): {
   ) => Promise<boolean>;
 } {
   const [carried, setCarried] = useState<readonly OnItsWay[]>([]);
-  const last = useRef<Promise<unknown>>(Promise.resolve());
+  const inOrder = useInOrder();
   function carry(
     row: RowItem,
     to: Omit<CarriedCard, "rowId">,
@@ -38,15 +38,12 @@ export function useCarriedCards(readsEnd: (() => Promise<void>) | undefined): {
     const known =
       carried.findLast((one) => one.rowId === row.id)?.left ??
       Promise.resolve(row);
-    const before = last.current;
-    // Not sent yet while the one before it is not: a page left would lose it.
-    const moved = whileUnsent(() => before).then(async () => save(await known));
-    last.current = moved.catch(() => undefined);
+    const moved = inOrder(async () => save(await known));
     const card: OnItsWay = {
       ...to,
       rowId: row.id,
       left: Promise.all([known, moved.catch(() => null)]).then(
-        ([seen, wrote]) => ({ ...seen, ...wrote }),
+        ([before, wrote]) => ({ ...before, ...wrote }),
       ),
     };
     setCarried((cards) => [...cards, card]);

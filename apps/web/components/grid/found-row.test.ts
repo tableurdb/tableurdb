@@ -3,7 +3,7 @@ import { chooseOnceRead, goToFoundRow } from "./found-row";
 
 const found = { rowId: "r-376", column: "name" };
 
-function gridWith(place: number | undefined) {
+function gridWith(place: number | null | undefined) {
   const node = new EventTarget();
   const grid = {
     node: node as unknown as HTMLElement,
@@ -34,9 +34,11 @@ describe("goToFoundRow", () => {
   });
 
   it("stays where the view is when it does not hold the row", async () => {
-    const { grid } = gridWith(undefined);
-    expect(await goToFoundRow(found, grid)).toBe(false);
-    expect(grid.show).not.toHaveBeenCalled();
+    for (const place of [null, undefined]) {
+      const { grid } = gridWith(place);
+      expect(await goToFoundRow(found, grid)).toBe(false);
+      expect(grid.show).not.toHaveBeenCalled();
+    }
   });
 
   it("chooses nothing in a group that is folded", async () => {

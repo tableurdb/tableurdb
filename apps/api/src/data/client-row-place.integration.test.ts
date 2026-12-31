@@ -36,13 +36,14 @@ describe("the place of a client's row", () => {
 
   it("numbers a table of unknown size once it has counted few rows", async () => {
     expect(await place("376")).toBe(375);
+    expect(await place("20000")).toBeNull();
     await source.client.query("insert into parts values (10001, 'one more')");
-    expect(await place("376")).toBeNull();
+    expect(await place("376")).toBeUndefined();
   });
 
   it("asks nothing of a table its statistics say is large", async () => {
     await source.client.query("analyze parts");
-    expect(await place("376")).toBeNull();
+    expect(await place("376")).toBeUndefined();
     await source.client.query("delete from parts where id > 400");
     await source.client.query("analyze parts");
     expect(await place("376")).toBe(375);
@@ -58,7 +59,7 @@ describe("the place of a client's row", () => {
     );
     await source.client.query("begin; lock table parts");
     try {
-      expect(await place("376")).toBeNull();
+      expect(await place("376")).toBeUndefined();
     } finally {
       await source.client.query("rollback");
     }

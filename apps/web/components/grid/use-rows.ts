@@ -152,10 +152,10 @@ export type RowsState = Snapshot & {
   indexOfRow: (rowId: string) => number | undefined;
   /**
    * Where a row stands in the view, asked of the server when no page holds
-   * it; undefined when the view does not hold it, reads something else by
-   * then, or that cannot be told.
+   * it; null when the view leaves it out, undefined when it reads something
+   * else by then, or that cannot be told.
    */
-  placeOf: (rowId: string) => Promise<number | undefined>;
+  placeOf: (rowId: string) => Promise<number | null | undefined>;
   /** Whether the row still exists; undefined when that cannot be told. */
   rowExists: (rowId: string) => Promise<boolean | undefined>;
   /** Counts a large client table's rows exactly. */
@@ -750,18 +750,20 @@ export class RowPages {
     return undefined;
   };
 
-  readonly placeOf = async (rowId: string): Promise<number | undefined> => {
+  readonly placeOf = async (
+    rowId: string,
+  ): Promise<number | null | undefined> => {
     const loaded = this.indexOfRow(rowId);
     if (loaded !== undefined) return loaded;
     try {
-      const { before } = await trpc.rows.place.query({
+      const { before, known } = await trpc.rows.place.query({
         ...this.query,
         tableId: this.tableId,
         rowId,
         timeZone: TIME_ZONE,
       });
       // A place among other rows once another reading took this one's.
-      return this.closed() ? undefined : (before ?? undefined);
+      return this.closed() || !known ? undefined : before;
     } catch {
       // Not known: the view stays where it is.
       return undefined;

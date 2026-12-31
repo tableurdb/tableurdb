@@ -36,6 +36,26 @@ async function carry(page: Page, card: Locator, onto: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+/** Has the next press take the keyboard from where it is, and give it to none. */
+async function loseKeyboardOnPress(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.addEventListener(
+      "mousedown",
+      (event) => {
+        event.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur();
+      },
+      { capture: true, once: true },
+    );
+  });
+}
+
+/** Adds an empty card to a column, and opens it in its panel. */
+async function addAndOpen(column: Locator): Promise<void> {
+  await column.getByRole("button", { name: "Add a card" }).click();
+  await column.getByRole("button", { name: "Add and open" }).click();
+}
+
 /** The columns of a board, from the left, and the cards of one of them. */
 function boardOf(page: Page) {
   const main = page.getByRole("main");
@@ -135,7 +155,7 @@ test("a kanban has a column for each person, and a card dropped in one is theirs
   await expect(card(nobody, "Ash")).toBeVisible();
 
   // A card added to a person's column is theirs from the start.
-  await column("Bo Guest").getByRole("button", { name: "Add a card" }).click();
+  await addAndOpen(column("Bo Guest"));
   const panel = page.getByRole("complementary", { name: "Row" });
   await expect(panel.getByText("Bo Guest")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -239,7 +259,7 @@ test("a kanban has a column for each linked row, two of one name apart, and so d
   await expect.poll(names).toEqual(["No value", "Acme", "Martin", "Martin"]);
 
   // A card added to a client's column is linked to it, one taken off is not.
-  await column("Acme").getByRole("button", { name: "Add a card" }).click();
+  await addAndOpen(column("Acme"));
   const panel = page.getByRole("complementary", { name: "Row" });
   await expect(panel.getByText("Acme")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -347,7 +367,7 @@ test("a card added to the column without a value stays there, a default or not",
 
   // Added at once.
   const nobody = column("No value");
-  await nobody.getByRole("button", { name: "Add a card" }).click();
+  await addAndOpen(nobody);
   await expect(nobody.getByRole("button", { name: /^Move / })).toHaveCount(1);
   await page.keyboard.press("Escape");
 
@@ -474,7 +494,8 @@ test("a card goes where it is dropped in another column, and a column folded sta
   page.on("request", (request) => {
     asked += request.url().split("rows.insert").length - 1;
   });
-  await column("Done").getByRole("button", { name: "Add a card" }).dblclick();
+  await column("Done").getByRole("button", { name: "Add a card" }).click();
+  await column("Done").getByRole("button", { name: "Add and open" }).dblclick();
   await expect(
     page.getByRole("complementary", { name: "Row details" }),
   ).toBeVisible();
@@ -911,6 +932,234 @@ test("a card is drawn where it is dropped while it is saved, and goes back when 
   await expect.poll(() => cards("To do")).toEqual(["Cedar", "Elm"]);
 });
 
+test("a card shows a picture of the row's files, and is carried by it", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Picture Board");
+  const { tableId } = idsIn(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "photo",
+    label: "Photo",
+    fieldType: "attachment",
+  });
+  const upload = async (name: string, mimeType: string, buffer: Buffer) => {
+    const sent = await page.request.post(
+      `/api/attachments?tableId=${tableId}`,
+      {
+        multipart: { file: { name, mimeType, buffer } },
+      },
+    );
+    expect(sent.status(), await sent.text()).toBe(200);
+    return ((await sent.json()) as { key: string }).key;
+  };
+  const picture = await upload(
+    "shed.png",
+    "image/png",
+    await page.screenshot(),
+  );
+  const note = await upload("note.txt", "text/plain", Buffer.from("a note"));
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", status: "To do", photo: [note, picture] },
+      { name: "Birch", status: "To do", photo: [note] },
+      { name: "Cedar", status: "To do" },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const todo = column("To do");
+  await expect(card(todo, "Ash")).toBeVisible();
+  const ash = todo.getByRole("group", { name: "Ash", exact: true });
+  await expect(ash.getByText("Photo", { exact: true })).toBeVisible();
+
+  // The first file that is a picture, and no empty frame where none is.
+  await page.getByLabel("Cover").selectOption({ label: "Photo" });
+  const cover = todo.getByRole("img", { name: "shed.png" });
+  await expect(cover).toBeVisible();
+  await expect
+    .poll(() => cover.evaluate((it) => (it as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  const heightOf = async (name: string) =>
+    (await todo.getByRole("group", { name, exact: true }).boundingBox())
+      ?.height ?? 0;
+  await expect.poll(() => heightOf("Ash")).toBeGreaterThan(150);
+  expect(await heightOf("Cedar")).toBeLessThan(100);
+  // The files are told where no picture is, and not again under one.
+  await expect(ash.getByText("Photo", { exact: true })).toHaveCount(0);
+  await expect(cover).toHaveCount(1);
+  await expect(
+    todo
+      .getByRole("group", { name: "Birch", exact: true })
+      .getByText("Photo", { exact: true }),
+  ).toBeVisible();
+  // What moves the card stands beside its name, not over the picture.
+  const under = await cover.boundingBox();
+  const handle = await todo
+    .getByRole("button", { name: "Move Ash", exact: true })
+    .boundingBox();
+  expect(handle?.y).toBeGreaterThanOrEqual(
+    (under?.y ?? 0) + (under?.height ?? 0),
+  );
+  await page.getByLabel("Fit").selectOption({ label: "Contain" });
+  await expect(cover).toHaveCSS("object-fit", "contain");
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  await carry(page, cover, column("Done"));
+  await expect(card(column("Done"), "Ash")).toBeVisible();
+  await expect(
+    column("Done").getByRole("img", { name: "shed.png" }),
+  ).toBeVisible();
+});
+
+test("cards are typed one after the other in a column", async ({ page }) => {
+  await signUpWithTable(page, "Quick Board");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 12 }, (_, at) => ({
+      name: `Oak ${String(at + 1)}`,
+      status: "To do",
+    })),
+  });
+  // The title alone is needed: it is what is typed.
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "name",
+    required: true,
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const todo = column("To do");
+  await expect(card(todo, "Oak 1")).toBeVisible();
+
+  // Every new row waits for the test: the network is slow.
+  const waiting: Array<(how: "sent" | "lost") => void> = [];
+  await page.route("**/trpc/rows.insertMany**", async (route) => {
+    const how = await new Promise<"sent" | "lost">((answer) => {
+      waiting.push(answer);
+    });
+    await (how === "sent" ? route.continue() : route.abort());
+  });
+  const add = todo.getByRole("button", { name: "Add a card" });
+  const title = todo.getByRole("textbox", { name: "Name" });
+  await add.click();
+  await expect(title).toBeFocused();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.type("Pine");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Rowan");
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  // Both are seen at once, under a column longer than the screen, and are
+  // saved in the order they were typed.
+  await expect(todo.getByText("Rowan", { exact: true })).toBeInViewport();
+  await page.evaluate(() => {
+    const most = { cards: 0 };
+    Object.assign(window, { most });
+    const look = () => {
+      const drawn = [...document.querySelectorAll("main section *")].filter(
+        (one) => one.childElementCount === 0 && one.textContent === "Rowan",
+      );
+      most.cards = Math.max(most.cards, drawn.length);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await expect.poll(() => waiting.length).toBe(1);
+  waiting[0]?.("sent");
+  await expect.poll(() => waiting.length).toBe(2);
+  waiting[1]?.("sent");
+  await expect(card(todo, "Rowan")).toBeInViewport();
+  // Read in its place, it is drawn there alone, at no time twice.
+  await page.waitForLoadState("networkidle");
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { most: { cards: number } }).most.cards,
+    ),
+  ).toBe(1);
+  await expect(
+    todo
+      .getByRole("group")
+      .evaluateAll((all) =>
+        all.slice(-2).map((one) => one.getAttribute("aria-label")),
+      ),
+  ).resolves.toEqual(["Pine", "Rowan"]);
+
+  // One that is refused is typed no second time.
+  await page.keyboard.type("Sorbus");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => waiting.length).toBe(3);
+  waiting[2]?.("lost");
+  await expect(title).toHaveValue("Sorbus");
+  await expect(card(todo, "Sorbus")).toHaveCount(0);
+
+  // Opened as it is added, to fill in the rest.
+  await todo.getByRole("button", { name: "Add and open" }).click();
+  await expect.poll(() => waiting.length).toBe(4);
+  waiting[3]?.("sent");
+  const panel = page.getByRole("complementary", { name: "Row" });
+  await expect(panel.getByRole("heading", { name: /Sorbus/ })).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  // Escape puts the field away, and gives the keyboard back; so does going
+  // elsewhere with nothing typed.
+  await add.click();
+  await page.keyboard.type("Never mind");
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await add.click();
+  await expect(title).toBeFocused();
+  await column("Done").getByRole("button", { name: "Add a card" }).click();
+  await expect(title).toHaveCount(0);
+  await expect(
+    column("Done").getByRole("textbox", { name: "Name" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  // A browser that gives a button no focus as it is pressed: the field has
+  // lost the keyboard to nothing by the time of the click.
+  await add.click();
+  await expect(title).toBeFocused();
+  await loseKeyboardOnPress(page);
+  await todo.getByRole("button", { name: "Add and open" }).click();
+  const filling = page.getByRole("dialog", { name: "New row" });
+  await expect(filling).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(filling).toBeHidden();
+  await expect(title).toHaveCount(0);
+  expect(waiting).toHaveLength(4);
+
+  // One that the view leaves out is told so, with the way to it.
+  const unseen = page.getByText(/but this view does not show it$/);
+  await expect(unseen).toHaveCount(0);
+  await page.getByLabel("Search this view").fill("Oak");
+  await expect(card(todo, "Pine")).toHaveCount(0);
+  await expect(card(todo, "Oak 1")).toBeVisible();
+  await add.click();
+  await page.keyboard.type("Fern");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => waiting.length).toBe(5);
+  waiting[4]?.("sent");
+  await expect(unseen).toHaveText("Fern added, but this view does not show it");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: /Fern/ })).toBeVisible();
+});
+
 test("a finger finds a card's menu without a pointer over it", async ({
   page,
   browser,
@@ -946,5 +1195,14 @@ test("a finger finds a card's menu without a pointer over it", async ({
   await expect(
     boardOf(held).column("Done").getByRole("button", { name: "Move Ash" }),
   ).toHaveCount(1);
+
+  // "Add and open" with nothing typed, where a button pressed takes no focus
+  // and the field loses its own once the finger is up.
+  const done = boardOf(held).column("Done");
+  await done.getByRole("button", { name: "Add a card" }).tap();
+  await expect(done.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await loseKeyboardOnPress(held);
+  await done.getByRole("button", { name: "Add and open" }).tap();
+  await expect(held).toHaveURL(/[?&]row=/);
   await phone.close();
 });

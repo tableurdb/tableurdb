@@ -55,7 +55,7 @@ export async function goToFoundRow(
     );
   }
   const index = await grid.rows.placeOf(found.rowId);
-  const shown = index !== undefined && free() && grid.show(index);
+  const shown = typeof index === "number" && free() && grid.show(index);
   const read = shown && (await grid.rows.waitFor(index, index));
   looking.abort();
   return read && free() && grid.choose(index, found);

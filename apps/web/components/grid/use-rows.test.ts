@@ -66,18 +66,21 @@ describe("rows store", () => {
     expect(store.indexOfRow("gone")).toBeUndefined();
   });
 
-  it("asks where a row it does not hold stands, and tells nothing once closed", async () => {
+  it("asks where a row it does not hold stands, and tells one left out from one not known", async () => {
     const store = await loaded();
     await expect(store.placeOf("r1")).resolves.toBe(0);
     expect(place).not.toHaveBeenCalled();
-    place.mockResolvedValueOnce({ before: 375 });
+    place.mockResolvedValueOnce({ before: 375, known: true });
     await expect(store.placeOf("far")).resolves.toBe(375);
-    place.mockResolvedValueOnce({ before: null });
-    await expect(store.placeOf("left out")).resolves.toBeUndefined();
+    place.mockResolvedValueOnce({ before: null, known: true });
+    await expect(store.placeOf("left out")).resolves.toBeNull();
+    // Too long to find: the server says so.
+    place.mockResolvedValueOnce({ before: null, known: false });
+    await expect(store.placeOf("far")).resolves.toBeUndefined();
     place.mockRejectedValueOnce(new Error("offline"));
     await expect(store.placeOf("far")).resolves.toBeUndefined();
     // Another search began: the place is one among rows no longer shown.
-    place.mockResolvedValueOnce({ before: 375 });
+    place.mockResolvedValueOnce({ before: 375, known: true });
     const asked = store.placeOf("far");
     store.close();
     await expect(asked).resolves.toBeUndefined();

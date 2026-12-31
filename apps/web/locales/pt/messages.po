@@ -1588,6 +1588,10 @@ msgstr "{name} (cópia)"
 msgid "{name} (switched off)"
 msgstr "{name} (desativada)"
 
+#: components/views/title-form.tsx
+msgid "{name} added"
+msgstr "Adição de {name}"
+
 #: components/shell/base-activity.tsx
 msgid "{name} added “{row}” to {table}"
 msgstr "{name} adicionou «{row}» a {table}"
@@ -1608,6 +1612,10 @@ msgstr "{name} adicionou o campo {field} a {table}"
 #: components/admin/accounts-tab.tsx
 msgid "{name} added, but their link did not go by mail: {0}"
 msgstr "{name}: conta adicionada, mas o link não seguiu por e-mail: {0}"
+
+#: components/views/title-form.tsx
+msgid "{name} added, but this view does not show it"
+msgstr "{name}: cartão adicionado, mas esta vista não o mostra"
 
 #: components/admin/accounts-tab.tsx
 msgid "{name} added. Their link went to {to}"
@@ -3742,11 +3750,12 @@ msgstr "Só age nas linhas que correspondem"
 #: components/dashboards/dashboard-board.tsx
 #: components/dashboards/widget-form.tsx
 #: components/shell/workspace-teams.tsx
+#: components/views/title-form.tsx
 msgid "Add"
 msgstr "Adicionar"
 
 #: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
+#: components/views/new-card.tsx
 msgid "Add a card"
 msgstr "Adicionar um cartão"
 
@@ -3975,6 +3984,10 @@ msgstr "Adicionar um final"
 #: components/admin/permission-labels.ts
 msgid "Add and change rows, submit a draft, press a button."
 msgstr "Adicionar e alterar linhas, submeter um rascunho, premir um botão."
+
+#: components/views/title-form.tsx
+msgid "Add and open"
+msgstr "Adicionar e abrir"
 
 #: components/settings/second-factor.tsx
 msgid "Add another passkey"
@@ -6754,7 +6767,7 @@ msgstr "Máximo de ligações: um número inteiro de 1 a 50"
 msgid "Connects without TLS"
 msgstr "Liga-se sem TLS"
 
-#: components/views/gallery-view.tsx
+#: components/views/card-cover.tsx
 msgid "Contain"
 msgstr "Conter"
 
@@ -7027,7 +7040,7 @@ msgid "Counted on the first {total} values: the table holds more."
 msgstr "Contado nos primeiros {total} valores: a tabela contém mais."
 
 #: components/history/setting-words.ts
-#: components/views/gallery-view.tsx
+#: components/views/card-cover.tsx
 msgid "Cover"
 msgstr "Capa"
 
@@ -9376,7 +9389,7 @@ msgstr "Ficheiros que o seu comentário levava: {names}"
 msgid "Files: not imported"
 msgstr "Ficheiros: não são importados"
 
-#: components/views/gallery-view.tsx
+#: components/views/card-cover.tsx
 msgctxt "how a picture fits its card"
 msgid "Fill"
 msgstr "Preencher"
@@ -9538,7 +9551,7 @@ msgid "First copy in progress: the table is read live until then"
 msgstr "Primeira cópia em curso: até lá, a tabela é lida em direto"
 
 #: components/history/setting-words.ts
-#: components/views/gallery-view.tsx
+#: components/views/card-cover.tsx
 msgid "Fit"
 msgstr "Ajuste"
 
@@ -14866,6 +14879,7 @@ msgstr "Só a sua conta a vê. Os outros mantêm as vistas partilhadas."
 #: components/shell/base-activity.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/sidebar.tsx
+#: components/views/title-form.tsx
 msgid "Open"
 msgstr "Abrir"
 

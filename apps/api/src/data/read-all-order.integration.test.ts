@@ -163,7 +163,7 @@ describe("a table read whole in an order of its own", () => {
       const place = await rowPlace(db, engine, { limit: 1 }, id);
       return { place, waited: performance.now() - asked };
     });
-    expect(slow.place).toBeNull();
+    expect(slow.place).toBeUndefined();
     expect(slow.waited).toBeGreaterThan(1_500);
     expect(slow.waited).toBeLessThan(10_000);
   });

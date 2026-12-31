@@ -1,7 +1,7 @@
 import { canStackBy, stackField } from "@tableurdb/core";
 import { Checkbox, cn, DragHandle, Loading, SkeletonRows } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
@@ -40,15 +40,20 @@ import { useTakeStep } from "../record/take-step";
 import { useTableCircuit } from "../record/use-table-circuit";
 import { LoadFailed } from "../shell/load-failed";
 import { rowStateWord } from "../fields/use-row-states";
+import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
 import { CardMenu, type CardWays, type StackEnd } from "./card-menu";
 import { CardOpener } from "./card-opener";
+import { namedRow, type NamedRow } from "./named-row";
+import { ComingCards, NewCard } from "./new-card";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
+import { useComingRows } from "./title-form";
 import { useCarriedCards } from "./use-carried-cards";
 import {
   cardColumns,
   CardFields,
   CardFieldsPicker,
   ColumnPicker,
+  titleField,
   TitlePicker,
   useRowTitle,
   useTitleFormat,
@@ -75,6 +80,12 @@ type Sending = {
   ) => Promise<boolean>;
 };
 
+/** The field of files a card shows a picture of, and how the picture fits. */
+type Cover = {
+  column: string | undefined;
+  fit: ViewProps["config"]["coverFit"];
+};
+
 /** A place to drop a card shows that the keyboard is on it. */
 const DROP_FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
@@ -87,6 +98,7 @@ function Card({
   draggable,
   narrow,
   titleColumn,
+  cover,
   tint,
   onPlace,
   menu,
@@ -100,6 +112,7 @@ function Card({
   /** On a phone, whose columns are narrow: a name takes two lines. */
   narrow: boolean;
   titleColumn?: string;
+  cover: Cover;
   tint?: string;
   /** A card dropped on this one: where it goes, and where it was. */
   onPlace?: (rowId: string, place: RowPlace, from: number | undefined) => void;
@@ -112,6 +125,7 @@ function Card({
   const titleFormat = useTitleFormat(titleColumn);
   const name = title(row);
   const current = table.openRowId === row.id;
+  const picture = coverOf(coverFiles(row, cover.column));
   const slot = { list: stack, index };
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
     row.id,
@@ -148,14 +162,28 @@ function Card({
       ) : null}
       <div
         {...dragProps}
+        // What moves the card stays beside its name, under its picture.
+        data-pictured={picture ? "" : undefined}
         className={cn(
           "group/card relative rounded-sm border border-border bg-card p-2.5 pr-7 text-sm hover:border-strong-border",
           menu && "pointer-coarse:pr-14",
+          picture && "pt-[8.125rem]",
           isDragging && "opacity-50",
           tint && `row-tint-${tint}`,
           current && OPEN_CARD,
         )}
       >
+        {picture ? (
+          <CoverImage
+            file={picture}
+            fit={cover.fit}
+            className={cn(
+              "absolute top-0 left-0 h-[7.5rem] rounded-t-sm bg-muted",
+              // Clear of the row's colour, down the card's left.
+              tint && "left-[3px] w-[calc(100%-3px)] rounded-tl-none",
+            )}
+          />
+        ) : null}
         <CardOpener
           twoLines={narrow}
           current={current}
@@ -163,13 +191,21 @@ function Card({
           onOpen={() => table.openRecord(row.id)}
           className={titleFormat(row)}
         />
-        <CardFields row={row} columns={fields} />
+        <CardFields
+          row={row}
+          // The files the picture is of are not told again under it.
+          columns={
+            picture
+              ? fields.filter((field) => field.name !== cover.column)
+              : fields
+          }
+        />
         {menu?.(name)}
         {draggable ? (
           <DragHandle
             {...dragButtonProps}
             label={t`Move ${name}`}
-            className="absolute top-1.5 right-1"
+            className="absolute top-1.5 right-1 group-data-pictured/card:top-[7.875rem]"
           />
         ) : null}
       </div>
@@ -191,10 +227,14 @@ function Stack({
   movable,
   collapsed,
   titleColumn,
+  cover,
   tintOf,
   figures,
   onToggle,
   onAdd,
+  named,
+  readsEnd,
+  findPlace,
   onMove,
   onPlace,
   onLast,
@@ -217,12 +257,17 @@ function Stack({
   /** Folded to a narrow strip; cards can still be dropped on it. */
   collapsed: boolean;
   titleColumn?: string;
+  cover: Cover;
   tintOf?: (row: RowItem) => string | undefined;
   /** What the stack's rows add up to, under its name. */
   figures: ReactNode;
   onToggle: () => void;
-  /** Adds a card to this stack; unset where none can be added. */
+  /** Adds a card to this stack and opens it; unset where none can be added. */
   onAdd?: () => void;
+  /** Adds one by its title alone, where that is enough for a row. */
+  named?: NamedRow | undefined;
+  readsEnd: (() => Promise<void>) | undefined;
+  findPlace: ViewProps["findPlace"];
   /** A card was dropped here: put row `rowId` in stack `stackId`. */
   onMove: (rowId: string, stackId: string) => void;
   /**
@@ -240,7 +285,8 @@ function Stack({
   onLast: (rowId: string, from: number | undefined) => void;
   sending: Sending;
 }) {
-  const { t } = useLingui();
+  const table = useTable();
+  const { coming, addTitle } = useComingRows(readsEnd);
   const narrow = useNarrowScreen();
   const ref = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -336,6 +382,10 @@ function Stack({
     className: cn(DROP_FOCUS, isDropTarget && "outline-2 outline-primary"),
   };
   if (collapsed) return <FoldedStack {...place} />;
+  // One read in its place already is drawn there.
+  const waiting = coming.filter(
+    ({ rowId }) => rowId === undefined || indexOfRow?.(rowId) === undefined,
+  );
   return (
     <OpenStack {...place} figures={figures}>
       <div ref={listRef} className="min-h-12 flex-1 overflow-y-auto">
@@ -368,6 +418,7 @@ function Stack({
                     }
                     fields={fields}
                     titleColumn={titleColumn}
+                    cover={cover}
                     tint={tintOf?.(row)}
                     menu={
                       sending.open(row)
@@ -415,16 +466,20 @@ function Stack({
             );
           })}
         </div>
+        <ComingCards titles={waiting.map(({ title }) => title)} />
       </div>
       {onAdd ? (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="mt-2 flex items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-card"
-        >
-          <Plus className="h-4 w-4" aria-hidden />
-          {t`Add a card`}
-        </button>
+        <NewCard
+          named={named}
+          add={(text) =>
+            named ? addTitle(text, named) : Promise.resolve(undefined)
+          }
+          onOpen={table.openRecord}
+          onOpenEmpty={onAdd}
+          findPlace={findPlace}
+          listRef={listRef}
+          drawn={count + waiting.length}
+        />
       ) : null}
     </OpenStack>
   );
@@ -461,6 +516,10 @@ export function KanbanView(props: ViewProps) {
   const fields = cardColumns(props.config, props.columns, exclude);
   const cardFields = props.config.cardFields;
   const titleName = props.config.titleColumn;
+  const cover: Cover = {
+    column: props.config.coverColumn,
+    fit: props.config.coverFit,
+  };
   // A field the view hides tells no figure either, as in a grid.
   const measured = props.columns.filter(
     (column) => !exclude.includes(column.name),
@@ -677,6 +736,7 @@ export function KanbanView(props: ViewProps) {
     // A field nobody writes by hand is left to be empty on a new row.
     return values ?? (target === "" ? {} : null);
   }
+  const title = titleField(table.table.columns, titleName);
   /** Whether a card may leave its stack for another. */
   const goesTo = (row: RowItem, target: KanbanStack): boolean => {
     const own = stackOf(row);
@@ -718,7 +778,6 @@ export function KanbanView(props: ViewProps) {
     { stack: target, end }: { stack: string; end: StackEnd },
   ): Promise<boolean> {
     const own = stackOf(row) === target;
-    const name = stacks.find(({ id }) => id === target)?.label || t`No value`;
     if (!own && !byState && !valuesTo(row, target)) return false;
     const run = placesIn(target) ? placed.get(target) : undefined;
     if (own && !run) return false;
@@ -732,12 +791,9 @@ export function KanbanView(props: ViewProps) {
       if (!there || (!beside && stackOf(there) !== target)) return undefined;
       return end === "top" ? { before: there.id } : { after: there.id };
     };
-    const went = await (byState && !own
+    return byState && !own
       ? stepTo(row, target, run && end, placeThere)
-      : carryTo(row, target, run && end, from, placeThere));
-    // The stack it is in now may be far from here, or not drawn at all.
-    if (went && !own) toast.success(t`Moved to ${{ name: name }}`);
-    return went;
+      : carryTo(row, target, run && end, from, placeThere);
   }
   /** Where a card was among those of its stack, for undo. */
   const placeBefore = (row: RowItem, from: number | undefined) =>
@@ -754,7 +810,17 @@ export function KanbanView(props: ViewProps) {
       }
       return { stacks: stacks.filter((target) => goesTo(row, target)), ends };
     },
-    send: sendTo,
+    send: async (row, from, to) => {
+      const own = stackOf(row) === to.stack;
+      const went = await sendTo(row, from, to);
+      // From a menu, the stack may be far from here, or not drawn at all.
+      if (went && !own) {
+        const name =
+          stacks.find(({ id }) => id === to.stack)?.label || t`No value`;
+        toast.success(t`Moved to ${{ name: name }}`);
+      }
+      return went;
+    },
   };
   // A card dropped beside another: into that card's stack first, when it
   // came from another, then at its place there.
@@ -801,6 +867,11 @@ export function KanbanView(props: ViewProps) {
             label={t`Card title`}
             value={titleName}
             columns={props.columns}
+            onPatch={props.onPatch}
+          />
+          <CoverChoice
+            config={props.config}
+            columns={props.allColumns}
             onPatch={props.onPatch}
           />
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -879,6 +950,7 @@ export function KanbanView(props: ViewProps) {
               }
               collapsed={folded.has(item.id)}
               titleColumn={titleName}
+              cover={cover}
               tintOf={props.tintOf}
               figures={
                 <StackFigures
@@ -896,8 +968,11 @@ export function KanbanView(props: ViewProps) {
                       void props
                         .onCreate(added)
                         .then((id) => id && table.openRecord(id)),
+                    named: namedRow(props, title, added),
                   }
                 : {})}
+              readsEnd={props.readsEnd}
+              findPlace={props.findPlace}
               onMove={move}
               onLast={(rowId, from) => {
                 const row = props.rows.find((one) => one.id === rowId);

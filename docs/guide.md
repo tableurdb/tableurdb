@@ -244,7 +244,9 @@ a count at the head of each column, of all its rows.
 
 Drag a kanban's card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden while it is empty included, or
-to the top or the bottom of its own.
+to the top or the bottom of its own. "Add a card" asks for a title: press
+Enter to add it and type the next one, or "Add and open" to fill in the rest.
+"Cover" shows a picture of the row's files on each card.
 
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them.
