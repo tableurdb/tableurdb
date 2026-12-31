@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -81,6 +82,12 @@ export function ListView(props: ViewProps) {
   };
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A line keeps its height with its row: by its place, the lines under one
+  // folded took the heights of those gone, and lay over one another.
+  const lineKey = useCallback(
+    (index: number) => lines[index]?.row.id ?? index,
+    [lines],
+  );
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -88,6 +95,7 @@ export function ListView(props: ViewProps) {
     count: lines.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LINE_ESTIMATE,
+    getItemKey: lineKey,
     overscan: 12,
   });
 

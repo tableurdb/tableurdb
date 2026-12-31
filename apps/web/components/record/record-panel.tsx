@@ -94,9 +94,7 @@ import { proposesOnly } from "./row-proposal-model";
 import { ProposeDialog, RowProposals } from "./row-proposals";
 import type { ReasonAnswer } from "../table/use-reason";
 import { printAlone } from "../../lib/print-alone";
-import { RowStatus, useSubmitRow } from "./row-status";
-import { canSubmitRow } from "./row-status-model";
-import { useTableCircuit } from "./use-table-circuit";
+import { RowStatus, useFirstSteps } from "./row-status";
 import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import { tableAddress } from "../../lib/table-address";
@@ -423,8 +421,7 @@ export function RecordPanel({
   const { t } = useLingui();
   const table = useTable();
   const copy = useCopy();
-  const review = useSubmitRow();
-  const circuit = useTableCircuit(table.table.id);
+  const review = useFirstSteps(row);
   // While the print dialog is open, the record is rendered under <body>
   // for the print style to show alone.
   const [printing, setPrinting] = useState(false);
@@ -659,12 +656,12 @@ export function RecordPanel({
                 {t`Propose a change…`}
               </DropdownMenuItem>
             ) : null}
-            {canSubmitRow(row, table.role, circuit.data) && review.label ? (
-              <DropdownMenuItem onSelect={() => review.submit(row)}>
+            {review.offered.map((step) => (
+              <DropdownMenuItem key={step.key} onSelect={step.take}>
                 <Send className="h-4 w-4" aria-hidden />
-                {review.label}
+                {step.label}
               </DropdownMenuItem>
-            ) : null}
+            ))}
             {onDelete ? (
               <>
                 <DropdownMenuSeparator />

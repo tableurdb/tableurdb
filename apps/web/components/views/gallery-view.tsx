@@ -5,6 +5,7 @@ import { useRowDrag, useRowPlaceDrop } from "../../lib/drag";
 import { formerPlace, type RowPlace } from "../../lib/row-place";
 import { attachmentList } from "../../lib/format";
 import { useKeptPlace } from "../../lib/kept-places";
+import { useNarrowScreen } from "../../lib/narrow-screen";
 import type { RowItem } from "../../lib/types";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
@@ -128,6 +129,7 @@ const NO_LEVELS: never[] = [];
 export function GalleryView(props: ViewProps) {
   const { t } = useLingui();
   const table = useTable();
+  const narrow = useNarrowScreen();
   const titleName = props.config.titleColumn;
   const title = useRowTitle(titleName);
   const titleFormat = useTitleFormat(titleName);
@@ -409,6 +411,7 @@ export function GalleryView(props: ViewProps) {
                         ) : null}
                         <div className="p-3">
                           <CardOpener
+                            twoLines={narrow}
                             name={title(row)}
                             onOpen={() => table.openRecord(row.id)}
                             // Clear of the handle at the card's corner.

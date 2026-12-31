@@ -7,7 +7,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   allowedTransitions,
-  canSubmitRow,
+  firstSteps,
   rowLets,
   statusSealed,
   statusShown,
@@ -90,27 +90,40 @@ describe("statusShown", () => {
   });
 });
 
-describe("canSubmitRow", () => {
+describe("firstSteps", () => {
+  const keys = (
+    status: string,
+    role: Parameters<typeof firstSteps>[1],
+    circuit: StatusCircuit | undefined = compliance,
+  ) =>
+    firstSteps({ tableurdb_status: status }, role, circuit).map(
+      (item) => item.key,
+    );
+
   it("offers an editor to submit a draft", () => {
-    expect(
-      canSubmitRow({ tableurdb_status: "draft" }, "editor", compliance),
-    ).toBe(true);
-    expect(
-      canSubmitRow({ tableurdb_status: "draft" }, "owner", compliance),
-    ).toBe(true);
+    expect(keys("draft", "editor")).toEqual(["submit"]);
+    expect(keys("draft", "owner")).toEqual(["submit"]);
   });
 
-  it("offers nothing past the draft, or to a reader", () => {
+  it("offers every step out of the first state, and not the first alone", () => {
+    const [submit] = compliance.transitions;
+    if (!submit) throw new Error("the circuit has no step");
+    const forked: StatusCircuit = {
+      ...compliance,
+      transitions: [
+        ...compliance.transitions,
+        { ...submit, id: "reject", key: "reject", toStateKey: "locked" },
+      ],
+    };
+    expect(keys("draft", "owner", forked)).toEqual(["submit", "reject"]);
+  });
+
+  it("offers nothing past the draft, to a reader, or before the circuit is read", () => {
+    expect(keys("submitted", "owner")).toEqual([]);
+    expect(keys("draft", "viewer")).toEqual([]);
     expect(
-      canSubmitRow({ tableurdb_status: "submitted" }, "owner", compliance),
-    ).toBe(false);
-    expect(
-      canSubmitRow({ tableurdb_status: "draft" }, "viewer", compliance),
-    ).toBe(false);
-    // Nor before the circuit says what its first step asks.
-    expect(
-      canSubmitRow({ tableurdb_status: "draft" }, "owner", undefined),
-    ).toBe(false);
+      firstSteps({ tableurdb_status: "draft" }, "owner", undefined),
+    ).toEqual([]);
   });
 });
 

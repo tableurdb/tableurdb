@@ -5,7 +5,7 @@
  * the row travels as its id under a type of its own.
  */
 import { isTextDropItem, useDrag, useDrop } from "@tableurdb/ui";
-import type { RefObject } from "react";
+import { type DragEvent, type RefObject, useState } from "react";
 import { dropPlace, type RowPlace } from "./row-place";
 
 const ROW_TYPE = "application/x-tableurdb-row";
@@ -30,8 +30,10 @@ export type DropPoint = {
   down: number;
   /** `down` is the top of the row carried, not the pointer. */
   byTop: boolean;
-  /** The row carried, and the list it was taken from, when its drag says one. */
-  carried?: { rowId: string; list: string } | undefined;
+  /** The row carried, and where it was taken from, when its drag says so. */
+  carried?: { rowId: string; list: string; index: number } | undefined;
+  /** A pointer carries it: from the keyboard, no point is chosen. */
+  pointed: boolean;
 };
 
 /**
@@ -50,7 +52,9 @@ const drag: {
         held: number | null;
       })
     | null;
-} = { row: null };
+  /** Whether a pointer carries it, and not the keyboard or a screen reader. */
+  pointed: boolean;
+} = { row: null, pointed: false };
 
 /** Where the pointer is over a target, or the top of the row it carries. */
 function pointOf(event: { x: number; y: number }): DropPoint {
@@ -59,8 +63,13 @@ function pointOf(event: { x: number; y: number }): DropPoint {
     down: event.y - (drag.row?.held ?? 0),
     byTop: typeof drag.row?.held === "number",
     carried: drag.row
-      ? { rowId: drag.row.rowId, list: drag.row.list }
+      ? {
+          rowId: drag.row.rowId,
+          list: drag.row.list,
+          index: drag.row.index,
+        }
       : undefined,
+    pointed: drag.pointed,
   };
 }
 
@@ -77,7 +86,7 @@ export function useRowDrag(
   enabled: boolean,
   from?: ListSlot,
 ) {
-  return useDrag({
+  const { dragProps, ...rest } = useDrag({
     isDisabled: !enabled,
     hasDragButton: true,
     getItems: () => [{ [ROW_TYPE]: rowId, "text/plain": label }],
@@ -91,8 +100,20 @@ export function useRowDrag(
     },
     onDragEnd: () => {
       drag.row = null;
+      drag.pointed = false;
     },
   });
+  return {
+    ...rest,
+    dragProps: {
+      ...dragProps,
+      // The browser's own drag, which only a pointer starts.
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        drag.pointed = true;
+        dragProps.onDragStart?.(event);
+      },
+    },
+  };
 }
 
 /**
@@ -138,8 +159,9 @@ export function useRowDrop(
 }
 
 /**
- * A row as a place to drop another: the row dropped takes its slot
- * (`dropPlace`). `side` says where it would land while one hovers it.
+ * A row as a place to drop another: the row dropped takes its slot, or from
+ * another list the side the pointer is on (`dropPlace`). `side` says where it
+ * would land while one hovers it.
  */
 export function useRowPlaceDrop(
   ref: RefObject<HTMLElement | null>,
@@ -148,32 +170,39 @@ export function useRowPlaceDrop(
   onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void,
   enabled: boolean,
 ) {
-  const placeFor = (from: ListSlot | null) =>
+  const [lower, setLower] = useState(false);
+  const isLower = (event: { y: number }) =>
+    drag.pointed && event.y > (ref.current?.offsetHeight ?? 0) / 2;
+  const placeFor = (from: ListSlot | null, under: boolean) =>
     dropPlace(
       from?.list === target.list ? from.index : undefined,
       target.index,
       target.rowId,
+      under,
     );
   const drop = useDrop({
     ref,
     isDisabled: !enabled,
     getDropOperation: (types) => (types.has(ROW_TYPE) ? "move" : "cancel"),
+    onDropEnter: (event) => setLower(isLower(event)),
+    onDropMove: (event) => setLower(isLower(event)),
     onDrop: (event) => {
       // Where the row came from is read now: the drag ends before its id
       // is read.
       const from = drag.row;
+      const under = isLower(event);
       for (const item of event.items) {
         if (!isTextDropItem(item) || !item.types.has(ROW_TYPE)) continue;
         void item.getText(ROW_TYPE).then((rowId) => {
           if (rowId === target.rowId) return;
           const known = from?.rowId === rowId ? from : null;
-          onPlace(rowId, placeFor(known), known?.index);
+          onPlace(rowId, placeFor(known, under), known?.index);
         });
       }
     },
   });
   const side: "before" | "after" | null = drop.isDropTarget
-    ? "after" in placeFor(drag.row)
+    ? "after" in placeFor(drag.row, lower)
       ? "after"
       : "before"
     : null;

@@ -283,13 +283,14 @@ export function cardColumns(
   columns: readonly CatalogColumn[],
   exclude: readonly string[],
 ) {
+  // What the view already says of the card, such as its stack, is not said on
+  // it again, though it was picked before: the picker offers it no more.
+  const told = columns.filter((column) => !exclude.includes(column.name));
   return config.cardFields
     ? config.cardFields
-        .map((name) => columns.find((column) => column.name === name))
+        .map((name) => told.find((column) => column.name === name))
         .filter((column): column is CatalogColumn => Boolean(column))
-    : columns
-        .filter((column) => !column.isPrimary && !exclude.includes(column.name))
-        .slice(0, 4);
+    : told.filter((column) => !column.isPrimary).slice(0, 4);
 }
 
 /** Pick which fields appear on kanban/gallery cards. */

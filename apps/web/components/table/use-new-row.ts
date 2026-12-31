@@ -82,6 +82,21 @@ export function useNewRow(input: {
     [fillFirst, addRow],
   );
 
+  /**
+   * As `addWith`, for a view that opens the row it adds: one at a time, so
+   * that a double click makes one card and not two.
+   */
+  const addOne = useCallback(
+    async (known: Record<string, unknown>): Promise<string | undefined> => {
+      let made: string | undefined;
+      await opening.run(async () => {
+        made = await addWith(known);
+      });
+      return made;
+    },
+    [addWith, opening],
+  );
+
   const stopFilling = useCallback(() => {
     setValues(null);
     setPlace(undefined);
@@ -95,6 +110,7 @@ export function useNewRow(input: {
     addFrom,
     addBeside,
     addWith,
+    addOne,
     stopFilling,
   };
 }

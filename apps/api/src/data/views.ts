@@ -31,6 +31,7 @@ import {
   type ViewType,
   viewAllowance,
   ownZone,
+  stackField,
 } from "@tableurdb/core";
 import { granted } from "../access/declaration.js";
 import type { Database, ViewRow } from "@tableurdb/db";
@@ -398,10 +399,21 @@ export async function createView(
   /** Fields the author's rules hide: a view they make says nothing of them. */
   hidden: ReadonlySet<string> = NO_FIELDS,
 ) {
-  const config = viewConfigForReader(
+  const asked = viewConfigForReader(
     normalizeViewConfig(input.config ?? {}, input.viewType),
     hidden,
   );
+  // A kanban keeps the field its columns are the values of from the start: by
+  // the first of the table alone, a field moved before it would change them,
+  // and a link to the view would not follow.
+  const stack =
+    input.viewType === "kanban" && asked.stackColumn === undefined
+      ? stackField(
+          asked,
+          drawnColumns(engine, (name) => !hidden.has(name)),
+        )
+      : undefined;
+  const config = stack ? { ...asked, stackColumn: stack.name } : asked;
   // A copy keeps what its filter says of a field deleted for good: it
   // shows no row until that is saved again.
   assertViewConfig(engine, config, new Set([REMOVED_FIELD]));
@@ -561,6 +573,9 @@ export function drawnColumns(
             ...column,
             id: own.id,
             controlPlane: own.physical?.controlPlane === true,
+            fieldType: own.fieldType,
+            config: own.config,
+            relation: own.relation ?? null,
             /** The zone it keeps for itself, if it does. */
             zone: ownZone(own.config.date),
           },

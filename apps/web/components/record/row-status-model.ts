@@ -43,26 +43,21 @@ export function allowedTransitions(
     .sort((a, b) => a.position - b.position);
 }
 
-/** Whether the row's panel offers to submit it, from its menu. */
-export function canSubmitRow(
+/**
+ * The steps a row's panel offers from its menu, all of those its reader may
+ * take: while the row is in its circuit's first state, whose band is not
+ * drawn.
+ */
+export function firstSteps(
   row: WithStatus,
   role: Grant | null,
   circuit: StatusCircuit | undefined,
-): boolean {
-  return (
-    circuit !== undefined &&
-    grants(role, "rows.transition") &&
-    row.tableurdb_status === initialState(circuit).key &&
-    submitTransition(circuit, role) !== undefined
-  );
-}
-
-/** The first transition an editor or owner may take from the initial state. */
-export function submitTransition(
-  circuit: StatusCircuit,
-  role: Grant | null,
-): StatusTransition | undefined {
-  return allowedTransitions(circuit, initialState(circuit).key, role)[0];
+): StatusTransition[] {
+  if (!circuit || !grants(role, "rows.transition")) return [];
+  const { key } = initialState(circuit);
+  return row.tableurdb_status === key
+    ? allowedTransitions(circuit, key, role)
+    : [];
 }
 
 /** Whether the row's status is a sealed state on its circuit. */

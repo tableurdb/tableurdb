@@ -332,3 +332,138 @@ test("a card added to the column without a value stays there, a default or not",
   await expect(card(nobody, "Dogwood")).toBeVisible();
   await expect(card(column("Open"), "Dogwood")).toHaveCount(0);
 });
+
+test("a card goes where it is dropped in another column, and a column folded stays so once its option is renamed", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Card Placer");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      ...["Ash", "Birch", "Cedar"].map((name) => ({
+        name,
+        status: "To do",
+        notes: "Dry",
+      })),
+      ...["Oak", "Pine", "Rowan"].map((name) => ({
+        name,
+        status: "In progress",
+      })),
+    ],
+  });
+  // Made by its name alone, as from the bar: it keeps the field of its
+  // columns all the same.
+  // The field of its columns, picked for its cards before, is not on them.
+  const { id: viewId } = await send<{ id: string }>(
+    page,
+    "catalog.createView",
+    { tableId, name: "Steps", viewType: "kanban" },
+  );
+  await send(page, "catalog.updateView", {
+    viewId,
+    patch: { cardFields: ["status", "notes"] },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column } = boardOf(page);
+  const cards = (name: string) =>
+    column(name)
+      .getByRole("button", { name: /^Move / })
+      .evaluateAll((handles) =>
+        handles.map((item) =>
+          (item.getAttribute("aria-label") ?? "").replace("Move ", ""),
+        ),
+      );
+  const boxOf = async (name: string) => {
+    const box = await page
+      .getByRole("group", { name, exact: true })
+      .boundingBox();
+    if (!box) throw new Error(`${name} is not drawn`);
+    return box;
+  };
+  const drop = async (name: string, x: number, y: number) => {
+    const start = await boxOf(name);
+    await page.mouse.move(start.x + 30, start.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 40, start.y + 20, { steps: 4 });
+    await page.mouse.move(x, y, { steps: 12 });
+    await page.mouse.up();
+  };
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+  const first = page.getByRole("group", { name: "Ash", exact: true });
+  await expect(first.getByText("Dry")).toBeVisible();
+  await expect(first.getByText("To do")).toHaveCount(0);
+
+  // Over the lower half of the last card: after it.
+  const rowan = await boxOf("Rowan");
+  await drop("Ash", rowan.x + 60, rowan.y + rowan.height - 6);
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Oak", "Pine", "Rowan", "Ash"]);
+  // In the empty room under them all: last.
+  const ash = await boxOf("Ash");
+  await drop("Birch", ash.x + 60, ash.y + ash.height + 40);
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Oak", "Pine", "Rowan", "Ash", "Birch"]);
+  // Between two cards: between them, not last.
+  const pine = await boxOf("Pine");
+  await drop("Cedar", pine.x + 60, pine.y - 4);
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Oak", "Cedar", "Pine", "Rowan", "Ash", "Birch"]);
+  // In its own column too, and it stays there.
+  const last = await boxOf("Birch");
+  await drop("Oak", last.x + 60, last.y + last.height + 40);
+  const placed = ["Cedar", "Pine", "Rowan", "Ash", "Birch", "Oak"];
+  await expect.poll(() => cards("In progress")).toEqual(placed);
+  await page.reload();
+  await expect.poll(() => cards("In progress")).toEqual(placed);
+
+  // From the keyboard, a card put in the column and beside no other is last.
+  await page.getByRole("button", { name: "Move Pine", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(column("To do")).toBeFocused({ timeout: 500 });
+  }).toPass();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cards("To do")).toEqual(["Pine"]);
+
+  // Pressed twice, one card is added.
+  let asked = 0;
+  page.on("request", (request) => {
+    asked += request.url().split("rows.insert").length - 1;
+  });
+  await column("Done").getByRole("button", { name: "Add a card" }).dblclick();
+  await expect(
+    page.getByRole("complementary", { name: "Row details" }),
+  ).toBeVisible();
+  expect(asked).toBe(1);
+  await page.keyboard.press("Escape");
+
+  // Folded, then its option renamed: the column is folded still.
+  await column("In progress")
+    .getByRole("button", { name: /^Collapse column/ })
+    .click();
+  const folded = (name: string) =>
+    page
+      .getByRole("main")
+      .getByRole("region", { name, exact: true })
+      .locator("button[aria-expanded=false]");
+  await expect(folded("In progress")).toBeVisible();
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "status",
+    config: {
+      options: ["To do", "Under way", "Done"].map((name) => ({
+        name,
+        color: "gray",
+      })),
+    },
+    optionRenames: [{ from: "In progress", to: "Under way" }],
+  });
+  await page.reload();
+  await expect(folded("Under way")).toBeVisible();
+});

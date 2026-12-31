@@ -11,9 +11,9 @@ import { grants, type RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
 import {
   allowedTransitions,
+  firstSteps,
   statusSealed,
   statusShown,
-  submitTransition,
 } from "./row-status-model";
 import { circuitWord } from "./circuit-labels";
 import { useTableCircuit } from "./use-table-circuit";
@@ -27,30 +27,30 @@ const STATUS_LABELS: Record<string, MessageDescriptor> = {
 };
 
 /**
- * Submits a draft row, from its panel's menu: the first step its reader may
- * take from the circuit's first state, with what that step asks (`dialogs`).
- * No `label` while the circuit is not read, or offers them none.
+ * The steps out of the circuit's first state, for the menu of a row's panel
+ * (`firstSteps`), with what each asks (`dialogs`). None while the circuit is
+ * not read.
  */
-export function useSubmitRow(): {
-  label: string | null;
-  submit: (row: RowItem) => void;
+export function useFirstSteps(row: RowItem | undefined): {
+  offered: Array<{ key: string; label: string; take: () => void }>;
   dialogs: ReactNode;
 } {
   const { t, i18n } = useLingui();
   const table = useTable();
   const circuit = useTableCircuit(table.table.id).data;
   const steps = useTakeStep();
-  const step = circuit && submitTransition(circuit, table.role);
   return {
-    label: !step
-      ? null
-      : // In a menu, "Submit" alone says too little.
+    offered: firstSteps(row ?? {}, table.role, circuit).map((step) => ({
+      key: step.key,
+      // In a menu, "Submit" alone says too little.
+      label:
         step.key === "submit"
-        ? t`Submit the row for review`
-        : circuitWord(i18n, "transition", step),
-    submit: (row) => {
-      if (step) steps.take(row, circuit, step);
-    },
+          ? t`Submit the row for review`
+          : circuitWord(i18n, "transition", step),
+      take: () => {
+        if (row && circuit) steps.take(row, circuit, step);
+      },
+    })),
     dialogs: steps.dialogs,
   };
 }

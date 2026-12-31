@@ -12,6 +12,7 @@ import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
+import { rowStateWord } from "../fields/use-row-states";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import { keepsHistory } from "./field-notes";
@@ -41,6 +42,8 @@ const ACTION_LABELS: Record<string, MessageDescriptor> = {
   restored: msg`found the sealed values back`,
   resealed: msg`renewed the seal after an update, the values unchanged`,
   remapped: msg`moved the row to another state when the table's circuit changed`,
+  // On a client's row, whose trail keeps the step and not its two states.
+  transition: msg`moved the row to another state`,
 };
 
 const MOVED = msg`moved the row`;
@@ -62,7 +65,7 @@ export function RowHistory({
   /** Told once the list is drawn: the panel then shows it whole. */
   onRead: () => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const api = useTRPC();
   const queryClient = useQueryClient();
   const errorText = useErrorText();
@@ -224,6 +227,17 @@ export function RowHistory({
           changed.length === 0 &&
           JSON.stringify(before.tableurdb_position ?? null) !==
             JSON.stringify(after.tableurdb_position ?? null);
+        // From a state to another, by the words the row's status has.
+        const [left, taken] = [before, after].map(
+          ({ tableurdb_status: state }) =>
+            typeof state === "string"
+              ? rowStateWord(table.states, state, i18n)
+              : undefined,
+        );
+        const step =
+          event.action === "transition" && left && taken
+            ? t`moved the row from ${{ from: left }} to ${{ to: taken }}`
+            : null;
         const eventId =
           "id" in event && typeof event.id === "string" ? event.id : null;
         const rowPuttable =
@@ -246,11 +260,12 @@ export function RowHistory({
                     ? t`${event.displayName ?? "TableurDB"}, acting as ${event.actingName}`
                     : (event.displayName ?? "TableurDB")}
                 </span>{" "}
-                {t(
-                  moved
-                    ? MOVED
-                    : (ACTION_LABELS[event.action] ?? raw(event.action)),
-                )}{" "}
+                {step ??
+                  t(
+                    moved
+                      ? MOVED
+                      : (ACTION_LABELS[event.action] ?? raw(event.action)),
+                  )}{" "}
                 <span className="text-muted-foreground">
                   {formatInstant(event.occurredAt, locale)}
                   {event.source === "revert"

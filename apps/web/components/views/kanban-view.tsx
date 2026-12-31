@@ -4,9 +4,15 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
+import {
+  type DropPoint,
+  useRowDrag,
+  useRowDrop,
+  useRowPlaceDrop,
+} from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
-import { formerPlace, type RowPlace } from "../../lib/row-place";
+import { useNarrowScreen } from "../../lib/narrow-screen";
+import { formerPlace, placeAmong, type RowPlace } from "../../lib/row-place";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { groupLevels, groupValuesOf } from "../grid/group-layout";
@@ -58,6 +64,7 @@ function Card({
   index,
   fields,
   draggable,
+  narrow,
   titleColumn,
   tint,
   onPlace,
@@ -68,6 +75,8 @@ function Card({
   index: number;
   fields: readonly CatalogColumn[];
   draggable: boolean;
+  /** On a phone, whose columns are narrow: a name takes two lines. */
+  narrow: boolean;
   titleColumn?: string;
   tint?: string;
   /** A card dropped on this one: where it goes, and where it was. */
@@ -121,6 +130,7 @@ function Card({
         )}
       >
         <CardOpener
+          twoLines={narrow}
           name={name}
           onOpen={() => table.openRecord(row.id)}
           className={titleFormat(row)}
@@ -195,11 +205,17 @@ function Stack({
   ) => void;
 }) {
   const { t } = useLingui();
+  const narrow = useNarrowScreen();
   const ref = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const { dropProps, isDropTarget } = useRowDrop(ref, (rowId) =>
-    onMove(rowId, id),
-  );
+  const { dropProps, isDropTarget } = useRowDrop(ref, (rowId, _from, at) => {
+    const from = at.carried?.rowId === rowId ? at.carried : undefined;
+    const own = from?.list === id;
+    const place =
+      onPlace && canEdit ? placeIn(at, own ? from.index : undefined) : null;
+    if (place) onPlace?.(rowId, id, place, from?.index);
+    else if (!own) onMove(rowId, id);
+  });
   // Every card of the stack has its place, read as it comes into view, and
   // is measured once drawn: its height follows its fields.
   // TanStack Virtual hands back a mutable instance, so the React Compiler
@@ -214,6 +230,28 @@ function Stack({
     getItemKey: (index) => rowAt(start + index)?.id ?? `waiting-${index}`,
   });
   const cards = virtualizer.getVirtualItems();
+  /**
+   * Where a card dropped on the stack and on none of its cards goes: between
+   * the two the pointer is between, or last. From the keyboard, last.
+   */
+  function placeIn(at: DropPoint, from: number | undefined): RowPlace | null {
+    const top = ref.current?.getBoundingClientRect().top ?? 0;
+    const drawn = [
+      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-index]") ?? []),
+    ].flatMap((card) => {
+      const index = start + Number(card.dataset.index);
+      const row = rowAt(index);
+      const box = card.getBoundingClientRect();
+      return row
+        ? [{ id: row.id, index, middle: box.top + box.height / 2 - top }]
+        : [];
+    });
+    const last = rowAt(start + count - 1);
+    if (!at.pointed) {
+      return last && start + count - 1 !== from ? { after: last.id } : null;
+    }
+    return placeAmong(drawn, at.down, from);
+  }
   const first = start + (cards[0]?.index ?? 0);
   const last = start + (cards.at(-1)?.index ?? 0);
   const drawn = cards.length;
@@ -267,6 +305,7 @@ function Stack({
                     titleColumn={titleColumn}
                     tint={tintOf?.(row)}
                     draggable={canEdit && movable(row)}
+                    narrow={narrow}
                   />
                 ) : (
                   <div
@@ -342,7 +381,18 @@ export function KanbanView(props: ViewProps) {
     const next = new Set(folded);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    props.onPatch({ collapsedStacks: next.size > 0 ? [...next] : null });
+    foldTo([...next]);
+  }
+  /**
+   * The columns folded, kept with the field they are the values of: an option
+   * renamed is then renamed here, and another field first in the view does
+   * not take them for its own.
+   */
+  function foldTo(stacks: readonly string[]) {
+    props.onPatch({
+      collapsedStacks: stacks.length > 0 ? [...stacks] : null,
+      ...(stack ? { stackColumn: stack.name } : {}),
+    });
   }
   if (!stack) {
     // A list is there, kept in TableurDB beside a client's rows: it
@@ -405,9 +455,7 @@ export function KanbanView(props: ViewProps) {
   const allFolded =
     visible.length > 0 && visible.every((item) => folded.has(item.id));
   function setAllFolded(fold: boolean) {
-    props.onPatch({
-      collapsedStacks: fold ? visible.map((item) => item.id) : null,
-    });
+    foldTo(fold ? visible.map((item) => item.id) : []);
   }
   /** Takes the step from a row's state to `target`, or says there is none. */
   function stepTo(row: RowItem, target: string) {
