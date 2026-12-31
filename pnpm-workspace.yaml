@@ -53,7 +53,10 @@ minimumReleaseAge: 10080
 #   asked by the MCP transport, which converts /mcp's requests with it;
 # - hono 4 before 4.13.26 (GHSA-fchq-xxfc-3c5m), asked by the same transport:
 #   its adapters for AWS Lambda only, which nothing here loads;
-# - ws 8 to 8.22 (GHSA-37g9-w4hg-h9qr), asked by @fastify/websocket;
+# - ws 8 to 8.23.1 (GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234,
+#   GHSA-w7p6-25gg-jppr), asked by @fastify/websocket;
+# - js-yaml 4 to 4.3.2 (GHSA-2xrw-5p2q-h55j), asked by the job queue through
+#   cosmiconfig, for a configuration file it is not given;
 # - qs before 6.16.1 (GHSA-q8mj-m7cp-5q26, GHSA-x5fp-wj9c-mxmx,
 #   GHSA-4mjr-xmp4-gh2g, GHSA-6pq8-jhm2-2vcw), asked by the mutation
 #   tests' runner through typed-rest-client, for a reporter not used;
@@ -81,7 +84,8 @@ overrides:
   "exceljs>unzipper": "0.12.5"
   "@hono/node-server@>=2.0.0 <2.1.6": "2.1.6"
   "hono@>=4.0.0 <4.13.26": "4.13.27"
-  "ws@>=8.0.0 <8.23.0": "8.23.0"
+  "ws@>=8.0.0 <8.23.2": "8.23.4"
+  "js-yaml@>=4.0.0 <4.3.3": "4.3.3"
   "qs@<6.16.1": "6.16.2"
   "cross-spawn@>=7.0.0 <7.1.2": "7.1.2"
   "semver@>=6.0.0 <6.3.2": "6.3.2"
