@@ -7659,6 +7659,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder, Ansichten und Dashboards warten dort
 #: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/values-editor.tsx
+#: components/views/view-common.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Gelöschtes Feld"

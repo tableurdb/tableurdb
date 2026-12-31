@@ -7659,6 +7659,7 @@ msgstr "Las bases, las tablas, los campos, las vistas y los paneles eliminados e
 #: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/values-editor.tsx
+#: components/views/view-common.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Campo eliminado"

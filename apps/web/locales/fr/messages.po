@@ -7659,6 +7659,7 @@ msgstr "Les bases, tables, champs, vues et tableaux de bord supprimés y attende
 #: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/values-editor.tsx
+#: components/views/view-common.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Champ supprimé"
