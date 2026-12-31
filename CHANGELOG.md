@@ -319,6 +319,16 @@ first.
   written wrongly is told how it is written. Line breaks of a form's descriptions show on
   its public link.
 
+### Security
+
+- The image carries ws 8.23.4, through which pages hear what changes
+  (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr): a message sent in many pieces no longer has
+  the server keep more memory than the limit on its length says. The second advisory is of
+  compressed messages, which TableurDB does not take.
+- The image carries js-yaml 4.3.3 (GHSA-2xrw-5p2q-h55j), which the job queue brings for a
+  configuration file it is not given: nothing anyone sends reached it. Image scanners named
+  both.
+
 ## 0.42.0 - 2026-12-30
 
 **Nothing to do to upgrade from 0.41.0.** Migrations 0031 to 0034, quick: the last one
