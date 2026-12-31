@@ -2941,8 +2941,19 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox", { name: "Stage" })).toHaveCount(0);
     await expect(cell("stage")).toHaveText("Review");
-    // A person is searched for the same way.
+    // A person is searched for the same way, and the only one of a base too:
+    // what is typed leaves the list as it was.
     await cell("keeper").click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("first");
+    await expect(
+      page.getByRole("option", { name: "First Letters" }),
+    ).toHaveAttribute("data-focused", "true");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Keeper" })).toHaveCount(0);
+    await expect(cell("keeper")).toContainText("First Letters");
+    await page.keyboard.press("Delete");
+    await expect(cell("keeper")).toHaveText("");
     await page.keyboard.type("f");
     await expect(
       page.getByRole("textbox", { name: "Search a person" }),

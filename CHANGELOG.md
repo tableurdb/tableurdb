@@ -57,6 +57,9 @@ first.
   show it: a list moved before another in the table no longer changes its columns, its link
   follows, and a column folded stays so when its option is renamed. Until then a kanban
   whose "Columns by" had not been chosen kept none.
+- **Enter picks the first match of a list that is searched,** though what is typed leaves the
+  list as it was: the only person of a base, or options that all match, had to be reached
+  with an arrow first.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The
   lines of a list no longer lie over one another once a row is folded. A field chosen for
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
