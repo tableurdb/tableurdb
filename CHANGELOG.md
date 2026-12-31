@@ -15,6 +15,14 @@ first.
   field, unless the setting was sent by the API. A calendar's address names its events
   the same way.
 
+### Changed
+
+- **Answers to public forms have a limit of their own:** 60 a minute from one address,
+  where they counted with what a link shows, 240. A program that fills a form writes
+  fewer rows before it is stopped, and a class may still answer together. Set it in
+  Administration, "Limits and usage", "Answers to public forms": raise it when more
+  people than that answer at once behind one address.
+
 ## 0.43.0 - 2026-12-31
 
 **Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change

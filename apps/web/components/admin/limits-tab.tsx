@@ -58,6 +58,7 @@ function useLimitNames(): Record<LimitId, string> {
     "rate.oauth": t`An application's tokens`,
     "rate.sign_on": t`Single sign-on`,
     "rate.share": t`Public links, forms and feeds`,
+    "rate.form_answer": t`Answers to public forms`,
     "rate.api": t`REST API, MCP and SCIM`,
     "rate.upload": t`Files sent`,
     "rate.form_upload": t`Files sent to public forms`,

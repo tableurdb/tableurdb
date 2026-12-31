@@ -4752,6 +4752,10 @@ msgstr "Answers a form may be told to stop at"
 msgid "Answers its links take at most"
 msgstr "Answers its links take at most"
 
+#: components/admin/limits-tab.tsx
+msgid "Answers to public forms"
+msgstr "Answers to public forms"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Any address"

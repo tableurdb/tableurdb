@@ -36,6 +36,7 @@ export const FAMILY_OF = {
   "rate.oauth": "rate",
   "rate.sign_on": "rate",
   "rate.share": "rate",
+  "rate.form_answer": "rate",
   "rate.api": "rate",
   "rate.upload": "rate",
   "rate.form_upload": "rate",

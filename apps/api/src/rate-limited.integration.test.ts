@@ -93,6 +93,16 @@ describe("a request past its address's rate", () => {
       },
     ],
     [
+      "an answer to a public form",
+      "formAnswer",
+      {
+        method: "POST",
+        url: "/trpc/share.submit",
+        headers: json,
+        payload: "{}",
+      },
+    ],
+    [
       "a file sent to a table",
       "upload",
       { method: "POST", url: "/api/attachments?tableId=none" },

@@ -306,6 +306,7 @@ describe("the catalogue of limits", () => {
       "rate.api": 600,
       "rate.app": 3_000,
       "rate.auth": 20,
+      "rate.form_answer": 60,
       "rate.form_upload": 30,
       "rate.oauth": 120,
       "rate.report": 30,
@@ -389,7 +390,7 @@ describe("the limits an administrator sets", () => {
       "storage.account_mib",
       "storage.base_mib",
     ]);
-    expect(SETTABLE_LIMITS).toHaveLength(19);
+    expect(SETTABLE_LIMITS).toHaveLength(20);
     for (const id of SETTABLE_LIMITS) {
       const [floor, top] = LIMITS[id].bounds;
       expect(floor <= LIMITS[id].value && LIMITS[id].value <= top, id).toBe(
