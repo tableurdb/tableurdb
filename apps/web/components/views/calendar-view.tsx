@@ -1,5 +1,5 @@
 import { canDateBy, endField, ownValue, startField } from "@tableurdb/core";
-import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
+import { Button, cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { type PointerEvent, useRef, useState } from "react";
@@ -15,6 +15,8 @@ import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets, fieldTakesChanges } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
+  cardColumns,
+  CardFieldsPicker,
   ColumnPicker,
   TitlePicker,
   useRowTitle,
@@ -37,6 +39,7 @@ import {
   usePageDrag,
   usePressedTwice,
 } from "./page-drag";
+import { RowSays } from "./row-says";
 import { StretchEdge, useStretch } from "./stretch-edge";
 import {
   dayHours,
@@ -47,6 +50,7 @@ import {
   instantAt,
   landsAt,
   pressedMinute,
+  whenSaid,
   WHOLE_DAY,
 } from "./calendar-hours";
 import {
@@ -224,6 +228,7 @@ function Event({
   part,
   joined,
   lines,
+  says,
 }: {
   row: RowItem;
   label: string;
@@ -239,6 +244,8 @@ function Event({
   joined?: boolean;
   /** Drawn along the hours, with room for as many lines. */
   lines?: number;
+  /** What it tells where it is pointed at. */
+  says: React.ReactNode;
 }) {
   const table = useTable();
   // By mouse or touch; from the keyboard, the date is edited in the record.
@@ -249,22 +256,24 @@ function Event({
     byTopOf: lines === undefined ? undefined : ref,
   });
   return (
-    <EventChip
-      ref={ref}
-      {...dragProps}
-      label={label}
-      time={time}
-      part={part}
-      joined={joined}
-      lines={lines}
-      tint={tint}
-      format={format}
-      style={isDragging ? { opacity: 0.5 } : undefined}
-      onClick={(event) => {
-        event.stopPropagation();
-        table.openRecord(row.id);
-      }}
-    />
+    <Tooltip content={says}>
+      <EventChip
+        ref={ref}
+        {...dragProps}
+        label={label}
+        time={time}
+        part={part}
+        joined={joined}
+        lines={lines}
+        tint={tint}
+        format={format}
+        style={isDragging ? { opacity: 0.5 } : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          table.openRecord(row.id);
+        }}
+      />
+    </Tooltip>
   );
 }
 
@@ -287,6 +296,7 @@ function ChosenRows(props: {
   titleFormat: (row: RowItem) => string;
   movable: (row: RowItem) => boolean;
   tintOf: ((row: RowItem) => string | undefined) | undefined;
+  says: (row: RowItem) => React.ReactNode;
   onCreate: (() => void) | undefined;
 }) {
   const { t } = useLingui();
@@ -308,6 +318,7 @@ function ChosenRows(props: {
                 format={props.titleFormat(row)}
                 day={props.day}
                 part={props.partOf(row, props.day)}
+                says={props.says(row)}
               />
             </li>
           ))}
@@ -757,6 +768,17 @@ export function CalendarView(
     tabStop: day === tabStop,
     onStep: (by: number) => stepDay(index, by),
   });
+  // Its name and its dates are said already.
+  const unsaid = [start.name, end?.name ?? "", titleColumn ?? ""];
+  const told = cardColumns(props.config, props.columns, unsaid);
+  const says = (row: RowItem) => (
+    <RowSays
+      row={row}
+      name={title(row)}
+      when={whenSaid(row, startDay, endDay, intl)}
+      columns={told}
+    />
+  );
   /** A row's event on a day, wherever that day draws it. */
   const eventOf = (row: RowItem, day: string) => ({
     row,
@@ -767,6 +789,7 @@ export function CalendarView(
     format: titleFormat(row),
     day,
     part: partOf(row, day),
+    says: says(row),
   });
   /** The edge a row is stretched by, on the last of the days it is drawn. */
   const edgeOf = (row: RowItem, day: string, along: "days" | "hours") => {
@@ -835,6 +858,13 @@ export function CalendarView(
             value={titleColumn}
             columns={props.columns}
             onPatch={props.onPatch}
+          />
+          <CardFieldsPicker
+            columns={props.columns}
+            exclude={unsaid}
+            value={props.config.cardFields}
+            onChange={(next) => props.onPatch({ cardFields: next })}
+            pointedAt
           />
         </ViewChoices>
         {props.total > props.rows.length ? (
@@ -1051,6 +1081,7 @@ export function CalendarView(
                 titleFormat={titleFormat}
                 movable={movable}
                 tintOf={props.tintOf}
+                says={says}
                 onCreate={createOn(tabStop)}
               />
             ) : null}

@@ -10,8 +10,9 @@ import {
   landsAt,
   openingHours,
   pressedMinute,
+  whenSaid,
 } from "./calendar-hours";
-import { minuteOf, rowsByDay } from "./view-days";
+import { minuteOf, rowsByDay, type DayField } from "./view-days";
 
 // Fields that keep a zone, so that the tests read alike on every machine.
 const zone = "Europe/Paris";
@@ -365,5 +366,63 @@ describe("openingHours", () => {
     expect(openingHours([10 * 60])).toBe(down(7, 30));
     expect(openingHours([5 * 60, 9 * 60])).toBe(down(4, 30));
     expect(openingHours([10])).toBe(0);
+  });
+});
+
+describe("when a row is, in full", () => {
+  const kept = { withTime: true, zone: "Europe/Paris" };
+  const start = { ...kept, name: "start" };
+  const end = { ...kept, name: "due" };
+  // The spaces a language puts around a dash or an hour are its own.
+  const said = (
+    row: Record<string, unknown>,
+    from: DayField = start,
+    to: DayField | undefined = end,
+  ) =>
+    whenSaid(row, from, to, "en-GB").replaceAll(/[\u2009\u202f\u00a0]/g, " ");
+
+  it("is its hours, on its day or from one day to another", () => {
+    const starts = "2026-07-01T07:00:00Z";
+    expect(said({ start: starts, due: "2026-07-01T09:00:00Z" })).toBe(
+      "1 Jul 2026, 09:00–11:00",
+    );
+    expect(said({ start: starts, due: null })).toBe("1 Jul 2026, 09:00");
+    expect(said({ start: starts, due: "2026-07-03T16:00:00Z" })).toBe(
+      "1 Jul 2026, 09:00 – 3 Jul 2026, 18:00",
+    );
+  });
+
+  it("is its days where its dates keep no time", () => {
+    const from = { name: "start", withTime: false };
+    const to = { name: "due", withTime: false };
+    const row = { start: "2026-07-01", due: "2026-07-03" };
+    expect(said(row, from, to)).toBe("1 – 3 Jul 2026");
+    expect(said({ start: "2026-07-01" }, from, to)).toBe("1 Jul 2026");
+    // An hour, then a day without one.
+    expect(
+      said({ start: "2026-07-01T07:00:00Z", due: "2026-07-03" }, start, to),
+    ).toBe("1 – 3 Jul 2026");
+  });
+
+  // PostgreSQL keeps such an end: a price that still holds.
+  it("is the date there is where the other is no day", () => {
+    const from = { name: "start", withTime: false };
+    const to = { name: "due", withTime: false };
+    const starts = "2026-07-01T07:00:00Z";
+    expect(said({ start: "2026-07-01", due: "infinity" }, from, to)).toBe(
+      "1 Jul 2026",
+    );
+    expect(said({ start: starts, due: "infinity" })).toMatch(/^1 Jul 2026/);
+    expect(said({ start: starts, due: "infinity" }, start, to)).toMatch(
+      /^1 Jul 2026/,
+    );
+    expect(said({ start: "-infinity", due: "2026-07-03" }, from, to)).toBe(
+      "3 Jul 2026",
+    );
+    expect(said({ start: "-infinity", due: "infinity" }, from, to)).toBe("");
+  });
+
+  it("is nothing without a start", () => {
+    expect(said({ due: "2026-07-03T16:00:00Z" })).toBe("");
   });
 });

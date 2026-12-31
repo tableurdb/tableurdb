@@ -28,9 +28,11 @@ import { useRegroup } from "../grid/use-regroup";
 import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import type { HeldValue } from "../table/row-writes";
+import { whenSaid } from "./calendar-hours";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable, type CellValue } from "../table/table-context";
 import { OPEN_LINE, useOpenRowInView } from "./open-row";
+import { RowSays } from "./row-says";
 import { type AxisPart, axisParts, weekendsOf } from "./timeline-axis";
 import {
   barHoldsName,
@@ -77,6 +79,8 @@ import {
   type DayField,
 } from "./view-days";
 import {
+  cardColumns,
+  CardFieldsPicker,
   ColumnPicker,
   TitlePicker,
   useRowTitle,
@@ -261,6 +265,13 @@ export function TimelineView(
             columns={props.columns}
             onPatch={props.onPatch}
           />
+          <CardFieldsPicker
+            columns={props.columns}
+            exclude={toldByBar(props.config, [startColumn, endColumn])}
+            value={props.config.cardFields}
+            onChange={(next) => props.onPatch({ cardFields: next })}
+            pointedAt
+          />
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             {t`Scale`}
             <Select
@@ -329,6 +340,19 @@ export function TimelineView(
   );
 }
 
+/** The fields a bar tells by its name, its place or its group's header. */
+function toldByBar(
+  config: ViewProps["config"],
+  dates: readonly (CatalogColumn | undefined)[],
+): string[] {
+  const groups = (config.groupBy ?? []).map(({ column }) => column);
+  return [
+    ...dates.flatMap((column) => (column ? [column.name] : [])),
+    ...(config.titleColumn ? [config.titleColumn] : []),
+    ...groups,
+  ];
+}
+
 /** What a row holds to be in the group it was carried to. */
 type Joins = (row: RowItem) => Record<string, HeldValue> | null;
 
@@ -359,6 +383,11 @@ function TimelineLines(
   const titleColumn = props.config.titleColumn;
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
+  const told = cardColumns(
+    props.config,
+    props.columns,
+    toldByBar(props.config, [startColumn, endColumn]),
+  );
   // The column of names beside the axis (its own pane: bars never sit under it).
   const narrow = useNarrowScreen();
   const names = namesWidth(narrow);
@@ -806,6 +835,15 @@ function TimelineLines(
                     max={max}
                     perDay={perDay}
                     tint={props.tintOf?.(row)}
+                    intl={intl}
+                    says={(when) => (
+                      <RowSays
+                        row={row}
+                        name={title(row)}
+                        when={when}
+                        columns={told}
+                      />
+                    )}
                     onOpen={() => table.openRecord(row.id)}
                     drag={dragOf(row)}
                     line={line.index}
@@ -976,6 +1014,10 @@ function Bar(props: {
   max: number;
   perDay: number;
   tint: string | undefined;
+  /** The language its dates are said in. */
+  intl: string;
+  /** What it tells where it is pointed at, after its days or its hours. */
+  says: (when: string) => React.ReactNode;
   onOpen: () => void;
   /** The fields a drag writes; unset when the bar cannot move. */
   drag: { start: BarField; end: BarField | undefined } | undefined;
@@ -1084,8 +1126,10 @@ function Bar(props: {
   // drags it; a finger scrolls the timeline, and the row's panel edits
   // its dates from the keyboard.
   return (
-    // Its days: where a pointer rests, and read after its name.
-    <Tooltip content={range()}>
+    // Its days first: where a pointer rests, and read after its name.
+    <Tooltip
+      content={props.says(whenSaid(shown, props.start, props.end, props.intl))}
+    >
       <button
         type="button"
         aria-label={fullName}

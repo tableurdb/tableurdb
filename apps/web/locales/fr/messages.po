@@ -1350,6 +1350,7 @@ msgstr "{field} : « {date} » doit avoir une année à quatre chiffres. Rien
 #: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
+#: components/views/row-says.tsx
 msgid "{field}: {value}"
 msgstr "{field} : {value}"
 
@@ -7834,6 +7835,10 @@ msgstr "Destination de {name}"
 msgid "Destination URLs"
 msgstr "URL de destination"
 
+#: components/views/view-common.tsx
+msgid "Details"
+msgstr "Détails"
+
 #: components/shell/base-diagram.tsx
 msgid "Diagram"
 msgstr "Schéma"
@@ -13383,6 +13388,7 @@ msgstr "Import de nuit"
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "No"
 msgstr "Non"
 
@@ -23227,6 +23233,10 @@ msgstr "jetons, REST"
 msgid "Told by the file's first bytes, so renaming it does not help. Nothing ticked: every kind is taken."
 msgstr "Reconnus aux premiers octets du fichier : le renommer n’y change rien. Rien de coché : tous les genres sont acceptés."
 
+#: components/views/view-common.tsx
+msgid "Told of a row that is pointed at"
+msgstr "Affichés quand on pointe une ligne"
+
 #: components/table/filter-builder.tsx
 msgid "tomorrow"
 msgstr "demain"
@@ -24954,6 +24964,7 @@ msgstr "Jaune"
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
+#: components/views/row-says.tsx
 msgid "Yes"
 msgstr "Oui"
 

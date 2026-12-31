@@ -60,6 +60,44 @@ export function endInstant(
 }
 
 /**
+ * When a row is, in full: the day or days it covers and, where its dates keep
+ * a time, its hours.
+ */
+export function whenSaid(
+  row: DatedRow,
+  start: DayField,
+  end: DayField | undefined,
+  intl: string,
+): string {
+  const value = row[start.name];
+  const days = daysOf(row, start, end);
+  if (!days || typeof value !== "string") return "";
+  const ends = endInstant(row, start, end);
+  if (start.withTime && (ends !== undefined || days.from === days.to)) {
+    const at = new Intl.DateTimeFormat(intl, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: start.zone,
+    });
+    return fromTo(at, new Date(value), new Date(ends ?? value));
+  }
+  const day = new Intl.DateTimeFormat(intl, { dateStyle: "medium" });
+  return fromTo(day, dayDate(days.from), dayDate(days.to));
+}
+
+/**
+ * From one date to another, or the one there is: a database may keep an
+ * "infinity", which is no day and which no range can be written with.
+ */
+function fromTo(format: Intl.DateTimeFormat, from: Date, to: Date): string {
+  const [first, last] = [from, to].filter(
+    (date) => !Number.isNaN(date.getTime()),
+  );
+  if (!first) return "";
+  return last ? format.formatRange(first, last) : format.format(first);
+}
+
+/**
  * A row's end as the hours place it: by the clock of its start, the one they
  * run by, even where the end's own cell shows another zone's.
  */
