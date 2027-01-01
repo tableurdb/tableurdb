@@ -5457,7 +5457,24 @@ describe("conformance of formulas across engines", () => {
         catalog.table.columns.find((column) => column.name === name)?.physical
           ?.name ?? name;
       const trace: unknown[] = [];
-      // A step asks its fields filled, read from the client's row.
+      // A step asks its fields filled, read from the client's row; who may
+      // not read one is not told which it waits for.
+      const told = (names: () => boolean) =>
+        transitionExternalRow(db, {
+          userId: actorId,
+          role: "owner",
+          table,
+          rowId: "2",
+          transitionKey: "send",
+          names,
+          source: "web",
+          depth: 0,
+        }).then(
+          () => "ok",
+          (error: unknown) => (error as AppError).detail,
+        );
+      expect(await told(() => false), engine).toBeUndefined();
+      expect(await told(() => true), engine).toMatch(/\S/);
       trace.push(await take("2", "send"), await take("1", "send"));
       const read = (
         await readPage(

@@ -406,6 +406,93 @@ describe("the steps of a table's circuit", () => {
     expect(await statusOf(tableId, row)).toBe("submitted");
   });
 
+  it("names no field hidden from whoever takes the step", async () => {
+    const manager = owner.call().catalog;
+    const own = (await manager.createBase({ name: "Fields unseen" })).id;
+    const tableId = (
+      await manager.createTable({
+        baseId: own,
+        name: "Costs",
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          { name: "note", label: "Note", fieldType: "text" },
+        ],
+      })
+    ).id;
+    // A rule narrows a role held on the table itself.
+    await joinBase(db, { baseId: own, userId: ids.editor, role: "editor" });
+    await manager.splitBaseRole({ baseId: own, userId: ids.editor });
+    const keeps = (
+      ref: "hide" | "write",
+      refRows: { column: string; op: "is"; value: string } | null = null,
+    ) =>
+      owner.call().catalog.setTableAcl({
+        tableId,
+        userId: ids.editor,
+        rowFilter: null,
+        columns: [
+          {
+            column: "ref",
+            access: ref,
+            ...(refRows && {
+              rows: { conjunction: "and" as const, conditions: [refRows] },
+            }),
+          },
+          { column: "note", access: "write" },
+        ],
+      });
+    await ask(tableId, "submit", { requireFields: ["ref", "note"] });
+    const row = await addRow(tableId, null);
+    const refusal = async () => {
+      const refused = editor
+        .call()
+        .rows.transition({ tableId, rowId: row, transitionKey: "submit" });
+      const error: unknown = await refused.then(
+        () => undefined,
+        (caught: unknown) => (caught as Error).cause,
+      );
+      return error;
+    };
+    await keeps("hide");
+    // One they see is named before one they do not.
+    expect(await refusal()).toMatchObject({
+      code: "value_required",
+      detail: "Note",
+    });
+    await owner.call().rows.updateMany({
+      tableId,
+      updates: [{ rowId: row, values: { note: "Seen" } }],
+    });
+    const unsaid = { code: "value_required", detail: undefined };
+    expect(await refusal()).toMatchObject(unsaid);
+    await expect(
+      editor
+        .call()
+        .rows.setStatus({ tableId, rowId: row, status: "submitted" }),
+    ).rejects.toMatchObject({ cause: unsaid });
+    // Seen on some rows, it is not said to be empty on one that may hide it.
+    await keeps("write", { column: "note", op: "is", value: "Other" });
+    expect(await refusal()).toMatchObject(unsaid);
+
+    await keeps("hide");
+    const told = await editor.call().catalog.getCircuit({ tableId });
+    const submit = told.transitions.find(({ key }) => key === "submit");
+    expect(submit?.requireFields).toEqual(["note"]);
+    const whole = await owner.call().catalog.getCircuit({ tableId });
+    expect(
+      whole.transitions.find(({ key }) => key === "submit")?.requireFields,
+    ).toEqual(["ref", "note"]);
+
+    // A new row that needs it is refused in the same words.
+    await owner
+      .call()
+      .catalog.updateColumn({ tableId, name: "ref", required: true });
+    const added = editor
+      .call()
+      .rows.insert({ tableId, values: { note: "New" } });
+    await expect(added).rejects.toMatchObject({ cause: unsaid });
+  });
+
   it("waits for no field in the trash until it is put back, whatever is saved meanwhile", async () => {
     const tableId = await newTable("Fields that went");
     await ask(tableId, "submit", { requireFields: ["ref"] });
