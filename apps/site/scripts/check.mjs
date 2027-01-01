@@ -58,10 +58,10 @@ function fileOfTree(url) {
  */
 function releaseOfSite(url) {
   if (url.origin !== "https://github.com") return false;
-  const [, number] =
-    /^\/tableurdb\/tableurdb\/releases\/tag\/v([^/]+)$/.exec(url.pathname) ??
-    [];
-  return number !== undefined && pages.has(`/releases/${number}/`);
+  const tag = /^\/tableurdb\/tableurdb\/releases\/tag\/v([^/]+)$/.exec(
+    url.pathname,
+  );
+  return tag !== null && pages.has(`/releases/${tag[1]}/`);
 }
 
 function follow(name, from) {
