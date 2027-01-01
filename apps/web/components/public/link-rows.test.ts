@@ -20,8 +20,8 @@ describe("a row's name on the card a link draws", () => {
       isPrimary,
     }) as unknown as CatalogColumn;
   const columns = [column("title", "text", true), column("cost", "number")];
-  const named = (row: Record<string, unknown>, titleColumn?: string) =>
-    renderToStaticMarkup(
+  const named = (row: Record<string, unknown>, titleColumn?: string) => {
+    const drawn = renderToStaticMarkup(
       createElement(
         I18nProvider,
         { i18n },
@@ -32,7 +32,9 @@ describe("a row's name on the card a link draws", () => {
           twoLines: false,
         }),
       ),
-    ).replaceAll(/<[^>]*>/g, "");
+    );
+    return />([^<>]+)</.exec(drawn)?.[1];
+  };
 
   it("is its title field's value, a zero too", () => {
     expect(named({ title: "Ash", cost: 0 })).toBe("Ash");
