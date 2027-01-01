@@ -319,7 +319,7 @@ describe("the answers a form takes", () => {
         .where("viewId", "=", viewId)
         .execute();
     expect(await lines()).toEqual([{ userId: world.viewerId }]);
-    await eraseAccount(world.db, world.viewerId);
+    await eraseAccount(world.db, world.viewerId, undefined);
     expect(await lines()).toEqual([{ userId: null }]);
     expect(await taken(viewId)).toBe(1);
     await withAudit(world.db, { userId: world.ownerId, source: "web" }, (tx) =>

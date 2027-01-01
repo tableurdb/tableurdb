@@ -36,8 +36,10 @@ what an owner types to give a role: it cannot be a field one edits.
   the links and codes mailed there end with the change, an administrator's
   correction included. A directory's change ends them too, and tells nobody.
 - **An address `ADMIN_EMAILS` lists is not left while it is listed,** by the
-  person or by an administrator: free, it would make an administrator of whoever
-  signs up with it. The operator takes it out first.
+  person, an administrator or a directory that moves the account, nor by whoever
+  deletes it, the person included: free, it would make an administrator of
+  whoever signs up with it. The operator takes it out first. Disabling the
+  account, or a directory that removes it, leaves the address with it.
 - **An administrator still corrects any address** no directory keeps, and alone
   does where something else than the person's password finds the account: where
   it has none, where sign-in goes through a provider only, where a directory is

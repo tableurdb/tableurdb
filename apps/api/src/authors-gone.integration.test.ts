@@ -401,7 +401,7 @@ describe("what somebody made, once they are gone", () => {
     await automation(tableId, author);
     await account(author, new Date());
     expect(await sweep()).toBe(1);
-    await eraseAccount(db, author);
+    await eraseAccount(db, author, undefined);
     expect((await gone(tableId)).automations).toEqual([true]);
     expect(await sweep()).toBe(0);
     const [notice] = await told(baseId);
@@ -412,7 +412,7 @@ describe("what somebody made, once they are gone", () => {
   it("tells without a name of one whose account was erased at once", async () => {
     const { baseId, author, tableId } = await world();
     await webhook(tableId, author);
-    await eraseAccount(db, author);
+    await eraseAccount(db, author, undefined);
     expect((await gone(tableId)).webhooks).toEqual([true]);
     expect(await sweep()).toBe(1);
     const [notice] = await told(baseId);
@@ -594,7 +594,7 @@ describe("what somebody made, once they are gone", () => {
       .set({ displayName: "Ada Married" })
       .where("id", "=", author)
       .execute();
-    await eraseAccount(db, author);
+    await eraseAccount(db, author, undefined);
     expect(JSON.stringify(await told(baseId))).not.toContain("Ada");
   });
 

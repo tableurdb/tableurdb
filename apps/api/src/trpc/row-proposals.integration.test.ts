@@ -737,7 +737,7 @@ describe("a change proposed to a row", () => {
 
   it("stays, under the erased account, once its author is erased", async () => {
     const { id } = await propose("commenter", { title: "Pump 2" }, "Mine.");
-    await eraseAccount(db, people.commenter);
+    await eraseAccount(db, people.commenter, undefined);
     const [left] = await list("owner");
     expect(left).toMatchObject({
       id,

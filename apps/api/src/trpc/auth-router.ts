@@ -1395,7 +1395,7 @@ export const authRouter = t.router({
         // A token acts for its holder on rows, never on the account.
         refuseApiToken(ctx);
         await assertOwnAccount(ctx, user.id, "own_account", input);
-        await eraseAccount(ctx.db, user.id);
+        await eraseAccount(ctx.db, user.id, ctx.env.ADMIN_EMAILS);
         ctx.hub.closeUser(user.id);
         clearCookie(ctx, SESSION_COOKIE);
         clearCookie(ctx, MFA_COOKIE);

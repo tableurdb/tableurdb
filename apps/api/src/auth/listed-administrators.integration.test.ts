@@ -32,7 +32,10 @@ describe("an address ADMIN_EMAILS lists", () => {
     PASSWORD,
   );
   const at = (who: string) => account(who).email;
-  const listed = ["made", "moved", "kept", "started", "provided", "refused"];
+  const listed = [
+    ...["made", "moved", "kept", "started", "provided", "refused"],
+    ...["erased", "leaver", "synced"],
+  ];
 
   const found = (email: string) =>
     db
@@ -169,6 +172,54 @@ describe("an address ADMIN_EMAILS lists", () => {
     expect((await found(at("kept-no-more")))?.isAdmin).toBe(false);
   });
 
+  /** Runs `work` once the operator has taken every address out. */
+  const unlisted = async (work: () => Promise<void>) => {
+    const before = env.ADMIN_EMAILS;
+    env.ADMIN_EMAILS = at("someone-else");
+    try {
+      await work();
+    } finally {
+      env.ADMIN_EMAILS = before;
+    }
+  };
+
+  it("is not left free by an account an administrator deletes", async () => {
+    const email = at("erased");
+    const { userId } = await admin
+      .call()
+      .admin.createAccount({ email, displayName: "Erased" });
+    const erase = () => errorCode(admin.call().admin.erase({ userId, email }));
+    expect(await erase()).toBe("address_listed");
+    // Refused whole: the account is as it was, and not disabled first.
+    expect(
+      await db
+        .selectFrom("users")
+        .select(["email", "disabledAt"])
+        .where("id", "=", userId)
+        .executeTakeFirst(),
+    ).toEqual({ email, disabledAt: null });
+    await unlisted(async () => {
+      expect(await erase()).toBe("ok");
+    });
+    expect(await found(email)).toBeUndefined();
+  });
+
+  it("is not left free by a person who deletes their own account", async () => {
+    const leaver = browser();
+    await signUpProved(leaver, db, account("leaver"));
+    await promoteListedAdmins(db, env.ADMIN_EMAILS);
+    const erase = () =>
+      errorCode(leaver.call().auth.erase({ password: PASSWORD }));
+    expect(await erase()).toBe("address_listed");
+    expect((await found(at("leaver")))?.isAdmin).toBe(true);
+    // Still signed in, to ask whoever runs the instance.
+    expect((await leaver.call().session.current())?.email).toBe(at("leaver"));
+    await unlisted(async () => {
+      expect(await erase()).toBe("ok");
+    });
+    expect(await found(at("leaver"))).toBeUndefined();
+  });
+
   it("is on the sign-in trail when a start gives the role, once", async () => {
     const userId = await person("starter");
     await db
@@ -240,5 +291,87 @@ describe("an address ADMIN_EMAILS lists", () => {
     expect(await errorCode(manager.call().admin.clearFactors({ userId }))).toBe(
       "account_out_of_reach",
     );
+  });
+
+  it("is not left free by an account the identity provider moves", async () => {
+    const { token } = await createScimToken(db, adminId, "Directory");
+    const provider = async (
+      adminEmails: string | undefined,
+      method: "POST" | "PUT" | "PATCH",
+      url: string,
+      payload: object,
+    ) => {
+      const app = Fastify();
+      registerScim(app, {
+        db,
+        publicUrl: "https://grid.example.org",
+        adminEmails,
+      });
+      try {
+        return await app.inject({
+          method,
+          url: `/scim/v2${url}`,
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/scim+json",
+          },
+          payload,
+        });
+      } finally {
+        await app.close();
+      }
+    };
+    const as = (email: string, displayName: string) => ({
+      userName: email,
+      displayName,
+      emails: [{ value: email, primary: true }],
+    });
+    const list = env.ADMIN_EMAILS;
+    const made = await provider(
+      list,
+      "POST",
+      "/Users",
+      as(at("synced"), "Synced"),
+    );
+    const { id } = made.json<{ id: string }>();
+    const moved = as(at("synced-away"), "Moved");
+    const move = {
+      schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+      Operations: [
+        { op: "replace", path: "emails", value: moved.emails },
+        { op: "replace", path: "displayName", value: "Moved" },
+      ],
+    };
+    for (const refused of [
+      await provider(list, "PUT", `/Users/${id}`, moved),
+      await provider(list, "PATCH", `/Users/${id}`, move),
+    ]) {
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({
+        scimType: "mutability",
+        detail: expect.stringContaining("ADMIN_EMAILS") as string,
+      });
+    }
+    const current = () =>
+      db
+        .selectFrom("users")
+        .select(["email", "displayName"])
+        .where("id", "=", id)
+        .executeTakeFirst();
+    // What the provider says besides is the account's all the same.
+    expect(await current()).toEqual({
+      email: at("synced"),
+      displayName: "Synced",
+    });
+    await provider(list, "PUT", `/Users/${id}`, as(at("synced"), "Renamed"));
+    expect((await current())?.displayName).toBe("Renamed");
+    const free = await provider(
+      at("someone-else"),
+      "PATCH",
+      `/Users/${id}`,
+      move,
+    );
+    expect(free.statusCode, free.body).toBe(200);
+    expect((await current())?.email).toBe(at("synced-away"));
   });
 });

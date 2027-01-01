@@ -308,6 +308,15 @@ async function saveAccount(
 ) {
   if (!next.active) await assertNotLastAdmin(tx, account);
   if (next.email !== account.email) {
+    // Free, it would make an administrator of whoever signs up with it
+    // (ADR 0270): said in SCIM's words, for the directory's own log.
+    if (isListedAdmin(account.email, context.adminEmails)) {
+      throw new ScimError(
+        400,
+        "This account's address is named in ADMIN_EMAILS: take it out of there first",
+        "mutability",
+      );
+    }
     if (isProgramAddress(next.email)) throw taken("This email");
     const other = await tx
       .selectFrom("users")

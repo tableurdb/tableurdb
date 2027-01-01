@@ -1524,6 +1524,11 @@ is its password. App refuses start until `prepare` ran.
 - Local groups (ADR 0070) are invisible to IdP; same name → refused.
 - Deactivate ≠ erase. Erase refuses SCIM-managed accounts; last active
   admin cannot deactivate via SCIM or erase self.
+- An account whose address `ADMIN_EMAILS` lists keeps that address, and is not
+  erased, while it is listed: left free, it would make an administrator of
+  whoever signs up with it. Take it out, restart, then delete or move the
+  account; disable it meanwhile. The provider's change of address is answered
+  400 (`mutability`), and nothing else of that request is kept.
 - SCIM sets no password (OIDC/SAML sign-in). Rate limit 600/min/address.
 
 ## The administration API

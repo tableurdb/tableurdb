@@ -617,7 +617,7 @@ describe("oauth authorization code", () => {
       name: "Outlives its author",
       redirectUris: [redirectUri],
     });
-    await eraseAccount(db, registrar.id);
+    await eraseAccount(db, registrar.id, undefined);
     expect((await listOauthClients(db)).map((client) => client.id)).toContain(
       theirs.id,
     );

@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import type { Database, Tx } from "@tableurdb/db";
 import { AppError } from "@tableurdb/core";
 import { closeDisabled, recordAuthEvent } from "../auth/auth-events.js";
+import { assertMayBeLeft } from "../auth/listed-administrators.js";
 import { assertKeepsPasswordAdmin } from "../auth/sso-only.js";
 import { dropFailedTasksOf } from "../queue/jobs.js";
 import { soleOwnerBases } from "./base-owners.js";
@@ -113,7 +114,7 @@ async function unnameNotices(
  * account, so nothing is written when one applies. The instance keeps an
  * active administrator and a live base keeps an owner: a person hands
  * their bases over before erasing themselves, an administrator names who
- * takes them. An administrator may erase an enabled account: the same
+ * takes them. An address `ADMIN_EMAILS` lists stays with its account. An administrator may erase an enabled account: the same
  * transaction disables it first (sessions end), then erases, when no
  * identity provider still manages it. The sign-in trail records it.
  * Answers the bases that changed hands, for those who run them to be told.
@@ -121,6 +122,7 @@ async function unnameNotices(
 export async function eraseAccount(
   db: Database,
   userId: string,
+  adminEmails: string | undefined,
   admin?: AdminErasure,
 ): Promise<TakenBases | null> {
   if (userId === ERASED_USER_ID) throw new AppError("invalid_account");
@@ -152,6 +154,7 @@ export async function eraseAccount(
           throw new AppError("invalid_account");
         }
       }
+      assertMayBeLeft(account.email, adminEmails);
       if (account.isAdmin && account.disabledAt === null) {
         await assertKeepsPasswordAdmin(tx, userId);
         // Locking the other active administrators keeps two of them from
