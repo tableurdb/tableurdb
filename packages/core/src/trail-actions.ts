@@ -24,6 +24,53 @@ export const CHANGE_ACTIONS = [
   "access",
 ] as const;
 
+/** The words that say what a change came through. */
+export const CHANGE_SOURCES = [
+  "web",
+  "api",
+  "import",
+  "automation",
+  "form",
+  "proposal",
+  "revert",
+  "restore",
+  "trash",
+  "purge",
+  "duplicate",
+  "template",
+  "snapshot",
+  "conversion",
+  "circuit",
+  "schedule",
+  "external",
+  "check",
+  "oauth",
+  "sso",
+  "scim",
+  "signup",
+  "invitation",
+  "review",
+  "ended",
+  "retention",
+  "worker",
+  "command",
+  "operator",
+  "environment",
+  "demo",
+  // What versions up to 0.37.0 wrote of a row refused to its writer.
+  "refused",
+] as const;
+
+export type ChangeSource = (typeof CHANGE_SOURCES)[number];
+
+/** The word a change's source starts with, when it is one of ours. */
+export function changeSourceOf(
+  source: string | null | undefined,
+): ChangeSource | undefined {
+  const word = source?.split(":", 1)[0];
+  return CHANGE_SOURCES.find((known) => known === word);
+}
+
 export const SIGN_IN_ACTIONS = [
   "account_created",
   "login_success",

@@ -37,7 +37,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, FilterX } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useErrorText } from "../../lib/errors";
-import { cellDisplay } from "../../lib/format";
+import { capitalised, cellDisplay } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
@@ -329,11 +329,6 @@ function PeriodChoice({ id, label, places, choice, onChoose }: ChoiceProps) {
       ) : null}
     </div>
   );
-}
-
-/** The words of a condition, each an entry of a list here. */
-function capitalised(text: string, locale: string): string {
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }
 
 /** A day: sent once typed whole, since each figure of a year is one too. */

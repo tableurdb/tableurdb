@@ -17,7 +17,8 @@ import { Missing, missingProps, type SettingsProps } from "./field-settings";
 import { LimitNotice } from "./limit-notice";
 import { NO_PEOPLE } from "../../lib/people";
 
-const ROLLUP_LABELS: Record<string, MessageDescriptor> = {
+/** What a rollup makes of the rows it reads, as people name it. */
+export const ROLLUP_LABELS: Record<string, MessageDescriptor> = {
   count: msg`Count of links`,
   counta: msg`Count of values`,
   count_unique: msg`Unique values`,

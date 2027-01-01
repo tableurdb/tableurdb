@@ -188,8 +188,8 @@ tables.
 ## See who changed a value
 
 Open a row and its history. Each entry says who changed what, when, and
-through what: a person, the API, an import, or an automation, with the
-reason they gave.
+through what: a person, the API, an import, a form, or an automation, with
+the reason they gave.
 
 For one value alone, right-click its cell and choose "History of this cell",
 or choose the field in "About", over the row's history.

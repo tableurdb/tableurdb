@@ -39,6 +39,11 @@ export function byName(left: string, right: string, language: string): number {
   return left.localeCompare(right, intlLocale(language));
 }
 
+/** The words of a sentence's part, each an entry of a list. */
+export function capitalised(text: string, language: string): string {
+  return text.charAt(0).toLocaleUpperCase(intlLocale(language)) + text.slice(1);
+}
+
 type Instant = string | number | Date;
 
 /** An instant where the reader is: its day and its time, to the second. */

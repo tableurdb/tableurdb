@@ -13,6 +13,7 @@ import { raw } from "../../lib/known-text";
 import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { rowStateWord } from "../fields/use-row-states";
+import { changeSourceWord } from "../history/change-source";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import { keepsHistory } from "./field-notes";
@@ -268,15 +269,11 @@ export function RowHistory({
                   )}{" "}
                 <span className="text-muted-foreground">
                   {formatInstant(event.occurredAt, locale)}
-                  {event.source === "revert"
-                    ? ` · ${t`put back`}`
-                    : event.source === "proposal"
-                      ? ` · ${t`a proposed change, accepted`}`
-                      : event.source &&
-                          event.source !== "web" &&
-                          event.source !== "check"
-                        ? ` · ${event.source}`
-                        : ""}
+                  {event.source &&
+                  event.source !== "web" &&
+                  event.source !== "check"
+                    ? ` · ${changeSourceWord(event.source, t)}`
+                    : ""}
                 </span>
               </p>
               {event.state === "pending" || event.state === "unverified" ? (

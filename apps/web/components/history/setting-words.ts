@@ -4,8 +4,12 @@ import { useLingui } from "@lingui/react/macro";
 import {
   type AutomationAction,
   type AutomationTrigger,
+  type ColumnConfig,
   type EarlierChange,
+  formulaField,
+  formulaTokens,
   LIVE_DEFAULTS,
+  LOCALE_ENDONYMS,
   ownValue,
   type ViewConfig,
   type WEBHOOK_EVENTS,
@@ -16,10 +20,12 @@ import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogBase } from "../../lib/types";
+import { ROLLUP_LABELS } from "../fields/field-link-settings";
+import { OPTION_COLOR_NAMES } from "../fields/option-color";
 import { useLabels } from "../table/automation-labels";
 import { PROOF_NAMES } from "../table/call-proof";
 import { FIGURE_PASSES } from "../table/automation-figure";
-import { OPERATOR_LABELS } from "../table/filter-builder";
+import { DATE_MODE_LABELS, OPERATOR_LABELS } from "../table/filter-builder";
 
 /** What settings name, as the person reading sees it: fields by name, the rest by id. */
 type SettingNames = {
@@ -33,16 +39,54 @@ type SettingNames = {
 
 type KeysOf<T> = T extends unknown ? keyof T : never;
 type Key = Exclude<
-  KeysOf<AutomationTrigger> | KeysOf<AutomationAction> | keyof ViewConfig,
+  | KeysOf<AutomationTrigger>
+  | KeysOf<AutomationAction>
+  | keyof ViewConfig
+  | keyof ColumnConfig,
   // What only a version that no longer reads holds, and the key below.
   // A wait's own name, which nobody chose, stays as it is kept.
   "unreadable" | "then" | "id"
 >;
 
+const ACTIVE = msg({
+  message: "Active",
+  context: "a setting of a webhook, an automation",
+});
+const FILTER = msg({
+  message: "Filter",
+  context: "a setting of a webhook, an automation",
+});
+
+/** What an earlier version may have changed, in words: `REVERT_FIELDS`. */
+export const FIELD_WORDS: Record<string, MessageDescriptor> = {
+  name: msg`Name`,
+  description: msg`Description`,
+  label: msg`Label`,
+  config: msg`Configuration`,
+  requireReason: msg`Require a reason`,
+  required: msg`Required`,
+  isUnique: msg`Unique values`,
+  title: msg`Title`,
+  kind: msg`Kind`,
+  enabled: ACTIVE,
+  active: ACTIVE,
+  trigger: msg`Trigger`,
+  actions: msg`Actions`,
+  events: msg`Events`,
+  filter: FILTER,
+  filters: msg`Filters`,
+  watchColumns: msg`Watched fields`,
+  includeValues: msg`Row values`,
+  target: msg`Address`,
+};
+
 /** Apart from the others: an object with a `then` is taken for a promise. */
 const THEN = msg`Then`;
 
-/** A setting's key, in words. A key of an automation or a view this lacks does not compile. */
+/**
+ * A setting's key, in words. A key of an automation, a view or a field this
+ * lacks does not compile, and a test reads those they hold.
+ */
 const KEYS: Record<Key, MessageDescriptor> &
   Record<string, MessageDescriptor | undefined> = {
   // An automation.
@@ -54,10 +98,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   completes: msg`An answer that completes a row`,
   days: msg`Days a link opens`,
   signedInOnly: msg`Only for signed-in people`,
-  filter: msg({
-    message: "Filter",
-    context: "a setting of a webhook, an automation",
-  }),
+  filter: FILTER,
   created: msg`Also when a row is created`,
   before: msg`Value before`,
   after: msg`Value after`,
@@ -217,9 +258,46 @@ const KEYS: Record<Key, MessageDescriptor> &
   button: msg`Button`,
   action: msg`Action`,
   confirm: msg`Question asked first`,
+  precision: msg`Decimals`,
+  currency: msg`Currency`,
+  thousands: msg`Thousands grouped`,
+  hour12: msg`Clock of 12 hours`,
+  maxLength: msg`Most characters`,
+  mask: msg`Pattern`,
+  ratingMax: msg`Maximum rating`,
+  ratingIcon: msg`Icon`,
+  ratingColor: msg`Colour`,
+  durationFormat: msg`Format`,
+  watch: msg`Fields followed`,
+  check: msg`Refuse a row where this reads false`,
+  inverseOf: msg`Shows the other side of`,
+  view: msg`View`,
+  // A date of a condition, and what a reader of a dashboard chose.
+  hours: msg`Hours`,
+  attribute: msg`Attribute`,
+  choice: msg({ message: "Choice", context: "of a dashboard's filter" }),
+  checked: msg`Checked`,
+  whole: msg`The whole text`,
+  from: msg`First day`,
+  extensionId: msg`Extension`,
+  // What names an item for the program: told when it alone differs.
+  id: msg`Internal name`,
+  section: msg`Section`,
+  ending: msg`Ending`,
   // What a call to an automation's address proves itself with.
   proof: msg`What a call proves itself with`,
   secret: msg`Secret`,
+};
+
+/** Keys that say another thing in what holds them. */
+const WITHIN: Record<string, Record<string, MessageDescriptor>> = {
+  number: { style: msg`Format` },
+  date: { format: msg`Format` },
+  // What a condition counts from today or from now, and a day.
+  value: { days: msg`Days`, minutes: msg`Minutes`, date: msg`Date` },
+  choice: { until: msg`Last day` },
+  // The same key is a column of a file elsewhere.
+  proof: { header: KEYS.headers },
 };
 
 /** Keys whose value is one of a few words, and those words. */
@@ -252,7 +330,8 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   is: FIGURE_PASSES,
   unit: { minutes: msg`minutes`, hours: msg`hours`, days: msg`days` },
   accepts: FILE_KIND_NAMES,
-  period: PERIODS,
+  // A widget's, then the one a reader of a dashboard chose.
+  period: { ...PERIODS, ...DATE_MODE_LABELS },
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,
   // By what each shows, as the timeline's own bar names them.
@@ -296,6 +375,69 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     field: msg`As the field orders them`,
     value: msg`Largest value first`,
   },
+  mode: {
+    ...DATE_MODE_LABELS,
+    // Of a view's colours.
+    none: msg({ message: "None", context: "colour" }),
+    select: msg`By field`,
+    rules: msg`By rules`,
+  },
+  color: OPTION_COLOR_NAMES,
+  fill: OPTION_COLOR_NAMES,
+  ratingColor: OPTION_COLOR_NAMES,
+  ratingIcon: {
+    star: msg`Star`,
+    heart: msg`Heart`,
+    thumb: msg`Thumb`,
+    flag: msg`Flag`,
+    fire: msg`Fire`,
+  },
+  coverFit: {
+    cover: msg({ message: "Fill", context: "how a picture fits its card" }),
+    contain: msg`Contain`,
+  },
+  size: { small: msg`Small`, normal: msg`Normal`, large: msg`Large` },
+  appearance: {
+    badge: msg`Coloured badges`,
+    text: msg`Plain text`,
+    radio: msg`Radio buttons`,
+    checklist: msg`Checklist`,
+    qr: msg`QR code`,
+    barcode: msg`Barcode`,
+    check: msg`Checkbox`,
+    switch: msg`Switch`,
+    yes_no: msg`Yes / No`,
+  },
+  style: {
+    decimal: msg`Decimal`,
+    percent: msg`Percent`,
+    currency: msg`Currency`,
+  },
+  format: {
+    iso: msg`ISO (2026-12-31)`,
+    eu: msg`European (31/12/2026)`,
+    us: msg`US (12/31/2026)`,
+    long: msg`Long (December 31, 2026)`,
+    relative: msg`Relative (in 3 days)`,
+  },
+  action: {
+    open_url: msg`Open a URL`,
+    run_automation: msg`Run an automation`,
+  },
+  gone: { trash: msg`Go to the trash` },
+  decimalMark: { ".": msg`A point`, ",": msg`A comma` },
+  dayOrder: {
+    "day-first": msg`The day first`,
+    "month-first": msg`The month first`,
+  },
+  kind: {
+    metric: msg`Metric`,
+    chart: msg`Chart`,
+    pivot: msg`Pivot table`,
+    view_embed: msg`Embedded view`,
+    extension: msg`Extension`,
+    text: msg`Text`,
+  },
   events: {
     insert: msg`Creation`,
     update: msg({ message: "Change", context: "webhook event" }),
@@ -338,12 +480,27 @@ const WRITTEN = new Set([
   "submitLabel",
   "successMessage",
   "collapsedStacks",
-  "expr",
-  "options",
   "goalName",
 ]);
 
 const isPlace = (part: string) => /^\d+$/.test(part);
+
+/** A formula as the trail kept it, its fields by the labels they have now. */
+function formulaShown(text: string, fields: ReadonlyMap<string, string>) {
+  const refs = [...fields].map(([name, label]) => ({ name, label }));
+  let shown = "";
+  let at = 0;
+  for (const { kind, from, to } of formulaTokens(text)) {
+    if (kind !== "field") continue;
+    shown += text.slice(at, from);
+    shown += formulaField(text.slice(from + 1, to - 1), refs);
+    at = to;
+  }
+  return shown + text.slice(at);
+}
+
+/** Records whose keys are names, and what they hold as written. */
+const NAMED = new Set(["values", "headers"]);
 
 /** Records whose keys are fields. */
 const BY_FIELD = new Set(["values", "columnWidths", "aggregations"]);
@@ -369,22 +526,30 @@ export function settingWords(
   ) => {
     if (isPlace(part)) return part;
     if (BY_FIELD.has(path[at - 1] ?? "")) return field(part, table) ?? part;
+    if (NAMED.has(path[at - 1] ?? "")) return part;
+    // What was chosen of a dashboard's filter stands under the name the
+    // program gives that filter: the fields it reads, kept beside, say which.
+    if (path[at - 1] === "filters") return "";
     if (part === "then") return say(THEN);
-    // The same key is a column of a file elsewhere.
-    if (part === "header" && path[at - 1] === "proof") return say(KEYS.headers);
-    const known = Object.hasOwn(KEYS, part) ? KEYS[part] : undefined;
+    const known =
+      ownValue(ownValue(WITHIN, path[at - 1] ?? "") ?? {}, part) ??
+      ownValue(KEYS, part);
     return known ? say(known) : part;
   };
   return {
     /** `table` is the one these settings name for themselves, if they do. */
     place: (path: readonly string[], table?: string) =>
-      path.map((part, at) => word(part, at, path, table)).join(" › "),
+      path
+        .map((part, at) => word(part, at, path, table))
+        .filter(Boolean)
+        .join(" › "),
     value: (path: readonly string[], text: string, table?: string): string => {
       // The key a value stands under: a list's own, or a record's of fields.
       const named = path.filter((part) => !isPlace(part));
       const key = named.at(-1) ?? "";
       const above = named.at(-2) ?? "";
-      if (WRITTEN.has(key) || WRITTEN.has(above)) return text;
+      if (WRITTEN.has(key) || NAMED.has(above)) return text;
+      if (key === "expr") return formulaShown(text, names.fields);
       if (key === "defaultValue") {
         // In a field of another type, the same word is what someone typed.
         const live = ownValue(DEFAULTS, names.fieldType ?? "");
@@ -398,10 +563,22 @@ export function settingWords(
         return proof ? say(proof) : text;
       }
       if (key === "type") return kind(text);
+      // Its name is the program's: what matters is that there is one.
+      if (key === "section" || key === "ending") return say(msg`Yes`);
+      if (key === "locale") {
+        return ownValue<string>(LOCALE_ENDONYMS, text) ?? text;
+      }
+      // A rule's fields are a list of them, or this one word.
+      if (path.at(-1) === "fields" && text === "row") {
+        return say(msg`The whole row`);
+      }
       const of = BY_FIELD.has(above) ? above : key;
-      const choices = Object.hasOwn(CHOICES, of) ? CHOICES[of] : undefined;
-      const chosen =
-        choices && Object.hasOwn(choices, text) ? choices[text] : undefined;
+      // A rollup names some of its measures another way than a widget.
+      const choices =
+        of === "fn" && names.fieldType === "rollup"
+          ? ROLLUP_LABELS
+          : ownValue(CHOICES, of);
+      const chosen = ownValue(choices, text);
       if (chosen) return say(chosen);
       if (text === "true") return say(msg`Yes`);
       if (text === "false") return say(msg`No`);

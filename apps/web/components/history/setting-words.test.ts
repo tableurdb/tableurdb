@@ -102,6 +102,26 @@ describe("settingWords", () => {
     expect(value(["events", "1"], "update")).toBe("Change");
   });
 
+  it("says a formula with its fields by their labels", () => {
+    const { value } = words(TASKS);
+    expect(value(["config", "expr"], '{due_date} > "{title}"')).toBe(
+      '{Échéance} > "{title}"',
+    );
+    expect(value(["config", "expr"], "{gone} + 1")).toBe("{gone} + 1");
+  });
+
+  it("says one key by what holds it", () => {
+    const { place } = words(TASKS);
+    expect(place(["format"])).toBe("Format rules");
+    expect(place(["date", "format"])).toBe("Date format › Format");
+    expect(place(["1", "value", "minutes"])).toBe("1 › Value › Minutes");
+    expect(place(["1", "values", "minutes"])).toBe("1 › Values › minutes");
+    // A dashboard's filter bears a name of the program's own.
+    expect(place(["1", "filters", "ab12", "choice", "checked"])).toBe(
+      "1 › Filters › Choice › Checked",
+    );
+  });
+
   it("leaves what a person wrote as they wrote it", () => {
     const { value } = words(TASKS);
     expect(value(["actions", "1", "message"], "true")).toBe("true");

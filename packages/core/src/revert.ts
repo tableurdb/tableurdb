@@ -11,6 +11,7 @@ import { canonicalJson, sameDocument } from "./canonical-json";
 import type { CellColumn, CellValue } from "./cell-values";
 import { numberToDecimal, toDecimalString } from "./decimal";
 import { isListType } from "./field-types";
+import { formatFormula, formulaExprSchema } from "./formula";
 import { columnNameSchema } from "./names";
 import { REASON_CHARS, rowIdSchema } from "./schemas";
 import { cutTo } from "./plain-text";
@@ -142,9 +143,12 @@ export type EarlierChange = {
 /** How many differences of a document are named: enough to recognize it. */
 const SHOWN_PARTS = 8;
 
-type Leaf = { path: string[]; value: string; table: string | undefined };
+type Leaf = { path: string[]; value: unknown; table: string | undefined };
 
-/** A document's values by where they are; what is empty is left out. */
+/**
+ * A document's values by where they are; what is empty is left out. A
+ * formula is one value, the text it is typed as with its fields by name.
+ */
 function leavesOf(
   value: unknown,
   path: string[] = [],
@@ -152,8 +156,11 @@ function leavesOf(
   table?: string,
 ): Map<string, Leaf> {
   if (value === null || value === undefined || value === "") return into;
-  if (typeof value !== "object") {
-    into.set(JSON.stringify(path), { path, value: previewValue(value), table });
+  const formula =
+    path.at(-1) === "expr" ? formulaExprSchema.safeParse(value) : undefined;
+  const plain = formula?.success ? formatFormula(formula.data, []) : value;
+  if (typeof plain !== "object") {
+    into.set(JSON.stringify(path), { path, value: plain, table });
     return into;
   }
   const named = asPayload(value)?.tableId;
@@ -165,6 +172,22 @@ function leavesOf(
     leavesOf(item, [...path, key], into, about);
   }
   return into;
+}
+
+/**
+ * What names an item of a list for the program alone, a section of a form or
+ * a filter of a dashboard, and that no screen shows: told only when nothing
+ * else of the item differs, as for a section just added.
+ */
+const OWN_NAMES = new Set(["id", "section", "ending"]);
+
+function isOwnName({ path }: EarlierPart): boolean {
+  return OWN_NAMES.has(path.at(-1) ?? "") && /^\d+$/.test(path.at(-2) ?? "");
+}
+
+/** Whether `other` is of the same item as what names that item. */
+function inItemOf(name: EarlierPart, other: EarlierPart): boolean {
+  return name.path.slice(0, -1).every((part, at) => other.path[at] === part);
 }
 
 /** What differs between two versions of a document; null for plain values. */
@@ -185,14 +208,19 @@ function documentParts(
     const table = (is ?? was)?.table;
     parts.push({
       path: (was ?? is)?.path ?? [],
-      before: was?.value ?? "",
-      after: is?.value ?? "",
+      before: previewValue(was?.value),
+      after: previewValue(is?.value),
       ...(table === undefined ? {} : { table }),
     });
   }
-  const left = parts.length - SHOWN_PARTS;
+  const said = parts.filter(
+    (part) =>
+      !isOwnName(part) ||
+      !parts.some((other) => other !== part && inItemOf(part, other)),
+  );
+  const left = said.length - SHOWN_PARTS;
   return {
-    parts: parts.slice(0, SHOWN_PARTS),
+    parts: said.slice(0, SHOWN_PARTS),
     ...(left > 0 ? { partsLeft: left } : {}),
   };
 }

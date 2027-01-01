@@ -81,6 +81,55 @@ describe("earlierChanges", () => {
     expect(actions?.partsLeft).toBe(2);
   });
 
+  it("tells a formula by its text, told apart past what a list shows", () => {
+    const col = (name: string) => ({ op: "col", name });
+    const less = (left: unknown, value: number) => ({
+      op: "lt",
+      left,
+      right: { op: "num", value },
+    });
+    const changes = (before: unknown, after: unknown) =>
+      earlierChanges({
+        kind: "column",
+        oldValue: { label: "Low", config: { expr: before } },
+        newValue: { label: "Low", config: { expr: after } },
+      }).changes.map((change) => change.parts);
+    expect(changes(less(col("cash"), 100), less(col("due"), 100))).toEqual([
+      [{ path: ["expr"], before: "{cash} < 100", after: "{due} < 100" }],
+    ]);
+    const text = (end: string) => ({ op: "str", value: "a".repeat(400) + end });
+    const [parts] = changes(text("b"), text("c"));
+    expect(parts).toHaveLength(1);
+    // A later version's own, which does not read here, is told as it is.
+    expect(changes({ op: "later" }, { op: "sooner" })).toEqual([
+      [{ path: ["expr", "op"], before: "later", after: "sooner" }],
+    ]);
+  });
+
+  it("leaves out an item's own name unless it alone differs", () => {
+    const parts = (before: unknown[], after: unknown[]) =>
+      earlierChanges({
+        kind: "view",
+        oldValue: { name: "Ask", config: { form: { fields: before } } },
+        newValue: { name: "Ask", config: { form: { fields: after } } },
+      }).changes[0]?.parts;
+    expect(parts([], [{ section: "ab12", title: "Who" }])).toEqual([
+      { path: ["form", "fields", "1", "title"], before: "", after: "Who" },
+    ]);
+    expect(parts([], [{ section: "ab12" }])).toEqual([
+      { path: ["form", "fields", "1", "section"], before: "", after: "ab12" },
+    ]);
+    // A setting of that name which is no item's is told.
+    const filters = [{ id: "ab12", label: "City", fields: [] }];
+    expect(
+      earlierChanges({
+        kind: "dashboard",
+        oldValue: { name: "Sales", filters: [] },
+        newValue: { name: "Sales", filters },
+      }).changes[0]?.parts,
+    ).toEqual([{ path: ["1", "label"], before: "", after: "City" }]);
+  });
+
   it("leaves out settings that hold nothing", () => {
     const made = (config: Record<string, unknown>) =>
       earlierChanges({
