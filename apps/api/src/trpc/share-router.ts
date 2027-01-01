@@ -41,6 +41,7 @@ import {
   openDashboardShare,
 } from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
+import { assertUnlocked } from "../data/sharing.js";
 import {
   type GroupRow,
   ranOutOfTime,
@@ -322,7 +323,7 @@ export const shareRouter = t.router({
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openBaseShare(doorOf(ctx), input);
-        if (opened.locked) throw new AppError("unknown_share");
+        assertUnlocked(opened);
         const { engine, fields } = await opened.read(input.tableId);
         const page = await readPage(
           ctx.db,
@@ -471,7 +472,7 @@ export const shareRouter = t.router({
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openDashboardShare(doorOf(ctx), input);
-        if (opened.locked) throw new AppError("unknown_share");
+        assertUnlocked(opened);
         return linkedWidgetData(ctx.db, opened, {
           widgetId: input.widgetId,
           choices: input.choices,
@@ -601,7 +602,8 @@ export const shareRouter = t.router({
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openShare(ctx, input, "rows.read");
-        if (opened.locked || opened.view.viewType === "form") {
+        assertUnlocked(opened);
+        if (opened.view.viewType === "form") {
           throw new AppError("unknown_share");
         }
         // "Me" is who made the link: it reads as they do.
@@ -729,7 +731,8 @@ export const shareRouter = t.router({
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openShare(ctx, input, "rows.write");
-        if (opened.locked || opened.view.viewType !== "form") {
+        assertUnlocked(opened);
+        if (opened.view.viewType !== "form") {
           throw new AppError("unknown_share");
         }
         // A form that takes no answers offers none of its choices either.
@@ -760,7 +763,8 @@ export const shareRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openShare(ctx, input, "rows.write");
-        if (opened.locked || opened.view.viewType !== "form") {
+        assertUnlocked(opened);
+        if (opened.view.viewType !== "form") {
           throw new AppError("unknown_share");
         }
         const { given, ending } = await writeAnswer(

@@ -39,6 +39,16 @@ describe("calendarPeriod", () => {
     });
   });
 
+  it("draws the month that ends the year 9999, and one of the year 27", () => {
+    const last = calendarPeriod("9999-12-31", "month", "monday");
+    expect(last.own).toEqual({ from: "9999-12-01", to: "9999-12-31" });
+    expect(daysShown(last.drawn)).toHaveLength(42);
+    expect(calendarPeriod("0027-02-14", "month", "monday")).toEqual({
+      own: { from: "0027-02-01", to: "0027-02-28" },
+      drawn: { from: "0027-02-01", to: "0027-03-14" },
+    });
+  });
+
   it("draws a week from its Monday to its Sunday, over the end of a year too", () => {
     const week = { from: "2026-12-28", to: "2027-01-03" };
     for (const day of ["2026-12-28", "2026-12-31", "2027-01-03"]) {
@@ -97,6 +107,15 @@ describe("stepPeriod", () => {
     expect(stepPeriod("2026-01-31", "month", -1)).toBe("2025-12-01");
     expect(stepPeriod("2026-12-30", "week", 1)).toBe("2027-01-06");
     expect(stepPeriod("2026-03-01", "day", -1)).toBe("2026-02-28");
+  });
+});
+
+describe("stepPeriod at either end of the calendar", () => {
+  it("goes no further than the days a field may keep", () => {
+    expect(stepPeriod("9999-12-31", "month", 1)).toBe("9999-12-31");
+    expect(stepPeriod("9999-12-31", "week", -1)).toBe("9999-12-24");
+    expect(stepPeriod("0001-01-01", "day", -1)).toBe("0001-01-01");
+    expect(stepPeriod("0099-12-31", "day", 1)).toBe("0100-01-01");
   });
 });
 

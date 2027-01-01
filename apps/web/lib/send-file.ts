@@ -83,15 +83,28 @@ export function assertWeighs(file: File, most: number | undefined): void {
   }
 }
 
+/**
+ * A file as a form sends it. Its name goes apart, and before it: a browser
+ * writes a quote of the one that goes with the file as `%22`.
+ */
+export function fileBody(file: File): FormData {
+  const body = new FormData();
+  body.append("filename", file.name);
+  body.append("file", file, file.name);
+  return body;
+}
+
 /** Sends one file, and returns what the server kept of it. */
 export async function sendFile(
   url: string,
   file: File,
   headers?: Record<string, string>,
 ): Promise<SentFile> {
-  const body = new FormData();
-  body.append("file", file, file.name);
-  const response = await reach(url, { method: "POST", body, headers });
+  const response = await reach(url, {
+    method: "POST",
+    body: fileBody(file),
+    headers,
+  });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => null);
     const code =

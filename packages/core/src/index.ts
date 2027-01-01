@@ -314,6 +314,8 @@ export {
 export { filterFault, filterKindNote, filterNote } from "./filter-help";
 export {
   canDateBy,
+  dayKept,
+  daysKept,
   endField,
   MONTH_PAGE_WEEKS,
   rowsAcross,
@@ -1235,6 +1237,7 @@ export {
   plusDays,
   isIsoDate,
   isIsoDateTime,
+  utcMillis,
   zonedInstantSchema,
 } from "./iso-date";
 export { daysIntoWeek, WEEK_STARTS, type WeekStart } from "./week";

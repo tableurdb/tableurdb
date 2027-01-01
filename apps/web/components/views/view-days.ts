@@ -1,9 +1,12 @@
 import {
   dayInZone,
+  dayKept,
   daysIntoWeek,
+  daysKept,
   instantAtWall,
   MAX_GROUPS,
   type ShownDays,
+  utcMillis,
   type WeekStart,
 } from "@tableurdb/core";
 import { getLocalTimeZone, parseAbsolute } from "@tableurdb/ui";
@@ -30,9 +33,19 @@ export type DayField = DayKept & { name: string };
 /** A row as these views read it: its dates, under its fields' names. */
 export type DatedRow = Readonly<Record<string, unknown>>;
 
+/**
+ * A day where the reader is, at its first minute. `new Date` reads the years 0
+ * to 99 as 19xx, so the year is set on its own.
+ */
+export function localDay(year: number, month: number, date: number): Date {
+  const day = new Date(2000, 0, 1);
+  day.setFullYear(year, month, date);
+  return day;
+}
+
 /** A date's day where the reader is, as a date field keeps it. */
 export function isoDay(date: Date): string {
-  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 /** The day a date field's value falls on, as its cell shows it. */
@@ -41,11 +54,16 @@ export function dayOf(value: unknown, kept: DayKept): string | null {
   return kept.withTime ? dayAt(new Date(value), kept.zone) : value.slice(0, 10);
 }
 
-/** An instant's day in `zone`, where the reader is without one. */
+/**
+ * An instant's day in `zone`, where the reader is without one. The last hours
+ * of the year 9999 are of no other day, wherever they are read.
+ */
 function dayAt(instant: Date, zone: string | undefined): string {
-  return zone === undefined || Number.isNaN(instant.getTime())
-    ? isoDay(instant)
-    : dayInZone(instant, zone);
+  return dayKept(
+    zone === undefined || Number.isNaN(instant.getTime())
+      ? isoDay(instant)
+      : dayInZone(instant, zone),
+  );
 }
 
 /** Today, as the field's days are counted. */
@@ -61,13 +79,12 @@ function dayParts(day: string): [number, number, number] {
 /** The day `days` after this one, before it when negative. */
 export function addDays(day: string, days: number): string {
   const [year, month, date] = dayParts(day);
-  return isoDay(new Date(year, month, date + days));
+  return isoDay(localDay(year, month, date + days));
 }
 
 /** The day as a date where the reader is, at its first minute. */
 export function dayDate(day: string): Date {
-  const [year, month, date] = dayParts(day);
-  return new Date(year, month, date);
+  return localDay(...dayParts(day));
 }
 
 /** Whether a day is a Saturday or a Sunday, which `WORKDAY` passes over. */
@@ -77,8 +94,18 @@ export function isWeekend(day: string): boolean {
 
 /** Whole days from one day to another. */
 export function daysBetween(from: string, to: string): number {
-  return Math.round(
-    (Date.UTC(...dayParts(to)) - Date.UTC(...dayParts(from))) / 86_400_000,
+  const millis = (day: string) => {
+    const [year, month, date] = dayParts(day);
+    return utcMillis(year, month + 1, date);
+  };
+  return Math.round((millis(to) - millis(from)) / 86_400_000);
+}
+
+/** Every day from the first to the last; none where the last comes first. */
+export function eachDay({ from, to }: ShownDays): string[] {
+  return Array.from(
+    { length: Math.max(daysBetween(from, to) + 1, 0) },
+    (_, index) => addDays(from, index),
   );
 }
 
@@ -269,16 +296,17 @@ export function rowsByDay<Row extends DatedRow>(
   shown: ShownDays,
 ): Map<string, Row[]> {
   const byDay = new Map<string, Row[]>();
+  const kept = daysKept(shown);
   for (const row of rows) {
     const days = daysOf(row, start, end);
     if (!days) continue;
-    const last = days.to < shown.to ? days.to : shown.to;
-    let day = days.from > shown.from ? days.from : shown.from;
-    while (day <= last) {
+    for (const day of eachDay({
+      from: laterOf(days.from, kept.from),
+      to: earlierOf(days.to, kept.to),
+    })) {
       const held = byDay.get(day);
       if (held) held.push(row);
       else byDay.set(day, [row]);
-      day = addDays(day, 1);
     }
   }
   return byDay;
@@ -336,6 +364,7 @@ function coveredDays(
   withEnd: boolean,
   shown: ShownDays,
 ): Array<ShownDays & { count: number }> {
+  const kept = daysKept(shown);
   return groups.flatMap(({ keys, depth, count }) => {
     if (depth !== (withEnd ? 2 : 1)) return [];
     const end = withEnd ? keys[1] : null;
@@ -345,8 +374,8 @@ function coveredDays(
     const to = typeof end === "string" && end > from ? end : from;
     return [
       {
-        from: laterOf(from, shown.from),
-        to: earlierOf(to, shown.to),
+        from: laterOf(from, kept.from),
+        to: earlierOf(to, kept.to),
         count,
       },
     ];
@@ -368,7 +397,7 @@ export function countsAcross(
   if (groups.length >= MAX_GROUPS) return undefined;
   const counts = new Map<string, number>();
   for (const { from, to, count } of coveredDays(groups, withEnd, shown)) {
-    for (let day = from; day <= to; day = addDays(day, 1)) {
+    for (const day of eachDay({ from, to })) {
       counts.set(day, (counts.get(day) ?? 0) + count);
     }
   }
@@ -387,9 +416,7 @@ export function countOnWeekends(
   if (groups.length >= MAX_GROUPS) return undefined;
   let rows = 0;
   for (const { from, to, count } of coveredDays(groups, withEnd, shown)) {
-    let day = from;
-    while (day <= to && isWeekend(day)) day = addDays(day, 1);
-    if (from <= to && day > to) rows += count;
+    if (from <= to && eachDay({ from, to }).every(isWeekend)) rows += count;
   }
   return rows;
 }

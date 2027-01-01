@@ -4876,8 +4876,8 @@ msgid "Anyone with the link opens a form filled in with what this row holds, and
 msgstr "Wer den Link hat, öffnet ein Formular, das mit dem Inhalt dieser Zeile ausgefüllt ist, und die Antwort ändert die Zeile, unter Ihrem Namen. Sonst ist von der Tabelle nichts zu sehen."
 
 #: components/settings/base-links.tsx
-msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files stay out."
-msgstr "Alle mit dem Link lesen jede Tabelle der Basis so, wie Sie sie lesen, und ändern nichts. Dateien sind ausgenommen."
+msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files and the tables of a connected database stay out."
+msgstr "Alle mit dem Link lesen jede Tabelle der Basis so, wie Sie sie lesen, und ändern nichts. Dateien und die Tabellen einer verbundenen Datenbank sind ausgenommen."
 
 #: components/dashboards/share-dashboard.tsx
 msgid "Anyone with the link reads this dashboard's figures, charts and pivot tables, as you read them, and chooses in its filters. No list of rows is shown, and nobody is named."
@@ -22453,6 +22453,10 @@ msgid "This form asks nothing of a visitor."
 msgstr "Dieses Formular fragt einen Besucher nach nichts."
 
 #: components/public/public-form.tsx
+msgid "This form changed while you were answering: a question was added. Your answers are kept: answer it, then send again."
+msgstr "Dieses Formular wurde geändert, während Sie es ausfüllten: Eine Frage kam hinzu. Ihre Antworten bleiben erhalten: Beantworten Sie sie und senden Sie dann erneut."
+
+#: components/public/public-form.tsx
 msgid "This form does not take answers yet."
 msgstr "Dieses Formular nimmt noch keine Antworten an."
 
@@ -22644,6 +22648,10 @@ msgstr "Diese Art von Feld ist keine Spalte einer Tabelle in einer externen Quel
 #: lib/errors.ts
 msgid "This kind of file is not imported: use a CSV, TSV, JSON, Excel (.xlsx), or calendar (.ics) file"
 msgstr "Diese Art von Datei wird nicht importiert: Verwenden Sie eine CSV-, TSV-, JSON-, Excel- (.xlsx) oder Kalenderdatei (.ics)"
+
+#: lib/errors.ts
+msgid "This link asks for its password, set or changed since you opened it"
+msgstr "Dieser Link verlangt sein Passwort, das seit dem Öffnen gesetzt oder geändert wurde"
 
 #: components/public/share-access.tsx
 msgid "This link does not exist, has expired, or was revoked."

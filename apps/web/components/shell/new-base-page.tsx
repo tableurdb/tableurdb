@@ -35,6 +35,7 @@ import { useErrorText } from "../../lib/errors";
 import { useLocale } from "../../lib/i18n";
 import { known } from "../../lib/known-text";
 import { reach } from "../../lib/reach";
+import { fileBody } from "../../lib/send-file";
 import { useSnapshotGaps } from "../../lib/snapshot-report";
 import { useDrawnTogether } from "../../lib/drawn-together";
 import { factorBeforeBases, useSession } from "../../lib/session";
@@ -309,9 +310,7 @@ function NewBaseForm(props: {
   }
 
   function uploadWorkbook(file: File) {
-    const body = new FormData();
-    body.append("file", file, file.name);
-    return readWorkbook("/api/import/workbook", { body });
+    return readWorkbook("/api/import/workbook", { body: fileBody(file) });
   }
 
   /** A Google Sheet's share link reads as its whole workbook (ADR 0192). */
@@ -339,11 +338,9 @@ function NewBaseForm(props: {
     refusal.clear();
     setBusy(true);
     try {
-      const body = new FormData();
-      body.append("file", file, file.name);
       const response = await reach(`/api/snapshot/upload`, {
         method: "POST",
-        body,
+        body: fileBody(file),
       });
       const json: unknown = await response.json().catch(() => null);
       if (!response.ok) {

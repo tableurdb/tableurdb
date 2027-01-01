@@ -130,6 +130,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   share_password_required: msg`On this instance, a public link needs a password`,
   share_sign_in_required: msg`On this instance, a public link is for signed-in people only`,
   share_signed_out: msg`Sign in to open this link`,
+  share_password_asked: msg`This link asks for its password, set or changed since you opened it`,
   invalid_embed_origin: msg`A site that embeds a link is an address starting with https://, with no path and no wildcard: 20 at most`,
   unknown_share: msg`Share not found`,
   form_asks_all: msg`This form asks every field of its table, those added later too. Choose its fields first: an automation's links ask nothing else.`,

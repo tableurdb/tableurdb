@@ -96,8 +96,28 @@ describe("a public link's password", () => {
     expect(read.rows.map((row) => row.title)).toEqual(["Opening talk"]);
     // Without the proof, the readings stay closed.
     expect(await errorCode(visitor.call().share.rows({ token }))).toBe(
-      "unknown_share",
+      "share_password_asked",
     );
+  });
+
+  it("asks again of a page left open whose link is given another password", async () => {
+    const { token, id } = await link();
+    const rows = (access?: string) =>
+      visitor.call().share.rows({ token, ...(access ? { access } : {}) });
+    expect((await rows()).rows).toHaveLength(1);
+    await owner
+      .call()
+      .catalog.changeShare({ shareId: id, password: "the first one" });
+    expect(await errorCode(rows())).toBe("share_password_asked");
+    const first = (await unlock(token, "the first one")).access ?? "";
+    expect((await rows(first)).rows).toHaveLength(1);
+    await owner
+      .call()
+      .catalog.changeShare({ shareId: id, password: "the second one" });
+    // Not "no such link": its reader has only to give the new one.
+    expect(await errorCode(rows(first))).toBe("share_password_asked");
+    const again = await visitor.call().share.open({ token, access: first });
+    expect(again.locked).toBe(true);
   });
 
   it("tells a form's visitor its title, and no name its base has", async () => {
@@ -146,7 +166,7 @@ describe("a public link's password", () => {
       await errorCode(
         visitor.call().share.rows({ token, access: proof ?? undefined }),
       ),
-    ).toBe("unknown_share");
+    ).toBe("share_password_asked");
   });
 
   it("locks the link after so many wrong passwords, and keeps open who gave the right one", async () => {

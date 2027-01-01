@@ -573,7 +573,7 @@ describe("a link that completes a row", () => {
     const opened = await visitor().open({ token });
     expect(opened).toMatchObject({ locked: true, row: null });
     expect(await errorCode(visitor().submit({ token, values: {} }))).toBe(
-      "unknown_share",
+      "share_password_asked",
     );
     const { access } = await visitor().unlock({
       token,

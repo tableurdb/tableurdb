@@ -319,8 +319,10 @@ describe("files sent to a public form", () => {
     expect(
       (await send(randomBytes(32).toString("base64url"), "files")).statusCode,
     ).toBe(404);
-    // A link with a password: only with the proof its password gave.
-    expect((await send(locked.token, "files")).statusCode).toBe(404);
+    // A link with a password: only with the proof its password gave, which is
+    // asked before anything is said of a field.
+    expect((await send(locked.token, "files")).statusCode).toBe(401);
+    expect((await send(locked.token, "nothing")).statusCode).toBe(401);
     const proof = await proofOf(locked.id);
     expect(
       (await send(locked.token, "files", { "x-share-access": proof }))

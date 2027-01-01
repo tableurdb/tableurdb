@@ -133,6 +133,17 @@ first.
   since the page was opened: an option taken off its list, a lower limit. The page said
   "Invalid value" at its foot, and marked nothing. By the API, `invalid_cell` and
   `invalid_attachment` carry `field` there too.
+- **A question added to a form while someone fills it is drawn, and waits for its answer.**
+  What they had answered stays. Until now their answer was refused for a field the page
+  did not show, until they loaded it again.
+- **A public link left open asks for its password again** once it is given another one, or a
+  first one. It said "Share not found", as of a link that was taken back. An answer begun
+  on a form waits behind the password, and is sent after it.
+- **A file keeps the quotation marks of its name out,** as it always did with the signs a
+  folder refuses: `Plan "B".txt` was kept as `Plan %22B%22.txt`, from a form and everywhere
+  else a file is given.
+- **The window that shares a base says what its link leaves out:** the tables of a connected
+  database, as well as files.
 - **A text far too long for a field of unique values names that field** as one a little too
   long does, in the application, in a form and by the API.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
@@ -163,6 +174,12 @@ first.
   value".
 - **A chart's table of values writes a long number whole,** as a figure and a pivot table do:
   past some sixteen digits, it rounded it.
+- **A backup is restored on a new machine at once:** there, `scripts/restore.sh` started the
+  database before its certificates were made. It left a cluster half made, which no later
+  start could finish, and the restore failed until the volumes were removed and the stack
+  started once empty.
+- **An instance without an account opens on the page that makes the first,** where the
+  install token goes. It opened on "Sign in", where nobody could, and said nothing of it.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
