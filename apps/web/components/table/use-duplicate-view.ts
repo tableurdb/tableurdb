@@ -1,13 +1,13 @@
+import type { ViewConfigPatch } from "@tableurdb/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useAct } from "../../lib/act";
 import { trpc, useTRPC } from "../../lib/trpc";
-import type { ViewPatch } from "./view-toolbar";
 
 /** Copies a view, puts on the copy what was changed locally, and opens it. */
 async function copyAsShown(
   viewId: string,
-  local: ViewPatch,
+  local: ViewConfigPatch,
   open: (copyId: string) => void,
 ): Promise<void> {
   const copy = await trpc.catalog.duplicateView.mutate({ viewId });
@@ -31,7 +31,7 @@ export function useDuplicateView(input: {
   baseId: string;
   tableId: string;
   /** What the page shows of a view beyond what is stored. */
-  localOf: (viewId: string) => ViewPatch;
+  localOf: (viewId: string) => ViewConfigPatch;
 }) {
   const { baseId, tableId, localOf } = input;
   const api = useTRPC();

@@ -8,7 +8,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import cookie from "@fastify/cookie";
-import type { ViewConfig } from "@tableurdb/core";
+import type { ViewConfig, ViewConfigPatch } from "@tableurdb/core";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerAttachmentRoutes } from "../attachments.js";
@@ -616,7 +616,7 @@ describe("an answer corrected by whoever sent it", () => {
 
   it("keeps the form from who could not have given its rows out", async () => {
     await hold(["rows.read", "rows.write", "views.manage", "publish"]);
-    const ask = (viewId: string, form: Form) =>
+    const ask = (viewId: string, form: ViewConfigPatch["form"]) =>
       errorCode(
         world.viewer.call().catalog.updateView({ viewId, patch: { form } }),
       );
@@ -626,7 +626,7 @@ describe("an answer corrected by whoever sent it", () => {
     const { viewId } = await linkTo(FORM);
     expect(await ask(viewId, { ...FORM, ...more })).toBe("view_linked");
     // Without a correction the form gives nothing out: it is theirs to set.
-    expect(await ask(viewId, more)).toBe("ok");
+    expect(await ask(viewId, { ...more, correctDays: null })).toBe("ok");
     expect(await ask(viewId, FORM)).toBe("view_linked");
     // Nor is it held before a link opens it.
     const { id } = await catalog().createView({

@@ -19192,6 +19192,10 @@ msgid "Someone changed this value while you were changing it: the current value 
 msgstr "Alguien cambió este valor mientras usted lo cambiaba: ahora se muestra el valor actual, repita su cambio si es necesario"
 
 #: lib/errors.ts
+msgid "Someone else saved this meanwhile: your change is not saved"
+msgstr "Otra persona ha guardado esto entretanto: su cambio no se ha guardado"
+
+#: lib/errors.ts
 msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
 msgstr "La automatización de otra persona envía estas cifras: solo quien ve todas las filas y los campos de los que salen, y puede exportarlos, puede cambiar lo que cuentan"
 

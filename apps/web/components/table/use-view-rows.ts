@@ -4,6 +4,7 @@ import {
   rowsAcross,
   rowsUndated,
   startField,
+  type ViewConfigPatch,
 } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -44,7 +45,6 @@ import {
   rowsQuery,
   standingOf,
 } from "./view-read";
-import type { ViewPatch } from "./view-toolbar";
 
 /**
  * The rows a view shows, read as its kind of view needs them: a grid page
@@ -61,7 +61,7 @@ export function useViewRows(input: {
   ready: boolean;
   config: ViewConfig;
   /** The settings not stored yet (`useViewSettings`). */
-  local: ViewPatch;
+  local: ViewConfigPatch;
   search: string;
   /** The rows the page is kept to beside its view, and no other. */
   only: RowsKept;

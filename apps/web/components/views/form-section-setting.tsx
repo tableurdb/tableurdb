@@ -5,13 +5,14 @@ import {
   isFormSection,
   mustBeAnswered,
 } from "@tableurdb/core";
-import { Button, Checkbox, Input, Textarea } from "@tableurdb/ui";
+import { Button, Checkbox } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type { People } from "../../lib/people";
 import type { CatalogColumn } from "../../lib/types";
 import { isOwnLink } from "../table/new-row-fields";
 import { DisplayCondition } from "./display-condition";
+import { SavedInput, SavedTextarea } from "./saved-text";
 
 /** A name no section nor ending of the form has, which nobody reads. */
 export const newPartName = () =>
@@ -140,18 +141,14 @@ export function FormSectionSetting({
   return (
     <li className="flex flex-col gap-1 border-t border-strong-border px-0.5 pt-2 pb-0.5 text-sm">
       <div className="flex items-center gap-2">
-        <Input
+        <SavedInput
           id={sectionTitleId(section.section)}
           aria-label={t`Title of the section`}
           className="h-7 min-w-0 flex-1 font-semibold"
           maxLength={200}
-          defaultValue={section.title ?? ""}
           placeholder={t`Title of the section`}
-          onBlur={(event) => {
-            const value = event.target.value.trim();
-            if (value === (section.title ?? "")) return;
-            update({ title: value || undefined });
-          }}
+          stored={section.title}
+          onSave={(title) => update({ title })}
         />
         <MoveItem
           name={name}
@@ -171,17 +168,13 @@ export function FormSectionSetting({
           <X className="h-3.5 w-3.5" aria-hidden />
         </Button>
       </div>
-      <Textarea
+      <SavedTextarea
         aria-label={t`Text of the section ${{ section: name }}`}
         className="min-h-12 text-xs"
         maxLength={4_000}
-        defaultValue={section.text ?? ""}
         placeholder={t`Text (optional)`}
-        onBlur={(event) => {
-          const value = event.target.value.trim();
-          if (value === (section.text ?? "")) return;
-          update({ text: value || undefined });
-        }}
+        stored={section.text}
+        onSave={(text) => update({ text })}
       />
       <div className="flex min-h-6 items-center justify-between gap-2">
         <label className="flex items-center gap-1 text-xs text-muted-foreground">

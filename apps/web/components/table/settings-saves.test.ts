@@ -1,7 +1,9 @@
+import { applyViewConfigPatch, type ViewConfigPatch } from "@tableurdb/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ViewConfig } from "../../lib/types";
 import { hasUnsentChanges } from "../../lib/unsent-changes";
-import { type AroundSaves, changeOf, SettingsSaves } from "./settings-saves";
+import { type AroundSaves, SettingsSaves } from "./settings-saves";
+import { patchOf } from "./view-patch";
 import type { ViewPatch } from "./view-toolbar";
 
 const lost = () => new TypeError("Failed to fetch");
@@ -16,7 +18,7 @@ function view(stored: ViewConfig = {}) {
     stored,
     /** What the next changes meet, in their order; then all are stored. */
     meets: [] as (() => unknown)[],
-    sent: [] as ViewPatch[],
+    sent: [] as ViewConfigPatch[],
   };
   const told: string[] = [];
   const around: AroundSaves = {
@@ -24,10 +26,9 @@ function view(stored: ViewConfig = {}) {
       server.sent.push(patch);
       const fails = server.meets.shift();
       if (fails) return Promise.reject(fails() as Error);
-      server.stored = { ...server.stored, ...patch } as ViewConfig;
+      server.stored = applyViewConfigPatch(server.stored, patch) as ViewConfig;
       return Promise.resolve();
     },
-    stored: () => server.stored,
     readAgain: () => Promise.resolve(),
     saved: (change) => told.push(`saved ${Object.keys(change).join()}`),
     refused: (change) => told.push(`refused ${Object.keys(change).join()}`),
@@ -37,7 +38,7 @@ function view(stored: ViewConfig = {}) {
   const saves = new SettingsSaves();
   /** A change made over what is stored and the changes given before it. */
   const save = (drawn: ViewPatch, shown: ViewConfig = server.stored) =>
-    saves.save("v", around, changeOf(drawn, shown));
+    saves.save("v", around, patchOf(drawn, shown));
   return { server, told, around, saves, save };
 }
 

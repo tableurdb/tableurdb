@@ -29,6 +29,8 @@ import {
   pageSettingsSchema,
   type ViewConfig,
   viewConfigForReader,
+  type ViewConfigPatch,
+  viewConfigPatchSchema,
   viewConfigSchema,
   viewConfigWithin,
   withRequiredFormFields,
@@ -140,6 +142,111 @@ describe("normalizeViewConfig", () => {
         stackColumn: "c",
       }).sort(),
     ).toEqual(["a", "b", "c"]);
+  });
+
+  describe("of a setting that holds several", () => {
+    const stored: ViewConfig = {
+      form: { title: "Cakes", submitLabel: "Order" },
+      columnWidths: { name: 200, note: 90 },
+      aggregations: { amount: "sum" },
+      hiddenFields: ["note"],
+      collapsedStacks: ["Done", "__proto__"],
+    };
+    /** What a request sends, as it is read. */
+    const patch = (sent: string) =>
+      applyViewConfigPatch(
+        stored,
+        viewConfigPatchSchema.parse(JSON.parse(sent)),
+      );
+
+    it("changes the parts it names and leaves the others", () => {
+      expect(
+        patch(`{
+          "form": { "title": "Pies", "submitLabel": null, "maxAnswers": 3 },
+          "columnWidths": { "note": null, "amount": 120 },
+          "aggregations": { "name": "count_all" },
+          "hiddenFields": { "amount": true, "note": null },
+          "collapsedStacks": { "To do": true }
+        }`),
+      ).toEqual({
+        form: { title: "Pies", maxAnswers: 3 },
+        columnWidths: { name: 200, amount: 120 },
+        aggregations: { amount: "sum", name: "count_all" },
+        hiddenFields: ["amount"],
+        collapsedStacks: ["Done", "__proto__", "To do"],
+      });
+    });
+
+    it("holds none once its last part is gone, or it is taken away whole", () => {
+      const next = patch(`{
+        "form": { "title": null, "submitLabel": null },
+        "aggregations": { "amount": null },
+        "columnWidths": null,
+        "hiddenFields": ["amount", "name"]
+      }`);
+      expect(next).toEqual({
+        hiddenFields: ["amount", "name"],
+        collapsedStacks: stored.collapsedStacks,
+      });
+    });
+
+    it("refuses a part that is none of its own, or a value it does not take", () => {
+      for (const sent of [
+        { form: { colour: "red" } },
+        { form: { maxAnswers: 0 } },
+        { columnWidths: { name: 3 } },
+        { hiddenFields: { name: false } },
+      ]) {
+        expect(viewConfigPatchSchema.safeParse(sent).success).toBe(false);
+      }
+    });
+
+    it("keeps what its author is not shown, and no condition twice", () => {
+      const config: ViewConfig = {
+        hiddenFields: ["secret", "note"],
+        form: {
+          title: "Cakes",
+          fields: [
+            { column: "name" },
+            {
+              column: "note",
+              showIf: {
+                conjunction: "and",
+                conditions: [
+                  { column: "name", op: "is_not_empty" },
+                  { column: "gone", op: "is_empty" },
+                ],
+              },
+            },
+            { column: "secret" },
+          ],
+        },
+      };
+      const unseen = {
+        hidden: new Set(["secret"]),
+        trashed: new Set(["gone"]),
+        fields: ["name", "note", "secret", "gone"],
+      };
+      const change = {
+        form: { title: "Pies" },
+        hiddenFields: { note: null, secret: null },
+      };
+      const sent = applyViewConfigPatch(
+        config,
+        change,
+        viewConfigShown(
+          config,
+          new Set(["name", "note", "secret"]),
+          unseen.hidden,
+        ),
+      );
+      expect(
+        keepUnseenParts(config, sent, unseen, Object.keys(change)),
+      ).toEqual({
+        hiddenFields: ["secret"],
+        form: { ...config.form, title: "Pies" },
+      });
+    });
   });
 
   const on = (column: string): FilterGroup => ({
@@ -824,7 +931,8 @@ describe("a view saved while a field is in the trash", () => {
 
   it("keeps a trashed field's place and settings in what a person saved", () => {
     // What a person saved, having seen the view without "notes".
-    const saved = applyViewConfigPatch(stored, {
+    const saw = pruneViewConfig(stored, new Set(fields));
+    const change: ViewConfigPatch = {
       fieldOrder: ["due", "name", "status"],
       hiddenFields: null,
       columnWidths: { name: 240 },
@@ -835,7 +943,8 @@ describe("a view saved while a field is in the trash", () => {
         conditions: [{ column: "status", op: "is", value: "To do" }],
       },
       form: { title: "Ask again", fields: [{ column: "status" }] },
-    });
+    };
+    const saved = applyViewConfigPatch(stored, change, saw);
     const kept = keepUnseenParts(stored, saved, unseen, [
       "fieldOrder",
       "hiddenFields",
@@ -1893,12 +2002,12 @@ describe("a view's settings under a reader's field rules", () => {
   });
 
   it("lists the fields the saver sees in a form whose list they empty", () => {
-    const save = (form: ViewConfig["form"] | null, of = unseen) =>
+    const save = (form: ViewConfigPatch["form"], of = unseen) =>
       keepUnseenParts(stored, applyViewConfigPatch(stored, { form }), of, [
         "form",
       ]).form;
     const pay = { column: "salary", label: "Pay", required: true };
-    for (const form of [null, {}, { fields: [] }]) {
+    for (const form of [null, { fields: null }, { fields: [] }]) {
       expect(save(form)?.fields).toEqual([
         {
           column: "name",

@@ -36,6 +36,7 @@ import {
   updateView,
   viewAuthor,
 } from "../data/views.js";
+import { overOthers } from "../data/over-others.js";
 import { hiddenColumnNames, readableTables } from "../data/acl.js";
 import { publishViews } from "../realtime/channels.js";
 import { tryAnswer } from "../services/form-answers.js";
@@ -295,43 +296,45 @@ export const catalogViewProcedures = {
   })
     .input(updateViewInputSchema)
     .mutation(({ ctx, input }) =>
-      handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
-          ctx,
-          actor,
-          view.tableId,
-          "rows.read",
-          "unknown_view",
-        );
-        if (
-          !canEditView(view, user.id, role, {
-            bindings: actor.bindings,
-            table,
-          }) ||
-          (input.locked !== undefined && !granted(role, "schema.manage"))
-        ) {
-          throw new AppError("access_denied");
-        }
-        const { engine } = await loadEngine(ctx.db, view.tableId, () => true);
-        const updated = await updateView(
-          ctx.db,
-          engine,
-          await viewAuthor(
+      handle(ctx, () =>
+        overOthers(async () => {
+          const actor = await authorize(ctx);
+          const view = await loadView(ctx.db, input.viewId);
+          const { user, role, table } = await tableAccess(
+            ctx,
+            actor,
+            view.tableId,
+            "rows.read",
+            "unknown_view",
+          );
+          if (
+            !canEditView(view, user.id, role, {
+              bindings: actor.bindings,
+              table,
+            }) ||
+            (input.locked !== undefined && !granted(role, "schema.manage"))
+          ) {
+            throw new AppError("access_denied");
+          }
+          const { engine } = await loadEngine(ctx.db, view.tableId, () => true);
+          const updated = await updateView(
             ctx.db,
-            { userId: user.id, bindings: actor.bindings },
-            table,
+            engine,
+            await viewAuthor(
+              ctx.db,
+              { userId: user.id, bindings: actor.bindings },
+              table,
+              view,
+              role,
+              grantedToPerson(ctx, role, "members.manage"),
+            ),
             view,
-            role,
-            grantedToPerson(ctx, role, "members.manage"),
-          ),
-          view,
-          input,
-        );
-        await tellViews(ctx, table, view.ownerId === null);
-        return updated;
-      }),
+            input,
+          );
+          await tellViews(ctx, table, view.ownerId === null);
+          return updated;
+        }),
+      ),
     ),
   duplicateView: asking({ asks: ["rows.read"], also: ["views.manage"] })
     .input(duplicateViewInputSchema)

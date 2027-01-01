@@ -24,6 +24,7 @@ import {
   viewConfigColumns,
   viewConfigForReader,
   type ViewConfigPatch,
+  viewConfigSchema,
   partialSettings,
   viewConfigShown,
   viewConfigToRead,
@@ -36,6 +37,7 @@ import {
 import { granted } from "../access/declaration.js";
 import type { Database, ViewRow } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
+import { isDeepStrictEqual } from "node:util";
 import {
   hiddenColumnNames,
   type Reader,
@@ -43,8 +45,9 @@ import {
   readsWholeTable,
 } from "./acl.js";
 import { sqlArray } from "../auth/delegated.js";
-import { withAudit } from "./audit-context.js";
+import { type AuditTx, withAudit } from "./audit-context.js";
 import { mayOffer } from "./form-links.js";
+import { ReadMoved } from "./over-others.js";
 import {
   liveColumnNames,
   liveTable,
@@ -257,6 +260,11 @@ function assertViewConfig(
     if (!known.has(name) && !reserved.has(name)) {
       throw new AppError("invalid_view");
     }
+  }
+  // Sent name by name, a set may hold more than one is read back with.
+  const { hiddenFields, collapsedStacks } = stored;
+  if (!viewConfigSchema.safeParse({ hiddenFields, collapsedStacks }).success) {
+    throw new AppError("invalid_view");
   }
   const config = pruneViewConfig(stored, known);
   try {
@@ -585,6 +593,25 @@ export function drawnColumns(
   });
 }
 
+/** Holds a view until the end, still as it was read, or refuses (`ReadMoved`). */
+async function holdView(tx: AuditTx, read: ViewRow): Promise<void> {
+  const now = await tx
+    .selectFrom("views")
+    .select(["name", "config", "locked", "ownerId"])
+    .where("id", "=", read.id)
+    .where(liveView())
+    .forUpdate()
+    .executeTakeFirst();
+  const { name, config, locked, ownerId } = read;
+  if (!isDeepStrictEqual(now, { name, config, locked, ownerId })) {
+    throw new ReadMoved();
+  }
+}
+
+/**
+ * Changes a view from what was read of it: what is written is worked out from
+ * that, and refused when it is no longer so (`overOthers`).
+ */
 export async function updateView(
   db: Database,
   engine: EngineCatalog,
@@ -604,6 +631,7 @@ export async function updateView(
     ? normalizeViewConfig(input.config, view.viewType)
     : current;
   const trashed = new Set(await trashedColumnNames(db, view.tableId));
+  const live = new Set(engine.table.columns.map((column) => column.name));
   // What was saved was seen without the fields in the trash and those the
   // author's rules hide: their part of each setting saved stays.
   const keys = input.config ? "all" : Object.keys(input.patch ?? {});
@@ -611,7 +639,13 @@ export async function updateView(
     current,
     keepUnseenParts(
       current,
-      input.patch ? applyViewConfigPatch(base, input.patch) : base,
+      input.patch
+        ? applyViewConfigPatch(
+            base,
+            input.patch,
+            viewConfigShown(base, live, hidden),
+          )
+        : base,
       {
         hidden,
         trashed,
@@ -664,6 +698,7 @@ export async function updateView(
     db,
     { userId, tableId: view.tableId, source },
     async (tx) => {
+      await holdView(tx, view);
       const row = await tx
         .updateTable("views")
         .set({
@@ -684,11 +719,7 @@ export async function updateView(
   if (!updated) {
     throw new AppError("no_row");
   }
-  return publicView(
-    updated,
-    new Set(engine.table.columns.map((column) => column.name)),
-    hidden,
-  );
+  return publicView(updated, live, hidden);
 }
 
 export async function duplicateView(

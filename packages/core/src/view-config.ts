@@ -590,10 +590,106 @@ export function withPageSettings(
   return config;
 }
 
-/** A partial update: present keys replace, `null` removes. */
-export const viewConfigPatchSchema = z.object(nullableShape).strict();
+/**
+ * The settings that hold several things, each set by itself: what a form says
+ * and takes, a width by field, the fields hidden. A change of one names the
+ * parts it changes, and two people who each change another part both keep
+ * theirs (ADR 0311). A list whose order counts, a filter, a list of rules are
+ * one thing each, and go whole.
+ */
+export const PARTED_SETTINGS = [
+  "form",
+  "columnWidths",
+  "aggregations",
+  "hiddenFields",
+  "collapsedStacks",
+] as const;
+
+export type PartedSetting = (typeof PARTED_SETTINGS)[number];
+
+/** Those of them that are a set of names: a part is there, or is not. */
+const NAMED_SETS: readonly PartedSetting[] = [
+  "hiddenFields",
+  "collapsedStacks",
+];
+
+export const isParted = (key: string): key is PartedSetting =>
+  (PARTED_SETTINGS as readonly string[]).includes(key);
+
+/** A parted setting by the names of its parts, each name of a set as `true`. */
+export function partsOf(value: unknown): Record<string, unknown> {
+  return Array.isArray(value)
+    ? Object.fromEntries(value.map((name: unknown) => [String(name), true]))
+    : isRecord(value)
+      ? { ...value }
+      : {};
+}
+
+/** Each of these names in, or out (`null`). */
+const named = (name: z.ZodType<string, string>) =>
+  z.record(name, z.literal(true).nullable());
+
+/** How a change names the parts of those settings; `null` takes one away. */
+const partsShape = {
+  form: z
+    .object(
+      Object.fromEntries(
+        Object.entries(formConfigSchema.shape).map(([key, value]) => [
+          key,
+          value.nullable(),
+        ]),
+      ) as {
+        [K in keyof typeof formConfigSchema.shape]: z.ZodNullable<
+          (typeof formConfigSchema.shape)[K]
+        >;
+      },
+    )
+    .strict(),
+  columnWidths: z.record(
+    columnNameSchema,
+    shape.columnWidths.valueType.nullable(),
+  ),
+  aggregations: z.record(
+    columnNameSchema,
+    shape.aggregations.valueType.nullable(),
+  ),
+  // The whole list too, which takes the place of what is stored.
+  hiddenFields: z.union([shape.hiddenFields, named(columnNameSchema)]),
+  collapsedStacks: z.union([
+    shape.collapsedStacks,
+    named(shape.collapsedStacks.element),
+  ]),
+};
+
+/**
+ * A change of a view's settings: those it names replace, `null` removes, and
+ * a parted one (`PARTED_SETTINGS`) is changed part by part.
+ */
+export const viewConfigPatchSchema = z
+  .object({
+    ...nullableShape,
+    form: partsShape.form.nullable().optional(),
+    columnWidths: partsShape.columnWidths.nullable().optional(),
+    aggregations: partsShape.aggregations.nullable().optional(),
+    hiddenFields: partsShape.hiddenFields.nullable().optional(),
+    collapsedStacks: partsShape.collapsedStacks.nullable().optional(),
+  })
+  .strict();
 
 export type ViewConfigPatch = z.infer<typeof viewConfigPatchSchema>;
+
+/** A parted setting once a change was made to it; null when nothing is left. */
+function withParts(key: PartedSetting, shown: unknown, change: unknown) {
+  if (!isRecord(change)) return change;
+  const parts = Object.fromEntries(
+    Object.entries({ ...partsOf(shown), ...change }).filter(
+      ([, part]) => part !== null && part !== undefined,
+    ),
+  );
+  const names = Object.keys(parts);
+  if (names.length === 0) return null;
+  return NAMED_SETS.includes(key) ? names : parts;
+}
 
 const legacyFiltersSchema = z.array(legacyFilterSchema).max(50);
 
@@ -725,18 +821,25 @@ export function keepUnreadable(
   return out;
 }
 
+/**
+ * `current` with a change made to it. `shown` is what its author was shown of
+ * `current`, without the fields hidden from them or in the trash: the parts
+ * they changed go over that, and `keepUnseenParts` puts the rest back.
+ */
 export function applyViewConfigPatch(
   current: ViewConfig,
   patch: ViewConfigPatch,
+  shown: Omit<ViewConfig, "unreadable"> = current,
 ): ViewConfig {
   const next: Record<string, unknown> = { ...current };
   // The patch type is cast from the schema; `null` removes a key.
-  for (const [key, value] of Object.entries(patch) as Array<
+  for (const [key, change] of Object.entries(patch) as Array<
     [string, unknown]
   >) {
-    if (value === undefined) {
+    if (change === undefined) {
       continue;
     }
+    const value = isParted(key) ? withParts(key, shown[key], change) : change;
     if (value === null) {
       Reflect.deleteProperty(next, key);
     } else {

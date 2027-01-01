@@ -1,6 +1,60 @@
 import { describe, expect, it, vi } from "vitest";
 import { hasUnsentChanges } from "../../lib/unsent-changes";
-import { readKey, saveQueue, withoutSaved } from "./view-patch";
+import {
+  joined,
+  patchOf,
+  readKey,
+  saveQueue,
+  withoutSaved,
+} from "./view-patch";
+
+describe("a change of a setting that holds several", () => {
+  const shown = {
+    form: { title: "Cakes", submitLabel: "Order" },
+    columnWidths: { name: 200 },
+    hiddenFields: ["note"],
+  };
+
+  it("is the parts that differ from those shown, and nothing when none does", () => {
+    expect(
+      patchOf(
+        {
+          form: { ...shown.form, title: "Pies", submitLabel: undefined },
+          columnWidths: { name: 200, note: 90 },
+          hiddenFields: ["amount"],
+          rowHeight: "tall",
+        },
+        shown,
+      ),
+    ).toEqual({
+      form: { title: "Pies", submitLabel: null },
+      columnWidths: { note: 90 },
+      hiddenFields: { note: null, amount: true },
+      rowHeight: "tall",
+    });
+    expect(patchOf({ form: { ...shown.form } }, shown)).toEqual({});
+    // Taken away whole, it is the parts seen that go.
+    expect(patchOf({ hiddenFields: null, filter: null }, shown)).toEqual({
+      hiddenFields: { note: null },
+      filter: null,
+    });
+  });
+
+  it("follows another one part by part, and waits part by part", () => {
+    const both = joined(
+      { form: { title: "Pies" }, rowHeight: "tall" },
+      { form: { title: "Tarts", submitLabel: null }, rowHeight: "short" },
+    );
+    expect(both).toEqual({
+      form: { title: "Tarts", submitLabel: null },
+      rowHeight: "short",
+    });
+    expect(
+      withoutSaved(both, { form: { title: "Pies", submitLabel: null } }),
+    ).toEqual({ form: { title: "Tarts" }, rowHeight: "short" });
+    expect(withoutSaved(both, both)).toEqual({});
+  });
+});
 
 describe("a view's settings saved one after another", () => {
   it("drops a setting once its own save is stored, and keeps a newer one", () => {

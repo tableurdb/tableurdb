@@ -136,7 +136,7 @@ test("whoever sends an answer corrects it, on the row it made", async ({
   // Its maker takes the days back: the address says so, and leads to the form.
   await send(page, "catalog.updateView", {
     viewId,
-    patch: { form: { fields: [{ column: "name" }, { column: "phone" }] } },
+    patch: { form: { correctDays: null } },
   });
   await visitor.reload();
   await expect(

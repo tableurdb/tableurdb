@@ -161,7 +161,7 @@ describe("the answers a form takes", () => {
       patch: { form: { maxAnswers: 2 } },
     });
     expect(await standing(token)).toBe("open");
-    await catalog().updateView({ viewId, patch: { form: {} } });
+    await catalog().updateView({ viewId, patch: { form: null } });
     await submit(token, "Lou");
     await submit(token, "Lou");
     // Counted all the same, for the day a number is set.

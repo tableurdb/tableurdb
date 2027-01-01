@@ -28,10 +28,8 @@ import {
   Dialog,
   DialogContent,
   entityHeading,
-  Input,
   Label,
   partHeading,
-  Textarea,
 } from "@tableurdb/ui";
 import {
   Eye,
@@ -82,6 +80,7 @@ import {
 import { FormStepButtons, formSteps, useFormPlace } from "./form-steps";
 import { FormNumberSetting } from "./form-number-setting";
 import { FormTrial } from "./form-trial";
+import { SavedInput, SavedTextarea, useSavedText } from "./saved-text";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
 import { fieldsRead } from "../table/filter-values";
@@ -196,6 +195,14 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const leave = useLeaveGuard(!done && answers.changed);
   const patchForm = (next: Partial<FormConfig>) =>
     props.onPatch({ form: { ...form, ...next } });
+  const title = useSavedText({
+    stored: form.title,
+    onSave: (title) => patchForm({ title }),
+  });
+  const description = useSavedText({
+    stored: form.description,
+    onSave: (description) => patchForm({ description }),
+  });
   /** Keeps the fields as they were changed, not as the table's rules draw them. */
   const patchItems = (next: readonly FormItem[]) =>
     patchForm({ fields: keptFormFields(next, items, form.fields) });
@@ -330,12 +337,8 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                 aria-label={t`Form title`}
                 className="w-full rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-title font-semibold"
                 maxLength={200}
-                defaultValue={form.title ?? ""}
                 placeholder={t`Form title`}
-                onBlur={(event) =>
-                  event.target.value !== (form.title ?? "") &&
-                  patchForm({ title: event.target.value || undefined })
-                }
+                {...title}
               />
             ) : (
               <h2 className={entityHeading()}>{form.title}</h2>
@@ -345,12 +348,8 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                 aria-label={t`Form description`}
                 className="mt-2 w-full resize-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-sm text-muted-foreground"
                 maxLength={4_000}
-                defaultValue={form.description ?? ""}
                 placeholder={t`Description (optional)`}
-                onBlur={(event) =>
-                  event.target.value !== (form.description ?? "") &&
-                  patchForm({ description: event.target.value || undefined })
-                }
+                {...description}
               />
             ) : form.description ? (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -526,29 +525,21 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                           />
                         ) : null}
                       </div>
-                      <Input
+                      <SavedInput
                         aria-label={t`Label for ${{ field: column.label }}`}
                         className="h-7 text-xs"
                         maxLength={200}
-                        defaultValue={field?.label ?? ""}
                         placeholder={column.label}
-                        onBlur={(event) => {
-                          const value = event.target.value.trim();
-                          if (value === (field?.label ?? "")) return;
-                          update({ label: value || undefined });
-                        }}
+                        stored={field?.label}
+                        onSave={(label) => update({ label })}
                       />
-                      <Textarea
+                      <SavedTextarea
                         aria-label={t`Description for ${{ field: column.label }}`}
                         className="min-h-12 text-xs"
                         maxLength={1_000}
-                        defaultValue={field?.description ?? ""}
                         placeholder={t`Description (optional)`}
-                        onBlur={(event) => {
-                          const value = event.target.value.trim();
-                          if (value === (field?.description ?? "")) return;
-                          update({ description: value || undefined });
-                        }}
+                        stored={field?.description}
+                        onSave={(description) => update({ description })}
                       />
                       {isOwnLink(column) ? (
                         <p className="text-xs text-muted-foreground">
@@ -583,15 +574,12 @@ export function FormView(props: ViewProps & { viewId?: string }) {
           </Button>
           <div className="mt-4 flex flex-col gap-2">
             <Label htmlFor="form-submit-label">{t`Submit button label`}</Label>
-            <Input
+            <SavedInput
               id="form-submit-label"
               maxLength={60}
-              defaultValue={form.submitLabel ?? ""}
               placeholder={t`Submit`}
-              onBlur={(event) =>
-                event.target.value !== (form.submitLabel ?? "") &&
-                patchForm({ submitLabel: event.target.value || undefined })
-              }
+              stored={form.submitLabel}
+              onSave={(submitLabel) => patchForm({ submitLabel })}
             />
             <ReplySetting
               texts={form}

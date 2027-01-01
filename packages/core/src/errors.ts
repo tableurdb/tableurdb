@@ -731,6 +731,8 @@ export const ERRORS = {
   source_sync_too_large: [BAD, "Table too large to copy: read it live"],
   source_conflict: [409, "Row changed in the source since it was read"],
   row_conflict: [409, "Value changed since it was read"],
+  // The same of a setting saved whole (ADR 0311).
+  saved_meanwhile: [409, "Saved by someone else since it was read"],
   revert_stale: [409, "Changed since it was shown"],
   // A write by a filter (ADR 0277), whose caller counted others.
   matches_differ: [409, "Another number of records match, none was written"],

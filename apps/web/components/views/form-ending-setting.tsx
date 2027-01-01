@@ -6,7 +6,7 @@ import {
   MAX_FORM_ENDINGS,
   type ReplyTexts,
 } from "@tableurdb/core";
-import { Button, Input, Label, Textarea } from "@tableurdb/ui";
+import { Button, Label } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Filter, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -17,6 +17,7 @@ import { useConditionWords } from "../table/condition-words";
 import { isOwnLink } from "../table/new-row-fields";
 import { ConditionPanel } from "./display-condition";
 import { MoveItem, newPartName } from "./form-section-setting";
+import { SavedInput, SavedTextarea } from "./saved-text";
 
 /** What the form says of an answer, and where it leads: its own, or an ending's. */
 export function ReplySetting({
@@ -36,19 +37,16 @@ export function ReplySetting({
   return (
     <>
       <Label htmlFor={`${id}-message`}>{t`Message after submit`}</Label>
-      <Textarea
+      <SavedTextarea
         id={`${id}-message`}
         className="min-h-14"
         maxLength={1_000}
         aria-describedby={keysId}
-        defaultValue={texts.successMessage ?? ""}
-        onBlur={(event) =>
-          event.target.value !== (texts.successMessage ?? "") &&
-          onPatch({ successMessage: event.target.value || undefined })
-        }
+        stored={texts.successMessage}
+        onSave={(successMessage) => onPatch({ successMessage })}
       />
       <Label htmlFor={`${id}-address`}>{t`Redirect after submit`}</Label>
-      <Input
+      <SavedInput
         id={`${id}-address`}
         type="url"
         inputMode="url"
@@ -56,11 +54,11 @@ export function ReplySetting({
         maxLength={2_000}
         aria-invalid={bad !== undefined}
         aria-describedby={bad ? `${id}-bad ${keysId}` : keysId}
-        defaultValue={texts.redirectUrl ?? ""}
-        onBlur={(event) => {
-          // Kept in its field until it is one: sent as it is, the server
-          // refuses it, and with it all that is set after.
-          const address = event.target.value.trim();
+        stored={texts.redirectUrl}
+        onSave={(redirectUrl) => onPatch({ redirectUrl })}
+        // Kept in its field until it is one: sent as it is, the server
+        // refuses it, and with it all that is set after.
+        refuses={(address) => {
           const refused = address !== "" && !isReplyAddress(address);
           setBad(
             !refused
@@ -69,9 +67,7 @@ export function ReplySetting({
                 ? t`Write the site's name itself: an answer fills only what follows it.`
                 : t`Give an address that starts with https://.`,
           );
-          if (!refused && address !== (texts.redirectUrl ?? "")) {
-            onPatch({ redirectUrl: address || undefined });
-          }
+          return refused;
         }}
       />
       {bad ? (
