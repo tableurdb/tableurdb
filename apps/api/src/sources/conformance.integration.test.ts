@@ -2681,6 +2681,17 @@ describe("conformance of formulas across engines", () => {
         [{ rowId: pairId, values: { [pair("v")]: "2" } }],
         meta,
       );
+      // One whose key is written goes by it, until it is given back.
+      const renamed = (rowId: string, b: string, v: string) =>
+        updateRows(
+          services,
+          pairs,
+          [{ rowId, values: { [pair("b")]: b, [pair("v")]: v } }],
+          meta,
+        );
+      const other = pairId.replace('"x"', '"y"');
+      expect(await renamed(pairId, "y", "3"), engine).toEqual([other]);
+      expect(await renamed(other, "x", "2"), engine).toEqual([pairId]);
       const pairRows = await readPage(
         db,
         pairs.engine,
@@ -2887,6 +2898,9 @@ describe("conformance of formulas across engines", () => {
       ["ledger", "update", ["abandoned"]],
       ["ledger", "update", ["abandoned"]],
       ["pairs", "insert", confirmed],
+      ["pairs", "update", confirmed],
+      // Its key written, then given back.
+      ["pairs", "update", confirmed],
       ["pairs", "update", confirmed],
       ["pairs", "delete", confirmed],
       ["ledger", "delete", confirmed],
@@ -3466,6 +3480,16 @@ describe("conformance of formulas across engines", () => {
       published.length = 0;
       await runWatch(watchDeps, tableId);
       trace.push(told());
+      // Nor one whose key it wrote.
+      await updateRows(
+        services,
+        scope,
+        [{ rowId: "5", values: { [columnOf(scope.engine, "id")]: "6" } }],
+        { source: "web" },
+      );
+      published.length = 0;
+      await runWatch(watchDeps, tableId);
+      trace.push(told());
       // A change another application makes after TableurDB's own is told.
       // MySQL's column keeps milliseconds: the two must not share one.
       const later =
@@ -3485,7 +3509,15 @@ describe("conformance of formulas across engines", () => {
       published.length = 0;
       await runWatch(watchDeps, tableId);
       trace.push(told());
-      await outside(engine, "delete from watched where id = 5");
+      // On the row whose key TableurDB wrote too.
+      await outside(
+        engine,
+        `update watched set label = 'theirs'${later} where id = 6`,
+      );
+      published.length = 0;
+      await runWatch(watchDeps, tableId);
+      trace.push(told());
+      await outside(engine, "delete from watched where id = 6");
       traces.set(engine, trace);
     }
     const byColumn = [
@@ -3501,7 +3533,9 @@ describe("conformance of formulas across engines", () => {
       [],
       [],
       [],
+      [],
       [["update", ["1"]]],
+      [["update", ["6"]]],
     ];
     for (const engine of ["postgres", "mysql", "mariadb", "oracle"] as const) {
       expect(traces.get(engine), engine).toEqual(byColumn);
@@ -3519,7 +3553,9 @@ describe("conformance of formulas across engines", () => {
       [],
       [],
       [],
+      [],
       [["update", ["1"]]],
+      [["update", ["6"]]],
     ]);
   }, 300_000);
 

@@ -1125,6 +1125,7 @@ export {
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
+  buildUpdatedId,
   buildTriggerCheck,
   keyValues,
   sameCell,
