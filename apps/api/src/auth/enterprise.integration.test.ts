@@ -334,7 +334,7 @@ describe("OIDC sign-in through openid-client", () => {
       ]) {
         const response = await signOn({ email, sub: `none-${suffix}` });
         expect(response.headers.location, email).toBe(
-          "/login?refused=sso_address_unproved",
+          "/login?refused=sso_address_invalid",
         );
         expect(session(response), email).toBe("");
       }
@@ -728,6 +728,15 @@ describe("OIDC sign-in through openid-client", () => {
       );
       expect(refused.to).toContain("refused=");
       expect(refused.session).toBeUndefined();
+      // Nor by someone who was found, and may not come in.
+      const shut = `hal-${suffix}@example.com`;
+      await database
+        .insertInto("users")
+        .values({ email: shut, displayName: "Hal", disabledAt: new Date() })
+        .execute();
+      const disabled = await signIn(shut, { start: held, back: held });
+      expect(disabled.to).toBe("/login?refused=account_disabled");
+      expect(disabled.session).toBeUndefined();
       await app.inject({
         method: "GET",
         url: "/auth/oidc/start",

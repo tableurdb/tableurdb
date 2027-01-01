@@ -529,6 +529,28 @@ describe("single sign-on, end to end", () => {
       expect(await idOf(denied)).toBeUndefined();
     });
 
+    it("reads the mailbox's address beside a login that looks like one", async () => {
+      env.SAML_TRUST_ADDRESSES = true;
+      clearSamlCache(db);
+      const person = await account("mailbox");
+      const claim =
+        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress";
+      const login = {
+        nameId: "mailbox@corp",
+        nameIdFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
+      };
+      const alone = await samlSignIn(login);
+      expect(alone.back.headers.location).toBe(
+        "/login?refused=sso_address_invalid",
+      );
+      const { back } = await samlSignIn({
+        ...login,
+        attributes: { [claim]: person.email },
+      });
+      const token = opened(back);
+      expect((await sessionRow(token ?? ""))?.userId).toBe(person.id);
+    });
+
     it("takes a provider's assertion once, even answering another request", async () => {
       env.SAML_TRUST_ADDRESSES = true;
       clearSamlCache(db);

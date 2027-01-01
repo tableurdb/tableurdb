@@ -14,6 +14,7 @@ import {
   parseScimUser,
   patchScimGroup,
   patchScimUser,
+  plainLowerCase,
   ScimError,
   type ScimFilter,
   type ScimGroupState,
@@ -188,6 +189,11 @@ async function findAccount(
   return account;
 }
 
+/**
+ * A provider takes the account its question finds for the person it asked
+ * of, and writes on it: a user name and an address are compared as
+ * `plainLowerCase` does, never by a letter that becomes another.
+ */
 function userCondition(filter: ScimFilter | null): Expression<SqlBool> {
   if (!filter) return sql<SqlBool>`true`;
   const value = filter.value;
@@ -197,11 +203,11 @@ function userCondition(filter: ScimFilter | null): Expression<SqlBool> {
         ? sql<SqlBool>`id = ${value}::uuid`
         : sql<SqlBool>`false`;
     case "userName":
-      return sql<SqlBool>`lower(coalesce(scim_user_name, email)) = lower(${value})`;
+      return sql<SqlBool>`lower(coalesce(scim_user_name, email) collate "C") = ${plainLowerCase(value)}`;
     case "externalId":
       return sql<SqlBool>`scim_external_id = ${value}`;
     case "email":
-      return sql<SqlBool>`email = lower(${value})`;
+      return sql<SqlBool>`email = ${plainLowerCase(value)}`;
     default:
       return sql<SqlBool>`lower(display_name) = lower(${value})`;
   }
@@ -299,7 +305,37 @@ async function giveRoleOfAddress(
   });
 }
 
-/** Writes what the provider says the account is. */
+/** Why an account cannot be given this address; null when it can. */
+async function addressRefusal(
+  tx: AuditTx,
+  context: ScimContext,
+  account: Account,
+  email: string,
+): Promise<ScimError | null> {
+  if (email === account.email) return null;
+  // Free, it would make an administrator of whoever signs up with it
+  // (ADR 0270): said in SCIM's words, for the directory's own log.
+  if (isListedAdmin(account.email, context.adminEmails)) {
+    return new ScimError(
+      400,
+      "This account's address is named in ADMIN_EMAILS: take it out of there first",
+      "mutability",
+    );
+  }
+  if (isProgramAddress(email)) return taken("This email");
+  const other = await tx
+    .selectFrom("users")
+    .select("id")
+    .where("email", "=", email)
+    .where("id", "<>", account.id)
+    .executeTakeFirst();
+  return other ? taken("This email") : null;
+}
+
+/**
+ * Writes what the provider says the account is. One it closes is closed
+ * whatever address comes with that: refused an address, it keeps its own.
+ */
 async function saveAccount(
   tx: AuditTx,
   context: ScimContext,
@@ -307,29 +343,13 @@ async function saveAccount(
   next: ScimUserState,
 ) {
   if (!next.active) await assertNotLastAdmin(tx, account);
-  if (next.email !== account.email) {
-    // Free, it would make an administrator of whoever signs up with it
-    // (ADR 0270): said in SCIM's words, for the directory's own log.
-    if (isListedAdmin(account.email, context.adminEmails)) {
-      throw new ScimError(
-        400,
-        "This account's address is named in ADMIN_EMAILS: take it out of there first",
-        "mutability",
-      );
-    }
-    if (isProgramAddress(next.email)) throw taken("This email");
-    const other = await tx
-      .selectFrom("users")
-      .select("id")
-      .where("email", "=", next.email)
-      .where("id", "<>", account.id)
-      .executeTakeFirst();
-    if (other) throw taken("This email");
-  }
+  const refusal = await addressRefusal(tx, context, account, next.email);
+  if (refusal && next.active) throw refusal;
+  const email = refusal ? account.email : next.email;
   await tx
     .updateTable("users")
     .set({
-      email: next.email,
+      email,
       displayName: next.displayName,
       scimUserName: next.userName,
       scimExternalId: next.externalId,
@@ -342,7 +362,7 @@ async function saveAccount(
     })
     .where("id", "=", account.id)
     .execute();
-  await giveRoleOfAddress(tx, context, account.id, next.email);
+  await giveRoleOfAddress(tx, context, account.id, email);
   await provisionAttributes(tx, context.actorId, account.id, next.enterprise);
   if (next.active === (account.disabledAt !== null)) {
     await recordAuthEvent(tx, {
@@ -358,8 +378,8 @@ async function saveAccount(
   // outlive the change, and what was mailed to the old one: a reset link
   // there would still open the account. A deactivated account is signed out
   // the same way.
-  if (next.email !== account.email) await endMailedAccess(tx, account.id);
-  if (next.email !== account.email || !next.active) {
+  if (email !== account.email) await endMailedAccess(tx, account.id);
+  if (email !== account.email || !next.active) {
     await signOut(tx, context, account.id);
   }
 }

@@ -1723,6 +1723,7 @@ export {
 export {
   attributeValueSchema,
   claimValues,
+  plainLowerCase,
   providedAddress,
   signOnClaimSchema,
 } from "./sign-on-claims";

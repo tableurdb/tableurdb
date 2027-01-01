@@ -21054,6 +21054,10 @@ msgstr "El día en que se añade la fila"
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "El día: 03/04/2026 es el 3 de abril"
 
+#: lib/errors.ts
+msgid "The email address your identity provider gives is one no account can have here. Change it there to your mailbox's address if you can, or ask an administrator."
+msgstr "La dirección de correo que da su proveedor de identidad no puede ser la de ninguna cuenta aquí. Cámbiela allí por la de su buzón si puede, o pregunte a un administrador."
+
 #: components/admin/limits-tab.tsx
 msgid "The end of a request refused"
 msgstr "Final de una petición rechazada"
@@ -21774,6 +21778,10 @@ msgstr "El proveedor no respondió"
 #: components/admin/auth-labels.ts
 msgid "The provider does not say the address is verified"
 msgstr "El proveedor no indica que la dirección esté verificada"
+
+#: components/admin/auth-labels.ts
+msgid "The provider gives an address no account can have"
+msgstr "El proveedor da una dirección que ninguna cuenta puede tener"
 
 #: components/admin/auth-labels.ts
 msgid "The provider refuses this application"

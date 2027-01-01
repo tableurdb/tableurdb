@@ -112,18 +112,22 @@ function said(person: SamlPerson, name: string): string | null {
 }
 
 /**
- * The address of a person. The NameID comes before the claims named by a
- * URI: accounts were found by it before those were read, and the two may
- * hold two addresses of one person.
+ * The addresses of a person, the surest first. The NameID comes before the
+ * claims named by a URI: accounts were found by it before those were read,
+ * and the two may hold two addresses of one person. It may also be a login
+ * that only looks like an address: the others are then there to be read.
  */
-export function samlAddress(person: SamlPerson): string | null {
-  const first = ADDRESS_NAMES.map((name) => said(person, name)).find(Boolean);
-  if (first?.includes("@")) return first;
-  return (
-    ADDRESS_CLAIMS.map((name) => said(person, name)).find((value) =>
-      value?.includes("@"),
-    ) ?? null
-  );
+export function samlAddresses(person: SamlPerson): string[] {
+  const read = (names: readonly string[]) =>
+    names.map((name) => said(person, name)).filter((value) => value !== null);
+  const usual = read(ADDRESS_NAMES);
+  return [
+    ...new Set([
+      ...usual.slice(0, 1),
+      ...read(ADDRESS_CLAIMS),
+      ...usual.slice(1),
+    ]),
+  ].filter((value) => value.includes("@"));
 }
 
 /**

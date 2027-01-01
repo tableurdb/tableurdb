@@ -606,6 +606,13 @@ the environment: alone, beside a provider saved in Administration, it changes
 nothing. Locked out by it: the recovery command with `--create` ("When no
 administrator can sign in"), then turn it on in Administration. Turn it on only if people cannot change their address at
 the provider without proving it. `email_verified: false` is always refused.
+An address a sign-up refuses (no full domain, a sign such as `&` or `/`, a
+letter outside ASCII) makes no account either (`sso_address_invalid`); it
+still finds the account that holds it. Before the provider sends another
+address for that person, give it to their account (Administration → People):
+a sign-in by address alone would otherwise make a second one. SAML's is read
+from `email`, `mail` or the NameID, then, past one a sign-up refuses, from the
+`emailaddress` claim.
 The second factor here is still required when set. Bound accounts are found
 by subject afterwards, whatever their address says.
 Transient/address NameIDs bind nothing. Email notifies when an existing
@@ -1532,6 +1539,10 @@ is its password. App refuses start until `prepare` ran.
   whoever signs up with it. Take it out, restart, then delete or move the
   account; disable it meanwhile. The provider's change of address is answered
   400 (`mutability`), and nothing else of that request is kept.
+- A request that deactivates an account does so whatever address comes with
+  it: an address the account cannot be given (none at all, already used, or in
+  place of one that is listed) is left out, and the answer shows the one it
+  keeps.
 - SCIM sets no password (OIDC/SAML sign-in). Rate limit 600/min/address.
 
 ## The administration API

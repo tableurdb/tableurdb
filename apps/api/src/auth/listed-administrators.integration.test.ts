@@ -18,6 +18,7 @@ import {
 import { isAdminOf } from "./instance-roles.js";
 import { giveInstanceRole } from "./instance-roles.test-helpers.js";
 import { promoteListedAdmins } from "./listed-administrators.js";
+import { createSession } from "./session.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -365,6 +366,38 @@ describe("an address ADMIN_EMAILS lists", () => {
     });
     await provider(list, "PUT", `/Users/${id}`, as(at("synced"), "Renamed"));
     expect((await current())?.displayName).toBe("Renamed");
+    // Someone who leaves is shut out at once, whatever else is said of them.
+    const open = () =>
+      db.selectFrom("sessions").select("id").where("userId", "=", id).execute();
+    for (const [method, leaving] of [
+      ["PUT", { ...moved, active: false }],
+      [
+        "PATCH",
+        {
+          ...move,
+          Operations: [
+            { op: "replace", path: "active", value: "False" },
+            ...move.Operations,
+          ],
+        },
+      ],
+    ] as const) {
+      const back = { ...as(at("synced"), "Back"), active: true };
+      await provider(list, "PUT", `/Users/${id}`, back);
+      await createSession(db, id);
+      const left = await provider(list, method, `/Users/${id}`, leaving);
+      expect(left.statusCode, left.body).toBe(200);
+      expect(left.json()).toMatchObject({
+        active: false,
+        displayName: "Moved",
+        emails: [{ value: at("synced") }],
+      });
+      expect(await open()).toEqual([]);
+      // Opened again, it is held to its address as before.
+      const again = { ...moved, active: true };
+      const held = await provider(list, "PUT", `/Users/${id}`, again);
+      expect(held.statusCode).toBe(400);
+    }
     const free = await provider(
       at("someone-else"),
       "PATCH",

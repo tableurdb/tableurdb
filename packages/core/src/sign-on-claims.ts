@@ -15,14 +15,22 @@ import { ceilingOf } from "./limits";
 export const signOnClaimSchema = z.string().regex(/^[\x21-\x7e]{1,200}$/);
 
 /**
+ * What tells one person from another (an address, a user name), as two are
+ * compared: in lower case, but for the letters outside A to Z. Some of those
+ * become a letter of someone else's (U+212A, a k).
+ */
+export function plainLowerCase(text: string): string {
+  return text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
+/**
  * The address a provider, a directory or a file gives a person, as an
  * account holds it: in lower case, the spaces around it left out. Null for
- * a text a sign-up would refuse, which is asked of the text as it came:
- * lower case makes an address of some that are none.
+ * a text a sign-up would refuse.
  */
 export function providedAddress(raw: string): string | null {
-  const address = raw.trim();
-  return isEmail(address) ? address.toLowerCase() : null;
+  const address = plainLowerCase(raw.trim());
+  return isEmail(address) ? address : null;
 }
 
 /** The most values an account holds of one attribute. */

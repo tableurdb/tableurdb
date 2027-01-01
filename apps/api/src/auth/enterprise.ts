@@ -19,7 +19,7 @@ import {
 } from "./oidc-logout.js";
 import {
   oidcAnnouncesOneFactor,
-  samlAddress,
+  samlAddresses,
   samlAnnouncesOneFactor,
   samlDisplayName,
   samlRecipientHolds,
@@ -711,7 +711,7 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         const reached = await userForIdentity(
           deps.db,
           { provider: "oidc", issuer: claims.iss, subject: claims.sub },
-          email,
+          email === null ? [] : [email],
           typeof claims.name === "string" ? claims.name : (email ?? ""),
           deps.env.ADMIN_EMAILS,
           {
@@ -859,7 +859,7 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
           throw new AppError("sso_answer_invalid");
         }
         const mustEndAt = samlSessionEnd(assertion);
-        const email = samlAddress(profile);
+        const addresses = samlAddresses(profile);
         await spendSamlAssertion(deps, profile);
         // A persistent NameID binds the account, and finds it from then on;
         // a transient or address-shaped one says nothing lasting. An
@@ -873,8 +873,8 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
             issuer: profile.issuer,
             subject: stableNameId(profile.nameID, profile.nameIDFormat),
           },
-          email,
-          samlDisplayName(profile) ?? email ?? "",
+          addresses,
+          samlDisplayName(profile) ?? addresses[0] ?? "",
           deps.env.ADMIN_EMAILS,
           {
             proved: samlEnv.SAML_TRUST_ADDRESSES,
@@ -936,7 +936,7 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         const reached = await userForIdentity(
           deps.db,
           { provider: "github", issuer: GITHUB, subject: person.subject },
-          person.email,
+          person.email === null ? [] : [person.email],
           person.name,
           deps.env.ADMIN_EMAILS,
           {

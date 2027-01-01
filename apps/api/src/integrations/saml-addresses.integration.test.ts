@@ -76,7 +76,7 @@ describe("a SAML provider's addresses", () => {
       userForIdentity(
         db,
         identity(`s-${suffix}`),
-        victim.email,
+        [victim.email],
         "Someone",
         undefined,
         {
@@ -100,7 +100,7 @@ describe("a SAML provider's addresses", () => {
         await userForIdentity(
           db,
           identity(subject),
-          person.email,
+          [person.email],
           "Person",
           undefined,
           {
@@ -114,7 +114,7 @@ describe("a SAML provider's addresses", () => {
         await userForIdentity(
           db,
           identity(subject),
-          person.email,
+          [person.email],
           "Person",
           undefined,
           {
@@ -124,6 +124,12 @@ describe("a SAML provider's addresses", () => {
       ).userId,
     ).toBe(person.id);
   });
+
+  const signOn = (...addresses: string[]) =>
+    userForIdentity(db, identity(null), addresses, "Kim", undefined, {
+      proved: true,
+    });
+  const refusal = { code: "sso_address_invalid" };
 
   it("opens both tabs of one first sign-in, on one account", async () => {
     const email = `tabs-${suffix}@example.org`;
@@ -140,7 +146,7 @@ describe("a SAML provider's addresses", () => {
         .insertInto("ssoIdentities")
         .values({ ...who, subject: who.subject ?? "", userId: id })
         .execute();
-      const second = userForIdentity(db, who, email, "Tabs", undefined, {
+      const second = userForIdentity(db, who, [email], "Tabs", undefined, {
         proved: true,
       }).finally(() => settled.push("second"));
       await vi.waitFor(async () => {
@@ -156,19 +162,45 @@ describe("a SAML provider's addresses", () => {
     expect((await second).userId).toBe(first);
   });
 
-  it("finds an account by its address, and by no text that is none", async () => {
+  it("finds an account by its address, and by no letter that becomes another", async () => {
     const person = await account("kim");
-    const signOn = (email: string) =>
-      userForIdentity(db, identity(null), email, "Kim", undefined, {
-        proved: true,
-      });
     expect((await signOn(` K${person.email.slice(1)} `)).userId).toBe(
       person.id,
     );
     // U+212A, whose lower case is a k.
     await expect(
       signOn(`\u212a${person.email.slice(1)}`),
-    ).rejects.toMatchObject({ code: "sso_address_unproved" });
+    ).rejects.toMatchObject(refusal);
+  });
+
+  it.each(["Jdoe@corp", "r&d@corp.example", "ivan@example.xn--p1ai"])(
+    "finds the account that has %s, and makes none with it",
+    async (address) => {
+      await expect(signOn(address)).rejects.toMatchObject(refusal);
+      const { id } = await db
+        .insertInto("users")
+        .values({ email: address.toLowerCase(), displayName: "Of before" })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      expect((await signOn(address)).userId).toBe(id);
+      expect(
+        (await signOn(address, `other-${suffix}@example.org`)).userId,
+      ).toBe(id);
+    },
+  );
+
+  it("reads past what is no address, and never past one", async () => {
+    const person = await account("bea");
+    expect((await signOn("bea@corp", person.email)).userId).toBe(person.id);
+    const { userId } = await signOn(`lea-${suffix}@example.org`, person.email);
+    expect(userId).not.toBe(person.id);
+    const made = await signOn("zoe@corp", `zoe-${suffix}@example.org`);
+    const { email } = await db
+      .selectFrom("users")
+      .select("email")
+      .where("id", "=", made.userId)
+      .executeTakeFirstOrThrow();
+    expect(email).toBe(`zoe-${suffix}@example.org`);
   });
 
   it("makes no account for a new address it does not verify, and one once trusted", async () => {
@@ -177,7 +209,7 @@ describe("a SAML provider's addresses", () => {
       userForIdentity(
         db,
         identity(`n-${suffix}`),
-        email,
+        [email],
         "New",
         // Listed by the operator: administration would follow.
         email,
