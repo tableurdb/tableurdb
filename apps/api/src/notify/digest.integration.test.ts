@@ -119,6 +119,10 @@ describe("the digests of a period", () => {
         text.indexOf(`Ledger of ${name} ${String(count - 1)}`),
       ).toBeLessThan(text.indexOf(`Ledger of ${name} 0`));
       expect(text).not.toContain("Next week");
+      // The page where they are chosen (apps/web/app/router.tsx).
+      expect(text).toMatch(
+        /Your preferences: https:\S+\/settings#notifications\r?\n/,
+      );
     }
     const left = await db
       .selectFrom("notificationDigestItems")

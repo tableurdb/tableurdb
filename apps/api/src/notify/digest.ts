@@ -259,7 +259,7 @@ export async function sendDigests(
     users.map((user) => user.id),
   );
   const origin = trimEndRun(deps.env.PUBLIC_URL, "/");
-  const settingsUrl = `${origin}/settings/account`;
+  const settingsUrl = `${origin}/settings#notifications`;
   const channel = period === "daily" ? "email_daily" : "email_weekly";
   const daily = period === "daily";
   let sent = 0;
