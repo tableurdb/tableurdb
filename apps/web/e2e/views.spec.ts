@@ -106,6 +106,21 @@ async function carry(
   await page.mouse.up();
 }
 
+/** Keeps the readings of rows from leaving until what it gives is called. */
+async function holdReads(page: Page): Promise<() => Promise<void>> {
+  let letGo = () => {};
+  const held = new Promise<void>((done) => (letGo = done));
+  await page.route(/\/trpc\/[^?]*rows\.read/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return () => {
+    letGo();
+    // One the page has given up meanwhile has nowhere to go.
+    return page.unrouteAll({ behavior: "ignoreErrors" });
+  };
+}
+
 // A kanban stacked by the row's state (ADR 0133): its stacks are the
 // circuit's states, a card moves by a step, a step it cannot take is said,
 // and one that asks a signature asks it.
@@ -977,6 +992,13 @@ test.describe("the place kept in a view", () => {
     await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
     await page.goBack();
     await isThere();
+    // Left before its rows have come, it takes nothing of the first one's place.
+    const letGo = await holdReads(page);
+    await page.getByRole("link", { name: "Another grid" }).click();
+    await expect(grid).toHaveCount(0);
+    await page.goBack();
+    await letGo();
+    await isThere();
 
     // What a search finds is shown from its first row; cleared, one is back.
     const search = page.getByLabel("Search this view");
@@ -1217,6 +1239,14 @@ test.describe("the place kept in a view", () => {
     await expect(on("March 2027")).toBeVisible();
 
     await tab("Hours");
+    await expect.poll(evening).toBe(hours);
+    // So too through a view left before its rows have come.
+    const letGo = await holdReads(page);
+    await tab("Agenda");
+    await expect(on("March 2027")).toBeVisible();
+    await tab("Hours");
+    await expect(midnight).toBeVisible();
+    await letGo();
     await expect.poll(evening).toBe(hours);
     await page.reload();
     await expect.poll(evening).toBe(hours);

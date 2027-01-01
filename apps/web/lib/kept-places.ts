@@ -283,8 +283,11 @@ export function useKeptPlace(input: {
   const { at, scroller, topLine, goTo, onBack } = input;
   const opensItself = input.opensItself === true;
   const linesOnly = input.linesOnly === true;
-  /** What has been given its place, and is followed since. */
-  const followed = useRef<PlaceOf | null>(null);
+  /**
+   * What has been given its place, and is followed since; the view alone while
+   * what it now reads waits for its own.
+   */
+  const followed = useRef<{ view: string; reading?: string } | null>(null);
   /** Where one is there, is where the person went. */
   const byHand = useRef(false);
   /** That has been noted, since they scrolled there. */
@@ -294,12 +297,17 @@ export function useKeptPlace(input: {
     followed.current?.view === at.view &&
     followed.current.reading === at.reading;
   useEffect(() => {
+    if (!at || isFollowed()) return;
     const node = scroller.current;
-    if (!at || !node || isFollowed()) return;
     const place = places.of(at);
     const opened = opensItself && place === null;
-    if (!opened && !goTo(place?.line ?? 0)) return;
     const sameView = followed.current?.view === at.view;
+    if (!node || (!opened && !goTo(place?.line ?? 0))) {
+      // Left before it has come, it may lead back to what was followed, which
+      // is then drawn anew and is to be given its place again.
+      followed.current = sameView ? { view: at.view } : null;
+      return;
+    }
     followed.current = at;
     byHand.current = !opensItself;
     noted.current = false;
