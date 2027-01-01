@@ -284,9 +284,10 @@ test("a card given several values goes once its editor closes, on a phone too", 
     const saved = page.waitForResponse(saves);
     await card("Birch").getByRole("checkbox", { name: "Paid" }).click();
     await saved;
-    await page.unroute(saves);
     await renamed();
     expect({ reads, alone }).toEqual({ reads: 0, alone: 1 });
+    // Not before: a request made as a route is taken away is told to nobody.
+    await page.unroute(saves);
 
     const name = left[1] ?? "";
     await card(name)
