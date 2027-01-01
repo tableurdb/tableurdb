@@ -5,13 +5,27 @@
  * What has no equivalent comes with a note in the report, never dropped
  * silently.
  */
-import { assertCellValue, CELL_TEXT_LIMITS } from "./cell-values";
+import {
+  assertCellValue,
+  CELL_TEXT_LIMITS,
+  MAX_CELL_FILES,
+} from "./cell-values";
 import { numberToDecimal } from "./decimal";
 import { AppError } from "./errors";
 import type { BaseSnapshot, SnapshotLink, SnapshotTable } from "./snapshot";
-import { MAX_SNAPSHOT_TABLES, SNAPSHOT_KIND } from "./snapshot";
+import {
+  MAX_SNAPSHOT_TABLES,
+  SNAPSHOT_KIND,
+  snapshotFileRefSchema,
+} from "./snapshot";
 import { madeNames, type MadeNames } from "./made-names";
-import { deriveColumnName, labelSchema, tidyLabel } from "./names";
+import {
+  deriveColumnName,
+  labelSchema,
+  onOneLine,
+  shortFilename,
+  tidyLabel,
+} from "./names";
 import {
   OPTION_COLORS,
   type OptionColor,
@@ -19,7 +33,7 @@ import {
 } from "./field-config";
 import { parseFormula } from "./formula";
 import type { ViewType } from "./view-config";
-import { cutTo } from "./plain-text";
+import { cutTo, writableText } from "./plain-text";
 
 type AirtableField = {
   id: string;
@@ -47,9 +61,18 @@ export type AirtableRecord = {
   fields: Record<string, unknown>;
 };
 
+/** Why files of a field stayed in Airtable. */
+export type AirtableFileNote =
+  | "files_past_cell"
+  | "files_too_large"
+  | "files_refused"
+  | "files_no_room"
+  | "files_unread";
+
 /** Why a table, a field or a view did not come over as it was. */
 export type AirtableNote =
   | "attachments_as_names"
+  | AirtableFileNote
   | "people_as_text"
   | "rollup_as_values"
   | "formula_as_values"
@@ -70,9 +93,36 @@ type AirtableReportItem = {
   field?: string;
   view?: string;
   note: AirtableNote;
+  /** Of a note on files: how many, and the first of them by name. */
+  count?: number;
+  files?: string[];
 };
 
-type Cell = string | number | boolean | null | string[];
+/** A file a cell names, as Airtable gives it: where to read it, for a while. */
+export type AirtableFile = {
+  /** Its id, which the snapshot's cells name it by. */
+  id: string;
+  name: string;
+  /** What Airtable says it weighs, when it does. */
+  size?: number;
+  url: string;
+  /** The record it is read from: asked again, it gives a new address. */
+  tableId: string;
+  recordId: string;
+  /** The fields that hold it, as the report names them, by table's key. */
+  heldBy: Map<string, AirtableFilePlace[]>;
+};
+
+/** A field of Airtable's that holds files. */
+export type AirtableFilePlace = { table: string; field: string };
+
+type Cell =
+  | string
+  | number
+  | boolean
+  | null
+  | string[]
+  | Array<{ file: string; name: string }>;
 
 /** A field that comes as a column of values. */
 type ColumnPlan = {
@@ -177,7 +227,7 @@ function precision(field: AirtableField): number | undefined {
 
 /* Cells. */
 
-const text = (value: unknown): Cell =>
+const text = (value: unknown): string | null =>
   value === null || value === undefined
     ? null
     : Array.isArray(value)
@@ -233,6 +283,87 @@ const chosen = (value: unknown): Cell =>
   Array.isArray(value) && value.every((item) => typeof item === "string")
     ? [...new Set(value.map((item: string) => item.trim()))]
     : null;
+
+/** The name of a file that Airtable gives none. */
+const UNNAMED_FILE = "file";
+
+/**
+ * A file's name there. A slash is part of it, where a file sent here keeps
+ * only what follows its folders.
+ */
+const fileName = (given: unknown): string =>
+  (typeof given === "string" &&
+    shortFilename(given.replace(/[\\/]+/g, "-").trim())) ||
+  UNNAMED_FILE;
+
+/**
+ * An attachment field's files, each once, in their order, and the names of
+ * those it gives no way to read.
+ */
+export function airtableFilesIn(value: unknown): {
+  files: Array<Pick<AirtableFile, "id" | "name" | "size" | "url">>;
+  unreadable: string[];
+} {
+  const files = new Map<
+    string,
+    Pick<AirtableFile, "id" | "name" | "size" | "url">
+  >();
+  const unreadable: string[] = [];
+  for (const item of Array.isArray(value) ? (value as unknown[]) : []) {
+    if (!item || typeof item !== "object") continue;
+    const { id, url, filename, size } = item as Record<string, unknown>;
+    const name = fileName(filename);
+    if (
+      typeof id !== "string" ||
+      typeof url !== "string" ||
+      !snapshotFileRefSchema.safeParse({ file: id, name }).success
+    ) {
+      unreadable.push(name);
+    } else if (!files.has(id)) {
+      const known = Number.isSafeInteger(size) && Number(size) >= 0;
+      files.set(id, {
+        id,
+        name,
+        url,
+        ...(known ? { size: Number(size) } : {}),
+      });
+    }
+  }
+  return { files: [...files.values()], unreadable };
+}
+
+/** The files named in a note: enough to look for them, not a list of all. */
+const FILES_NAMED = 10;
+
+/** A name from there as the report can keep it: a job's result takes no NUL. */
+const reported = (name: string): string => onOneLine(writableText(name));
+
+/** Counts files left in Airtable, one line of the report by field and reason. */
+export function airtableFilesLeft(): {
+  add: (at: AirtableFilePlace, note: AirtableFileNote, name: string) => void;
+  report: () => AirtableReportItem[];
+} {
+  const lines = new Map<
+    string,
+    AirtableReportItem & { count: number; files: string[] }
+  >();
+  return {
+    add: ({ table, field }, note, name) => {
+      const key = JSON.stringify([table, field, note]);
+      const line = lines.get(key) ?? {
+        table: reported(table),
+        field: reported(field),
+        note,
+        count: 0,
+        files: [],
+      };
+      line.count += 1;
+      if (line.files.length < FILES_NAMED) line.files.push(reported(name));
+      lines.set(key, line);
+    },
+    report: () => [...lines.values()],
+  };
+}
 
 /** The records a link's value names. */
 const linkedRecords = (value: unknown): string[] =>
@@ -395,14 +526,23 @@ function viewType(type: string): ViewType | undefined {
   }
 }
 
-/** The snapshot of an Airtable base, and what did not come over as it was. */
+/**
+ * The snapshot of an Airtable base, and what did not come over as it was.
+ * With `withFiles`, attachment cells name their files, which are given beside
+ * it for whoever builds the base to read; else they keep the files' names.
+ */
 export function airtableToSnapshot(input: {
   name: string;
   tables: readonly AirtableTable[];
   records: ReadonlyMap<string, readonly AirtableRecord[]>;
   /** Names for what Airtable left unnamed; English by default. */
   names?: MadeNames;
-}): { snapshot: BaseSnapshot; report: AirtableReportItem[] } {
+  withFiles?: boolean;
+}): {
+  snapshot: BaseSnapshot;
+  report: AirtableReportItem[];
+  files: Map<string, AirtableFile>;
+} {
   const made = input.names ?? madeNames();
   const report: AirtableReportItem[] = [];
   const tables = input.tables.slice(0, MAX_SNAPSHOT_TABLES);
@@ -453,6 +593,13 @@ export function airtableToSnapshot(input: {
       ? !PLAN_COMPUTED.has(field.type) && field.type !== "multipleRecordLinks"
       : false;
   };
+
+  /** What a formula reads as Airtable's does: a file's name is not its key. */
+  const readByFormula = (fieldId: string) =>
+    plain(fieldId) &&
+    !(
+      input.withFiles && fieldById.get(fieldId)?.type === "multipleAttachments"
+    );
 
   const plans = new Map<string, Plan>();
   const plan = (table: AirtableTable, field: AirtableField): Plan => {
@@ -565,6 +712,14 @@ export function airtableToSnapshot(input: {
         note("people_as_text");
         return column({ fieldType: "text" }, text);
       case "multipleAttachments":
+        if (input.withFiles) {
+          return column({ fieldType: "attachment" }, (value) => {
+            const held = airtableFilesIn(value).files.slice(0, MAX_CELL_FILES);
+            return held.length > 0
+              ? held.map(({ id, name: file }) => ({ file: id, name: file }))
+              : null;
+          });
+        }
         note("attachments_as_names");
         return column({ fieldType: "long_text" }, (value) =>
           Array.isArray(value) ? value.map(textOf).join("\n") : null,
@@ -612,7 +767,7 @@ export function airtableToSnapshot(input: {
           table,
           fieldById,
           fieldLabelOf,
-          plain,
+          readByFormula,
         );
         if (converted !== undefined) {
           try {
@@ -712,6 +867,33 @@ export function airtableToSnapshot(input: {
     }
   }
 
+  const files = new Map<string, AirtableFile>();
+  const left = airtableFilesLeft();
+  const keepFiles = (table: AirtableTable, field: AirtableField) => {
+    const at = { table: table.name, field: field.name };
+    const key = keyOf.get(table.id) ?? "";
+    for (const record of input.records.get(table.id) ?? []) {
+      const held = airtableFilesIn(record.fields[field.id]);
+      for (const name of held.unreadable) left.add(at, "files_unread", name);
+      for (const [index, file] of held.files.entries()) {
+        if (index >= MAX_CELL_FILES) {
+          left.add(at, "files_past_cell", file.name);
+          continue;
+        }
+        const known = files.get(file.id) ?? {
+          ...file,
+          tableId: table.id,
+          recordId: record.id,
+          heldBy: new Map<string, AirtableFilePlace[]>(),
+        };
+        const places = known.heldBy.get(key) ?? [];
+        if (!places.some((place) => place.field === at.field)) places.push(at);
+        files.set(file.id, known);
+        known.heldBy.set(key, places);
+      }
+    }
+  };
+
   const computed: BaseSnapshot["computed"] = [];
   const snapshotTables: SnapshotTable[] = tables.map((table) => {
     const key = keyOf.get(table.id) ?? "";
@@ -723,6 +905,12 @@ export function airtableToSnapshot(input: {
       if (planned?.as === "column") {
         if (planned.column.fieldType === "formula") {
           columns.push(planned.column);
+          continue;
+        }
+        if (planned.column.fieldType === "attachment") {
+          keepFiles(table, field);
+          columns.push(planned.column);
+          cells.push([field.id, planned.cell, planned.column.name ?? ""]);
           continue;
         }
         const { plan: kept, note } = fitting(
@@ -769,7 +957,7 @@ export function airtableToSnapshot(input: {
     const primaryName = fieldName.get(table.primaryFieldId);
     const primary = columns.some((column) => column.name === primaryName)
       ? primaryName
-      : columns[0]?.name;
+      : columns.find((column) => column.fieldType !== "attachment")?.name;
     const viewNames = new Set<string>();
     const views = table.views.flatMap((view) => {
       const type = viewType(view.type);
@@ -823,7 +1011,9 @@ export function airtableToSnapshot(input: {
       links,
       computed,
     },
-    report,
+    // Files first: they are still in Airtable alone.
+    report: [...left.report(), ...report],
+    files,
   };
 }
 

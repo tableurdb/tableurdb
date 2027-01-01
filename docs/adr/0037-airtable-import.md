@@ -1,6 +1,6 @@
 # 0037 — Airtable bases imported through Airtable's Web API
 
-- Status: Accepted
+- Status: Accepted; amended by [0312](0312-an-airtable-base-brings-its-files.md) (its attachments are copied)
 - Date: 2026-11-08
 
 ## Context

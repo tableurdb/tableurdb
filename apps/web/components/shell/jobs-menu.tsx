@@ -268,7 +268,10 @@ export function JobsMenu() {
       case "import_airtable": {
         const tables = resultNumber(job, "tables");
         const rows = resultNumber(job, "rows");
-        return t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}.`;
+        const files = resultNumber(job, "files");
+        return files > 0
+          ? t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}, ${plural(files, { one: "# file", other: "# files" })}.`
+          : t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}.`;
       }
       case "duplicate_base":
       case "restore_base":

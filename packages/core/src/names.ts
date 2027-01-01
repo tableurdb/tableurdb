@@ -56,6 +56,16 @@ export function tidyLabel(text: string): string {
   return cutTo(onOneLine(text), NAME_CHARS).trim();
 }
 
+/** The most characters a file's name keeps, its extension included. */
+const FILENAME_CHARS = 200;
+
+/** Cuts a file's name too long before its extension, never inside a character. */
+export function shortFilename(name: string): string {
+  if (name.length <= FILENAME_CHARS) return name;
+  const extension = /\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
+  return `${cutTo(name, FILENAME_CHARS - extension.length).trim()}${extension}`;
+}
+
 /** The longest label of a field, as typed on a screen or sent. */
 export const FIELD_LABEL_CHARS = 100;
 

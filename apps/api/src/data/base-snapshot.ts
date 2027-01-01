@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   AppError,
   buildPlacesInRange,
@@ -2290,8 +2291,18 @@ type ImportOptions = {
   keepGroups?: ReadonlySet<string>;
   /** Runs once the base and its tables exist, before their first row. */
   beforeRows?: (baseId: string) => Promise<void>;
-  /** An archive's file by its id, checked; none for a JSON snapshot. */
-  readFile?: (id: string, maxBytes: number) => Promise<Buffer | undefined>;
+  /** A cell's file by its id, checked; none for a JSON snapshot. */
+  readFile?: ReadSnapshotFile;
+  /** Files read and stored at the same time: one, unless each is waited for. */
+  filesAtOnce?: number;
+  /** How many files the tables name, when it is known: each is a step. */
+  fileCount?: number;
+  /**
+   * Hears each file left out by a rule or a quota, and the key of the table
+   * that loses it. Without it, a quota that has no room for a file refuses
+   * the import.
+   */
+  onFileLeft?: (id: string, why: "refused" | "no_room", table: string) => void;
   /** Version 3: a table's lines, read from its entry in their order. */
   readLines?: (key: string) => AsyncIterable<SnapshotLine>;
   /** Version 4: a table's comments, read from their entry in their order. */
@@ -2305,6 +2316,17 @@ type ImportOptions = {
   /** The copy is this instance's own: its rows' state is believed. */
   keepRowState?: boolean;
 };
+
+/** A file read for a cell: its bytes, or a local file to remove once stored. */
+export type FileToStore =
+  Buffer | { path: string; size: number; remove: () => Promise<void> };
+
+type ReadSnapshotFile = (
+  id: string,
+  maxBytes: number,
+  /** The key of the table whose cells name it. */
+  table: string,
+) => Promise<FileToStore | undefined>;
 
 /**
  * One import, as its steps share it: the base made, each table made for
@@ -2393,6 +2415,7 @@ export async function importBaseSnapshot(
     parsed.links.length +
     parsed.computed.length +
     1 +
+    (input.fileCount ?? 0) +
     (lines ? totalRows + linkedRows : 0) +
     (keepState ? totalRows : 0);
   let done = 0;
@@ -2663,11 +2686,16 @@ async function importTableRows(
     restore: (refs) =>
       restoreFiles(db, run.files, userId, {
         tableId,
+        table: table.key,
         refs,
         readFile: input.readFile,
         maxBytes: input.maxFileBytes ?? DEFAULT_ATTACHMENT_MAX_BYTES,
         report: run.report,
         stored,
+        atOnce: input.filesAtOnce ?? 1,
+        onLeft: input.onFileLeft,
+        onFile: () =>
+          input.fileCount === undefined ? Promise.resolve() : run.step(),
       }),
   };
   if (run.lines && input.readLines) {
@@ -3121,13 +3149,17 @@ async function restoreFiles(
   userId: string,
   input: {
     tableId: string;
+    /** Its key in the snapshot. */
+    table: string;
     refs: readonly SnapshotFileRef[];
-    readFile:
-      | ((id: string, maxBytes: number) => Promise<Buffer | undefined>)
-      | undefined;
+    readFile: ReadSnapshotFile | undefined;
     maxBytes: number;
     report: SnapshotImportReport;
     stored: Map<string, string | null>;
+    atOnce: number;
+    onLeft: ImportOptions["onFileLeft"];
+    /** Runs after each file, brought back or not. */
+    onFile: () => Promise<void>;
   },
 ): Promise<void> {
   const wanted = new Map<string, string>();
@@ -3136,50 +3168,101 @@ async function restoreFiles(
       wanted.set(ref.file, ref.name);
     }
   }
-  for (const [id, name] of wanted) {
-    let bytes: Buffer | undefined;
+  const restoreOne = async (id: string, name: string): Promise<void> => {
+    let file: FileToStore | undefined;
     try {
-      bytes = await input.readFile?.(id, input.maxBytes);
+      file = await input.readFile?.(id, input.maxBytes, input.table);
     } catch {
-      bytes = undefined;
+      file = undefined;
     }
-    if (!bytes) {
+    if (!file) {
       input.stored.set(id, null);
       input.report.filesMissing += 1;
-      continue;
+      return;
     }
-    let meta: Awaited<ReturnType<typeof storeAttachment>>;
-    try {
-      meta = await storeAttachment(db, files, {
+    const source = Buffer.isBuffer(file)
+      ? { bytes: file }
+      : { path: file.path, size: file.size };
+    const store = () =>
+      storeAttachment(db, files, {
         tableId: input.tableId,
         userId,
         filename: cleanFilename(name),
-        bytes,
+        ...source,
       });
+    try {
+      const meta = await ("path" in source ? storedInTime(store) : store());
+      input.stored.set(id, meta.key);
+      input.report.files += 1;
     } catch (error) {
-      // A rule set here after the snapshot was made: the base still comes
-      // back, without that file, and the report says so.
-      if (
-        error instanceof AppError &&
-        error.code === "attachment_type_refused"
-      ) {
-        input.stored.set(id, null);
-        input.report.filesRefused += 1;
-        continue;
-      }
+      const why = leftOut(error);
       // The base's files, sent by anyone, count as whoever brings them back
       // (ADR 0136): said as such, and not as one file of theirs.
-      if (
-        error instanceof AppError &&
-        (error.code === "account_storage_full" ||
-          error.code === "base_storage_full")
-      ) {
+      if (why === "no_room" && !input.onLeft) {
         throw new AppError("snapshot_storage_full", { cause: error });
       }
-      throw error;
+      if (!why) throw error;
+      // The base still comes back, without that file, and the report says so.
+      input.stored.set(id, null);
+      input.report.filesRefused += 1;
+      input.onLeft?.(id, why, input.table);
+    } finally {
+      if (!Buffer.isBuffer(file)) await file.remove();
     }
-    input.stored.set(id, meta.key);
-    input.report.files += 1;
+  };
+  // Each worker takes the next file. The first failure stops them all, and is
+  // thrown once the files begun are done: the base's removal comes after.
+  const left = wanted.entries();
+  const failures: unknown[] = [];
+  const work = async () => {
+    for (const [id, name] of left) {
+      try {
+        await restoreOne(id, name);
+        await input.onFile();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length > 0) return;
+    }
+  };
+  await Promise.all(Array.from({ length: input.atOnce }, work));
+  if (failures.length > 0) throw failures[0];
+}
+
+/** What a store that does not serve is given to come back, try after try. */
+const STORE_PAUSES_MS = [1_000, 5_000, 15_000, 30_000];
+
+/**
+ * Stores a file kept on this machine, again when the store did not serve: in
+ * an import of hours, one answer missed would cost the base and every file
+ * before it.
+ */
+async function storedInTime<Stored>(
+  store: () => Promise<Stored>,
+): Promise<Stored> {
+  for (const pause of STORE_PAUSES_MS) {
+    try {
+      return await store();
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== "storage_unavailable")
+        throw error;
+      await sleep(pause);
+    }
+  }
+  return store();
+}
+
+/** Why a file is left out, when a rule set here or a quota refused it. */
+function leftOut(error: unknown): "refused" | "no_room" | undefined {
+  if (!(error instanceof AppError)) return undefined;
+  switch (error.code) {
+    case "attachment_type_refused":
+      return "refused";
+    case "account_storage_full":
+    case "base_storage_full":
+      return "no_room";
+    default:
+      return undefined;
   }
 }
 

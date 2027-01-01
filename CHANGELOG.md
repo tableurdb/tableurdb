@@ -10,6 +10,12 @@ first.
 
 ### Added
 
+- **An Airtable base brings its files:** the import copies what its attachment fields hold,
+  where it brought their names alone. What stays in Airtable (too large, of a kind refused,
+  past a quota or the twenty files of a cell, or not to be read) is counted in its report,
+  field by field, the first ten by name, and the base comes all the same. "Copy the attached
+  files" is unticked to keep the names only. An instance behind a proxy or a firewall that
+  names its hosts lets `v5.airtableusercontent.com` through.
 - **A timeline is sent as a timeline:** its public link shows its bars, its groups and the
   arrows between its rows, over four weeks, a month, a quarter or a year, in place of a
   list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row

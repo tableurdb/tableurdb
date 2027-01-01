@@ -37,7 +37,10 @@ import { useLocale } from "../../lib/i18n";
 import { known } from "../../lib/known-text";
 import { reach } from "../../lib/reach";
 import { fileBody } from "../../lib/send-file";
-import { useSnapshotGaps } from "../../lib/snapshot-report";
+import {
+  filesLeftInAirtable,
+  useSnapshotGaps,
+} from "../../lib/snapshot-report";
 import { useDrawnTogether } from "../../lib/drawn-together";
 import { factorBeforeBases, useSession } from "../../lib/session";
 import { useWorkspaces } from "../../lib/workspaces";
@@ -210,6 +213,7 @@ function NewBaseForm(props: {
   const airtable = source === "airtable";
   const [airtableBase, setAirtableBase] = useState("");
   const [airtableToken, setAirtableToken] = useState("");
+  const [airtableFiles, setAirtableFiles] = useState(true);
   const { locale } = useLocale();
   const templates = useQuery(templatesQuery(api, locale));
   const [name, setName] = useState("");
@@ -404,10 +408,23 @@ function NewBaseForm(props: {
           token: airtableToken.trim(),
           name: name.trim(),
           workspaceId: props.workspaceId,
+          files: airtableFiles,
         });
         await follow(jobId, {
           label: t`Import from Airtable`,
-          onDone: () => ({ message: t`Base imported from Airtable` }),
+          onDone: (finished) => {
+            // They are there alone: said, not left to be found in the report.
+            const left = filesLeftInAirtable(finished.result);
+            if (left > 0) {
+              toast.warning(
+                plural(left, {
+                  one: "# file stayed in Airtable: see why in Tasks",
+                  other: "# files stayed in Airtable: see why in Tasks",
+                }),
+              );
+            }
+            return { message: t`Base imported from Airtable` };
+          },
         });
         return;
       }
@@ -950,9 +967,22 @@ function NewBaseForm(props: {
               onChange={(event) => setAirtableToken(event.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              {t`Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. Attachments, view filters, and rollup calculations do not come over: the report will say so.`}
+              {t`Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. View filters and rollup calculations do not come over: the report will say so.`}
             </p>
           </div>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={airtableFiles}
+              aria-describedby="airtable-files-help"
+              onChange={(event) => setAirtableFiles(event.target.checked)}
+            />
+            {t`Copy the attached files`}
+          </label>
+          <p id="airtable-files-help" className="text-xs text-muted-foreground">
+            {t`They count toward the storage quotas, and many of them take time. Without them, attachment fields come as text, with the files' names.`}
+          </p>
           {backToStart}
         </div>
       ) : null}

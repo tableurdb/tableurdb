@@ -696,6 +696,7 @@ export const catalogBaseProcedures = {
             airtableBaseId: airtableBase,
             ...(input.name ? { name: input.name } : {}),
             workspaceId: input.workspaceId,
+            files: input.files,
             token: {
               ciphertext: sealed.ciphertext.toString("base64"),
               nonce: sealed.nonce.toString("base64"),

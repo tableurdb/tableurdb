@@ -668,6 +668,7 @@ export {
   NOT_IN_A_NAME,
   onOneLine,
   PASSWORD_CHARS,
+  shortFilename,
   tidyLabel,
   FIELD_LABEL_CHARS,
 } from "./names";
@@ -1046,7 +1047,12 @@ export {
 } from "./ical";
 
 export {
+  airtableFilesIn,
+  airtableFilesLeft,
   airtableToSnapshot,
+  type AirtableFile,
+  type AirtableFileNote,
+  type AirtableFilePlace,
   type AirtableNote,
   type AirtableRecord,
   type AirtableTable,

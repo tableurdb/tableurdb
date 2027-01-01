@@ -172,6 +172,8 @@ export const startAirtableImportInputSchema = z
     name: labelSchema.optional(),
     /** Where the base is created, as for `createBase`. */
     workspaceId: z.uuid().optional(),
+    /** Whether the attached files are copied; else their names come. */
+    files: z.boolean().default(true),
   })
   .strict();
 /**
@@ -183,6 +185,7 @@ export const importAirtableJobInputSchema = z
     airtableBaseId: z.string().regex(/^app[A-Za-z0-9]{14}$/),
     name: labelSchema.optional(),
     workspaceId: z.uuid().optional(),
+    files: z.boolean().default(true),
     token: z
       .object({
         ciphertext: z.string().min(1).max(2_000),

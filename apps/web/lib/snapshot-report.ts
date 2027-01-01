@@ -71,6 +71,20 @@ export function fieldsLeft(result: unknown): string[] {
     : [];
 }
 
+/** How many files a finished import left in Airtable, whatever the reason. */
+export function filesLeftInAirtable(result: unknown): number {
+  if (!result || typeof result !== "object" || !("report" in result)) return 0;
+  const lines: unknown[] = Array.isArray(result.report) ? result.report : [];
+  let left = 0;
+  for (const line of lines) {
+    if (!line || typeof line !== "object") continue;
+    const { note, count } = line as Record<string, unknown>;
+    if (typeof note !== "string" || !note.startsWith("files_")) continue;
+    if (typeof count === "number") left += count;
+  }
+  return left;
+}
+
 /** The kinds there is something to say of, in the order they are said. */
 export function gapsToSay(report: Record<Gap, number>): Gap[] {
   return GAPS.filter((gap) => report[gap] > 0);

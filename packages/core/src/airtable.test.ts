@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  airtableFilesIn,
+  airtableFilesLeft,
   airtableToSnapshot,
   type AirtableRecord,
   type AirtableTable,
 } from "./airtable";
+import { holdsUnwritableText } from "./plain-text";
 import { baseSnapshotSchema } from "./snapshot";
 
 const tables: AirtableTable[] = [
@@ -304,5 +307,224 @@ describe("a number past what a float keeps exact", () => {
     });
     expect(big.tables[0]?.rows?.[0]?.n).toBe("100000000000000000000");
     expect(big.tables[0]?.rows?.[1]?.n).toBe(12.5);
+  });
+});
+
+describe("the files of an attachment field", () => {
+  const picture = (id: string, more: object = {}) => ({
+    id,
+    url: `https://files.example.org/${id}`,
+    filename: `${id}.png`,
+    size: 12,
+    ...more,
+  });
+  const base = (fldPhotos: unknown) => ({
+    name: "Places",
+    tables: [
+      {
+        id: "tblP",
+        name: "Places",
+        primaryFieldId: "fldName",
+        fields: [
+          { id: "fldName", name: "Name", type: "singleLineText" },
+          { id: "fldPhotos", name: "Photos", type: "multipleAttachments" },
+          {
+            id: "fldHas",
+            name: "Has one",
+            type: "formula",
+            options: { formula: "IF({fldPhotos}, 'yes', 'no')" },
+          },
+        ],
+        views: [],
+      },
+    ] as AirtableTable[],
+    records: new Map<string, AirtableRecord[]>([
+      [
+        "tblP",
+        [
+          {
+            id: "recP",
+            fields: { fldName: "Hall", fldPhotos, fldHas: "yes" },
+          },
+        ],
+      ],
+    ]),
+  });
+
+  it("are named by its cells, and given beside the snapshot", () => {
+    const { snapshot, report, files } = airtableToSnapshot({
+      ...base([picture("att1"), picture("att2"), picture("att1")]),
+      withFiles: true,
+    });
+    const [table] = snapshot.tables;
+    expect(
+      table?.columns.find((column) => column.name === "photos")?.fieldType,
+    ).toBe("attachment");
+    expect(table?.rows?.[0]?.photos).toEqual([
+      { file: "att1", name: "att1.png" },
+      { file: "att2", name: "att2.png" },
+    ]);
+    expect(files.get("att2")).toEqual({
+      ...files.get("att1"),
+      id: "att2",
+      name: "att2.png",
+      url: "https://files.example.org/att2",
+    });
+    expect([...(files.get("att1")?.heldBy ?? [])]).toEqual([
+      [table?.key, [{ table: "Places", field: "Photos" }]],
+    ]);
+    expect(files.get("att1")).toMatchObject({
+      tableId: "tblP",
+      recordId: "recP",
+      size: 12,
+    });
+    // A formula would read a file's key where Airtable's reads its name.
+    expect(table?.rows?.[0]?.has_one).toBe("yes");
+    expect(report).toEqual([
+      { table: "Places", field: "Has one", note: "formula_as_values" },
+    ]);
+    expect(baseSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  it("stay names when they are not to be copied", () => {
+    const { snapshot, report, files } = airtableToSnapshot(
+      base([picture("att1"), picture("att2")]),
+    );
+    expect(snapshot.tables[0]?.rows?.[0]?.photos).toBe("att1.png\natt2.png");
+    expect(report[0]?.note).toBe("attachments_as_names");
+    expect(files.size).toBe(0);
+  });
+
+  it("past what a cell holds are counted, the first of them named", () => {
+    const many = Array.from({ length: 35 }, (_, n) =>
+      picture(`att${String(n)}`),
+    );
+    const { snapshot, report, files } = airtableToSnapshot({
+      ...base(many),
+      withFiles: true,
+    });
+    expect(snapshot.tables[0]?.rows?.[0]?.photos).toHaveLength(20);
+    expect(files.size).toBe(20);
+    // Before what is only worth knowing: those files are in Airtable alone.
+    const [line, other] = report;
+    expect(line).toMatchObject({
+      field: "Photos",
+      note: "files_past_cell",
+      count: 15,
+    });
+    expect(other?.note).toBe("formula_as_values");
+    expect(line?.files).toHaveLength(10);
+    expect(line?.files?.[0]).toBe("att20.png");
+  });
+
+  it("hold what Airtable leaves out of them", () => {
+    const { snapshot, files, report } = airtableToSnapshot({
+      ...base([
+        null,
+        { id: "att0" },
+        picture("not an id"),
+        picture("att1", { filename: " " }),
+      ]),
+      withFiles: true,
+    });
+    expect(snapshot.tables[0]?.rows?.[0]?.photos).toEqual([
+      { file: "att1", name: "file" },
+    ]);
+    expect([...files.keys()]).toEqual(["att1"]);
+    // Two no one can read: said, not dropped without a word.
+    expect(report[0]).toEqual({
+      table: "Places",
+      field: "Photos",
+      note: "files_unread",
+      count: 2,
+      files: ["file", "not an id.png"],
+    });
+    const nothing = airtableToSnapshot({ ...base([]), withFiles: true });
+    expect(nothing.snapshot.tables[0]?.rows?.[0]).not.toHaveProperty("photos");
+  });
+
+  it("keep their whole name, and its extension where it is cut", () => {
+    const named = (filename: string) =>
+      airtableFilesIn([picture("att1", { filename })]).files[0];
+    expect(named("Invoice 12/2026.pdf")?.name).toBe("Invoice 12-2026.pdf");
+    const long = named(`${"a".repeat(300)}.exe`)?.name ?? "";
+    expect(long).toHaveLength(200);
+    expect(long.endsWith("a.exe")).toBe(true);
+  });
+
+  it("are named in the report by what it can keep", () => {
+    const left = airtableFilesLeft();
+    const at = { table: "Pla\u0000ces", field: "Photos" };
+    for (const name of ["scan\u0000.pdf", "half\ud83d.pdf", "a\u202Efdp.exe"]) {
+      left.add(at, "files_unread", name);
+    }
+    const report = left.report();
+    expect(report).toMatchObject([{ table: "Pla\uFFFDces", count: 3 }]);
+    expect(holdsUnwritableText(report)).toBe(false);
+    expect(JSON.stringify(report)).not.toContain("\u202E");
+  });
+
+  it("weigh what Airtable says only when it can be a weight", () => {
+    const weight = (size: unknown) =>
+      airtableFilesIn([picture("att1", { size })]).files[0]?.size;
+    expect(weight(0)).toBe(0);
+    expect(weight(12)).toBe(12);
+    for (const odd of [-1, 1.5, Number.NaN, 1e300, "12", null]) {
+      expect(weight(odd)).toBeUndefined();
+    }
+  });
+
+  it("are held by every field that names them, in each table", () => {
+    const attachments = (id: string, name: string) => ({
+      id,
+      name,
+      type: "multipleAttachments",
+    });
+    const tableOf = (id: string, fields: ReturnType<typeof attachments>[]) => ({
+      id,
+      name: id,
+      primaryFieldId: `${id}Name`,
+      fields: [
+        { id: `${id}Name`, name: "Name", type: "singleLineText" },
+        ...fields,
+      ],
+      views: [],
+    });
+    const { snapshot, files } = airtableToSnapshot({
+      name: "Places",
+      tables: [
+        tableOf("Places", [
+          attachments("fldA", "Photos"),
+          attachments("fldB", "Cover"),
+        ]),
+        tableOf("Visits", [attachments("fldC", "Seen")]),
+      ],
+      records: new Map<string, AirtableRecord[]>([
+        [
+          "Places",
+          [
+            {
+              id: "rec1",
+              fields: { fldA: [picture("att1")], fldB: [picture("att1")] },
+            },
+            { id: "rec2", fields: { fldA: [picture("att1")] } },
+          ],
+        ],
+        ["Visits", [{ id: "rec3", fields: { fldC: [picture("att1")] } }]],
+      ]),
+      withFiles: true,
+    });
+    const [places, visits] = snapshot.tables;
+    expect([...files.keys()]).toEqual(["att1"]);
+    expect([...(files.get("att1")?.heldBy ?? [])]).toEqual([
+      [
+        places?.key,
+        [
+          { table: "Places", field: "Photos" },
+          { table: "Places", field: "Cover" },
+        ],
+      ],
+      [visits?.key, [{ table: "Visits", field: "Seen" }]],
+    ]);
   });
 });

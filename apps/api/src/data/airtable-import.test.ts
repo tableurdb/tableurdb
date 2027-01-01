@@ -79,6 +79,63 @@ describe("readAirtableBase", () => {
     expect(progress).toEqual(["1/1"]);
   });
 
+  it("gives a record's file addresses again, each request in its turn", async () => {
+    const asked: string[] = [];
+    const fetcher = ((url: string) => {
+      asked.push(url.replace("https://api.airtable.com/v0", ""));
+      if (url.includes("/meta/")) return Promise.resolve(json(meta));
+      if (url.includes("?pageSize=")) {
+        return Promise.resolve(json({ records: [] }));
+      }
+      const id = new URL(url).pathname.split("/").pop() ?? "";
+      return Promise.resolve(
+        json({
+          id,
+          fields: {
+            fld1: "Acme",
+            fld2: [
+              {
+                id: `att${id}`,
+                url: `https://files.example.org/${id}`,
+                filename: "a.pdf",
+              },
+            ],
+            fld3: [{ id: "usr1", email: "ada@example.org" }],
+          },
+        }),
+      );
+    }) as typeof fetch;
+    const waits: number[] = [];
+    const { fileAddresses } = await readAirtableBase(
+      "pat",
+      "appAAAAAAAAAAAAAA",
+      {
+        fetcher,
+        wait: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      },
+    );
+    waits.length = 0;
+    const both = await Promise.all([
+      fileAddresses("tblA", "rec1"),
+      fileAddresses("tblA", "rec2"),
+    ]);
+    expect(both.map((addresses) => [...addresses])).toEqual([
+      [["attrec1", "https://files.example.org/rec1"]],
+      [["attrec2", "https://files.example.org/rec2"]],
+    ]);
+    expect(asked.slice(-2)).toEqual([
+      "/appAAAAAAAAAAAAAA/tblA/rec1?returnFieldsByFieldId=true",
+      "/appAAAAAAAAAAAAAA/tblA/rec2?returnFieldsByFieldId=true",
+    ]);
+    // Asked together, the second leaves a turn after the first: Airtable
+    // takes five a second.
+    const [first = 0, second = 0] = waits.slice(-2);
+    expect(second - first).toBeGreaterThan(200);
+  });
+
   it("names a refused token and a missing base", async () => {
     const answer = (status: number) =>
       (() => Promise.resolve(json({}, status))) as unknown as typeof fetch;
