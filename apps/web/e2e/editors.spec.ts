@@ -5,6 +5,7 @@ import pg from "pg";
 import {
   accessibilityViolations,
   readIn,
+  loseReplies,
   signUpWithTable,
   watchPolicy,
 } from "./setup.ts";
@@ -1237,11 +1238,29 @@ test.describe("a linked row searched from the keyboard", () => {
     await adds.click();
     await expect(city).toHaveAttribute("aria-invalid", "true");
     await city.fill("Lyon");
-    await page.route("**/trpc/rows.insert**", (route) => route.abort());
+    // A right click in it is the browser's, to paste: the grid's menu, which
+    // deletes the row in view, stays closed.
+    await page.evaluate(() => {
+      window.addEventListener(
+        "contextmenu",
+        (event) =>
+          setTimeout(() => {
+            document.body.dataset.menu = event.defaultPrevented
+              ? "grid"
+              : "own";
+          }),
+        { once: true, capture: true },
+      );
+    });
+    await city.click({ button: "right" });
+    await expect(page.locator("body")).toHaveAttribute("data-menu", "own");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    // Its answer lost on the way, the row is asked for again, and made once.
+    const repliesBack = await loseReplies(page, /^rows\.insert/);
     await adds.click();
     await expect(page.getByText(/connection/i).first()).toBeVisible();
     await expect(city).toHaveValue("Lyon");
-    await page.unroute("**/trpc/rows.insert**");
+    await repliesBack();
     await adds.click();
     await expect(dialog).toHaveCount(0);
     // With what tells it from its namesakes, once the list is read again.
@@ -1269,6 +1288,24 @@ test.describe("a linked row searched from the keyboard", () => {
     ).toBeFocused();
     await expect(cell(page, "client")).toHaveText("Bolt");
     expect(await named()).toEqual(["Acme, Lyon", "Bolt, Nice"]);
+
+    // From the grid, the same one: the keyboard is the grid's again.
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await cell(page, "client").click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Cord");
+    await expect(option("Create “Cord”")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await city.fill("Metz");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(cell(page, "client")).toHaveText("Cord");
+    await expect(page.getByRole("grid")).toBeFocused();
+    await page.keyboard.press("F2");
+    await expect(
+      page.getByRole("textbox", { name: "Search a linked row" }),
+    ).toBeFocused();
   });
 
   test("tells two rows of one name apart, and finds one by what it shows", async ({

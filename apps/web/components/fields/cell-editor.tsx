@@ -41,6 +41,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   dateFormatOf,
   dateOrderOf,
@@ -1127,12 +1128,12 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const target = linkTarget(column, tables);
   // Being filled, where the other table requires more than what was typed.
   const [filling, setFilling] = useState<typeof draft>();
-  /** Adds a row to the other table, then links it; none once refused. */
-  async function addLinked(
-    made: NonNullable<typeof draft>,
-  ): Promise<string | undefined> {
+  /** Adds a row to the other table, for it to be linked; none once refused. */
+  async function addLinked({
+    tableId,
+    values,
+  }: NonNullable<typeof draft>): Promise<LinkItem | undefined> {
     try {
-      const { tableId, values } = made;
       const asked = {
         tableId,
         rows: [values],
@@ -1148,13 +1149,12 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
       const [id] = ids;
       if (id === undefined) return undefined;
       const primary = target?.columns.find((item) => item.isPrimary);
-      await toggle({
+      return {
         id,
         label: primary
           ? cellDisplay(values[primary.name], primary, locale, people)
           : "",
-      });
-      return id;
+      };
     } catch (cause) {
       sayAndReport(cause, errorText);
       return undefined;
@@ -1167,8 +1167,9 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
       return;
     }
     setCreating(true);
-    await addLinked(draft);
+    const item = await addLinked(draft);
     setCreating(false);
+    if (item) await toggle(item);
   }
   const labels = new Map(
     [...picked, ...found].map((item) => [item.id, item.label]),
@@ -1198,12 +1199,18 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
           )}
           initial={filling.values}
           onClose={() => setFilling(undefined)}
-          onCreate={(values) =>
-            addLinked({
+          onCreate={async (values) => {
+            const item = await addLinked({
               ...filling,
               values: sentValues(values as Record<string, HeldValue>),
-            })
-          }
+            });
+            if (!item) return undefined;
+            // The form goes first: the link may end the edit, and the form
+            // would take with it the keyboard given back to the grid.
+            flushSync(() => setFilling(undefined));
+            void toggle(item);
+            return item.id;
+          }}
         />
       ) : null}
       <ListPicker

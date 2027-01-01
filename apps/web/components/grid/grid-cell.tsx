@@ -167,8 +167,11 @@ export function GridCell(props: {
       onPointerDown={(event) => props.onPointerDown(event, cell)}
       onPointerEnter={() => props.onPointerEnter(cell)}
       {...dropProps}
+      // Edited, the cell is its editor's, and the dialogs' that one opens: a
+      // right click there is the browser's, to paste or to mend a word, and a
+      // double click chooses a word.
+      onContextMenu={editing ? (event) => event.stopPropagation() : undefined}
       onDoubleClick={(event) => {
-        // Nor in the editor, where it chooses a word.
         if (hiddenHere || editing) return;
         props.onEdit(cell, undefined, drawnBefore(event.currentTarget, event));
       }}
