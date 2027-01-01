@@ -390,7 +390,7 @@ export class GridSelection {
       if (inColumns && r >= range.r1 && r <= range.r2) flags |= SELECTED;
       if (inColumns && fillTo !== null && r > range.r2 && r <= fillTo)
         flags |= FILLING;
-      if (r === range.r2 && c === range.c2) flags |= CORNER;
+      if (!editing && r === range.r2 && c === range.c2) flags |= CORNER;
     }
     if (active?.r === r && active.c === c) flags |= ACTIVE;
     if (editing && editing.rowId === rowId && editing.column === column) {

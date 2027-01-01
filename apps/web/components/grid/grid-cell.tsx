@@ -251,7 +251,7 @@ export function GridCell(props: {
           </span>
         </span>
       ) : null}
-      {active && (flags & CORNER) !== 0 && props.canEdit && !editing ? (
+      {(flags & CORNER) !== 0 && props.canEdit ? (
         <span
           role="presentation"
           className="absolute -right-1 -bottom-1 z-handle h-2.5 w-2.5 cursor-ns-resize border border-card bg-primary"

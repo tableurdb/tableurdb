@@ -270,6 +270,36 @@ describe("grid selection", () => {
     expect(selection.getState().editing?.cell).toEqual({ r: 2, c: 3 });
   });
 
+  it("holds the fill handle at the range's corner whichever way it is drawn", () => {
+    const selection = new GridSelection();
+    for (const [anchor, active] of [
+      [
+        { r: 1, c: 1 },
+        { r: 3, c: 2 },
+      ],
+      [
+        { r: 3, c: 2 },
+        { r: 1, c: 1 },
+      ],
+      [
+        { r: 3, c: 1 },
+        { r: 1, c: 2 },
+      ],
+    ]) {
+      selection.update({ anchor: anchor ?? null, active: active ?? null });
+      const held = [];
+      for (let r = 0; r < 5; r += 1)
+        for (let c = 0; c < 4; c += 1)
+          if (selection.flags(r, c) & CORNER) held.push([r, c]);
+      expect(held).toEqual([[3, 2]]);
+    }
+    // An editor open over it takes its place.
+    selection.update({
+      editing: { rowId: "r1", column: "c", cell: { r: 1, c: 2 } },
+    });
+    expect(selection.flags(3, 2) & CORNER).toBe(0);
+  });
+
   it("names a cell's element by its grid, row and column", () => {
     expect(cellId("grid-1", 2, 13)).toBe("grid-1-r2-c13");
   });
