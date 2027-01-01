@@ -65,12 +65,22 @@ export function foldICalLine(line: string): string {
   return parts.join("\r\n ");
 }
 
+/**
+ * The last moment a calendar can write: its years have four digits. Many
+ * databases keep the last day of 9999 for "no end", and the day after it,
+ * where such an event ends, has five.
+ */
+const LAST = new Date("9999-12-31T23:59:59Z");
+
+/** The day after the last one comes with a sign and two more digits. */
 function day(date: string): string {
-  return date.slice(0, 10).replace(/-/g, "");
+  const written = date.startsWith("+") ? LAST.toISOString() : date;
+  return written.slice(0, 10).replace(/-/g, "");
 }
 
 function utc(instant: Date): string {
-  return `${instant.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
+  const held = instant > LAST ? LAST : instant;
+  return `${held.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
 }
 
 function moment(
@@ -158,6 +168,11 @@ function endOf(event: CalendarEvent): CalendarMoment | undefined {
   return { instant: new Date(from + HOUR).toISOString() };
 }
 
+/** What a line of a date says, past its name. */
+function said(line: string): string {
+  return line.slice(line.indexOf(":") + 1);
+}
+
 /** The document: CRLF line ends, lines folded, every text escaped. */
 export function buildICalendar(input: {
   name: string;
@@ -179,14 +194,16 @@ export function buildICalendar(input: {
   const stamp = utc(input.now);
   for (const event of input.events) {
     const start = moment("DTSTART", event.start);
-    const end = endOf(event);
+    const until = endOf(event);
+    const end = until && moment("DTEND", until);
     if (!start || !end) continue;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${escapeICalText(event.uid)}`,
       `DTSTAMP:${stamp}`,
       start,
-      moment("DTEND", end) ?? "",
+      // One of the last day there is goes without: it is of that day alone.
+      ...(said(end) > said(start) ? [end] : []),
       `SUMMARY:${escapeICalText(event.summary)}`,
       ...(event.location ? [`LOCATION:${escapeICalText(event.location)}`] : []),
       ...(event.place
@@ -202,8 +219,5 @@ export function buildICalendar(input: {
     );
   }
   lines.push("END:VCALENDAR");
-  return `${lines
-    .filter((line) => line !== "")
-    .map(foldICalLine)
-    .join("\r\n")}\r\n`;
+  return `${lines.map(foldICalLine).join("\r\n")}\r\n`;
 }

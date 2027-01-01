@@ -307,13 +307,14 @@ function TimelineLines({
   const drawn = lines.flatMap(({ row, top }) =>
     row ? [{ row, middle: top + ROW / 2 }] : [],
   );
+  const rowOf = (id: string) => rows.find((row) => String(row.id) === id);
   const shown = arrowLines({
     lines: drawn,
     dependency,
     start,
     end,
     // One of another period is not said late: the link reads this one's.
-    rowOf: (id) => rows.find((row) => String(row.id) === id),
+    rowOf,
   });
   const earlyOf = new Map(shown.map((line) => [line.rowId, line.early]));
   const barOf = (row: LinkRow) => {
@@ -321,6 +322,10 @@ function TimelineLines({
     const place = span && barPlace(span, panes);
     if (!place) return null;
     const label = names.title(row);
+    const after = predecessorsOf(row, dependency, (id) => {
+      const before = rowOf(id);
+      return before && names.title(before);
+    });
     const early = earlyOf.get(String(row.id));
     const ends = onlyEnds(row, start, end);
     return (
@@ -338,7 +343,7 @@ function TimelineLines({
       >
         <button
           type="button"
-          aria-label={words.name(label, predecessorsOf(row, dependency), early)}
+          aria-label={words.name(label, after, early)}
           onClick={() => onOpen(row)}
           className="absolute top-1.5 h-6 text-left text-xs"
           style={{ left: place.left, width: barTarget(place.width) }}

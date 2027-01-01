@@ -2037,6 +2037,10 @@ msgstr "{trashed, plural, one {# aus der Datei verschwundene Zeile wurde in den 
 msgid "{unchanged, plural, one {# row already held what the file says: it was left as it is.} other {# rows already held what the file says: they were left as they are.}}"
 msgstr "{unchanged, plural, one {# Zeile hatte bereits die Werte der Datei: Sie blieb unverändert.} other {# Zeilen hatten bereits die Werte der Datei: Sie blieben unverändert.}}"
 
+#: components/views/calendar-parts.tsx
+msgid "{undrawn, plural, one {+{more} row on {day}} other {+{more} rows on {day}}}"
+msgstr "{undrawn, plural, one {+{more} Zeile am {day}} other {+{more} Zeilen am {day}}}"
+
 #: components/table/import-report.tsx
 msgid "{unlistedErrors, plural, one {# more rejected row is not listed.} other {# more rejected rows are not listed.}}"
 msgstr "{unlistedErrors, plural, one {# weitere abgelehnte Zeile ist nicht aufgeführt.} other {# weitere abgelehnte Zeilen sind nicht aufgeführt.}}"
@@ -2161,10 +2165,6 @@ msgstr "% eindeutig"
 #: components/table/values-editor.tsx
 msgid "+ Field to fill"
 msgstr "+ Auszufüllendes Feld"
-
-#: components/views/calendar-parts.tsx
-msgid "+{more} rows on {day}"
-msgstr "+{more} Zeilen am {day}"
 
 #: components/table/filter-builder.tsx
 msgid "<"

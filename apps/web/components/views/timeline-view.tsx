@@ -707,7 +707,10 @@ function TimelineLines(
                     row={row}
                     label={title(row)}
                     format={titleFormat(row)}
-                    after={predecessorsOf(row, dependency)}
+                    after={predecessorsOf(row, dependency, (id) => {
+                      const before = earlierRow(id);
+                      return before && title(before);
+                    })}
                     early={earlyOf.get(row.id)}
                     start={start}
                     end={end}

@@ -22,6 +22,28 @@ describe("iCalendar", () => {
     ).toBe(`SUMMARY:${"é".repeat(60)}`);
   });
 
+  it("writes no date past the year 9999, which many databases keep for no end", () => {
+    const dates = (start: CalendarEvent["start"], end: CalendarEvent["end"]) =>
+      buildICalendar({
+        name: "Contracts",
+        now: new Date("2026-11-08T12:00:00Z"),
+        events: [{ uid: "1", summary: "x", start, ...(end ? { end } : {}) }],
+      }).match(/^DT(?:START|END).*$/gmu);
+    const last = { date: "9999-12-31" };
+    expect(dates({ date: "2026-02-28" }, last)).toEqual([
+      "DTSTART;VALUE=DATE:20260228",
+      "DTEND;VALUE=DATE:99991231",
+    ]);
+    const zones = { start: "America/New_York", end: "America/New_York" };
+    const start = { instant: "2026-02-28T09:00:00Z" };
+    expect(dates(start, endLikeStart(start, last, zones))).toEqual([
+      "DTSTART:20260228T090000Z",
+      "DTEND:99991231T235959Z",
+    ]);
+    // Of that day alone, an event says when it starts and nothing more.
+    expect(dates(last, undefined)).toEqual(["DTSTART;VALUE=DATE:99991231"]);
+  });
+
   it("writes days with an exclusive end, and times in UTC", () => {
     const text = buildICalendar({
       name: "Réunions, équipe",

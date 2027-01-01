@@ -593,9 +593,10 @@ describe("the links and feeds of a base", () => {
       async function told(
         config: Record<string, unknown>,
         now: Date,
+        tableId = planId,
       ): Promise<string[]> {
         const view = await world.owner.call().catalog.createView({
-          tableId: planId,
+          tableId,
           name: "Plan",
           viewType: "calendar",
           config: { startColumn: "starts", ...config },
@@ -614,8 +615,12 @@ describe("the links and feeds of a base", () => {
       }
 
       /** Each event's name. */
-      async function named(config: Record<string, unknown>, now = NOW) {
-        const lines = await told(config, now);
+      async function named(
+        config: Record<string, unknown>,
+        now = NOW,
+        tableId = planId,
+      ) {
+        const lines = await told(config, now, tableId);
         return lines
           .filter((line) => line.startsWith("SUMMARY:"))
           .map((line) => line.slice("SUMMARY:".length));
@@ -1028,7 +1033,21 @@ describe("the links and feeds of a base", () => {
         }
         const names = await named({});
         expect(names.slice(0, 4)).toEqual(["Today", "#5", "Later", "Before"]);
-        expect(names).toHaveLength(2_003);
+        expect(names).toHaveLength(3_000);
+        // However many are to come, those past take what is left.
+        for (let batch = 0; batch < 4; batch++) {
+          await world.owner.call().rows.insertMany({
+            tableId: planId,
+            rows: Array.from({ length: batch < 3 ? 500 : 497 }, () => ({
+              title: "Coming",
+              starts: day(20),
+            })),
+          });
+        }
+        const more = await named({});
+        expect(more).toHaveLength(3_000);
+        expect(more.filter((name) => name === "Coming")).toHaveLength(1_997);
+        expect(more.at(-1)).toMatch(/^Past /);
       });
     });
   });

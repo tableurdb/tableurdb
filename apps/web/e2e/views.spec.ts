@@ -3451,6 +3451,58 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(event(2, "14:00–12:00 Call, day 1 of 2")).toBeVisible();
   });
 
+  // The panel that opens beside the days makes them narrower: the second press
+  // of a double click falls on the next day's row.
+  test("a row pressed twice on a calendar stays the one open", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Tully Twice");
+    const tableId = tableIdOf(page);
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "starts",
+      label: "Starts",
+      fieldType: "date",
+    });
+    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: names.map((name, index) => ({
+        name,
+        starts: `2026-07-${String(6 + index).padStart(2, "0")}`,
+      })),
+    });
+    const { id } = await makingAs(page)("catalog.createView", {
+      tableId,
+      name: "Week by week",
+      viewType: "calendar",
+      config: { startColumn: "starts" },
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.clock.setFixedTime(new Date("2026-07-08T10:00:00"));
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    for (const name of ["Wed", "Thu", "Fri"]) {
+      await page.goto(
+        `${page.url().replace(/\/t\/.*/, "")}/t/${tableId}/${id}`,
+      );
+      const row = page.getByRole("button", { name, exact: true });
+      await row.click({ trial: true });
+      const box = await row.boundingBox();
+      if (!box) throw new Error("no such row");
+      await page.mouse.move(box.x + 30, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      // As a hand does: the panel is there by the second press.
+      await expect(panel.getByRole("heading", { name })).toBeVisible();
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(panel.getByRole("heading", { name })).toBeVisible();
+      // The keyboard is in its panel still, which Escape closes.
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+    }
+  });
+
   test("a row is drawn over free days, and down free hours", async ({
     page,
     browser,

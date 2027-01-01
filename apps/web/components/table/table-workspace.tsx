@@ -47,6 +47,7 @@ import {
 } from "./field-menu";
 import { rowContext } from "./filter-values";
 import { NewRowDialog } from "./new-row-dialog";
+import { useOpenedOnce } from "./pressed-again";
 import { ReasonDialog } from "./reason-dialog";
 import { templateOfRow, valuesOfTemplate } from "./row-template-model";
 import { useRowTemplates } from "./row-templates";
@@ -362,7 +363,9 @@ function OpenTable({
   const viewCovered = useOutOfReach(
     widePanel && !narrow && record.row !== undefined,
   );
+  const openedOnce = useOpenedOnce();
   const openRecord = (rowId: string, on?: PanelTab) => {
+    openedOnce();
     setPanelAsk(on ? { ...on, rowId } : null);
     record.open(rowId);
   };
