@@ -3842,6 +3842,35 @@ test("a value typed is kept when the page is left at once", async ({
   await expect(names.nth(0)).toHaveText("Delta");
   await page.reload();
   await expect(names.nth(0)).toHaveText("Delta");
+
+  // Behind a slow save of its row, a value waits for its turn: it is asked
+  // about too, until it has gone.
+  asked.length = 0;
+  let answer = () => undefined as void;
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(
+    "**/trpc/rows.updateMany",
+    async (route) => {
+      await slow;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await names.nth(0).click();
+  await page.keyboard.type("Echo");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Waiting");
+  await page.keyboard.press("Enter");
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  await expect(notes.nth(0)).toHaveText("Waiting");
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  answer();
+  await page.reload();
+  await expect(names.nth(0)).toHaveText("Echo");
+  await expect(notes.nth(0)).toHaveText("Waiting");
 });
 
 test("two edits of a cell lost on the way show what it held", async ({
