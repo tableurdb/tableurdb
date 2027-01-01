@@ -55,9 +55,9 @@ first.
 - **A row's panel is enlarged over its view:** its fields on one side, its comments and its
   history on the other. The next row opens as large, until it is put back beside the view.
 - **A kanban's column is hidden from its head,** or shown alone: "⋯" writes it in the view's
-  filter, so that its rows are left out of the view's link too. A column that the filter
-  keeps empty is no longer drawn, and a row added while one is shown alone takes its value;
-  by state, it starts in the first.
+  filter, so that its rows and its name are left out of the view's link too. A column that
+  the filter keeps empty is no longer drawn, and a row added while one is shown alone takes
+  its value; by state, it starts in the first.
 - **A kanban's cards show a picture:** "Cover" names the field of files it is of, as in a
   gallery. A row without a picture keeps a short card.
 - **Cards are typed one after the other in a kanban's column:** "Add a card" asks for the
@@ -140,6 +140,15 @@ first.
   keeps a time and the other none: a phone showed the first day alone.
 - **A double click on a calendar's row opens it, and adds none.** Its panel made the days
   narrower under the pointer, and the second click added an empty row to another day.
+- **A calendar's link counts every row of its days.** In a month of more than a thousand
+  rows, a day counted those the page had read alone, and one whose rows came last seemed
+  empty. "+12" opens the day's rows as in the app, and those on hidden weekends are all
+  counted too, where it said "at least". Where they cannot be counted, the page says that a
+  day counts those read alone, as the app now does.
+- **A row without a name goes by its number on a link's cards,** "#8", as it does in the app:
+  a gallery, a list, and a grid read on a phone began its card with an empty line.
+- **The sharing window says when a kanban's link gives cards:** by person or by state, where
+  it promised columns.
 - "Subscribe" is offered on a calendar to those who may take rows out, and to nobody else.
   A row of several days carried along the hours ends at the same hour the week the clocks
   change, and the line under a row being carried says the minute it will start at. On a
@@ -167,7 +176,18 @@ first.
   browser asks before it leaves a page whose card is half saved.
 - **"Previous" and "Next" in a row's panel follow what is drawn** on a kanban and a list:
   from the last card of a column to the first of the next one, a folded column passed over,
-  and from a row to those under it. They followed the order the rows are read in.
+  and from a row to those under it. They followed the order the rows are read in. At the
+  first and the last row they keep the keyboard, which left the panel: Escape closes it.
+- **Someone kept to some views sets them for themselves alone,** as someone who only reads
+  does, under "Local settings". They were offered to sort, filter, rename, move or delete
+  them for everyone, and each was refused. A view they add is their own, and the trash
+  offers them no shared view, which they could not restore.
+- **A setting of a view that could not be saved says so until it is:** its notice stays and
+  offers "Try again", the next change takes it along, and the page asks before it is left.
+  It stayed on the screen as if it were saved, and was gone after a reload. A form's texts
+  are saved one by one: what someone else set there meanwhile stays.
+- **A notice's close button is named in the language the app is read in,** and so is the
+  region a screen reader finds the notices in: both were in English.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The
   lines of a list no longer lie over one another once a row is folded. A field chosen for
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer

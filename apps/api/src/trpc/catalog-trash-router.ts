@@ -58,6 +58,7 @@ export const catalogTrashProcedures = {
       "views.manage",
       "dashboards.manage",
       "base.manage",
+      "members.manage",
     ],
   })
     .input(trashListInputSchema)
@@ -83,7 +84,17 @@ export const catalogTrashProcedures = {
             if (item.kind === "column") {
               return roleGrants(tableRole(item.tableId), "schema.manage");
             }
-            return roleGrants(tableRole(item.tableId), "views.manage");
+            const on = tableRole(item.tableId);
+            return (
+              on !== null &&
+              item.tableId !== null &&
+              item.view !== undefined &&
+              canEditView(item.view, user.id, on, {
+                bindings,
+                table: { id: item.tableId, baseId: input.baseId },
+              }) &&
+              (!item.view.limits || grantedToPerson(ctx, on, "members.manage"))
+            );
           }),
           canPurge: roleGrants(role, "base.manage"),
         };

@@ -593,6 +593,13 @@ type TrashEntry = {
   purgeAt: string;
   /** Set for a base whose tables live in a schema it owns. */
   homeSchema?: string | null;
+  /** Set for a view: what says who may change it, and so bring it back. */
+  view?: {
+    ownerId: string | null;
+    locked: boolean;
+    /** It is the rule of someone on its table (ADR 0211). */
+    limits: boolean;
+  };
 };
 
 function entry(
@@ -664,7 +671,7 @@ export async function listTrash(
     .selectFrom("views as v")
     .innerJoin("dataTables as t", "t.id", "v.tableId")
     .leftJoin("users as u", "u.id", "v.deletedBy")
-    .select([
+    .select((eb) => [
       "v.id",
       "v.name",
       "v.viewType as type",
@@ -672,6 +679,16 @@ export async function listTrash(
       "t.name as tableName",
       "v.deletedAt",
       "u.displayName as deletedBy",
+      "v.ownerId",
+      "v.locked",
+      eb
+        .exists(
+          eb
+            .selectFrom("attributions as a")
+            .select("a.id")
+            .where("a.viewIds", "@>", sql<string[]>`array[${sql.ref("v.id")}]`),
+        )
+        .as("limits"),
     ])
     .where("t.baseId", "=", baseId)
     .where(liveTable("t"))
@@ -691,7 +708,10 @@ export async function listTrash(
     ...tableRows.map((row) => entry("table", days, row)),
     ...dashboardRows.map((row) => entry("dashboard", days, row)),
     ...columnRows.map((row) => entry("column", days, row)),
-    ...viewRows.map((row) => entry("view", days, row)),
+    ...viewRows.map(({ ownerId, locked, limits, ...row }) => ({
+      ...entry("view", days, row),
+      view: { ownerId, locked, limits: Boolean(limits) },
+    })),
   ].sort((left, right) => right.deletedAt.localeCompare(left.deletedAt));
 }
 

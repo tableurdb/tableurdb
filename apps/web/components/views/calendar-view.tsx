@@ -39,7 +39,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { CalendarFeedButton } from "./calendar-feed";
 import { cardColumns } from "./card-fields";
-import { formatNumber, intlLocale } from "../../lib/format";
+import { intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
 import { tracedDates } from "./calendar-trace";
 import {
@@ -66,6 +66,7 @@ import {
 } from "./calendar-hours";
 import {
   ChosenDay,
+  DAY_ROWS,
   DayCell,
   DayCount,
   DayRowNames,
@@ -74,6 +75,7 @@ import {
   MoreOfDay,
   NAMED_ON_DAY,
   OnWeekends,
+  RowsPastPage,
   PeriodSteps,
   ScalePicker,
   stepToDay,
@@ -127,9 +129,6 @@ import {
 /** A row on a day, with the edge its end is dragged by. */
 const EDGED = "relative flex shrink-0 flex-col";
 
-/** Rows the list of a day reads; past them, it says how many there are. */
-const DAY_ROWS = 200;
-
 /** The rows of one day, read when its count is opened. */
 function DayRows(props: {
   tableId: string;
@@ -141,8 +140,6 @@ function DayRows(props: {
   inOrder: (rows: readonly RowItem[]) => readonly RowItem[];
   onOpened: () => void;
 }) {
-  const { t } = useLingui();
-  const { locale } = useLocale();
   const api = useTRPC();
   const table = useTable();
   const read = useQuery(
@@ -154,41 +151,18 @@ function DayRows(props: {
     }),
   );
   const rows = props.inOrder(read.data?.rows ?? []);
-  const all = read.data?.total ?? rows.length;
-  const shown = formatNumber(rows.length, locale);
-  const total = formatNumber(all, locale);
   return (
     <DayRowNames
       dayName={props.dayName}
+      read={read}
       rows={rows}
+      total={read.data?.total ?? rows.length}
       title={props.title}
       timeOf={props.timeOf}
       onOpen={(row) => {
         props.onOpened();
         table.openRecord(row.id);
       }}
-      before={
-        <>
-          {read.isLoading ? (
-            <Loading className="p-3">
-              <SkeletonText lines={3} />
-            </Loading>
-          ) : null}
-          {read.isError ? <LoadFailed error={read.error} /> : null}
-          {read.isSuccess && rows.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-muted-foreground">
-              {t`No rows on this day.`}
-            </p>
-          ) : null}
-        </>
-      }
-      after={
-        all > rows.length ? (
-          <p className="border-t border-border px-3 py-1.5 text-micro text-muted-foreground">
-            {t`The first ${shown} of ${total} rows`}
-          </p>
-        ) : null
-      }
     />
   );
 }
@@ -303,6 +277,8 @@ function ChosenRows(props: {
   day: string;
   rows: readonly RowItem[];
   more: number;
+  /** It may have rows that were neither read nor counted. */
+  uncounted: boolean;
   tableId: string;
   query: RowsQuery | undefined;
   title: (row: RowItem) => string;
@@ -316,7 +292,7 @@ function ChosenRows(props: {
   return (
     <ChosenDay
       name={props.name}
-      empty={props.rows.length === 0 && props.more === 0}
+      empty={props.rows.length === 0 && props.more === 0 && !props.uncounted}
     >
       {props.rows.length > 0 ? (
         <ul className="flex flex-col gap-1">
@@ -517,6 +493,8 @@ export function CalendarView(
     viewId?: string;
     /** The rows on weekends alone, counted by the database as `counts` are. */
     weekendCount?: number | undefined;
+    /** Read, they do not say what each day holds: it counts the rows drawn. */
+    uncounted?: boolean;
     /** The days' counts could not be read: a day then counts the rows drawn. */
     countsFailed?: boolean;
     countsError?: unknown;
@@ -893,13 +871,11 @@ export function CalendarView(
             pointedAt
           />
         </ViewChoices>
-        {props.total > props.rows.length ? (
-          // The page read does not hold every row of these days: each says
-          // how many more it has, and opens them.
-          <span className="text-xs text-muted-foreground">
-            {t`The first ${{ shown: formatNumber(props.rows.length, locale) }} of ${{ total: formatNumber(props.total, locale) }} rows`}
-          </span>
-        ) : null}
+        <RowsPastPage
+          read={props.rows.length}
+          total={props.total}
+          counted={props.uncounted !== true}
+        />
         {props.loading ? (
           <Loading className="w-24">
             <SkeletonText lines={1} />
@@ -1098,6 +1074,7 @@ export function CalendarView(
                   chosen.length,
                   chosen.length,
                 )}
+                uncounted={props.uncounted === true}
                 tableId={table.table.id}
                 query={props.dayQuery?.(tabStop)}
                 title={title}

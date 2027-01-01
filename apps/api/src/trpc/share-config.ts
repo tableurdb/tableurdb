@@ -1,6 +1,7 @@
 import {
   cellText,
   columnNameSchema,
+  canStackBy,
   endField,
   filterKeepsOut,
   groupsRows,
@@ -172,15 +173,13 @@ export function linkDates(
 
 /**
  * What a link's board is drawn from: the field it stacks its cards by,
- * whether that field links each row to one of another table, whether its view
- * leaves out the stacks that hold no row, and those its filter keeps empty,
- * by what their rows would hold ("" for nothing), which it never draws.
+ * whether that field links each row to one of another table, and whether its
+ * view leaves out the stacks that hold no row.
  */
 export type LinkKanban = {
   stack: string;
   byLinkedRow: boolean;
   hideEmpty: boolean;
-  closed: string[];
 };
 
 /** What holds several things at once, or a yes or no, stacks no link's rows. */
@@ -190,24 +189,21 @@ const NO_LINK_STACK: ReadonlySet<string> = new Set([
   "boolean",
 ]);
 
-/** What the rows of a board's stacks hold that its view's filter keeps out. */
-function stacksClosed(
-  { filter, filtersDisabled }: Pick<ViewConfig, "filter" | "filtersDisabled">,
-  stack: {
-    name: string;
-    config?: { options?: { name: string }[] | undefined };
-  },
-): string[] {
-  if (!filter || filtersDisabled) return [];
-  const read = {
-    kinds: new Map([[stack.name, "text" as const]]),
-    timeZone: "UTC",
-    weekStart: undefined,
+/** A field as its maker's board reads it, to stack its cards by. */
+type StackColumn = {
+  name: string;
+  fieldType: string;
+  kind?: string;
+  controlPlane?: boolean;
+  noCompare?: boolean;
+  noGroup?: boolean;
+  holds?: "people" | "files" | null;
+  config?: {
+    multiple?: boolean | undefined;
+    options?: { name: string }[] | undefined;
   };
-  return ["", ...(stack.config?.options ?? []).map(({ name }) => name)].filter(
-    (held) => filterKeepsOut(filter, stack.name, held || null, read),
-  );
-}
+  relation?: { kind: string; direction: string } | null;
+};
 
 /**
  * The field a link's kanban stacks its cards by: the one its maker's board
@@ -219,24 +215,8 @@ function stacksClosed(
  */
 export function linkKanban(
   viewType: string,
-  config: Pick<
-    ViewConfig,
-    "stackColumn" | "hideEmptyStacks" | "filter" | "filtersDisabled"
-  >,
-  columns: readonly {
-    name: string;
-    fieldType: string;
-    kind?: string;
-    controlPlane?: boolean;
-    noCompare?: boolean;
-    noGroup?: boolean;
-    holds?: "people" | "files" | null;
-    config?: {
-      multiple?: boolean | undefined;
-      options?: { name: string }[] | undefined;
-    };
-    relation?: { kind: string; direction: string } | null;
-  }[],
+  config: Pick<ViewConfig, "stackColumn" | "hideEmptyStacks">,
+  columns: readonly StackColumn[],
   fields: readonly string[],
 ): LinkKanban | null {
   if (viewType !== "kanban") return null;
@@ -255,8 +235,53 @@ export function linkKanban(
     stack: stack.name,
     byLinkedRow,
     hideEmpty: config.hideEmptyStacks === true,
-    closed: byLinkedRow ? [] : stacksClosed(config, stack),
   };
+}
+
+/**
+ * The fields a kanban's link shows, the one its maker's board stacks by
+ * without the options, or the states, that the view's filter keeps every row
+ * out of. No row of the link holds one, and its column is not on the board: it
+ * may be one its maker hid, whose name is then not to be told.
+ */
+export function boardColumns<
+  Shown extends {
+    name: string;
+    config: { options?: { name: string }[] | undefined };
+    options: string[] | null;
+    states: readonly { key: string }[] | null;
+  },
+>(
+  viewType: string,
+  config: Pick<ViewConfig, "stackColumn" | "filter" | "filtersDisabled">,
+  columns: readonly StackColumn[],
+  shown: readonly Shown[],
+): Shown[] {
+  const { filter, filtersDisabled } = config;
+  const by = viewType === "kanban" ? stackField(config, columns) : undefined;
+  // Of several options in one field, a row kept for one holds others.
+  if (!by || !canStackBy(by) || !filter || filtersDisabled) return [...shown];
+  const read = {
+    kinds: new Map([[by.name, "text" as const]]),
+    timeZone: "UTC",
+    weekStart: undefined,
+  };
+  const held = (value: string) => !filterKeepsOut(filter, by.name, value, read);
+  return shown.map((column) =>
+    column.name === by.name
+      ? {
+          ...column,
+          config: column.config.options
+            ? {
+                ...column.config,
+                options: column.config.options.filter(({ name }) => held(name)),
+              }
+            : column.config,
+          options: column.options?.filter(held) ?? null,
+          states: column.states?.filter(({ key }) => held(key)) ?? null,
+        }
+      : column,
+  );
 }
 
 /** A level of the groups a link's rows are read in, the outermost first. */

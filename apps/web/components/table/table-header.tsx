@@ -21,6 +21,7 @@ export function TableHeader({
   table,
   views,
   seesEveryField,
+  bound,
   activeId,
   rowId,
   linked,
@@ -33,6 +34,8 @@ export function TableHeader({
   table: CatalogTable;
   views: ViewItem[];
   seesEveryField: boolean;
+  /** They are kept to some of the table's views. */
+  bound: boolean;
   activeId: string | undefined;
   /** The row open beside the view. */
   rowId: string | undefined;
@@ -119,11 +122,12 @@ export function TableHeader({
         tableId={tableId}
         views={views}
         seesEveryField={seesEveryField}
+        bound={bound}
         activeId={activeId}
         rowId={rowId}
         linked={linked}
         role={role}
-        userCanEditView={(view) => canEditView(view, role, true)}
+        userCanEditView={(view) => canEditView(view, role, bound)}
         onChanged={() =>
           queryClient.invalidateQueries({
             queryKey: api.catalog.views.queryKey({ tableId }),

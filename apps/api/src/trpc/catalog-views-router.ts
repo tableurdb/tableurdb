@@ -133,16 +133,19 @@ export const catalogViewProcedures = {
           { userId: user.id, bindings },
           table,
         );
+        const allowed = viewAllowance(bindings, table.id, table.baseId);
         return {
           views: await listViews(
             ctx.db,
             input.tableId,
             user.id,
             hidden,
-            viewAllowance(bindings, table.id, table.baseId),
+            allowed,
           ),
           /** Whether a view's earlier versions are theirs to see. */
           seesEveryField: hidden.size === 0,
+          /** Whether these shared views are their rule: none is theirs to change. */
+          bound: allowed !== null,
         };
       }),
     ),

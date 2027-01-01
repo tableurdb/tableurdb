@@ -25,12 +25,12 @@ type BoardStack = Pick<KanbanStack, "id" | "label" | "color"> & {
  * come by their names, in the reader's language: they are counted in no order.
  * Nothing is carried on a link, so the stack of no value has no use while it
  * holds no row; an option's keeps its place, unless its view hides the empty
- * ones or its filter closes it.
+ * ones. One that the view's filter closes is not among those the link gives.
  */
 export function boardStacks(
   options: ReadonlyArray<{ name: string; color?: string }>,
   counted: ReadonlyArray<{ value: string; label: string; count: number }>,
-  leaves: { hideEmpty: boolean; closed: readonly string[] },
+  hideEmpty: boolean,
   locale: Locale,
 ): { stacks: BoardStack[]; cut: boolean } {
   const counts = new Map(counted.map(({ value, count }) => [value, count]));
@@ -43,8 +43,7 @@ export function boardStacks(
         .toSorted((a, b) => byName(a.label, b.label, locale)),
     ),
     countOf,
-    leaves.hideEmpty,
-    ({ id }) => leaves.closed.includes(id),
+    hideEmpty,
   );
   return {
     stacks: drawn

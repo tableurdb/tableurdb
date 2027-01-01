@@ -1,4 +1,6 @@
 import {
+  boardColumns,
+  type LinkDates,
   linkDates,
   type LinkGroup,
   linkGroups,
@@ -15,6 +17,7 @@ import {
   dashboardChoicesSchema,
   type EngineCatalog,
   fieldsHolding,
+  type ReadSpec,
   resolveAttachmentMaxBytes,
   ROW_ERRORS,
   ROW_FORMAT,
@@ -38,7 +41,13 @@ import {
   openDashboardShare,
 } from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
-import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
+import {
+  type GroupRow,
+  ranOutOfTime,
+  readPage,
+  type RowRecord,
+  safeTimeZone,
+} from "../data/rows.js";
 import { offeredBy } from "../data/form-links.js";
 import { assertTaking } from "../data/form-places.js";
 import { rowShown, writeAnswer } from "../services/form-answers.js";
@@ -193,6 +202,37 @@ function datesOf(opened: OpenedView) {
   );
 }
 
+/**
+ * How many of the rows asked start on each day and, where the link shows it,
+ * end on each. One read more, which gives none where it takes too long: a
+ * calendar then counts the rows its page holds.
+ */
+async function countedByDay(
+  ctx: Context,
+  opened: OpenedView,
+  { start, end }: LinkDates,
+  asked: ReadSpec,
+): Promise<GroupRow[]> {
+  const placedBy = end ? [start, end] : [start];
+  try {
+    const { groups } = await readPage(
+      ctx.db,
+      opened.engine,
+      {
+        ...asked,
+        groupBy: placedBy.map((column) => ({ column, direction: "asc" })),
+        offset: 0,
+        limit: 1,
+      },
+      { total: false, budget: ctx.readBudget },
+    );
+    return groups;
+  } catch (error) {
+    if (ranOutOfTime(error)) return [];
+    throw error;
+  }
+}
+
 /** The field an opened link's board stacks its cards by, or none. */
 function kanbanOf(opened: OpenedView) {
   return linkKanban(
@@ -200,6 +240,16 @@ function kanbanOf(opened: OpenedView) {
     opened.config,
     publicColumns(opened.engine, opened.rows),
     opened.fields,
+  );
+}
+
+/** The fields an opened link shows, as its page reads them. */
+function columnsOf(opened: OpenedView) {
+  return boardColumns(
+    opened.view.viewType,
+    opened.config,
+    publicColumns(opened.engine, opened.rows),
+    linkColumns(opened.engine, opened.rows, opened.fields),
   );
 }
 
@@ -496,7 +546,7 @@ export const shareRouter = t.router({
             kanban: kanbanOf(opened),
           },
           table: form ? null : { name: opened.table.name },
-          columns: linkColumns(opened.engine, opened.rows, opened.fields),
+          columns: columnsOf(opened),
           allowCopy: opened.share.allowCopy,
           // Who opened a link kept to signed-in people: their answer to its
           // form is recorded under this name.
@@ -572,20 +622,28 @@ export const shareRouter = t.router({
         if (stacked && !kanban) throw new AppError("invalid_group");
         const groupBy = shareGroups(groupsOf(opened), input.sort);
         const grouped = new Set(groupBy.map((group) => group.column));
+        const asked = {
+          ...scope,
+          ...(input.days && dates
+            ? {
+                filter: andFilters(
+                  scope.filter,
+                  rowsAcross(dates.start, dates.end, input.days),
+                ),
+              }
+            : {}),
+          search: input.search,
+          fields: opened.fields,
+          offset: input.offset,
+          limit: input.limit,
+          timeZone: safeTimeZone(input.timeZone),
+        };
         const page = await readPage(
           ctx.db,
           opened.engine,
           {
-            ...scope,
+            ...asked,
             ...(groupBy.length > 0 ? { groupBy } : {}),
-            ...(input.days && dates
-              ? {
-                  filter: andFilters(
-                    scope.filter,
-                    rowsAcross(dates.start, dates.end, input.days),
-                  ),
-                }
-              : {}),
             ...(kanban && input.stack !== undefined
               ? {
                   filter: andFilters(
@@ -606,11 +664,6 @@ export const shareRouter = t.router({
               input.sort,
               opened.config.sort,
             ),
-            search: input.search,
-            fields: opened.fields,
-            offset: input.offset,
-            limit: input.limit,
-            timeZone: safeTimeZone(input.timeZone),
           },
           {
             total: true,
@@ -624,6 +677,7 @@ export const shareRouter = t.router({
           },
         );
         const groups = grouped.size > 0 ? page.groups : [];
+        const cut = (page.total ?? 0) > input.offset + page.rows.length;
         return {
           rows: publicRows(
             paintedShareRows(
@@ -645,6 +699,12 @@ export const shareRouter = t.router({
           // Neither where counting them took too long: the rows come alone.
           groupBy: groups.length > 0 ? groupBy.map(({ column }) => column) : [],
           groups,
+          // What a calendar counts the rows of its days by, where the page
+          // does not hold them all.
+          days:
+            cut && dates && opened.view.viewType === "calendar"
+              ? await countedByDay(ctx, opened, dates, asked)
+              : [],
         };
       }),
     ),

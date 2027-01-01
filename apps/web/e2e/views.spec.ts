@@ -3505,7 +3505,7 @@ test.describe("a calendar by the week and by the day", () => {
       of.getByRole("button", { name: rows, exact: true });
     await expect(onWeekends("1 row on a hidden weekend")).toBeVisible();
     // Past the rows it reads, a calendar counts those of its weekends as its
-    // table does; a link says what it has read.
+    // table does, and so does its link.
     for (const crowd of [
       Array.from({ length: 500 }, () => ({ opens: "2026-07-01" })),
       Array.from({ length: 500 }, () => ({ opens: "2026-07-02" })),
@@ -3530,7 +3530,7 @@ test.describe("a calendar by the week and by the day", () => {
     await visitor.goto(`/s/${token}`);
     const theirs = visitor.getByRole("group", { name: / 2026$/ });
     await expect(theirs).toHaveCount(30);
-    await onWeekends("At least 1 row on a hidden weekend", visitor).click();
+    await onWeekends("4 rows on hidden weekends", visitor).click();
     await expect(theirs).toHaveCount(42);
     await expect(
       day(11, visitor).getByRole("button", { name: "Match", exact: true }),
@@ -3618,8 +3618,8 @@ test("a view's figures are of the rows it shows, column by column on a kanban", 
   await expect(sum).toContainText("1,030.5");
   // A filter that is not stored, as one of a reader who may not change the
   // view never is: the figure is of the rows on the screen all the same.
-  await page.route("**/trpc/catalog.updateView**", (route) => route.abort());
   await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("button", { name: "Set it for me alone" }).click();
   await page.getByRole("button", { name: "Add a condition" }).click();
   await page
     .getByRole("combobox", { name: "Field" })
@@ -3629,7 +3629,6 @@ test("a view's figures are of the rows it shows, column by column on a kanban", 
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(sum).toContainText("30.5");
   await expect(sum).not.toContainText("1,030.5");
-  await page.unrouteAll();
   await page.reload();
 
   await newView(page, "Kanban");

@@ -105,6 +105,36 @@ describe("a public link drawn as its view", () => {
     };
   };
 
+  /**
+   * What a read gives when its groups take too long. Their place is taken by
+   * a statement the server stops as it stops one past the read's limit,
+   * brought down to 20 ms for it alone.
+   */
+  const countingTooSlowly = async <Read>(read: () => Promise<Read>) => {
+    type Query = (this: pg.Client, ...sent: unknown[]) => unknown;
+    const query = Object.getOwnPropertyDescriptor(pg.Client.prototype, "query")
+      ?.value as Query;
+    let slowed = 0;
+    const slowing: Query = function (...sent) {
+      if (!/ group by /.test(String(sent[0]))) return query.apply(this, sent);
+      slowed += 1;
+      return (async () => {
+        await query.call(this, "set local statement_timeout = '20ms'");
+        return query.call(this, "select pg_sleep(2)");
+      })();
+    };
+    const slow = vi
+      .spyOn(pg.Client.prototype, "query")
+      .mockImplementation(slowing);
+    try {
+      const given = await read();
+      expect(slowed).toBe(1);
+      return given;
+    } finally {
+      slow.mockRestore();
+    }
+  };
+
   beforeAll(async () => {
     const created = await createTestDatabase("share_drawn");
     db = created.db;
@@ -302,6 +332,47 @@ describe("a public link drawn as its view", () => {
     });
   });
 
+  it("says how many rows its days hold, those past the page read too", async () => {
+    const token = await calendarLink("Cut", {
+      startColumn: "starts",
+      endColumn: "ends",
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "title", op: "is_not", value: "Before" }],
+      },
+    });
+    const daysOf = async (asked: { limit?: number; search?: string }) =>
+      (
+        await visitor.call().share.rows({ token, days: NOVEMBER, ...asked })
+      ).days.map(({ keys, depth, count }) => ({ keys, depth, count }));
+    const inside = { keys: ["2026-11-10", null], depth: 2, count: 1 };
+    const across = { keys: ["2026-10-20", "2026-11-03"], depth: 2, count: 1 };
+    const all = await daysOf({ limit: 1 });
+    expect(all).toHaveLength(4);
+    expect(all).toEqual(expect.arrayContaining([across, inside]));
+    // Of what its visitor looks for, in every field the link shows.
+    expect(await daysOf({ limit: 1, search: "s" })).toEqual(all);
+    // Nothing of a page that holds them all.
+    expect(await daysOf({})).toEqual([]);
+    // Nor by an end the link keeps to itself, nor for a timeline.
+    const kept = await calendarLink("Cut, no end", {
+      startColumn: "starts",
+      endColumn: "ends",
+      hiddenFields: ["ends"],
+    });
+    const year = { from: "2026-01-01", to: "2026-12-31" };
+    const read = async (link: string) =>
+      (await visitor.call().share.rows({ token: link, days: year, limit: 1 }))
+        .days;
+    const alone = await read(kept);
+    expect(alone.map(({ keys }) => keys)).toHaveLength(4);
+    expect(alone.every(({ keys }) => keys.length === 1)).toBe(true);
+    const plan = await linkOf("timeline", "Cut plan", {
+      startColumn: "starts",
+    });
+    expect(await read(plan)).toEqual([]);
+  });
+
   it("counts a moment's day where the visitor is", async () => {
     const token = await calendarLink("Doors", { startColumn: "doors" });
     expect(await calendarOf(token)).toEqual({
@@ -343,7 +414,6 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
-      closed: [],
     });
     expect(await calendarOf(token)).toBeNull();
     expect(await board(token)).toEqual({
@@ -423,7 +493,6 @@ describe("a public link drawn as its view", () => {
       stack: "hall",
       byLinkedRow: true,
       hideEmpty: false,
-      closed: [],
     });
     expect(await board(token)).toEqual({
       stacks: { [first]: ["Early", "Noon"], [second]: ["Night"], "": ["Lost"] },
@@ -451,8 +520,26 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
-      closed: [],
     });
+  });
+
+  it("names no column its maker hid, in any answer", async () => {
+    const token = await kanbanLink("One hidden", {
+      stackColumn: "stage",
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "stage", op: "is_none_of", value: ["Done"] }],
+      },
+    });
+    const { call } = visitor;
+    const answers = JSON.stringify([
+      await call().share.open({ token }),
+      await call().share.rows({ token }),
+      await call().share.rows({ token, stacks: true }),
+      await call().share.rows({ token, stack: "Doing" }),
+    ]);
+    expect(answers).toContain("Doing");
+    expect(answers).not.toContain("Done");
   });
 
   it("is no board, and takes no stacks, when the link does not show the field", async () => {
@@ -602,38 +689,29 @@ describe("a public link drawn as its view", () => {
       groupBy: [{ column: "stage", direction: "asc" }],
       sort: [{ column: "title", direction: "desc" }],
     });
-    // The groups' place is taken by a statement the server stops as it stops
-    // one past the read's limit, brought down to 20 ms for it alone.
-    type Query = (this: pg.Client, ...sent: unknown[]) => unknown;
-    const query = Object.getOwnPropertyDescriptor(pg.Client.prototype, "query")
-      ?.value as Query;
-    let slowed = 0;
-    const slowing: Query = function (...sent) {
-      if (!/ group by /.test(String(sent[0]))) return query.apply(this, sent);
-      slowed += 1;
-      return (async () => {
-        await query.call(this, "set local statement_timeout = '20ms'");
-        return query.call(this, "select pg_sleep(2)");
-      })();
-    };
-    const slow = vi
-      .spyOn(pg.Client.prototype, "query")
-      .mockImplementation(slowing);
-    try {
-      const page = await visitor.call().share.rows({ token, limit: 4 });
-      expect(slowed).toBe(1);
-      expect(page.rows.map((row) => row.title)).toEqual([
-        "Before",
-        "Inside",
-        "Across",
-        "After",
-      ]);
-      expect(page.total).toBe(6);
-      expect(page.groupBy).toEqual([]);
-      expect(page.groups).toEqual([]);
-    } finally {
-      slow.mockRestore();
-    }
+    const page = await countingTooSlowly(() =>
+      visitor.call().share.rows({ token, limit: 4 }),
+    );
+    expect(page.rows.map((row) => row.title)).toEqual([
+      "Before",
+      "Inside",
+      "Across",
+      "After",
+    ]);
+    expect(page.total).toBe(6);
+    expect(page.groupBy).toEqual([]);
+    expect(page.groups).toEqual([]);
+  });
+
+  it("gives a calendar's rows without its days' counts when these run past it", async () => {
+    const token = await calendarLink("Slow days", { startColumn: "starts" });
+    const days = { from: "2026-01-01", to: "2026-12-31" };
+    const page = await countingTooSlowly(() =>
+      visitor.call().share.rows({ token, days, limit: 2 }),
+    );
+    expect(page.rows).toHaveLength(2);
+    expect(page.total).toBeGreaterThan(2);
+    expect(page.days).toEqual([]);
   });
 
   it("groups by a moment's day where the visitor is", async () => {

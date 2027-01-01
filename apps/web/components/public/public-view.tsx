@@ -29,6 +29,7 @@ import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
 import { LoadFailed } from "../shell/load-failed";
 import {
+  CardName,
   copyGuard,
   type LinkRow,
   namedFields,
@@ -227,26 +228,12 @@ export function PublicRows({
         key={String(row.id)}
         className="rounded-sm border border-border bg-card p-3"
       >
-        {titleField ? (
-          // On a phone a card's name goes on to a second line
-          // before it is cut.
-          <p
-            className={cn(
-              "font-medium",
-              narrow ? "line-clamp-2 break-words" : "truncate",
-              formatClass(rowFormat(row, titleField.name)),
-            )}
-          >
-            <CellValueView
-              value={ownValue(row, titleField.name)}
-              error={rowError(row, titleField.name)}
-              column={titleField}
-              locale={locale}
-              people={NO_PEOPLE}
-              wrap={narrow}
-            />
-          </p>
-        ) : null}
+        <CardName
+          row={row}
+          columns={columns}
+          titleColumn={titleColumn}
+          twoLines={narrow}
+        />
         <RowFields row={row} columns={detailColumns} />
       </li>
     ) : null;

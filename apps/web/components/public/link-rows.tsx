@@ -71,6 +71,47 @@ export function useRowNames(
   };
 }
 
+/**
+ * A row's name at the head of its card: its title field's value, drawn as it
+ * is anywhere else, or its number while that field holds nothing.
+ */
+export function CardName({
+  row,
+  columns,
+  titleColumn,
+  twoLines,
+}: {
+  row: LinkRow;
+  columns: readonly CatalogColumn[];
+  titleColumn: string | undefined;
+  /** The name goes on to a second line before it is cut: a phone's card. */
+  twoLines: boolean;
+}) {
+  const { locale } = useLocale();
+  const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
+  const [held] = drawnFields(row, titleField ? [titleField] : []);
+  return (
+    <p
+      className={cn(
+        "font-medium",
+        twoLines ? "line-clamp-2 break-words" : "truncate",
+        titleFormat(row),
+      )}
+    >
+      {held ? (
+        <CellValueView
+          {...held}
+          locale={locale}
+          people={NO_PEOPLE}
+          wrap={twoLines}
+        />
+      ) : (
+        title(row)
+      )}
+    </p>
+  );
+}
+
 /** The fields a view names, in its order, among those a link shows. */
 export function namedFields(
   columns: readonly CatalogColumn[],

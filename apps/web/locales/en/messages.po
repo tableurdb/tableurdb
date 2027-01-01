@@ -4884,12 +4884,16 @@ msgid "Anyone with the link reads this view's rows as cards, with your rights, a
 msgstr "Anyone with the link reads this view's rows as cards, with your rights, and changes nothing. Files stay out."
 
 #: components/table/share-dialog.tsx
-msgid "Anyone with the link reads this view's rows in its columns, or as cards if the view hides the field they come from, with your rights, and changes nothing. Files stay out."
-msgstr "Anyone with the link reads this view's rows in its columns, or as cards if the view hides the field they come from, with your rights, and changes nothing. Files stay out."
+msgid "Anyone with the link reads this view's rows in its columns, with your rights, and changes nothing. Columns by person, by state, or by a field the view hides are given as cards. Files stay out."
+msgstr "Anyone with the link reads this view's rows in its columns, with your rights, and changes nothing. Columns by person, by state, or by a field the view hides are given as cards. Files stay out."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link reads this view's rows on its calendar, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
 msgstr "Anyone with the link reads this view's rows on its calendar, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
+
+#: components/table/share-dialog.tsx
+msgid "Anyone with the link reads this view's rows on its timeline, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
+msgstr "Anyone with the link reads this view's rows on its timeline, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link reads this view's rows, with your rights, and changes nothing. Files stay out."
@@ -6411,6 +6415,10 @@ msgstr "Close it now"
 #: components/shell/app-shell.tsx
 msgid "Close the navigation"
 msgstr "Close the navigation"
+
+#: app/providers.tsx
+msgid "Close the notice"
+msgstr "Close the notice"
 
 #: components/admin/review-page.tsx
 msgid "Close the review"
@@ -13998,7 +14006,6 @@ msgid "No rows in this view."
 msgstr "No rows in this view."
 
 #: components/views/calendar-parts.tsx
-#: components/views/calendar-view.tsx
 msgid "No rows on this day."
 msgstr "No rows on this day."
 
@@ -14565,6 +14572,7 @@ msgstr "Notification channel ({kind})"
 msgid "Notification channels"
 msgstr "Notification channels"
 
+#: app/providers.tsx
 #: components/admin/admin-sections.ts
 #: components/admin/notifications-tab.tsx
 #: components/settings/notification-preferences.tsx
@@ -20767,14 +20775,17 @@ msgid "The first {shown} of {total} places"
 msgstr "The first {shown} of {total} places"
 
 #: components/dashboards/view-widget.tsx
-#: components/public/public-calendar.tsx
 #: components/public/public-timeline.tsx
 #: components/settings/table-rules-panel.tsx
-#: components/views/calendar-view.tsx
+#: components/views/calendar-parts.tsx
 #: components/views/list-view.tsx
 #: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "The first {shown} of {total} rows"
+
+#: components/views/calendar-parts.tsx
+msgid "The first {shown} of {total} rows: a day counts these alone"
+msgstr "The first {shown} of {total} rows: a day counts these alone"
 
 #: components/admin/auth-labels.ts
 msgid "The first account needs the install token"
@@ -23592,6 +23603,7 @@ msgstr "Try"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/table/use-view-settings.ts
 #: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Try again"
@@ -25253,6 +25265,10 @@ msgstr "Your bases and tables live here. Pin the ones you open often."
 #: components/shell/home-page.tsx
 msgid "Your bases, and the tables they hold."
 msgstr "Your bases, and the tables they hold."
+
+#: components/table/use-view-settings.ts
+msgid "Your change to the view was not saved."
+msgstr "Your change to the view was not saved."
 
 #: lib/errors.ts
 msgid "Your field or row rules on this table hide part of it: copy it without its rows"

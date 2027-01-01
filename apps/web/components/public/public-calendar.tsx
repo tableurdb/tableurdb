@@ -3,18 +3,19 @@ import { cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Fragment, useRef, useState } from "react";
-import { formatNumber, intlLocale } from "../../lib/format";
+import { Fragment, useRef, useState, type ComponentProps } from "react";
+import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { NO_PEOPLE } from "../../lib/people";
-import { useTRPC } from "../../lib/trpc";
+import { useTRPC, type RouterInputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { LoadFailed } from "../shell/load-failed";
 import { dayField } from "../table/field-roles";
 import {
   ChosenDay,
+  DAY_ROWS,
   DayCell,
   DayCount,
   DayRowNames,
@@ -23,6 +24,7 @@ import {
   MoreOfDay,
   NAMED_ON_DAY,
   OnWeekends,
+  RowsPastPage,
   PeriodSteps,
   ScalePicker,
   stepToDay,
@@ -57,6 +59,8 @@ import { cardColumns } from "../views/card-fields";
 import { RowSays } from "../views/row-says";
 import { useToday } from "../views/use-clock";
 import {
+  countOnWeekends,
+  countsAcross,
   dayDate,
   daysOf,
   dayToAdd,
@@ -64,6 +68,7 @@ import {
   onlyEnds,
   partOn,
   rowsByDay,
+  undrawnOnDay,
   type DayField,
 } from "../views/view-days";
 import {
@@ -75,6 +80,61 @@ import {
   useRowNames,
   type LinkRow,
 } from "./link-rows";
+
+/** What a link's calendar asks its rows with, whatever the days. */
+type CalendarLink = Pick<
+  RouterInputs["share"]["rows"],
+  "token" | "access" | "search" | "timeZone"
+>;
+
+/**
+ * The rows of a day, when their count is opened: those of the calendar's
+ * page where it holds them all, else the day's own, read then.
+ */
+function DayRows({
+  link,
+  day,
+  byStart,
+  held,
+  count,
+  inOrder,
+  ...list
+}: {
+  link: CalendarLink;
+  day: string;
+  /** The date the day's first rows are told by; none, by their view's order. */
+  byStart: string | undefined;
+  /** The day's rows, among those of the calendar's page. */
+  held: readonly LinkRow[];
+  /** How many the day holds; null where that is not known. */
+  count: number | null;
+  /** The rows in the order the day draws them. */
+  inOrder: (rows: readonly LinkRow[]) => readonly LinkRow[];
+} & Pick<
+  ComponentProps<typeof DayRowNames<LinkRow>>,
+  "dayName" | "title" | "timeOf" | "onOpen"
+>) {
+  const api = useTRPC();
+  const whole = count !== null && held.length >= count;
+  const read = useQuery({
+    ...api.share.rows.queryOptions({
+      ...link,
+      offset: 0,
+      limit: DAY_ROWS,
+      days: { from: day, to: day },
+      sort: byStart ? [{ column: byStart, direction: "asc" }] : undefined,
+    }),
+    enabled: !whole,
+  });
+  return (
+    <DayRowNames
+      {...list}
+      read={read}
+      rows={whole ? held : inOrder(read.data?.rows ?? [])}
+      total={whole ? count : (read.data?.total ?? 0)}
+    />
+  );
+}
 
 /**
  * A calendar's link, drawn as the calendar its maker sees: the month, the
@@ -135,16 +195,19 @@ export function PublicCalendar({
   const search = useSearch();
   const weekStart = useWeekStart();
   const period = calendarPeriod(focus, scale, weekStart);
+  const link: CalendarLink = {
+    token,
+    access,
+    search: search.asked || undefined,
+    timeZone: TIME_ZONE,
+  };
   // The rows shown stay while those of another period, or of a search, are
   // read: a day draws only the rows that fall on it.
   const read = useQuery({
     ...api.share.rows.queryOptions({
-      token,
-      access,
+      ...link,
       offset: 0,
       limit: ceilingOf("display.calendar_rows"),
-      search: search.asked || undefined,
-      timeZone: TIME_ZONE,
       days: period.drawn,
     }),
     placeholderData: keepPreviousData,
@@ -156,11 +219,19 @@ export function PublicCalendar({
   const total = read.data?.total ?? rows.length;
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
   const byDay = rowsByDay(rows, start, end, period.drawn);
+  // Every row its days hold, where the page read does not hold them all.
+  const groups = read.data?.days ?? [];
+  const across = [calendar.end !== undefined, period.drawn] as const;
+  const counts =
+    groups.length > 0 ? countsAcross(groups, ...across) : undefined;
+  // A day of a page that does not hold them all may then have more.
+  const uncounted = total > rows.length && counts === undefined;
+  const weekendCount =
+    groups.length > 0 ? countOnWeekends(groups, ...across) : undefined;
   // A view that orders its rows keeps that order within a day.
-  const rowsOf = (day: string) => {
-    const held = byDay.get(day) ?? [];
-    return calendar.ordered ? held : inDayOrder(held, start, end);
-  };
+  const inOrder = (held: readonly LinkRow[]) =>
+    calendar.ordered ? held : inDayOrder(held, start, end);
+  const rowsOf = (day: string) => inOrder(byDay.get(day) ?? []);
   const partOf = (row: LinkRow, day: string) =>
     partOn(daysOf(row, start, end), day);
   const intl = intlLocale(locale);
@@ -182,6 +253,7 @@ export function PublicCalendar({
   // The day listed under the month on a phone: the one chosen, else today.
   const chosenKey = dayToAdd(period.own, todayKey, pickedDay, weekends);
   const chosen = rowsOf(chosenKey);
+  const chosenCount = counts?.get(chosenKey) ?? chosen.length;
   // Its name and its dates are said already.
   const told = cardColumns({ cardFields }, columns, [
     start.name,
@@ -253,16 +325,25 @@ export function PublicCalendar({
       if (next) setPickedDay(next);
     },
   });
-  /** The rows of a day it does not draw, given how many it does. */
+  /** The rows of a day it does not draw, given how many of those read it does. */
   const moreOf = (day: string, drawn: number | null) => {
     const held = rowsOf(day);
+    const count = counts?.get(day);
     const name = dayName.format(dayDate(day));
     return (
-      <MoreOfDay more={drawn === null ? 0 : held.length - drawn} dayName={name}>
+      <MoreOfDay
+        more={drawn === null ? 0 : undrawnOnDay(count, held.length, drawn)}
+        dayName={name}
+      >
         {(close) => (
-          <DayRowNames
+          <DayRows
+            link={link}
+            day={day}
+            byStart={calendar.ordered ? undefined : calendar.start}
+            held={held}
+            count={uncounted ? null : (count ?? held.length)}
+            inOrder={inOrder}
             dayName={name}
-            rows={held}
             title={title}
             timeOf={(row) => timeOf(row, day)}
             onOpen={(row) => {
@@ -302,15 +383,10 @@ export function PublicCalendar({
         <div className="flex max-md:min-w-40 max-md:flex-1">
           <SearchField value={search.typed} onChange={search.setTyped} />
         </div>
-        {total > rows.length ? (
-          // The page read does not hold every row of these days.
-          <span className="text-xs text-muted-foreground">
-            {t`The first ${{ shown: formatNumber(rows.length, locale) }} of ${{ total: formatNumber(total, locale) }} rows`}
-          </span>
-        ) : null}
+        <RowsPastPage read={rows.length} total={total} counted={!uncounted} />
         <OnWeekends
-          rows={rowsUndrawn(byDay, days)}
-          atLeast={total > rows.length}
+          rows={weekends ? 0 : (weekendCount ?? rowsUndrawn(byDay, days))}
+          atLeast={weekendCount === undefined && total > rows.length}
           onShow={() => setHidden(false)}
         />
         {search.asked && read.data && !read.isPlaceholderData && total === 0 ? (
@@ -354,7 +430,9 @@ export function PublicCalendar({
                     narrow && inMonth ? () => setPickedDay(key) : undefined
                   }
                 >
-                  {narrow ? <DayCount total={held.length} /> : null}
+                  {narrow ? (
+                    <DayCount total={counts?.get(key) ?? held.length} />
+                  ) : null}
                   {(narrow ? [] : held.slice(0, NAMED_ON_DAY)).map((row) => (
                     <Fragment key={String(row.id)}>
                       {chip(row, key, { joined: true })}
@@ -414,7 +492,7 @@ export function PublicCalendar({
       {narrow && squares ? (
         <ChosenDay
           name={dayName.format(dayDate(chosenKey))}
-          empty={chosen.length === 0}
+          empty={chosenCount === 0 && !uncounted}
         >
           {chosen.length > 0 ? (
             <ul className="flex flex-col gap-1">
@@ -423,6 +501,7 @@ export function PublicCalendar({
               ))}
             </ul>
           ) : null}
+          {moreOf(chosenKey, chosen.length)}
         </ChosenDay>
       ) : null}
       {opened ? (

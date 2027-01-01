@@ -12,8 +12,7 @@ describe("the stacks a link's board shows", () => {
     offered: Parameters<typeof boardStacks>[0],
     counted: Parameters<typeof boardStacks>[1],
     hideEmpty: boolean,
-    closed: string[] = [],
-  ) => boardStacks(offered, counted, { hideEmpty, closed }, "en").stacks;
+  ) => boardStacks(offered, counted, hideEmpty, "en").stacks;
 
   it("are the field's options in their order, each with its rows' count", () => {
     expect(
@@ -58,14 +57,6 @@ describe("the stacks a link's board shows", () => {
     expect(drawnOf(options, [], true)).toEqual([]);
   });
 
-  it("leave out those the view's filter keeps empty, and never a card", () => {
-    const done = [{ value: "Done", label: "Done", count: 1 }];
-    const ids = (closed: string[]) =>
-      drawnOf(options, done, false, closed).map((stack) => stack.id);
-    expect(ids(["Idea"])).toEqual(["Doing", "Done"]);
-    expect(ids(["Idea", "Done"])).toEqual(["Doing", "Done"]);
-  });
-
   it("keep a value no longer among the options, after them", () => {
     expect(
       drawnOf(options, [{ value: "Parked", label: "Parked", count: 1 }], true),
@@ -89,7 +80,7 @@ describe("the stacks a link's board shows", () => {
         { value: "", label: "", count: 5 },
         { value: "a4", label: "Éclair", count: 1 },
       ],
-      { hideEmpty: false, closed: [] },
+      false,
       "fr",
     );
     expect(stacks).toEqual([
