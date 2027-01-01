@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./journey";
 import {
   accessibilityViolations,
   formAsking,
+  holdReplies,
   loseReplies,
   makingAs,
   signUpWithTable,
@@ -58,6 +59,8 @@ const slowly = (page: Page, procedure: string) =>
 
 /** What an editor says once someone else saved the same thing meanwhile. */
 const SAVED = "Someone else saved this meanwhile: your change is not saved";
+/** What it says when no answer came. */
+const LOST = "The server could not be reached.";
 
 /** On a phone, nothing to scroll sideways and nothing a check complains of. */
 async function fitsAPhone(page: Page) {
@@ -390,7 +393,6 @@ test("an automation and a comment whose answers were lost are made once", async 
   await signUpWithTable(page, "Lost Answers");
   const { baseId, tableId } = placeOf(page);
   const made = makingAs(page);
-  const lost = "The server could not be reached.";
   await page.getByRole("button", { name: "Rules", exact: true }).click();
   await page.getByRole("menuitem", { name: "Automations" }).click();
   const main = page.getByRole("main");
@@ -405,7 +407,7 @@ test("an automation and a comment whose answers were lost are made once", async 
   let back = await loseReplies(page, /^automations\.create$/);
   const save = main.getByRole("button", { name: "Save", exact: true });
   await save.click();
-  await expect(main.getByRole("alert")).toContainText(lost);
+  await expect(main.getByRole("alert")).toContainText(LOST);
   await back();
   await main.getByLabel("Name", { exact: true }).fill("Calls us");
   await save.click();
@@ -430,7 +432,7 @@ test("an automation and a comment whose answers were lost are made once", async 
   back = await loseReplies(page, /^rows\.addComment$/);
   const send = page.getByRole("button", { name: "Comment", exact: true });
   await send.click();
-  await expect(page.getByText(lost).first()).toBeVisible();
+  await expect(page.getByText(LOST).first()).toBeVisible();
   await expect(words).toHaveValue("Check the label");
   await back();
   await send.click();
@@ -448,4 +450,317 @@ test("an automation and a comment whose answers were lost are made once", async 
   await send.click();
   await expect.poll(comments).toHaveLength(2);
   await expect(panel.first()).toBeVisible();
+});
+
+test("two people who word two questions of a form at once both keep theirs", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Question Pair");
+  const { baseId, tableId } = placeOf(page);
+  const { made, view } = await formAsking(page, "Ask", [
+    ["mail", "Mail", "email"],
+  ]);
+  const stored = async () => {
+    const { views } = await read<{
+      views: Array<{
+        id: string;
+        config: { form?: { fields?: object[]; endings?: object[] } };
+      }>;
+    }>(page, "catalog.views", { tableId });
+    return views.find(({ id }) => id === view.id)?.config.form;
+  };
+  await page.goto(`/b/${baseId}/t/${tableId}/${view.id}`);
+  const label = page.getByLabel("Label for Mail");
+  await expect(label).toBeVisible();
+
+  // They word one before this page has heard of it, and it words another.
+  const hear = await holdReplies(page, /^catalog\.views$/);
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "name", label: "Your full name" },
+          { column: "mail", required: true },
+        ],
+        endings: [{ ending: "theirs", successMessage: "Thank you" }],
+      },
+    },
+  });
+  await label.fill("Your mail");
+  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: "Add an ending" }).click();
+  await hear();
+  await expect.poll(async () => (await stored())?.endings).toHaveLength(2);
+  const form = await stored();
+  expect(form?.fields).toContainEqual({
+    column: "name",
+    label: "Your full name",
+  });
+  expect(form?.fields).toContainEqual({
+    column: "mail",
+    label: "Your mail",
+    required: true,
+  });
+  await expect(page.getByLabel("Label for Name")).toHaveValue("Your full name");
+});
+
+test("an automation one saved oneself is never said to be someone else's", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Slow Lines");
+  const { tableId } = placeOf(page);
+  const made = makingAs(page);
+  const { id: automationId } = await made("automations.create", {
+    tableId,
+    name: "Stamp",
+    trigger: { type: "row_created" },
+    actions: [{ type: "update_record", values: { notes: "First" } }],
+  });
+  const note = async () =>
+    (
+      await read<{
+        automations: Array<{
+          enabled: boolean;
+          actions: [{ values: { notes: string } }];
+        }>;
+      }>(page, "automations.list", { tableId })
+    ).automations.map(({ enabled, actions }) => [
+      enabled,
+      actions[0].values.notes,
+    ])[0];
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  await page.getByRole("link", { name: "Stamp", exact: true }).click();
+  const main = page.getByRole("main");
+  const value = main.getByLabel("Value", { exact: true });
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  const active = main.getByRole("checkbox", { name: "Active: Stamp" });
+  const alert = main.getByRole("alert");
+  const savedAt = main.getByText(/^Saved at /);
+
+  // Saved before its own switch has answered: one after the other.
+  await expect(value).toHaveValue("First");
+  const answer = await holdReplies(page, /^automations\.setEnabled$/);
+  await value.fill("Second");
+  await active.press("Space");
+  await save.click();
+  await answer();
+  await expect(savedAt).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect.poll(note).toEqual([false, "Second"]);
+
+  // The answer lost, then other words: what is stored is one's own.
+  let back = await loseReplies(page, /^automations\.update$/);
+  await value.fill("Third ");
+  await save.click();
+  await expect(alert).toContainText(LOST);
+  await back();
+  expect(await note()).toEqual([false, "Third "]);
+  await value.fill("Fourth");
+  await save.click();
+  await expect(alert).toHaveCount(0);
+  await expect.poll(note).toEqual([false, "Fourth"]);
+  // So is a switch whose answer was lost, which the list says above.
+  back = await loseReplies(page, /^automations\.setEnabled$/);
+  await active.press("Space");
+  await expect(alert).toContainText(LOST);
+  await back();
+  await value.fill("Fifth");
+  await save.click();
+  await expect.poll(note).toEqual([true, "Fifth"]);
+  await expect(main.getByText(SAVED)).toHaveCount(0);
+
+  // Theirs, which cannot be read for a moment: what was typed stays until it
+  // is, and so does the choice.
+  await value.fill("Mine");
+  await made("automations.update", {
+    automationId,
+    name: "Stamp",
+    trigger: { type: "row_created" },
+    actions: [{ type: "update_record", values: { notes: "Theirs" } }],
+  });
+  await save.click();
+  const said = alert.last();
+  await expect(said).toHaveText(SAVED);
+  const lists = (url: URL) => url.pathname.includes("automations.list");
+  await page.route(lists, (route) => route.abort());
+  const theirs = main.getByRole("button", {
+    name: "Drop mine and read theirs",
+  });
+  await theirs.click();
+  await expect(said).not.toHaveText(SAVED);
+  await expect(said).toContainText(LOST);
+  await expect(value).toHaveValue("Mine");
+  await page.unroute(lists);
+  await theirs.click();
+  await expect(value).toHaveValue("Theirs");
+  await expect(theirs).toHaveCount(0);
+});
+
+test("a dashboard goes on from what one saved oneself, and holds it once", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lost Lines");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const { id: dashboardId } = await made("dashboards.create", {
+    baseId,
+    name: "Week",
+  });
+  await made("dashboards.upsertWidget", {
+    dashboardId,
+    title: "Total",
+    kind: "metric",
+    config: { tableId, column: "name", fn: "count_all" },
+  });
+  type Kept = Board & { dashboard: { filters: Array<{ fields: unknown }> } };
+  const board = () => read<Kept>(page, "dashboards.get", { dashboardId });
+  await page.goto(`/b/${baseId}/dashboards/${dashboardId}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await act(page, "Total", "Edit");
+  const form = page.getByRole("dialog", { name: "Edit the widget" });
+  const measure = form.getByLabel("Measure", { exact: true });
+  let back = await loseReplies(page, /^dashboards\.upsertWidget$/);
+  await measure.selectOption("count_filled");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form.getByRole("alert")).toContainText(LOST);
+  await back();
+  await form.getByLabel("Measured field").selectOption("Status");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const drawn = async () => (await board()).widgets[0]?.config;
+  expect(await drawn()).toMatchObject({ column: "status", fn: "count_filled" });
+  // Undone, it is as it was before the save that said it had failed.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(drawn).toMatchObject({ column: "name", fn: "count_all" });
+
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const filters = page.getByRole("dialog", {
+    name: "Filters of the dashboard",
+  });
+  const field = filters.getByLabel("Field of Samples");
+  back = await loseReplies(page, /^dashboards\.update$/);
+  await field.selectOption("Status");
+  await filters.getByRole("button", { name: "Save" }).click();
+  await expect(filters.getByRole("alert")).toContainText(LOST);
+  await back();
+  await field.selectOption("Name");
+  await filters.getByRole("button", { name: "Save" }).click();
+  await expect(filters).toHaveCount(0);
+  const by = async () => (await board()).dashboard.filters[0]?.fields;
+  expect(await by()).toEqual([{ tableId, column: "name" }]);
+
+  // A new widget is made once, as it was last sent.
+  const added = page.getByRole("dialog", { name: "Add a widget" });
+  await page.getByRole("button", { name: "Add a widget" }).click();
+  const title = added.getByLabel("Title");
+  const add = added.getByRole("button", { name: "Add", exact: true });
+  back = await loseReplies(page, /^dashboards\.upsertWidget$/);
+  await title.fill("Lost");
+  await add.click();
+  await expect(added.getByRole("alert")).toContainText(LOST);
+  await back();
+  await title.fill("Kept");
+  await add.click();
+  await expect(added).toHaveCount(0);
+  expect((await board()).widgets.map((widget) => widget.title)).toEqual([
+    "Total",
+    "Kept",
+  ]);
+});
+
+test("a name and a place are saved whatever a colleague draws, and one after another", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Board Names");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "day",
+    label: "Day",
+    fieldType: "date",
+  });
+  const { id: dashboardId } = await made("dashboards.create", {
+    baseId,
+    name: "Plan",
+  });
+  const board = async () =>
+    (await read<Board>(page, "dashboards.get", { dashboardId })).widgets;
+  // Each written as this page's form would not write it.
+  const line = { tableId, groupBy: "day", chartType: "line", fn: "count_all" };
+  const pivot = { tableId, rowsBy: "day", fn: "count_all" };
+  const drawn = [
+    {
+      title: "One",
+      kind: "chart",
+      config: { ...line, period: "day" },
+      theirs: { ...line, period: "month" },
+    },
+    {
+      title: "Two",
+      kind: "pivot",
+      config: { ...pivot, rowsPeriod: "day" },
+      theirs: { ...pivot, rowsPeriod: "week" },
+    },
+    {
+      title: "Three",
+      kind: "metric",
+      config: { tableId, column: "name", fn: "count_all", goal: "1200.50" },
+      theirs: { tableId, column: "name", fn: "count_filled" },
+    },
+  ];
+  const ids: string[] = [];
+  for (const [at, { theirs: _theirs, ...widget }] of drawn.entries()) {
+    const place = { x: at * 3, y: 0, w: 3, h: 2 };
+    const { id } = await made("dashboards.upsertWidget", {
+      dashboardId,
+      ...widget,
+      ...place,
+    });
+    ids.push(id);
+  }
+  await page.goto(`/b/${baseId}/dashboards/${dashboardId}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+
+  // Two made wider before the first answer: each from where the other left.
+  const places = async () =>
+    Object.fromEntries(
+      (await board()).map(({ title, x, y, w }) => [title, [x, y, w]]),
+    );
+  const answer = await holdReplies(page, /^dashboards\.layout$/);
+  await act(page, "One", "Wider");
+  await act(page, "Two", "Wider");
+  await answer();
+  await expect
+    .poll(places)
+    .toEqual({ One: [0, 0, 4], Two: [4, 0, 4], Three: [8, 0, 3] });
+  for (const Two of [3, 3]) {
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => (await places()).Two?.[2]).toBe(Two);
+  }
+  await expect
+    .poll(places)
+    .toEqual({ One: [0, 0, 3], Two: [3, 0, 3], Three: [6, 0, 3] });
+
+  // Renamed alone, each keeps what a colleague draws in it meanwhile.
+  const form = page.getByRole("dialog", { name: "Edit the widget" });
+  for (const [at, { title, kind, theirs }] of drawn.entries()) {
+    await act(page, title, "Edit");
+    await form.getByLabel("Title").fill(`${title} of ours`);
+    await made("dashboards.upsertWidget", {
+      dashboardId,
+      widgetId: ids[at],
+      title,
+      kind,
+      config: theirs,
+    });
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect((await board()).find(({ id }) => id === ids[at])).toMatchObject({
+      title: `${title} of ours`,
+      config: theirs,
+    });
+  }
 });

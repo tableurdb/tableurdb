@@ -3,16 +3,22 @@
  * router on a migrated database: neither undoes what the other did without
  * knowing it.
  */
-import { REMOVED_FIELD } from "@tableurdb/core";
+import {
+  MAX_FORM_SECTIONS,
+  MAX_KANBAN_COLUMNS,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import { sql } from "kysely";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
+import { keyRing } from "../auth/key-ring.js";
 import { type AuditTx, withAudit } from "../data/audit-context.js";
 import { updateDashboard, upsertWidget } from "../data/dashboards.js";
 import { createMadeRole } from "../data/made-roles.js";
 import { setMemberRole } from "../data/members.js";
 import { purgeColumn } from "../data/schema-ops.js";
+import { createWebhook } from "../webhooks.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
 
@@ -74,6 +80,51 @@ async function meanwhile<T>(
     },
   );
   return begun as Promise<T>;
+}
+
+/** A field to put in the trash, then to delete for good. */
+async function field(label: string) {
+  const { name } = await call().catalog.addColumn({
+    tableId,
+    label,
+    fieldType: "text",
+  });
+  return {
+    name,
+    async trash() {
+      await call().catalog.deleteColumn({ tableId, name });
+      const { id } = await world.db
+        .selectFrom("dataColumns")
+        .select("id")
+        .where("tableId", "=", tableId)
+        .where("name", "=", name)
+        .executeTakeFirstOrThrow();
+      return () => purgeColumn(world.db, world.ownerId, id);
+    },
+  };
+}
+
+/** A filter of fields, each on a value of its own. */
+const where = (...on: [column: string, value: string][]) => ({
+  conjunction: "and" as const,
+  conditions: on.map(([column, value]) => ({
+    column,
+    op: "is" as const,
+    value,
+  })),
+});
+
+/** What the history tells of the last change of one thing's field. */
+async function lastChange(
+  kind: "automation" | "dashboard" | "widget",
+  id: string,
+  name: string,
+) {
+  const { events } = await call().catalog.earlier({ kind, id });
+  const event = events.find(({ changes }) =>
+    changes.some((change) => change.field === name),
+  );
+  return { kind, id, eventId: event?.id ?? "", field: name };
 }
 
 describe("a view two people set at once", () => {
@@ -148,23 +199,13 @@ describe("a view two people set at once", () => {
   });
 
   it("keeps what is saved while a field it names is deleted for good", async () => {
-    const column = await call().catalog.addColumn({
-      tableId,
-      label: "Gone",
-      fieldType: "text",
-    });
+    const column = await field("Gone");
     const viewId = await made();
     await call().catalog.updateView({
       viewId,
       patch: { sort: [{ column: column.name, direction: "asc" }] },
     });
-    await call().catalog.deleteColumn({ tableId, name: column.name });
-    const { id } = await world.db
-      .selectFrom("dataColumns")
-      .select("id")
-      .where("tableId", "=", tableId)
-      .where("name", "=", column.name)
-      .executeTakeFirstOrThrow();
+    const purge = await column.trash();
     await meanwhile(
       (tx) =>
         tx
@@ -174,12 +215,102 @@ describe("a view two people set at once", () => {
           })
           .where("id", "=", viewId)
           .execute(),
-      () => purgeColumn(world.db, world.ownerId, id),
+      purge,
     );
     const { config } = await stored(viewId);
     expect(config).toMatchObject({ rowHeight: "tall" });
     expect(JSON.stringify(config)).not.toContain(column.name);
     expect(JSON.stringify(config)).not.toContain(REMOVED_FIELD);
+  });
+
+  it("words two questions of a form at once, and keeps what each of them asks", async () => {
+    const column = await field("Kept aside");
+    const { id: viewId } = await call().catalog.createView({
+      tableId,
+      name: "Ask",
+      viewType: "form",
+    });
+    const save = (form: object) =>
+      call().catalog.updateView({ viewId, patch: { form } });
+    const showIf = where(["name", "b"], [column.name, "a"]);
+    await save({
+      fields: [{ column: "name" }, { column: "amount" }, { column: "note" }],
+      endings: [{ ending: "other", showIf }],
+    });
+    await Promise.all([
+      save({ fields: { items: { name: { label: "Your name" } } } }),
+      save({ fields: { items: { note: { label: "Anything", showIf } } } }),
+      save({ fields: { items: { amount: null } } }),
+      save({ fields: { order: ["note", "amount", "name"] } }),
+      save({ endings: { items: { thanks: { ending: "thanks" } } } }),
+    ]);
+    const form = {
+      fields: [
+        { column: "note", label: "Anything", showIf },
+        { column: "name", label: "Your name" },
+      ],
+      endings: [{ ending: "other", showIf }, { ending: "thanks" }],
+    };
+    expect((await stored(viewId)).config).toEqual({ form });
+    // While a field is in the trash, a condition on it is kept as it was,
+    // once: neither a title nor the words beside it say it again.
+    await column.trash();
+    await save({ title: "Cakes" });
+    await save({ fields: { items: { note: { label: "More" } } } });
+    await save({ endings: { items: { other: { successMessage: "Bye" } } } });
+    expect((await stored(viewId)).config).toEqual({
+      form: {
+        title: "Cakes",
+        fields: [{ ...form.fields[0], label: "More" }, form.fields[1]],
+        endings: [
+          { ...form.endings[0], successMessage: "Bye" },
+          form.endings[1],
+        ],
+      },
+    });
+  });
+
+  it("takes no more of what is sent part by part than is read back", async () => {
+    // A table with nothing in the trash, whose views are checked for it too.
+    const { id: bare } = await call().catalog.createTable({
+      baseId: world.baseId,
+      name: "Bare",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    const { id: viewId } = await call().catalog.createView({
+      tableId: bare,
+      name: "Full",
+      viewType: "grid",
+    });
+    const save = (patch: object) =>
+      errorCode(call().catalog.updateView({ viewId, patch }));
+    const many = (count: number, of: (at: string) => [string, unknown]) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, at) => of(`x${String(at)}`)),
+      );
+    const stacks = (count: number) => ({
+      collapsedStacks: many(count, (name) => [name, true]),
+    });
+    const sections = (count: number) => ({
+      form: {
+        fields: {
+          items: many(count, (section) => [
+            `section:${section}`,
+            { section, title: section },
+          ]),
+        },
+      },
+    });
+    // Each at its most, then one more.
+    for (const [of, most] of [
+      [stacks, MAX_KANBAN_COLUMNS + 1],
+      [sections, MAX_FORM_SECTIONS],
+    ] as const) {
+      expect(await save(of(most))).toBe("ok");
+      const { config } = await stored(viewId);
+      expect(await save(of(most + 1))).toBe("invalid_view");
+      expect((await stored(viewId)).config).toEqual(config);
+    }
   });
 });
 
@@ -358,6 +489,83 @@ describe("a dashboard two people set at once", () => {
     expect(JSON.stringify(await redraw(seen))).not.toContain("amount");
   });
 
+  it("compares a widget as it was sent, whatever its settings leave unsaid", async () => {
+    const dashboardId = await board();
+    const id = await widget(dashboardId);
+    // Kept as an older version wrote it: the type of its chart was not said.
+    const config = { tableId, groupBy: "name", fn: "count_all" };
+    await withAudit(world.db, { userId: world.ownerId }, (tx) =>
+      tx
+        .updateTable("dashboardWidgets")
+        .set({ kind: "chart", config })
+        .where("id", "=", id)
+        .execute(),
+    );
+    const opened = { title: "Total", kind: "chart" as const, config };
+    const theirs = { ...opened, config: { ...config, chartType: "line" } };
+    const save = (widget: typeof opened) =>
+      call().dashboards.upsertWidget({
+        dashboardId,
+        widgetId: id,
+        ...widget,
+        opened,
+      });
+    await save(theirs);
+    await save({ ...opened, title: "Renamed" });
+    expect(await shown(dashboardId, id)).toMatchObject({
+      title: "Renamed",
+      config: { chartType: "line" },
+    });
+  });
+
+  it("puts nothing earlier back over what was saved meanwhile", async () => {
+    const dashboardId = await board();
+    const id = await widget(dashboardId);
+    await call().dashboards.upsertWidget({
+      dashboardId,
+      widgetId: id,
+      title: "Total",
+      ...figure("max"),
+    });
+    const { title, kind, config } = await shown(dashboardId, id);
+    const drawn = await lastChange("widget", id, "config");
+    const redrawn = await errorCode(
+      meanwhile(
+        (tx) =>
+          tx
+            .updateTable("dashboardWidgets")
+            .set({ config: figure("min").config })
+            .where("id", "=", id)
+            .execute(),
+        () =>
+          call().catalog.revert({ ...drawn, seen: { title, kind, config } }),
+      ),
+    );
+    expect(redrawn).toBe("revert_stale");
+    expect(await shown(dashboardId, id)).toMatchObject(figure("min"));
+
+    await call().dashboards.update({ dashboardId, filters: [on("name")] });
+    await call().dashboards.update({ dashboardId, filters: [on("note")] });
+    const filtered = await lastChange("dashboard", dashboardId, "filters");
+    const refused = await errorCode(
+      meanwhile(
+        (tx) =>
+          tx
+            .updateTable("dashboards")
+            .set({ filters: [on("amount")] })
+            .where("id", "=", dashboardId)
+            .execute(),
+        () =>
+          call().catalog.revert({
+            ...filtered,
+            seen: { filters: [on("note")] },
+          }),
+      ),
+    );
+    expect(refused).toBe("revert_stale");
+    expect((await read(dashboardId)).dashboard.filters).toEqual([on("amount")]);
+  });
+
   it("moves aside a widget that an arrangement did not know of", async () => {
     const dashboardId = await board();
     const first = await widget(dashboardId, { x: 0, y: 0, w: 6, h: 2 });
@@ -490,10 +698,7 @@ describe("an automation two people set at once", () => {
   it("puts no earlier version back over what was saved meanwhile", async () => {
     const { id } = await create();
     await update(id, { name: "Renamed" });
-    const { events } = await call().catalog.earlier({ kind: "automation", id });
-    const event = events.find((item) =>
-      item.changes.some((change) => change.field === "name"),
-    );
+    const renamed = await lastChange("automation", id, "name");
     const now = await read(id);
     const refused = await errorCode(
       meanwhile(
@@ -505,10 +710,7 @@ describe("an automation two people set at once", () => {
             .execute(),
         () =>
           call().catalog.revert({
-            kind: "automation",
-            id,
-            eventId: event?.id ?? "",
-            field: "name",
+            ...renamed,
             seen: {
               name: now.name,
               description: now.description,
@@ -545,6 +747,64 @@ describe("an automation two people set at once", () => {
     expect(now.trigger).toEqual(daily);
     // Its next hour is the new trigger's: read from the first, it has none.
     expect(now.nextRunAt).not.toBeNull();
+  });
+
+  it("keeps what is saved while a field it names is deleted for good", async () => {
+    const column = await field("Going");
+    const writes = (note: string) => [
+      {
+        type: "update_record" as const,
+        values: { note, [column.name]: "Made up" },
+      },
+    ];
+    const { id, updatedAt: opened } = await create({ actions: writes("Mine") });
+    const still = await create();
+    const purge = await column.trash();
+    await meanwhile(
+      (tx) =>
+        tx
+          .updateTable("automations")
+          .set({ actions: writes("Theirs") })
+          .where("id", "=", id)
+          .execute(),
+      purge,
+    );
+    expect((await read(id)).actions).toMatchObject([
+      { type: "update_record", values: { note: "Theirs" } },
+    ]);
+    expect(JSON.stringify(await read(id))).not.toContain(column.name);
+    // An editor still open on the field that is gone does not put it back;
+    // one of an automation that does not name it is not refused.
+    expect(await errorCode(update(id, { opened }))).toBe("saved_meanwhile");
+    await update(still.id, { opened: still.updatedAt });
+  });
+
+  it("keeps what is saved of a webhook while a field it names is deleted for good", async () => {
+    const column = await field("Leaving");
+    const { id } = await createWebhook(world.db, keyRing(randomBytes(32)), {
+      tableId,
+      createdBy: world.ownerId,
+      kind: "smtp",
+      target: "ops@example.org",
+      events: ["insert"],
+      filter: where([column.name, "a"]),
+    });
+    const purge = await column.trash();
+    await meanwhile(
+      (tx) =>
+        tx
+          .updateTable("webhooks")
+          .set({ filter: where([column.name, "a"], ["note", "Theirs"]) })
+          .where("id", "=", id)
+          .execute(),
+      purge,
+    );
+    const { filter } = await world.db
+      .selectFrom("webhooks")
+      .select("filter")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(filter).toEqual(where([REMOVED_FIELD, "a"], ["note", "Theirs"]));
   });
 
   it("gives a webhook a new address, and refuses nobody who had it open", async () => {
@@ -641,6 +901,34 @@ describe("what is sent again, its answer lost", () => {
       .where("id", "=", id)
       .executeTakeFirstOrThrow();
     expect(name).toBe("Theirs");
+  });
+
+  it("is one widget, drawn as it was last sent and left where it was put", async () => {
+    const board = (name: string) =>
+      call().dashboards.create({ baseId: world.baseId, name });
+    const [{ id: dashboardId }, { id: other }] = [
+      await board("Once"),
+      await board("Elsewhere"),
+    ];
+    const id = randomUUID();
+    const add = (title: string, x: number, to = dashboardId) =>
+      call().dashboards.upsertWidget({
+        dashboardId: to,
+        id,
+        title,
+        kind: "metric",
+        config: { tableId, column: "amount", fn: "sum" },
+        x,
+        y: 0,
+      });
+    const sent = await Promise.all([add("First", 0), add("First", 0)]);
+    expect(sent.map((widget) => widget.id)).toEqual([id, id]);
+    await add("Second", 6);
+    const { widgets } = await call().dashboards.get({ dashboardId });
+    expect(widgets).toHaveLength(1);
+    expect(widgets[0]).toMatchObject({ id, title: "Second", x: 0 });
+    // Nothing is said of another dashboard's.
+    expect(await errorCode(add("Third", 0, other))).toBe("unknown_widget");
   });
 
   it("is one comment, and whoever it names is told once", async () => {
