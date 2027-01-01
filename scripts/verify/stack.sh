@@ -7,6 +7,7 @@
 # verification scripts need. Made-up data only.
 #
 #   scripts/verify/stack.sh up        start it (again: same volumes, same secrets)
+#   scripts/verify/stack.sh settings  write its secrets and its port, start nothing
 #   scripts/verify/stack.sh env       what the other scripts read: `eval "$(… env)"`
 #   scripts/verify/stack.sh compose … the stack's own `docker compose`
 #   scripts/verify/stack.sh cli …     an operator command, in the application
@@ -166,6 +167,7 @@ print_env() {
 }
 
 case "${1:-}" in
+  settings) write_settings ;;
   up) up ;;
   env) print_env ;;
   compose)
@@ -191,7 +193,7 @@ case "${1:-}" in
     rm -rf "$dir"
     ;;
   *)
-    echo "usage: scripts/verify/stack.sh up|env|compose …|cli …|logs|stop|down" >&2
+    echo "usage: scripts/verify/stack.sh up|settings|env|compose …|cli …|logs|stop|down" >&2
     exit 2
     ;;
 esac

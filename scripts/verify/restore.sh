@@ -6,9 +6,10 @@
 # object store), and read back. It is backed up twice: by the instance
 # itself, when its administrator asks, and by scripts/backup.sh. A row is
 # written after, and the instance is removed with its volumes. Then, for
-# each backup: another one is started empty, with the same settings, the
-# backup is restored into it (scripts/restore.sh), everything is read
-# again and compared, and a row is written. The last one is then restored
+# each backup: it is restored with the same settings (scripts/restore.sh)
+# into another stack, started empty for the instance's own, never started
+# for the script's, as on a new machine; everything is read again and
+# compared, and a row is written. The last one is then restored
 # in place: refused under another key, which must leave the instance
 # serving, and given back whole under its own.
 #
@@ -107,13 +108,17 @@ cp -p "$VERIFY_DIR/compose.env" "$VERIFY_DIR/accounts.env" "$work/"
 stack down
 
 for maker in "${makers[@]}"; do
-  echo "== another instance, empty, then the backup: $maker"
+  echo "== another stack, then the backup: $maker"
   use "$found"
   stack down
   mkdir -p "$VERIFY_DIR"
   chmod 700 "$VERIFY_DIR"
   cp -p "$work/compose.env" "$VERIFY_DIR/"
-  VERIFY_ACCOUNTS=0 stack up
+  if [[ "$maker" == instance ]]; then
+    VERIFY_ACCOUNTS=0 stack up
+  else
+    stack settings
+  fi
   backup=("$work/$maker"/*/)
   if [[ ${#backup[@]} -ne 1 || ! -f "${backup[0]}SHA256SUMS" ]]; then
     echo "Not one backup in $work/$maker." >&2

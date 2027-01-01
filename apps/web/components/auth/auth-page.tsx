@@ -217,6 +217,12 @@ export function AuthPage({
         })
       : "form";
 
+  // The other page's link, where that page can serve.
+  const offersOther =
+    mode === "login"
+      ? offersSignup({ policy, ssoOnly, needsMail })
+      : !firstAccount;
+
   // Under single sign-on alone, everyone but administrators signs in through
   // the organization: it comes first, and the password unfolds when asked.
   // A provider list that cannot be read, or is empty, leaves the form.
@@ -230,6 +236,15 @@ export function AuthPage({
       void navigate({ href: next, replace: true });
     }
   }, [session.data, next, navigate]);
+
+  // Nobody can sign in where no account is: the page goes to the one that
+  // makes the first. A sign-on refused stays, to say why.
+  const startsHere = mode === "login" && firstAccount && !refused;
+  useEffect(() => {
+    if (startsHere) {
+      void navigate({ to: "/signup", search: { next }, replace: true });
+    }
+  }, [startsHere, next, navigate]);
 
   async function finish() {
     finishing.current = true;
@@ -807,11 +822,11 @@ export function AuthPage({
               </Button>
             </>
           )}
-          {organizationLeads ? null : signOn}
+          {/* No account yet: none to sign in to, and a sign-on through the
+              organization has no place to give the token. */}
+          {organizationLeads || firstAccount ? null : signOn}
           <p className="text-center text-sm text-muted-foreground">
-            {mode === "login" &&
-            !offersSignup({ policy, ssoOnly, needsMail }) ? null : mode ===
-              "login" ? (
+            {!offersOther ? null : mode === "login" ? (
               <Link className={textLink()} to="/signup" search={{ next }}>
                 {t`No account yet? Create one`}
               </Link>
