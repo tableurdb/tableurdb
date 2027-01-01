@@ -33,9 +33,10 @@ async function open(
     tableId,
     rows: [{ name: "Alpha", ...values }],
   });
-  await page.goto(`${page.url().split("?")[0] ?? ""}?row=${ids[0] ?? ""}`);
+  const rowId = ids[0] ?? "";
+  await page.goto(`${page.url().split("?")[0] ?? ""}?row=${rowId}`);
   await expect(panelOf(page)).toBeVisible();
-  return { tableId };
+  return { tableId, rowId };
 }
 
 const LINES = Array.from(
@@ -53,6 +54,27 @@ const written = (area: Locator) =>
     high: element.offsetHeight,
     top: element.getBoundingClientRect().top,
   }));
+
+/**
+ * How high in the window the caret's line is drawn, and whether it is in
+ * sight, of a text whose lines each hold on one of the area's.
+ */
+const caretLine = (area: Locator) =>
+  area.evaluate((element: HTMLTextAreaElement) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const high = Number.parseFloat(style.lineHeight);
+    const before = element.value.slice(0, element.selectionStart).split("\n");
+    const y =
+      top +
+      Number.parseFloat(style.paddingTop) +
+      (before.length - 0.5) * high -
+      element.scrollTop;
+    return {
+      y,
+      inSight: y > Math.max(top, 0) && y < Math.min(bottom, window.innerHeight),
+    };
+  });
 
 /** The point of the page just before these words, drawn in one piece. */
 const pointBefore = (drawn: Locator, words: string) =>
@@ -73,7 +95,9 @@ const pointBefore = (drawn: Locator, words: string) =>
 test("a long text is written where it is clicked, and given back on Escape", async ({
   page,
 }) => {
-  const { tableId } = await open(page, "Long Writer", [], { notes: NOTES });
+  const { tableId, rowId } = await open(page, "Long Writer", [], {
+    notes: NOTES,
+  });
   const panel = panelOf(page);
   const notes = panel.getByRole("textbox", { name: "Notes", exact: true });
   const notice = page.getByText("What you were typing was not saved.");
@@ -86,6 +110,7 @@ test("a long text is written where it is clicked, and given back on Escape", asy
   await expect(notes).toBeFocused();
   const line = NOTES.indexOf("Line 7 ");
   expect(await written(notes)).toMatchObject({ from: line, to: line });
+  expect(Math.abs((await caretLine(notes)).y - point.y)).toBeLessThan(5);
   await page.keyboard.type("New ");
   await expect(notes).toHaveValue(NOTES.replace("Line 7 ", "New Line 7 "));
 
@@ -97,6 +122,21 @@ test("a long text is written where it is clicked, and given back on Escape", asy
   expect(await accessibilityViolations(page)).toEqual([]);
   await page.getByRole("button", { name: "Close the notice" }).click();
   await expect(notice).toHaveCount(0);
+
+  // Clicked past what the editor shows of a longer text, it comes whole in
+  // sight, on the line clicked.
+  const far = panel.getByText("Line 1 tells");
+  await far.evaluate((drawn) =>
+    drawn.closest(".overflow-y-auto")?.scrollBy(0, 300),
+  );
+  const deep = await pointBefore(far, "Line 30 tells");
+  await page.mouse.click(deep.x, deep.y);
+  await expect(notes).toBeFocused();
+  expect((await written(notes)).from).toBe(NOTES.indexOf("Line 30 "));
+  expect((await caretLine(notes)).inSight).toBe(true);
+  await expect(notes).toBeInViewport({ ratio: 0.95 });
+  await page.keyboard.press("Escape");
+  await expect(edit(panel, "Notes")).toBeFocused();
 
   // Unchanged, it closes without a word; from the keyboard the caret is at
   // the end, and what is typed goes after the rest.
@@ -142,14 +182,23 @@ test("a long text is written where it is clicked, and given back on Escape", asy
   const tells = NOTES.indexOf("tells");
   expect(await written(typed)).toMatchObject({ from: tells, to: tells });
   expect((await written(typed)).high).toBeLessThanOrEqual(320);
-  // A word chosen in the editor by another double click stays chosen.
+  // A word chosen in the editor by another double click stays chosen, the cell
+  // drawn again under it for what someone else writes in its row.
   const second = await typed.boundingBox();
-  await page.mouse.dblclick((second?.x ?? 0) + 20, (second?.y ?? 0) + 16);
-  expect(
-    await typed.evaluate((area: HTMLTextAreaElement) =>
+  await page.mouse.dblclick((second?.x ?? 0) + 12, (second?.y ?? 0) + 16);
+  const chosen = () =>
+    typed.evaluate((area: HTMLTextAreaElement) =>
       area.value.slice(area.selectionStart, area.selectionEnd).trim(),
-    ),
-  ).toBe("Line");
+    );
+  expect(await chosen()).toBe("Line");
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId, values: { status: "Done" } }],
+  });
+  await expect(
+    page.locator('[role="gridcell"][data-column="status"]').first(),
+  ).toHaveText("Done");
+  expect(await chosen()).toBe("Line");
   await page.keyboard.press("Escape");
   await expect(typed).toHaveCount(0);
   await expect(notice).toHaveCount(0);
@@ -320,6 +369,122 @@ test("Tab goes from field to field, and on past the last one", async ({
     panel.getByRole("textbox", { name: "Search an option" }),
   ).toHaveCount(0);
   await expect.poll(() => allSent(page)).toBe(true);
+});
+
+test("Tab goes on once the reason a field asks for is given", async ({
+  page,
+}) => {
+  const { tableId } = await open(
+    page,
+    "Reason Walker",
+    [
+      { name: "price", label: "Price", fieldType: "text" },
+      { name: "code", label: "Code", fieldType: "text" },
+    ],
+    { price: "10" },
+  );
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "price",
+    requireReason: true,
+  });
+  await page.reload();
+  const panel = panelOf(page);
+  const field = (name: string) =>
+    panel.getByRole("textbox", { name, exact: true });
+  const why = page.getByRole("dialog", { name: "Reason for the change" });
+  const reason = why.getByRole("textbox");
+
+  // Left as it was, it asks nothing.
+  await edit(panel, "Price").focus();
+  await page.keyboard.press("Enter");
+  await expect(field("Price")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field("Code")).toBeFocused();
+  await expect(why).toHaveCount(0);
+
+  // Changed, the question has the keyboard, then the next field.
+  await page.keyboard.press("Shift+Tab");
+  await expect(field("Price")).toBeFocused();
+  await page.keyboard.type("12");
+  await page.keyboard.press("Tab");
+  await expect(reason).toBeFocused();
+  await expect(field("Code")).toHaveCount(0);
+  await page.keyboard.type("New rate");
+  await expect(reason).toHaveValue("New rate");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(why).toHaveCount(0);
+  await expect(field("Code")).toBeFocused();
+  await expect(panel.getByText("12", { exact: true })).toBeVisible();
+
+  // Kept with Enter, the keyboard comes back to the field, and goes on.
+  await page.keyboard.press("Shift+Tab");
+  await expect(field("Price")).toBeFocused();
+  await page.keyboard.type("13");
+  await page.keyboard.press("Enter");
+  await expect(reason).toBeFocused();
+  await page.keyboard.type("Typing slip");
+  await page.keyboard.press("Enter");
+  await expect(why).toHaveCount(0);
+  await expect(edit(panel, "Price")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field("Code")).toBeFocused();
+
+  // No reason given, the value is given back and Tab goes on no less.
+  await page.keyboard.press("Shift+Tab");
+  await expect(field("Price")).toBeFocused();
+  await page.keyboard.type("14");
+  await page.keyboard.press("Tab");
+  await expect(reason).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(why).toHaveCount(0);
+  await expect(page.getByText("What you typed: 14")).toBeVisible();
+  await expect(field("Code")).toBeFocused();
+  await expect(panel.getByText("13", { exact: true })).toBeVisible();
+});
+
+test("a field passed through keeps what someone else wrote meanwhile", async ({
+  page,
+}) => {
+  const { tableId, rowId } = await open(
+    page,
+    "Passer By",
+    [
+      { name: "due", label: "Due", fieldType: "date" },
+      { name: "stars", label: "Stars", fieldType: "rating" },
+    ],
+    { notes: "As it was", due: "2026-05-04", stars: 2 },
+  );
+  const panel = panelOf(page);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("rows.updateMany")) sent.push(request.url());
+  });
+  await edit(panel, "Notes").focus();
+  await page.keyboard.press("Enter");
+  for (const { name, label, theirs, shown } of [
+    { name: "notes", label: "Notes", theirs: "Theirs", shown: /Theirs/ },
+    { name: "status", label: "Status", theirs: "Done", shown: /Done/ },
+    { name: "due", label: "Due", theirs: "2026-06-17", shown: /17/ },
+    { name: "stars", label: "Stars", theirs: 5, shown: /5/ },
+  ]) {
+    // Its editor is open, and its value written by another.
+    await expect(edit(panel, label)).toHaveCount(0);
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId, values: { [name]: theirs } }],
+    });
+    await expect(
+      page.locator(`[role="gridcell"][data-column="${name}"]`).first(),
+    ).toHaveAccessibleName(shown);
+    expect(await allSent(page)).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(edit(panel, label)).toBeAttached();
+  }
+  await expect(panel.getByText("Theirs", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Someone changed this value/)).toHaveCount(0);
+  expect(sent).toEqual([]);
 });
 
 /** Lets files go over an element; says whether the page kept them. */

@@ -1043,6 +1043,7 @@ function OpenTable({
                   : undefined
               }
               askReason={reason.ask}
+              asking={asking !== undefined}
               asked={panelAsk?.rowId === openRow.id ? panelAsk : undefined}
               wide={widePanel}
               onWide={(wide) => {

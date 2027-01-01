@@ -106,7 +106,8 @@ import { sayAndReport } from "../../lib/act";
 import { leavesWidget } from "../../lib/tab-out";
 import { offered } from "../../lib/people";
 
-type Move = "down" | "right" | "left";
+/** Where the keyboard goes from an edit that is kept. */
+export type Move = "down" | "right" | "left";
 
 type EditorProps = {
   column: CatalogColumn;
@@ -241,9 +242,12 @@ function InlineEditor({
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const current = row[column.name as keyof RowItem];
-  const [text, setText] = useState(
-    initialText ?? editableText(current, column.fieldType, locale),
+  // What the editor opened on, whatever is written in the cell meanwhile:
+  // left as it was, it has nothing to save.
+  const [held] = useState(() =>
+    editableText(current, column.fieldType, locale),
   );
+  const [text, setText] = useState(initialText ?? held);
   const committed = useRef(false);
   // How many times what was typed was refused: from the first, the field
   // says why beside it, for as long as what it holds is refused.
@@ -252,7 +256,7 @@ function InlineEditor({
   // A value typed and not yet sent is lost with the page (a tab closed
   // ends no edit): leaving it asks first, until the value goes or the
   // edit is cancelled.
-  const typed = text !== editableText(current, column.fieldType, locale);
+  const typed = text !== held;
   useEffect(() => (typed ? holdUntilSent() : undefined), [typed]);
   const multiline = typing.lines === "many";
   const invalid =
@@ -267,9 +271,6 @@ function InlineEditor({
     reading && "refused" in reading
       ? refusedText(column.label, reading.refused, column.fieldType)
       : undefined;
-  const [held] = useState(() =>
-    editableText(current, column.fieldType, locale),
-  );
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -291,17 +292,16 @@ function InlineEditor({
       clicked === undefined
         ? element.value.length
         : caretAfter(element.value, clicked);
-    // Before the focus, which brings the caret into view; what was clicked is
-    // in view already, and stays where it is.
+    // Before the focus, which brings the caret into view, and moves nothing
+    // where it is already.
     element.setSelectionRange(caret, caret);
-    element.focus({ preventScroll: clicked !== undefined });
+    element.focus();
   }, [initialText, clickedAfter, multiline]);
 
   async function commit(move?: Move) {
     if (committed.current) return;
     committed.current = true;
-    const original = editableText(current, column.fieldType, locale);
-    if (text === original) {
+    if (!typed || text === editableText(current, column.fieldType, locale)) {
       onDone(move);
       return;
     }
@@ -340,7 +340,7 @@ function InlineEditor({
       }
       committed.current = true;
       // Minutes of writing may end on a key meant for something else.
-      if (multiline && text !== held) giveBack(text);
+      if (multiline && typed) giveBack(text);
       onDone();
     });
   }
@@ -370,6 +370,11 @@ function InlineEditor({
           {...shared}
           // A browser that does not size a field to its text shows these.
           rows={8}
+          // Scrolled, to a caret past what it shows or by the person, a longer
+          // text's editor comes whole into view.
+          onScroll={(event) =>
+            event.currentTarget.scrollIntoView({ block: "nearest" })
+          }
           className={cn(
             INLINE_EDITOR_CLASS,
             "bottom-auto block field-sizing-content max-h-80 min-h-20 py-1.5",
@@ -573,7 +578,9 @@ function DateEditor({
     }
     committed.current = true;
     onDone(move);
-    if (!sameDate(current, next, withTime)) {
+    // Left as it was, whatever was written in the cell meanwhile.
+    const left = sameDate(seen[column.name], next, withTime);
+    if (!left && !sameDate(current, next, withTime)) {
       void updateCells([
         { rowId: row.id, values: { [column.name]: next }, seen },
       ]);
@@ -670,7 +677,8 @@ function RatingEditor({ column, row, initialText, onDone }: EditorProps) {
     if (committed.current) return;
     committed.current = true;
     onDone(move);
-    if (next === stored) return;
+    // Left as it was, whatever was written in the cell meanwhile.
+    if (next === seen[column.name] || next === stored) return;
     await updateCells([
       { rowId: row.id, values: { [column.name]: next }, seen },
     ]);

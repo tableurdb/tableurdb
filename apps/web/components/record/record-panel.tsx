@@ -66,7 +66,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
 import { AttachmentPreview } from "../fields/attachment-preview";
-import { CellEditor } from "../fields/cell-editor";
+import { CellEditor, type Move } from "../fields/cell-editor";
 import { editingOf, opensPanel, takesLines } from "../fields/field-editing";
 import { linkTarget, namesRows } from "../fields/link-actions";
 import { linkedAddress } from "../table/linked-scope";
@@ -114,6 +114,7 @@ function FieldRow({
   noted,
   onComments,
   filling,
+  asking,
   asTitle = false,
 }: {
   column: CatalogColumn;
@@ -127,6 +128,8 @@ function FieldRow({
   onComments: (field: string) => void;
   /** Takes the keyboard from this field to the next, as Tab asks. */
   filling: RowFilling;
+  /** A question is asked over the page: the keyboard is its own meanwhile. */
+  asking: boolean;
   /** The primary field, written large as the panel's title. */
   asTitle?: boolean;
 }) {
@@ -140,8 +143,6 @@ function FieldRow({
   const value = row[column.name as keyof RowItem];
   const box = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
-  /** The last edit was kept, and not given up with Escape. */
-  const kept = useRef(false);
   const goOn = (backward: boolean) => {
     if (box.current) filling.goOn(box.current, backward);
   };
@@ -158,23 +159,29 @@ function FieldRow({
     onBlur: (event: ReactFocusEvent<HTMLButtonElement>) =>
       filling.leaves(event.currentTarget),
   } as const;
-  // An edit that ends with nothing focused hands focus back to its button,
-  // so the keyboard goes on from the field it left.
-  const wasEditing = useRef(false);
-  useEffect(() => {
-    if (wasEditing.current && !editing) {
-      const focused = document.activeElement;
-      if (
-        !focused ||
-        focused === document.body ||
-        box.current?.contains(focused)
-      ) {
-        editButton.current?.focus();
-        if (kept.current) filling.standsOn(editButton.current);
-      }
+  // How the last edit ended, until the keyboard has gone on from it: after
+  // the reason its change asks for, which the next editor would take it from.
+  const ended = useRef<{ move: Move | undefined }>(null);
+  const leaveEditor = useEffectEvent((move: Move | undefined) => {
+    if (move === "left" || move === "right") {
+      goOn(move === "left");
+      return;
     }
-    wasEditing.current = editing;
-  }, [editing, filling]);
+    // Ended with nothing focused, it hands focus back to its button, so the
+    // keyboard goes on from the field it left; given up with Escape, Tab does
+    // not go on to the next field.
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !box.current?.contains(focused))
+      return;
+    editButton.current?.focus();
+    if (move) filling.standsOn(editButton.current);
+  });
+  useEffect(() => {
+    if (editing || asking || !ended.current) return;
+    const { move } = ended.current;
+    ended.current = null;
+    leaveEditor(move);
+  }, [editing, asking]);
   // What an open editor holds is given back when the field leaves the page
   // with it: its row or the field itself deleted, the panel closed on a
   // value the field refuses.
@@ -373,9 +380,8 @@ function FieldRow({
             onDraft={onDraft}
             onDone={(move) => {
               draft.current = null;
-              kept.current = move !== undefined;
+              ended.current = { move };
               setEdit(undefined);
-              if (move === "left" || move === "right") goOn(move === "left");
             }}
           />
         ) : null}
@@ -450,6 +456,7 @@ export function RecordPanel({
   onSaveTemplate,
   onDelete,
   askReason,
+  asking,
   asked,
   wide,
   onWide,
@@ -473,6 +480,8 @@ export function RecordPanel({
   onDelete?: () => void;
   /** Asks why, when a field touched wants a reason for every change. */
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
+  /** It is being asked. */
+  asking: boolean;
   /** What the row was opened on, when something asked for one of its tabs. */
   asked?: PanelAsk | undefined;
   /** Over the whole of the view, and not beside it; never on a phone. */
@@ -792,6 +801,7 @@ export function RecordPanel({
                 {...notesOf(titleColumn)}
                 onComments={showNotes}
                 filling={filling}
+                asking={asking}
                 asTitle
               />
             ) : (
@@ -811,6 +821,7 @@ export function RecordPanel({
                     {...notesOf(column)}
                     onComments={showNotes}
                     filling={filling}
+                    asking={asking}
                   />
                 ))}
             </div>
@@ -836,6 +847,7 @@ export function RecordPanel({
                         {...notesOf(column)}
                         onComments={showNotes}
                         filling={filling}
+                        asking={asking}
                       />
                     ))}
                   </div>
