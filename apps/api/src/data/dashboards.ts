@@ -37,6 +37,9 @@ import {
   type WidgetMade,
   widgetSize,
   firstFreeSpot,
+  movedAside,
+  sameDocument,
+  widgetsOverlap,
   isComputedType,
   isFieldType,
   widgetConfigForReader,
@@ -48,7 +51,7 @@ import {
   widgetByDates,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
-import { readerAccess, readerEngine } from "./acl.js";
+import { loadKeyColumnNames, readerAccess, readerEngine } from "./acl.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
 import { everyDate } from "./chart-dates.js";
 import { liveColumn, liveDashboard, liveTable, liveView } from "./live.js";
@@ -151,9 +154,12 @@ export async function getDashboard(db: Database, dashboardId: string) {
   return { dashboard, widgets };
 }
 
+/** Who reads a dashboard, or saves it: what they are shown is theirs alone. */
+type DashboardReader = { userId: string; bindings: readonly Binding[] };
+
 /** A dashboard's widgets, saying nothing of a field hidden from the reader. */
 export function widgetsForReader(
-  reader: { userId: string; bindings: readonly Binding[] },
+  reader: DashboardReader,
   baseId: string,
   widgets: readonly WidgetRow[],
   keys: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
@@ -184,7 +190,7 @@ export function widgetsForReader(
 
 /** A dashboard's filters, saying nothing of a field its reader is not shown. */
 export function filtersForReader(
-  reader: { userId: string; bindings: readonly Binding[] },
+  reader: DashboardReader,
   dashboard: DashboardRow,
   keys: ReadonlyMap<string, ReadonlySet<string>>,
 ): DashboardFilter[] {
@@ -203,6 +209,31 @@ export function filtersForReader(
         "rows.read",
       ) && access?.hidden(tableId, column) !== true,
   );
+}
+
+/** The widget as `get` gives it to whoever saves it; as stored for a revert. */
+async function widgetShown(
+  db: Database,
+  baseId: string,
+  widget: WidgetRow,
+  reader: DashboardReader | undefined,
+): Promise<WidgetRow> {
+  const { tableId } = widget.config;
+  if (!reader || typeof tableId !== "string") return widget;
+  const keys = await loadKeyColumnNames(db, [tableId]);
+  return widgetsForReader(reader, baseId, [widget], keys)[0] ?? widget;
+}
+
+/** The same of a dashboard's filters. */
+async function filtersShown(
+  db: Database,
+  dashboard: DashboardRow,
+  reader: DashboardReader | undefined,
+): Promise<DashboardFilter[]> {
+  const stored = storedFilters(dashboard);
+  if (!reader) return stored;
+  const keys = await loadKeyColumnNames(db, filterTables(stored));
+  return filtersForReader(reader, dashboard, keys);
 }
 
 /** The tables a dashboard's filters name a field of. */
@@ -290,13 +321,28 @@ export async function updateDashboard(
     name?: string;
     description?: string | null;
     filters?: readonly DashboardFilter[];
+    /** Those their editor was opened on, as `reader` is shown them. */
+    opened?: readonly DashboardFilter[];
   },
   source = "web",
+  reader?: DashboardReader,
 ) {
   const updated = await named(
     withAudit(db, { userId, source }, async (tx) => {
-      const { filters } = input;
-      if (filters) await assertFieldsFiltered(tx, input.dashboardId, filters);
+      const { filters, opened } = input;
+      if (filters) {
+        const board = await heldDashboard(tx, input.dashboardId);
+        const shown = await filtersShown(tx, board, reader);
+        // Sent again, its answer lost, a save finds what it saved.
+        if (
+          opened &&
+          !sameDocument(shown, opened) &&
+          !sameDocument(shown, filters)
+        ) {
+          throw new AppError("saved_meanwhile");
+        }
+        await assertFieldsFiltered(tx, board, filters);
+      }
       return tx
         .updateTable("dashboards")
         .set({
@@ -317,6 +363,22 @@ export async function updateDashboard(
   return updated;
 }
 
+/** A dashboard held until the end: who changes it at once comes after. */
+async function heldDashboard(
+  tx: AuditTx,
+  dashboardId: string,
+): Promise<DashboardRow> {
+  const board = await tx
+    .selectFrom("dashboards")
+    .selectAll()
+    .where("id", "=", dashboardId)
+    .where(liveDashboard())
+    .forUpdate()
+    .executeTakeFirst();
+  if (!board) throw new AppError("unknown_dashboard");
+  return board;
+}
+
 /** The filters a dashboard keeps; none where they no longer read. */
 export function storedFilters(dashboard: { filters: unknown }) {
   const read = dashboardFiltersSchema.safeParse(dashboard.filters);
@@ -330,17 +392,9 @@ export function storedFilters(dashboard: { filters: unknown }) {
  */
 async function assertFieldsFiltered(
   tx: AuditTx,
-  dashboardId: string,
+  board: DashboardRow,
   filters: readonly DashboardFilter[],
 ): Promise<void> {
-  const board = await tx
-    .selectFrom("dashboards")
-    .select(["baseId", "filters"])
-    .where("id", "=", dashboardId)
-    .where(liveDashboard())
-    .forUpdate()
-    .executeTakeFirst();
-  if (!board) throw new AppError("unknown_dashboard");
   if (filters.length === 0) return;
   const fields = await tx
     .selectFrom("dataColumns as c")
@@ -523,6 +577,14 @@ async function assertViewInTable(
   if (shared && view.ownerId) throw new AppError("invalid_view");
 }
 
+/** Whether two widgets draw the same, whatever their names and their places. */
+function sameDrawing(
+  one: { kind: string; config: Record<string, unknown> },
+  other: { kind: string; config: Record<string, unknown> },
+): boolean {
+  return one.kind === other.kind && sameDocument(one.config, other.config);
+}
+
 /** A text alone stands on a single row: what draws rows would be cut there. */
 function assertTallEnough({ kind, h }: Pick<WidgetRow, "kind" | "h">): void {
   if (h < widgetRowsMin(kind)) throw new AppError("invalid_arguments");
@@ -545,9 +607,41 @@ async function widgetFieldsOf(
   return { kind, title, config: parsed.config };
 }
 
+/** The widgets of a dashboard in the order they are read, by their place. */
+async function widgetSpots(tx: AuditTx, dashboardId: string) {
+  return tx
+    .selectFrom("dashboardWidgets")
+    .select(["id", "x", "y", "w", "h"])
+    .where("dashboardId", "=", dashboardId)
+    .orderBy("y")
+    .orderBy("x")
+    .orderBy("id")
+    .execute();
+}
+
 /**
- * Adds a widget to a dashboard. One made with no place takes the first free
- * spot on the twelve-column grid (beside a figure, not always under it).
+ * Moves each widget that one just placed now covers to the first free place:
+ * whoever placed it may not have known of the other, added meanwhile.
+ */
+async function setAside(
+  tx: AuditTx,
+  dashboardId: string,
+  placed: ReadonlySet<string>,
+): Promise<void> {
+  const spots = await widgetSpots(tx, dashboardId);
+  for (const { id, x, y } of movedAside(spots, placed)) {
+    await tx
+      .updateTable("dashboardWidgets")
+      .set({ x, y })
+      .where("id", "=", id)
+      .execute();
+  }
+}
+
+/**
+ * Adds a widget to a dashboard. One made with no place, or with one that is
+ * taken, goes to the first free spot on the twelve-column grid (beside a
+ * figure, not always under it).
  */
 async function addWidget(
   tx: AuditTx,
@@ -557,26 +651,22 @@ async function addWidget(
 ): Promise<WidgetRow> {
   const shipped = widgetSize(fields);
   const size = { w: place.w ?? shipped.w, h: place.h ?? shipped.h };
+  const others = await widgetSpots(tx, dashboardId);
   const { x, y } = place;
+  const asked =
+    x === undefined || y === undefined ? undefined : { x, y, ...size };
   const spot =
-    x === undefined || y === undefined
-      ? firstFreeSpot(
-          await tx
-            .selectFrom("dashboardWidgets")
-            .select(["x", "y", "w", "h"])
-            .where("dashboardId", "=", dashboardId)
-            .execute(),
-          size,
-        )
-      : { x, y };
+    asked && !others.some((other) => widgetsOverlap(asked, other))
+      ? asked
+      : firstFreeSpot(others, size);
   return tx
     .insertInto("dashboardWidgets")
     .values({
       dashboardId,
       ...fields,
       ...size,
-      x: x ?? spot.x,
-      y: y ?? spot.y,
+      x: spot.x,
+      y: spot.y,
     })
     .returningAll()
     .executeTakeFirstOrThrow();
@@ -588,15 +678,18 @@ export async function upsertWidget(
   baseId: string,
   input: UpsertWidgetInput,
   source = "web",
+  reader?: DashboardReader,
 ) {
   const fields = await widgetFieldsOf(db, baseId, input);
+  const { dashboardId, opened } = input;
 
   if (input.widgetId) {
     const widgetId = input.widgetId;
     const updated = await withAudit(db, { userId, source }, async (tx) => {
+      await heldDashboard(tx, dashboardId);
       const before = await tx
         .selectFrom("dashboardWidgets")
-        .select("kind")
+        .selectAll()
         .where("id", "=", widgetId)
         .where("dashboardId", "=", input.dashboardId)
         .forUpdate()
@@ -606,19 +699,37 @@ export async function upsertWidget(
       if ((before.kind === "text") !== (input.kind === "text")) {
         throw new AppError("invalid_arguments");
       }
+      const redrawn = !opened || !sameDrawing(fields, opened);
+      if (opened && redrawn) {
+        const shown = await widgetShown(tx, baseId, before, reader);
+        // Sent again, its answer lost, a save finds what it saved.
+        if (!sameDrawing(shown, opened) && !sameDrawing(shown, fields)) {
+          throw new AppError("saved_meanwhile");
+        }
+      }
+      // What the caller said of the place and the size, and nothing else.
+      const place = {
+        ...(input.x === undefined ? {} : { x: input.x }),
+        ...(input.y === undefined ? {} : { y: input.y }),
+        ...(input.w === undefined ? {} : { w: input.w }),
+        ...(input.h === undefined ? {} : { h: input.h }),
+      };
+      const change = {
+        ...place,
+        // What its editor left as it found it is nobody's change.
+        ...(opened?.title === fields.title ? {} : { title: fields.title }),
+        ...(redrawn ? { kind: fields.kind, config: fields.config } : {}),
+      };
+      if (Object.keys(change).length === 0) return before;
       const row = await tx
         .updateTable("dashboardWidgets")
-        .set({
-          ...fields,
-          // What the caller said of the place and the size, and nothing else.
-          ...(input.x === undefined ? {} : { x: input.x }),
-          ...(input.y === undefined ? {} : { y: input.y }),
-          ...(input.w === undefined ? {} : { w: input.w }),
-          ...(input.h === undefined ? {} : { h: input.h }),
-        })
+        .set(change)
         .where("id", "=", widgetId)
         .returningAll()
         .executeTakeFirstOrThrow();
+      if (Object.keys(place).length > 0) {
+        await setAside(tx, dashboardId, new Set([widgetId]));
+      }
       await tx
         .updateTable("dashboards")
         .set({ updatedAt: new Date() })
@@ -626,10 +737,11 @@ export async function upsertWidget(
         .execute();
       return row;
     });
-    return updated;
+    return widgetShown(db, baseId, updated, reader);
   }
 
   const created = await withAudit(db, { userId, source }, async (tx) => {
+    await heldDashboard(tx, dashboardId);
     const row = await addWidget(tx, input.dashboardId, fields, input);
     await tx
       .updateTable("dashboards")
@@ -673,6 +785,7 @@ export async function deleteWidget(
   widgetId: string,
 ) {
   await withAudit(db, { userId, source: "web" }, async (tx) => {
+    await heldDashboard(tx, dashboardId);
     const deleted = await tx
       .deleteFrom("dashboardWidgets")
       .where("id", "=", widgetId)
@@ -703,6 +816,7 @@ export async function layoutWidgets(
   if (widgets.length === 0) return;
   // A layout is applied whole, or not at all.
   await withAudit(db, { userId, source: "web" }, async (tx) => {
+    await heldDashboard(tx, dashboardId);
     for (const widget of widgets) {
       const moved = await tx
         .updateTable("dashboardWidgets")
@@ -714,6 +828,7 @@ export async function layoutWidgets(
       if (!moved) throw new AppError("unknown_widget");
       assertTallEnough(moved);
     }
+    await setAside(tx, dashboardId, new Set(widgets.map(({ id }) => id)));
     await tx
       .updateTable("dashboards")
       .set({ updatedAt: new Date() })

@@ -1,4 +1,4 @@
-import { WIDGET_SIDE, widgetRowsMin } from "@tableurdb/core";
+import { WIDGET_SIDE, widgetRowsMin, widgetsOverlap } from "@tableurdb/core";
 import type { CSSProperties } from "react";
 
 /** A widget's place on a dashboard's grid of 12 columns. */
@@ -15,12 +15,6 @@ type SizedWidget = PlacedWidget & { kind: string };
 
 const COLUMNS = 12;
 
-function overlaps(a: PlacedWidget, b: PlacedWidget): boolean {
-  return (
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  );
-}
-
 /**
  * The widgets laid out again in `order`, each at the first place where it
  * fits after the one before it, reading by row then by column: their
@@ -35,7 +29,7 @@ export function packWidgets<T extends PlacedWidget>(order: readonly T[]): T[] {
     for (let y = from.y; !spot; y += 1) {
       for (let x = y === from.y ? from.x : 0; x + w <= COLUMNS; x += 1) {
         const candidate = { ...widget, x, y, w };
-        if (!placed.some((other) => overlaps(candidate, other))) {
+        if (!placed.some((other) => widgetsOverlap(candidate, other))) {
           spot = candidate;
           break;
         }

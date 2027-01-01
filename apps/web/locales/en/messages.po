@@ -8070,6 +8070,10 @@ msgstr "Drop a workbook (.xlsx) to make a base of its sheets."
 msgid "Drop files here"
 msgstr "Drop files here"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Drop mine and read theirs"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Dropped: it waited for its turn longer than this instance allows"
@@ -17730,6 +17734,10 @@ msgstr "Save failed"
 msgid "Save for everyone"
 msgstr "Save for everyone"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Save mine over it"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Save my attributes"
@@ -24895,6 +24903,7 @@ msgstr "Why you take these bases"
 msgid "Wider"
 msgstr "Wider"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget not found"

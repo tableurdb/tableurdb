@@ -346,11 +346,13 @@ describe("UndoStack", () => {
     expect(log).toEqual(["undo a"]);
   });
 
-  it("keeps a step whose undo or redo failed, when asked to", async () => {
+  it("keeps a step whose undo or redo failed for a moment, when asked to", async () => {
     const log: string[] = [];
     let failUndo = true;
     let failRedo = true;
-    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const stack = new UndoStack(() => undefined, {
+      keepFailed: (cause) => !String(cause).includes("for good"),
+    });
     stack.push({
       label: "a",
       undo: () => {
@@ -373,6 +375,15 @@ describe("UndoStack", () => {
     failRedo = false;
     await expect(stack.redo()).resolves.toMatchObject({ label: "a" });
     expect(log).toEqual(["undo", "redo"]);
+
+    // One refused for good leaves those before it to be undone.
+    stack.push({
+      label: "b",
+      undo: () => Promise.reject(new Error("refused for good")),
+      redo: () => Promise.resolve(),
+    });
+    await expect(stack.undo()).rejects.toThrow("refused for good");
+    await expect(stack.undo()).resolves.toMatchObject({ label: "a" });
   });
 
   it("keeps a step the person gave up, and reports nothing", async () => {

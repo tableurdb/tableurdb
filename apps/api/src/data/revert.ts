@@ -30,7 +30,7 @@ import type { Database, TableRow, ViewRow } from "@tableurdb/db";
 import { sql } from "kysely";
 import { saveAutomation } from "../automations.js";
 import type { KeyRing } from "../auth/key-ring.js";
-import { updateDashboard, upsertWidget } from "./dashboards.js";
+import { storedFilters, updateDashboard, upsertWidget } from "./dashboards.js";
 import { loadEngine, type ColumnRow } from "./engine.js";
 import { updateFolder } from "./folders.js";
 import {
@@ -456,17 +456,25 @@ export async function revertCatalog(
   }
   const old = asPayload(event.oldValue);
   if (!old) throw new AppError("revert_unavailable");
-  await applyRevert(
-    db,
-    actorId,
-    input.kind,
-    input.id,
-    loaded,
-    old,
-    fields,
-    key,
-    checks,
-  );
+  try {
+    await applyRevert(
+      db,
+      actorId,
+      input.kind,
+      input.id,
+      loaded,
+      old,
+      fields,
+      key,
+      checks,
+    );
+  } catch (error) {
+    // Saved by someone else once it was compared: no longer what was seen.
+    if (error instanceof AppError && error.code === "saved_meanwhile") {
+      throw new AppError("revert_stale");
+    }
+    throw error;
+  }
 }
 
 function payloadObjectId(oldValue: unknown, newValue: unknown): string | null {
@@ -615,7 +623,10 @@ async function applyRevert(
             ? { description: optionalText(value("description")) }
             : {}),
           ...(fields.includes("filters")
-            ? { filters: earlierFilters(value("filters")) }
+            ? {
+                filters: earlierFilters(value("filters")),
+                opened: storedFilters({ filters: loaded.current.filters }),
+              }
             : {}),
         },
         SOURCE,
@@ -633,10 +644,6 @@ async function applyRevert(
         config,
       });
       if (!parsed.success) throw new AppError("revert_unavailable");
-      const x = numberField(loaded.current.x);
-      const y = numberField(loaded.current.y);
-      const w = numberField(loaded.current.w);
-      const h = numberField(loaded.current.h);
       const dashboardId = requiredText(loaded.current.dashboardId);
       await upsertWidget(
         db,
@@ -650,10 +657,11 @@ async function applyRevert(
             : requiredText(loaded.current.title),
           kind: parsed.data.kind,
           config: parsed.data.config,
-          x,
-          y,
-          w,
-          h,
+          opened: {
+            title: requiredText(loaded.current.title),
+            kind: requiredText(loaded.current.kind),
+            config: record(loaded.current.config),
+          },
         },
         SOURCE,
       );
@@ -787,11 +795,6 @@ function record(value: unknown): Record<string, unknown> {
     return value as Record<string, unknown>;
   }
   return {};
-}
-
-function numberField(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  throw new AppError("revert_unavailable");
 }
 
 function stringList(value: unknown): string[] {

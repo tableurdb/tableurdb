@@ -9,7 +9,7 @@ import {
 } from "@tableurdb/ui";
 import { useState, type SubmitEvent, type ReactNode } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { useErrorText } from "../../lib/errors";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { useNeeds } from "../../lib/form-needs";
 import { NoFault } from "../../lib/no-fault";
 import { reportFailure } from "../../lib/report-failure";
@@ -31,9 +31,13 @@ export class Refused extends NoFault {}
 export function useRefusal() {
   const errorText = useErrorText();
   const [text, setText] = useState<string | null>(null);
+  const [meanwhile, setMeanwhile] = useState(false);
   return {
     text,
+    /** Someone else saved it since the editor opened (`SavedMeanwhile`). */
+    meanwhile: meanwhile && text !== null,
     say: (cause: unknown) => {
+      setMeanwhile(refusedAs(cause, "saved_meanwhile"));
       if (cause instanceof Refused) {
         setText(cause.message);
         return;
@@ -42,7 +46,10 @@ export function useRefusal() {
       reportFailure("error", cause);
     },
     /** A refusal written by the dialog itself. */
-    show: (message: string) => setText(message),
+    show: (message: string) => {
+      setMeanwhile(false);
+      setText(message);
+    },
     clear: () => setText(null),
   };
 }
@@ -58,8 +65,49 @@ export function Refusal(props: { text: string | null; className?: string }) {
 }
 
 /**
- * The keyboard goes back to a dialog whose action was refused. The button
- * that had it waited for the answer, disabled, and cannot keep it: left on
+ * The refusal of an editor that saves something whole (ADR 0311). What was
+ * typed stays; where someone else saved the thing since the editor opened,
+ * whoever is typing says which of the two is kept.
+ */
+export function SavedMeanwhile(props: {
+  refusal: ReturnType<typeof useRefusal>;
+  busy: boolean;
+  onMine: () => void;
+  onTheirs: () => void;
+  className?: string;
+}) {
+  const { t } = useLingui();
+  const { text, meanwhile } = props.refusal;
+  return (
+    <div className={props.className}>
+      <Refusal text={text} />
+      {meanwhile ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={props.busy}
+            onClick={props.onMine}
+          >
+            {t`Save mine over it`}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={props.busy}
+            onClick={props.onTheirs}
+          >
+            {t`Drop mine and read theirs`}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The keyboard goes back to a dialog that stays once it was answered. The
+ * button that had it waited, disabled or gone since, and lost it: left on
  * the page, which is inert behind a dialog, neither Escape nor Tab reached
  * the dialog again. It returns to what held it when that takes it back,
  * or to the dialog on top.
@@ -72,6 +120,29 @@ export function backToDialog(held: Element | null = null): void {
     const open = document.querySelectorAll<HTMLElement>('[role="dialog"]');
     open[open.length - 1]?.focus();
   }, 50);
+}
+
+/**
+ * What an editor asks of the server, one thing at a time: a refusal is said
+ * in it (`SavedMeanwhile`), and what was typed stays.
+ */
+export function useAsking() {
+  const refusal = useRefusal();
+  const [busy, setBusy] = useState(false);
+  return {
+    refusal,
+    busy,
+    ask: (action: () => Promise<void>) => {
+      const held = document.activeElement;
+      setBusy(true);
+      return action()
+        .catch((cause: unknown) => refusal.say(cause))
+        .finally(() => {
+          setBusy(false);
+          backToDialog(held);
+        });
+    },
+  };
 }
 
 /**

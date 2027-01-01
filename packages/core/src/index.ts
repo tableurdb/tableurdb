@@ -1482,6 +1482,8 @@ export {
   measuresNumber,
   chartTakesSecond,
   firstFreeSpot,
+  movedAside,
+  widgetsOverlap,
   DEFAULT_HISTOGRAM_BINS,
   MAX_CHART_CATEGORIES,
   MAX_PIVOT_COLUMNS,

@@ -12,6 +12,8 @@ import {
   WIDGET_ROW_MAX,
   WIDGET_TEXT_CHARS,
   firstFreeSpot,
+  movedAside,
+  WIDGET_SIDE,
   WIDGET_SIZES,
   reorderDashboardsInputSchema,
   dashboardWidgetConfigSchema,
@@ -484,14 +486,53 @@ describe("where a new widget stands", () => {
     expect(spot([{ x: 0, y: 0, w: 1, h: 1 }], 20, 1)).toEqual({ x: 0, y: 1 });
   });
 
-  it("stands on the lowest row at most, else at the top", () => {
-    expect(spot([{ x: 0, y: 0, w: 12, h: WIDGET_ROW_MAX }], 12, 1)).toEqual({
+  it("stands under the lowest one, however low, and never over another", () => {
+    const tall = Array.from({ length: MAX_DASHBOARD_WIDGETS - 1 }, (_, at) => ({
       x: 0,
-      y: WIDGET_ROW_MAX,
-    });
-    expect(spot([{ x: 0, y: 0, w: 12, h: WIDGET_ROW_MAX + 1 }], 12, 1)).toEqual(
-      { x: 0, y: 0 },
-    );
+      y: at * WIDGET_SIDE.max,
+      w: 12,
+      h: WIDGET_SIDE.max,
+    }));
+    const { x, y } = spot(tall, 12, WIDGET_SIDE.max);
+    expect(x).toBe(0);
+    expect(y).toBe(WIDGET_ROW_MAX - WIDGET_SIDE.max);
+    // Where it stands, it may be moved like the others.
+    expect(
+      layoutWidgetsInputSchema.safeParse({
+        dashboardId: id,
+        widgets: [{ id, x, y, w: 12, h: WIDGET_SIDE.max }],
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("widgets covered by those someone placed", () => {
+  const at = (name: string, x: number, y: number, w = 6, h = 2) => ({
+    id: name,
+    x,
+    y,
+    w,
+    h,
+  });
+
+  it("go to the first free place, those placed and the others where they are", () => {
+    const widgets = [
+      at("placed", 0, 0, 12),
+      at("under", 0, 0),
+      at("beside", 6, 1),
+      at("clear", 0, 2),
+    ];
+    expect(movedAside(widgets, new Set(["placed"]))).toEqual([
+      at("under", 6, 2),
+      at("beside", 0, 4),
+    ]);
+    expect(movedAside(widgets.slice(0, 1), new Set(["placed"]))).toEqual([]);
+  });
+
+  it("sets apart two that were one over the other already", () => {
+    expect(
+      movedAside([at("one", 0, 0), at("two", 0, 0)], new Set(["other"])),
+    ).toEqual([at("two", 6, 0)]);
   });
 });
 

@@ -42,8 +42,8 @@ export class StepGivenUp extends NoFault {
  *
  * A step whose undoing or redoing fails is dropped, so the steps before it
  * can still be undone: a row locked or deleted since refuses for good.
- * With `keepFailed`, it stays where it was, to be tried again: a
- * dashboard's steps are writes of its own, refused only for a moment.
+ * One whose failure `keepFailed` says will pass stays where it was, to be
+ * tried again.
  * A step given up (`StepGivenUp`) stays too, and answers as if there had
  * been nothing to undo.
  */
@@ -62,7 +62,9 @@ export class UndoStack {
 
   constructor(
     private readonly onChange: (sizes: UndoSizes) => void,
-    private readonly options: { keepFailed?: boolean } = {},
+    private readonly options: {
+      keepFailed?: (cause: unknown) => boolean;
+    } = {},
   ) {}
 
   /** Keeps a change already saved. */
@@ -155,7 +157,7 @@ export class UndoStack {
       await entry.undo();
     } catch (cause) {
       const givenUp = cause instanceof StepGivenUp;
-      if (givenUp || this.options.keepFailed) {
+      if (givenUp || this.options.keepFailed?.(cause)) {
         this.past.splice(place(), 0, { entry });
       }
       if (givenUp) return undefined;
@@ -175,7 +177,10 @@ export class UndoStack {
         await entry.redo();
       } catch (cause) {
         const givenUp = cause instanceof StepGivenUp;
-        if ((givenUp || this.options.keepFailed) && this.made === made) {
+        if (
+          (givenUp || this.options.keepFailed?.(cause)) &&
+          this.made === made
+        ) {
           this.future.push(entry);
         }
         if (givenUp) return undefined;

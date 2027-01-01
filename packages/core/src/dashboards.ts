@@ -81,9 +81,6 @@ export const FIGURE_RISES = ["better", "worse"] as const;
 
 const gridInt = (max: number) => z.int().min(0).max(max);
 
-/** The lowest row of the grid a widget may stand on. */
-export const WIDGET_ROW_MAX = 200;
-
 /**
  * The size a widget takes when none is given, by its kind: a figure is
  * small, a chart and a view are wide.
@@ -116,32 +113,76 @@ const widgetSide = z.int().min(WIDGET_SIDE.min).max(WIDGET_SIDE.max);
 /** A title over the widgets under it takes one row; what draws rows, two. */
 const widgetHeight = z.int().min(1).max(WIDGET_SIDE.max);
 
+/**
+ * The lowest row of the grid a widget may stand on: under as many as a
+ * dashboard holds, each as tall as one may be and across the whole page.
+ */
+export const WIDGET_ROW_MAX = MAX_DASHBOARD_WIDGETS * WIDGET_SIDE.max;
+
 /** The fewest rows of the grid a widget of this kind stands on. */
 export function widgetRowsMin(kind: string): number {
   return kind === "text" ? 1 : WIDGET_SIDE.min;
 }
 
-/** First free place on the 12-column grid for a widget of size `w`×`h`. */
+/** A widget's place on the twelve columns, and its size. */
+export type WidgetSpot = { x: number; y: number; w: number; h: number };
+
+/** Whether one widget stands over a part of another. */
+export function widgetsOverlap(a: WidgetSpot, b: WidgetSpot): boolean {
+  return (
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  );
+}
+
+/**
+ * First free place on the 12-column grid for a widget of size `w`×`h`, by row
+ * then by column. Room begins at the top or right under a widget, and there is
+ * some under the lowest one: no other row is tried.
+ */
 export function firstFreeSpot(
-  occupied: readonly { x: number; y: number; w: number; h: number }[],
+  occupied: readonly WidgetSpot[],
   size: { w: number; h: number },
 ): { x: number; y: number } {
   const columns = 12;
   const w = Math.min(Math.max(size.w, 1), columns);
   const h = Math.max(size.h, 1);
-  const overlaps = (
-    a: { x: number; y: number; w: number; h: number },
-    b: { x: number; y: number; w: number; h: number },
-  ) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  for (let y = 0; y <= WIDGET_ROW_MAX; y += 1) {
+  const under = new Set([0, ...occupied.map((other) => other.y + other.h)]);
+  const rows = [...under].sort((a, b) => a - b);
+  for (const y of rows.slice(0, -1)) {
+    const beside = occupied.filter(
+      (other) => y < other.y + other.h && other.y < y + h,
+    );
     for (let x = 0; x + w <= columns; x += 1) {
-      const candidate = { x, y, w, h };
-      if (!occupied.some((other) => overlaps(candidate, other))) {
+      if (!beside.some((other) => widgetsOverlap({ x, y, w, h }, other))) {
         return { x, y };
       }
     }
   }
-  return { x: 0, y: 0 };
+  return { x: 0, y: rows.at(-1) ?? 0 };
+}
+
+/**
+ * The widgets that no longer stand where they did once those of `placed` took
+ * their places: each that one of them, or another widget, now covers goes to
+ * the first free place. Those placed stay where they were put.
+ */
+export function movedAside<Widget extends WidgetSpot & { id: string }>(
+  widgets: readonly Widget[],
+  placed: ReadonlySet<string>,
+): Widget[] {
+  const standing: WidgetSpot[] = widgets.filter(({ id }) => placed.has(id));
+  const covered: Widget[] = [];
+  for (const widget of widgets) {
+    if (placed.has(widget.id)) continue;
+    if (standing.some((other) => widgetsOverlap(widget, other))) {
+      covered.push(widget);
+    } else standing.push(widget);
+  }
+  return covered.map((widget) => {
+    const moved = { ...widget, ...firstFreeSpot(standing, widget) };
+    standing.push(moved);
+    return moved;
+  });
 }
 
 /** Where a widget sits on the dashboard's twelve columns, and its size. */
@@ -529,6 +570,11 @@ export const updateDashboardInputSchema = z
     name: labelSchema.optional(),
     description: descriptionSchema.nullable().optional(),
     filters: dashboardFiltersSchema.optional(),
+    /**
+     * The filters their editor was opened on, as `dashboards.get` gave them:
+     * refused when someone else saved others meanwhile (ADR 0311).
+     */
+    opened: dashboardFiltersSchema.optional(),
   })
   .strict();
 
@@ -561,6 +607,19 @@ export const upsertWidgetInputSchema = z
     dashboardId: z.uuid(),
     widgetId: z.uuid().optional(),
     ...widgetMade,
+    /**
+     * The widget its editor was opened on, as `dashboards.get` gave it. What
+     * is as it was there is not written; what it draws, once changed, is
+     * refused when someone else changed it meanwhile (ADR 0311).
+     */
+    opened: z
+      .object({
+        title: z.string(),
+        kind: z.string(),
+        config: z.record(z.string(), z.unknown()),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine(checkWidgetMade);

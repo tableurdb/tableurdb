@@ -1,16 +1,13 @@
 import type { DashboardFilter } from "@tableurdb/core";
 import type { UndoEntry } from "../../lib/undo-stack";
-import type { WidgetKind } from "./widget-form-model";
+import type { WidgetDraft } from "./widget-form-model";
 
 /** What a widget shows and where it sits, without the id the server gives it. */
-export type WidgetBody = {
-  title: string;
-  kind: WidgetKind;
+export type WidgetBody = WidgetDraft & {
   x: number;
   y: number;
   w: number;
   h: number;
-  config: Record<string, unknown>;
 };
 
 /** A widget's place, as `dashboards.layout` takes it. */
@@ -25,14 +22,24 @@ export type WidgetPlace = {
 /**
  * The writes a dashboard's undo runs. Creating a widget always returns a
  * new id: undoing a delete, or redoing an add, cannot keep the old one.
+ * What is saved whole names what it replaces (`opened`): undone, a change
+ * never takes a colleague's away with it (ADR 0311).
  */
 export type DashboardWrites = {
   create: (body: WidgetBody) => Promise<{ id: string }>;
-  update: (id: string, body: WidgetBody) => Promise<void>;
+  /** Gives back the widget as it now is. */
+  update: (
+    id: string,
+    body: WidgetDraft,
+    opened: WidgetDraft,
+  ) => Promise<WidgetDraft>;
   remove: (id: string) => Promise<void>;
   layout: (widgets: readonly WidgetPlace[]) => Promise<void>;
   rename: (name: string) => Promise<void>;
-  filters: (filters: readonly DashboardFilter[]) => Promise<void>;
+  filters: (
+    filters: readonly DashboardFilter[],
+    opened: readonly DashboardFilter[],
+  ) => Promise<void>;
 };
 
 /**
@@ -87,16 +94,22 @@ export class DashboardHistory {
 
   async edit(
     id: string,
-    before: WidgetBody,
-    after: WidgetBody,
+    before: WidgetDraft,
+    after: WidgetDraft,
     label: string,
   ): Promise<void> {
     const cell = this.cellFor(id);
-    await this.writes().update(cell.id, after);
+    let stands = before;
+    const put = async (body: WidgetDraft) => {
+      const saved = await this.writes().update(cell.id, body, stands);
+      // The name as it was given: one a colleague gave it stays theirs.
+      stands = { ...saved, title: body.title };
+    };
+    await put(after);
     this.stack.push({
       label,
-      undo: () => this.writes().update(cell.id, before),
-      redo: () => this.writes().update(cell.id, after),
+      undo: () => put(before),
+      redo: () => put(after),
     });
   }
 
@@ -142,11 +155,11 @@ export class DashboardHistory {
     after: readonly DashboardFilter[],
     label: string,
   ): Promise<void> {
-    await this.writes().filters(after);
+    await this.writes().filters(after, before);
     this.stack.push({
       label,
-      undo: () => this.writes().filters(before),
-      redo: () => this.writes().filters(after),
+      undo: () => this.writes().filters(before, after),
+      redo: () => this.writes().filters(after, before),
     });
   }
 

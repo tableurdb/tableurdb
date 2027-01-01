@@ -13,6 +13,7 @@ import {
   isLocale,
   LINK_PERMISSIONS,
   madeNames,
+  sameDocument,
   widgetByDates,
 } from "@tableurdb/core";
 import {
@@ -60,7 +61,7 @@ import { BlockedSourcesBanner } from "../table/source-reach";
 import { trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { useWeekStart } from "../../lib/week";
 import { grants } from "../../lib/types";
-import { PromptDialog } from "../shell/dialogs";
+import { PromptDialog, Refused } from "../shell/dialogs";
 import { Earlier } from "../history/earlier";
 import {
   canResize,
@@ -118,7 +119,7 @@ import { useUndo } from "../grid/use-undo";
 import { tableTakesUndo, undoShortcut } from "../../lib/keyboard-undo";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { reasonOf, useErrorText } from "../../lib/errors";
+import { reasonOf, useErrorText, worthAsking } from "../../lib/errors";
 import { answersLater, unreadable } from "../../lib/failed-reads";
 import { useFullScreen } from "../../lib/full-screen";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -140,17 +141,16 @@ type WidgetModel = {
 
 type OpenForm = { mode: "add" } | { mode: "edit"; widget: WidgetModel };
 
+/** What a widget's form opens on, and what is saved whole from it. */
+function draftOf(widget: Pick<WidgetModel, "title" | "kind" | "config">) {
+  const { title, kind, config } = widget;
+  if (!isWidgetKind(kind)) throw new Error("Internal error");
+  return { title, kind, config };
+}
+
 function bodyOf(widget: WidgetModel): WidgetBody {
-  if (!isWidgetKind(widget.kind)) throw new Error("Internal error");
-  return {
-    title: widget.title,
-    kind: widget.kind,
-    x: widget.x,
-    y: widget.y,
-    w: widget.w,
-    h: widget.h,
-    config: widget.config,
-  };
+  const { x, y, w, h } = widget;
+  return { ...draftOf(widget), x, y, w, h };
 }
 
 function placeOf(widget: WidgetModel) {
@@ -238,7 +238,7 @@ function DashboardEditor(props: BoardProps) {
   const [resized, setResized] = useState("");
   /** The widget just made from another, which takes the keyboard. */
   const [copied, setCopied] = useState("");
-  const undo = useUndo({ keepFailed: true });
+  const undo = useUndo({ keepFailed: worthAsking });
   const [history] = useState(() => new DashboardHistory(undo));
   const undoLast = undo.undo;
   const redoLast = undo.redo;
@@ -266,27 +266,26 @@ function DashboardEditor(props: BoardProps) {
         await refresh();
         return { id: created.id };
       },
-      update: async (id, body) => {
-        await trpc.dashboards.upsertWidget.mutate({
-          dashboardId: props.dashboardId,
-          widgetId: id,
-          title: body.title,
-          kind: body.kind,
-          x: body.x,
-          y: body.y,
-          w: body.w,
-          h: body.h,
-          config: body.config,
-        });
-        await Promise.all([
-          refresh(),
-          queryClient.invalidateQueries({
-            queryKey: api.dashboards.widgetData.queryKey({
-              dashboardId: props.dashboardId,
-              widgetId: id,
-            }),
-          }),
-        ]);
+      update: async (id, body, opened) => {
+        const saved = await trpc.dashboards.upsertWidget
+          .mutate({
+            dashboardId: props.dashboardId,
+            widgetId: id,
+            ...body,
+            opened,
+          })
+          .finally(() =>
+            Promise.all([
+              refresh(),
+              queryClient.invalidateQueries({
+                queryKey: api.dashboards.widgetData.queryKey({
+                  dashboardId: props.dashboardId,
+                  widgetId: id,
+                }),
+              }),
+            ]),
+          );
+        return draftOf(saved);
       },
       remove: async (id) => {
         await trpc.dashboards.deleteWidget.mutate({
@@ -296,17 +295,10 @@ function DashboardEditor(props: BoardProps) {
         await refresh();
       },
       layout: async (widgets) => {
-        await trpc.dashboards.layout.mutate({
-          dashboardId: props.dashboardId,
-          widgets: widgets.map((widget) => ({
-            id: widget.id,
-            x: widget.x,
-            y: widget.y,
-            w: widget.w,
-            h: widget.h,
-          })),
-        });
-        await refresh();
+        // Read again, refused too: a colleague's widget may be there by now.
+        await trpc.dashboards.layout
+          .mutate({ dashboardId: props.dashboardId, widgets: [...widgets] })
+          .finally(refresh);
       },
       rename: async (name) => {
         await trpc.dashboards.update.mutate({
@@ -320,12 +312,14 @@ function DashboardEditor(props: BoardProps) {
           }),
         ]);
       },
-      filters: async (filters) => {
-        await trpc.dashboards.update.mutate({
-          dashboardId: props.dashboardId,
-          filters: [...filters],
-        });
-        await refresh();
+      filters: async (filters, opened) => {
+        await trpc.dashboards.update
+          .mutate({
+            dashboardId: props.dashboardId,
+            filters: [...filters],
+            opened: [...opened],
+          })
+          .finally(refresh);
       },
     });
   }, [api, history, props.baseId, props.dashboardId, queryClient]);
@@ -409,8 +403,32 @@ function DashboardEditor(props: BoardProps) {
     }
   }
 
+  /** Saves the places that changed: the others may have since, elsewhere. */
   async function commitLayout(layout: readonly WidgetModel[], label: string) {
-    await history.move(widgets.map(placeOf), layout.map(placeOf), label);
+    const before = widgets.map(placeOf);
+    const after = layout
+      .map(placeOf)
+      .filter((place) => !before.some((other) => sameDocument(place, other)));
+    const moved = new Set(after.map(({ id }) => id));
+    await history.move(
+      before.filter(({ id }) => moved.has(id)),
+      after,
+      label,
+    );
+  }
+
+  /** The dashboard as it is now, whoever changed it. */
+  const readBoard = () =>
+    queryClient.query({
+      ...api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
+      staleTime: 0,
+    });
+
+  async function readWidget(id: string): Promise<WidgetDraft> {
+    const { widgets: now } = await readBoard();
+    const found = now.find((widget) => widget.id === id);
+    if (!found) throw new Refused(t`Widget not found`);
+    return draftOf(found);
   }
 
   /** One step of a widget's size, said once it is kept: nothing else says it. */
@@ -427,17 +445,10 @@ function DashboardEditor(props: BoardProps) {
     );
   }
 
-  async function saveWidget(draft: WidgetDraft) {
+  async function saveWidget(draft: WidgetDraft, opened: WidgetDraft | null) {
     const title = draft.title.trim();
-    if (form?.mode === "edit") {
-      const before = bodyOf(form.widget);
-      const after: WidgetBody = {
-        ...before,
-        title,
-        kind: draft.kind,
-        config: draft.config,
-      };
-      await history.edit(form.widget.id, before, after, t`Edit`);
+    if (form?.mode === "edit" && opened) {
+      await history.edit(form.widget.id, opened, { ...draft, title }, t`Edit`);
       return;
     }
     const size =
@@ -671,21 +682,14 @@ function DashboardEditor(props: BoardProps) {
               key={form.mode === "edit" ? form.widget.id : "add"}
               baseId={props.baseId}
               mode={form.mode}
-              initial={
-                form.mode === "edit"
-                  ? {
-                      title: form.widget.title,
-                      kind: isWidgetKind(form.widget.kind)
-                        ? form.widget.kind
-                        : "metric",
-                      config: form.widget.config,
-                    }
-                  : null
-              }
-              onSubmit={async (draft) => {
-                await saveWidget(draft);
+              initial={form.mode === "edit" ? draftOf(form.widget) : null}
+              onSubmit={async (draft, opened) => {
+                await saveWidget(draft, opened);
                 setForm(null);
               }}
+              onRead={async () =>
+                form.mode === "edit" ? readWidget(form.widget.id) : null
+              }
             />
           ) : null}
         </DialogContent>
@@ -696,10 +700,11 @@ function DashboardEditor(props: BoardProps) {
             filters={dashboard.filters}
             tables={base.tables}
             read={widgetTables.map((table) => table.id)}
-            onSubmit={async (filters) => {
-              await history.filters(dashboard.filters, filters, t`Filters`);
+            onSubmit={async (filters, opened) => {
+              await history.filters(opened, filters, t`Filters`);
               setFiltering(false);
             }}
+            onRead={async () => (await readBoard()).dashboard.filters}
             onCancel={() => setFiltering(false)}
           />
         </DialogContent>

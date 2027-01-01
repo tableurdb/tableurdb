@@ -8070,6 +8070,10 @@ msgstr "Déposez un classeur (.xlsx) pour faire une base de ses feuilles."
 msgid "Drop files here"
 msgstr "Glissez des fichiers ici"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Abandonner la mienne et lire l’autre"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Abandonnée : elle a attendu son tour plus longtemps que cette instance ne le permet"
@@ -17730,6 +17734,10 @@ msgstr "Échec de l’enregistrement"
 msgid "Save for everyone"
 msgstr "Enregistrer pour tous"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Enregistrer la mienne à la place"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Enregistrer mes attributs"
@@ -24895,6 +24903,7 @@ msgstr "Pourquoi vous reprenez ces bases"
 msgid "Wider"
 msgstr "Plus large"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget introuvable"

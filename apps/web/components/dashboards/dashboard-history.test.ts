@@ -1,4 +1,4 @@
-import type { DashboardFilter } from "@tableurdb/core";
+import { type DashboardFilter, sameDocument } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import { UndoStack } from "../../lib/undo-stack";
 import {
@@ -20,6 +20,9 @@ function metric(title: string, x = 0): WidgetBody {
   };
 }
 
+/** A widget's settings as the server keeps them: not always as sent. */
+const tidied = (config: WidgetBody["config"]) => ({ ...config, tidy: true });
+
 /** Widgets kept in memory, each create handing out a new id. */
 function memory(): {
   widgets: Map<string, WidgetBody>;
@@ -32,13 +35,20 @@ function memory(): {
   const writes: DashboardWrites = {
     create: (body) => {
       const id = `w${++n}`;
-      widgets.set(id, body);
+      widgets.set(id, { ...body, config: tidied(body.config) });
       return Promise.resolve({ id });
     },
-    update: (id, body) => {
-      if (!widgets.has(id)) return Promise.reject(new Error(`missing ${id}`));
-      widgets.set(id, body);
-      return Promise.resolve();
+    update: (id, body, opened) => {
+      const stored = widgets.get(id);
+      if (!stored) return Promise.reject(new Error(`missing ${id}`));
+      if (!sameDocument(stored.config, opened.config)) {
+        return Promise.reject(new Error("saved meanwhile"));
+      }
+      // A name left alone is not written.
+      const title = body.title === opened.title ? stored.title : body.title;
+      const config = tidied(body.config);
+      widgets.set(id, { ...stored, title, config });
+      return Promise.resolve({ title, kind: body.kind, config });
     },
     remove: (id) => {
       if (!widgets.delete(id))
@@ -60,7 +70,10 @@ function memory(): {
       return Promise.resolve();
     },
     rename: () => Promise.resolve(),
-    filters: (next) => {
+    filters: (next, opened) => {
+      if (!sameDocument(kept, opened)) {
+        return Promise.reject(new Error("saved meanwhile"));
+      }
       kept.splice(0, kept.length, ...next);
       return Promise.resolve();
     },
@@ -71,7 +84,7 @@ function memory(): {
 describe("a dashboard's undo", () => {
   it("puts its filters back, and sets them again", async () => {
     const { kept, writes } = memory();
-    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const stack = new UndoStack(() => undefined, { keepFailed: () => true });
     const history = new DashboardHistory(stack);
     history.setWrites(writes);
     const when = {
@@ -85,15 +98,47 @@ describe("a dashboard's undo", () => {
     expect(kept).toEqual([]);
     await stack.redo();
     expect(kept).toEqual([when]);
+    // Set again by someone else since: theirs stay.
+    const theirs = { ...when, label: "Until when" };
+    kept.splice(0, kept.length, theirs);
+    await expect(stack.undo()).rejects.toThrow("saved meanwhile");
+    expect(kept).toEqual([theirs]);
+  });
+
+  it("undoes an edit, never what a colleague made of the widget since", async () => {
+    const { widgets, writes } = memory();
+    const stack = new UndoStack(() => undefined, { keepFailed: () => false });
+    const history = new DashboardHistory(stack);
+    history.setWrites(writes);
+    const id = await history.add(metric("Total"), "Add");
+    const theirs = (change: Partial<WidgetBody>) =>
+      widgets.set(id, { ...metric("Total"), ...widgets.get(id), ...change });
+    const max = { ...metric("Total"), config: { fn: "max" } };
+    const before = { ...metric("Total"), config: tidied(metric("").config) };
+    await history.edit(id, before, max, "Edit");
+    theirs({ title: "Renamed", x: 6 });
+    await stack.undo();
+    expect(widgets.get(id)).toMatchObject({
+      title: "Renamed",
+      x: 6,
+      config: { fn: "sum" },
+    });
+    await stack.redo();
+    expect(widgets.get(id)?.config).toMatchObject({ fn: "max" });
+    theirs({ config: { fn: "min" } });
+    await expect(stack.undo()).rejects.toThrow("saved meanwhile");
+    expect(widgets.get(id)?.config).toEqual({ fn: "min" });
   });
 
   it("undoes a create and an edit, then redoes them on the recreated widget", async () => {
     const { widgets, writes } = memory();
-    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const stack = new UndoStack(() => undefined, { keepFailed: () => true });
     const history = new DashboardHistory(stack);
     history.setWrites(writes);
     const created = await history.add(metric("Total"), "Add");
-    await history.edit(created, metric("Total"), metric("Changed"), "Edit");
+    const before = widgets.get(created);
+    if (!before) throw new Error("expected a widget");
+    await history.edit(created, before, metric("Changed"), "Edit");
 
     await stack.undo();
     expect(widgets.get(created)?.title).toBe("Total");
@@ -112,7 +157,7 @@ describe("a dashboard's undo", () => {
 
   it("lays a recreated widget out with the move that followed its create", async () => {
     const { widgets, writes } = memory();
-    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const stack = new UndoStack(() => undefined, { keepFailed: () => true });
     const history = new DashboardHistory(stack);
     history.setWrites(writes);
     const first = await history.add(metric("A"), "Add");
@@ -150,12 +195,17 @@ describe("a dashboard's undo", () => {
 
   it("keeps an edit whose undoing failed, and brings a deleted widget back", async () => {
     const { widgets, writes } = memory();
-    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const stack = new UndoStack(() => undefined, { keepFailed: () => true });
     const history = new DashboardHistory(stack);
     history.setWrites(writes);
     const created = await history.add(metric("Total"), "Add");
-    const after = metric("Changed");
-    await history.edit(created, metric("Total"), after, "Edit");
+    const shown = () => {
+      const found = widgets.get(created);
+      if (!found) throw new Error("expected a widget");
+      return found;
+    };
+    await history.edit(created, shown(), metric("Changed"), "Edit");
+    const after = shown();
     widgets.delete(created);
     await expect(stack.undo()).rejects.toThrow(`missing ${created}`);
     widgets.set(created, after);

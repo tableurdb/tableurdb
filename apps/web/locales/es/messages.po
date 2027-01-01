@@ -8070,6 +8070,10 @@ msgstr "Suelte un libro (.xlsx) para crear una base con sus hojas."
 msgid "Drop files here"
 msgstr "Suelte los archivos aquí"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Descartar el mío y leer el otro"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Descartada: esperó su turno más tiempo del que permite esta instancia"
@@ -17730,6 +17734,10 @@ msgstr "No se ha podido guardar"
 msgid "Save for everyone"
 msgstr "Guardar para todos"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Guardar el mío en su lugar"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Guardar mis atributos"
@@ -24895,6 +24903,7 @@ msgstr "Por qué se hace cargo de estas bases"
 msgid "Wider"
 msgstr "Más ancho"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget no encontrado"
