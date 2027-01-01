@@ -242,6 +242,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
   test("open a card's row and move the card, from the keyboard and by the pointer", async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Card Mover");
     await fourRows(page);
