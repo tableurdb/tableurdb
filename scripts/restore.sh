@@ -266,12 +266,22 @@ if [ -f .tableurdb-restore-root ]; then
 fi
 rm -rf .tableurdb-restore-new'
 
-# The database alone first: `certs`, run on a TLS volume caught midway,
-# would issue a new authority there. It runs only when the database has no
-# certificate yet, on a stack that never started.
+# Whether the database has the certificate it starts with. The volume is
+# looked for first: `docker run` would make the one it does not find.
+has_certificate() {
+  docker volume inspect "${project}_service_certs" >/dev/null 2>&1 &&
+    in_volume service_certs 'test -s /volume/db/db_cert.pem' </dev/null
+}
+
+# The database alone where it can be: `certs`, run on a TLS volume caught
+# midway, would issue a new authority there. On a stack that never started
+# `certs` goes first: without a certificate PostgreSQL makes its cluster,
+# stops before the rest of it, and no later start finishes that one.
 start_database() {
+  local alone=()
   if is_running db; then return 0; fi
-  "${compose[@]}" up -d --wait --no-deps db 2>/dev/null || "${compose[@]}" up -d --wait db
+  if has_certificate; then alone=(--no-deps); fi
+  "${compose[@]}" up -d --wait ${alone[@]+"${alone[@]}"} db
 }
 
 put_back() {

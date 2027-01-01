@@ -1341,6 +1341,9 @@ BACKUP_AGE_IDENTITY=/path/to/tableurdb-backup.key \
   scripts/restore.sh data/backups/tableurdb-20261108T021500Z
 ```
 
+On a new machine, put the same release's `docker/` and `scripts/` and the
+`.env` in place, then restore: nothing needs to be started first.
+
 Checks sums → decrypt → room for two copies → restore to temp DB →
 `keys status` → cut over; previous data removed only when healthy. Exit 3 =
 key mismatch, 4 = no room, 1 = other. `--in-place` when disk cannot hold two

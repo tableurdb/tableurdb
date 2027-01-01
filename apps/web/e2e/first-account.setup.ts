@@ -34,6 +34,14 @@ test("the first account takes the operator's token", async ({ page }) => {
   // A database kept from an earlier run has its first account already.
   test.skip(!(await token.isVisible()), "the instance has an account");
 
+  // The instance's address leads there by itself: no account signs in yet.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/signup\?next=%2F$/);
+  await expect(token).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Already have an account? Sign in" }),
+  ).toHaveCount(0);
+
   const stamp = uniqueStamp();
   await page.getByLabel("Email").fill(`e2e-first-${stamp}@example.com`);
   await page.getByLabel("Display name").fill("First Operator");
@@ -116,4 +124,9 @@ test("the first account takes the operator's token", async ({ page }) => {
   await page.goto("/signup");
   await page.getByLabel("Email").waitFor();
   await expect(page.getByLabel("Install token")).toBeHidden();
+  await page.goto("/login");
+  await expect(
+    page.getByRole("link", { name: "No account yet? Create one" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
 });

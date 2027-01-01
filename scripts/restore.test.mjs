@@ -30,6 +30,8 @@ const restore = join(root, "scripts", "restore.sh");
  * leaves its writer with a closed pipe. `FAKE_LISTED` is how many times
  * more the engine lists the database as running once it is stopped: `up`,
  * asked meanwhile, leaves it down and refuses what waits for it.
+ * `FAKE_CERTS` is the volume of the services' certificates on a stack that
+ * never started: `none` at all, or still `empty`.
  */
 const FAKE_DOCKER = `#!/bin/sh
 case " $* " in
@@ -62,6 +64,12 @@ case " $* " in
     fi
     exit 0 ;;
   *" ps -q app "*) echo app-id; exit 0 ;;
+  *" volume inspect fake_service_certs "*)
+    if [ "$FAKE_CERTS" = none ]; then exit 1; fi
+    exit 0 ;;
+  *" run --rm -i "*"db_cert.pem"*)
+    if [ "$FAKE_CERTS" = none ] || [ "$FAKE_CERTS" = empty ]; then exit 1; fi
+    exit 0 ;;
   *" inspect -f "*) echo 'healthy 0'; exit 0 ;;
   *" run "*"tar -tvf"*) cat >/dev/null; echo '10 1'; exit 0 ;;
   *" run "*"pg_restore -f"*) cat >/dev/null; echo 10; exit 0 ;;
@@ -325,6 +333,29 @@ describe("restore.sh --in-place", () => {
       assert.equal(at(calls, "--set=name=sheets"), -1);
     });
   }
+});
+
+describe("restore.sh, starting the database it restores into", () => {
+  const firstStart = (calls) => calls.find((call) => call.includes(" up -d"));
+
+  for (const [stack, FAKE_CERTS] of [
+    ["has never been started", "none"],
+    ["stopped before its first certificate", "empty"],
+  ]) {
+    it(`makes the certificates first, on a stack that ${stack}`, async () => {
+      const { code, stderr, calls } = await restored((backup) => [backup], {
+        FAKE_CERTS,
+      });
+      assert.equal(code, 0, stderr);
+      assert.match(firstStart(calls), / up -d --wait db$/);
+    });
+  }
+
+  it("starts it alone where it has its certificate", async () => {
+    const { code, stderr, calls } = await restored((backup) => [backup]);
+    assert.equal(code, 0, stderr);
+    assert.match(firstStart(calls), / up -d --wait --no-deps db$/);
+  });
 });
 
 describe("restore.sh, once the data is in place", () => {

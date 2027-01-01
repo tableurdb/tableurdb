@@ -169,6 +169,12 @@ first.
   without its address, its bucket or one of its keys, and a mistyped entry of
   `TABLEURDB_SOURCES_ALLOWED_HOSTS`. Both passed, and stopped the application once its
   database had been moved to the new version.
+- **A backup is restored on a new machine at once:** there, `scripts/restore.sh` started the
+  database before its certificates were made. It left a cluster half made, which no later
+  start could finish, and the restore failed until the volumes were removed and the stack
+  started once empty.
+- **An instance without an account opens on the page that makes the first,** where the
+  install token goes. It opened on "Sign in", where nobody could, and said nothing of it.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
