@@ -592,6 +592,21 @@ describe("a dashboard two people set at once", () => {
     expect(await shown(dashboardId, third)).toMatchObject({ x: 0, y: 4 });
   });
 
+  it("goes on with the others once a widget is deleted", async () => {
+    const dashboardId = await board();
+    const first = await widget(dashboardId, { x: 0, y: 0, w: 6, h: 2 });
+    const gone = await widget(dashboardId, { x: 6, y: 0, w: 6, h: 2 });
+    await call().dashboards.deleteWidget({ dashboardId, widgetId: gone });
+    const arrange = (...widgets: object[]) =>
+      call().dashboards.layout({ dashboardId, widgets: widgets as never });
+    const wider = { id: first, x: 0, y: 0, w: 7, h: 2 };
+    await arrange(wider, { id: gone, x: 7, y: 0, w: 5, h: 2 });
+    expect(await shown(dashboardId, first)).toMatchObject(wider);
+    const alone = arrange({ id: gone, x: 0, y: 0, w: 5, h: 2 });
+    expect(await errorCode(alone)).toBe("unknown_widget");
+    expect(await shown(dashboardId, first)).toMatchObject(wider);
+  });
+
   it("gives two widgets added at once a place each", async () => {
     const dashboardId = await board();
     const ids = await Promise.all([1, 2, 3].map(() => widget(dashboardId)));

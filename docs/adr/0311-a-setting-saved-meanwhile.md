@@ -36,7 +36,7 @@ show on it again.
   switch of the same automation, and goes on from what it left. The page remembers what it sent
   with no answer: where that is what is stored, the next save, whatever it says, replaces it.
 - **Arrangements of a dashboard go one at a time,** each worked out from the places the one before
-  left.
+  left. One that names a widget deleted meanwhile passes over it, and carries the others.
 - **Whoever is refused chooses.** What they typed stays on screen, beside two buttons: save theirs
   over the other, or drop it and read the other.
 - **A name or a place is never a reason to refuse.** Dashboards are arranged together: a widget

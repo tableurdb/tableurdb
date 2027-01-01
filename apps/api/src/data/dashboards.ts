@@ -799,6 +799,11 @@ export async function deleteWidget(
   });
 }
 
+/**
+ * Puts widgets where an arrangement says, all of them at once. One deleted
+ * meanwhile from another page is passed over, and the others go on; refused
+ * once none of them is there.
+ */
 export async function layoutWidgets(
   db: Database,
   userId: string,
@@ -812,9 +817,9 @@ export async function layoutWidgets(
   }>,
 ) {
   if (widgets.length === 0) return;
-  // A layout is applied whole, or not at all.
   await withAudit(db, { userId, source: "web" }, async (tx) => {
     await heldDashboard(tx, dashboardId);
+    const placed = new Set<string>();
     for (const widget of widgets) {
       const moved = await tx
         .updateTable("dashboardWidgets")
@@ -823,10 +828,12 @@ export async function layoutWidgets(
         .where("dashboardId", "=", dashboardId)
         .returning(["kind", "h"])
         .executeTakeFirst();
-      if (!moved) throw new AppError("unknown_widget");
+      if (!moved) continue;
       assertTallEnough(moved);
+      placed.add(widget.id);
     }
-    await setAside(tx, dashboardId, new Set(widgets.map(({ id }) => id)));
+    if (placed.size === 0) throw new AppError("unknown_widget");
+    await setAside(tx, dashboardId, placed);
     await tx
       .updateTable("dashboards")
       .set({ updatedAt: new Date() })

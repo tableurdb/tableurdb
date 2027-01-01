@@ -298,6 +298,33 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
   const undone = await places();
   expect(undone).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
   expect(apart(undone), JSON.stringify(undone)).toBe(true);
+
+  // One a colleague has deleted holds back neither the moves of the others
+  // nor the undo of them, and goes as soon as the page hears of it.
+  const idOf = async (title: string) =>
+    (await read<Board>(page, "dashboards.get", { dashboardId })).widgets.find(
+      (item) => item.title === title,
+    )?.id;
+  const deleted = async (title: string) =>
+    made("dashboards.deleteWidget", {
+      dashboardId,
+      widgetId: await idOf(title),
+    });
+  await deleted("Two");
+  await act(page, "One", "Wider");
+  await expect(widget(page, "Two")).toHaveCount(0);
+  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 4 });
+  await deleted("Three");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(widget(page, "Three")).toHaveCount(0);
+  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
+  await deleted("Four");
+  await act(page, "Four", "Delete");
+  await expect(widget(page, "Four")).toHaveCount(0);
+  expect((await places()).map(({ title }) => title)).toEqual(["One"]);
+  // Deleted here too: an undo brings it back.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(widget(page, "Four")).toBeVisible();
 });
 
 test("an automation is not saved over a colleague's, and its switch is its own", async ({

@@ -694,8 +694,8 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await expect(reports).toHaveValue("60");
     await reports.fill("30");
     // What another administrator set since the page opened stays.
-    const others = makingAs(page);
-    await others("admin.updateSettings", { limits: { "rate.share": 700 } });
+    const asAnother = makingAs(page);
+    await asAnother("admin.updateSettings", { limits: { "rate.share": 700 } });
     // Disabled while it saves too: the answer says it is done.
     const putBack = page.waitForResponse(
       (response) =>
@@ -708,7 +708,7 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await expect(
       page.getByLabel("Public links, forms and feeds", { exact: true }),
     ).toHaveValue("700");
-    await others("admin.updateSettings", { limits: { "rate.share": null } });
+    await asAnother("admin.updateSettings", { limits: { "rate.share": null } });
     // The rows of a file too, while the environment fixes none: set, read
     // again, then emptied back to the shipped value.
     // Jobs, connections and an automation's pace are set here too.
