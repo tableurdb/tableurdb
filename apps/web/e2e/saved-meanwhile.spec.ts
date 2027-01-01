@@ -5,6 +5,7 @@ import {
   holdReplies,
   loseReplies,
   makingAs,
+  openBaseSettings,
   SAVED_MEANWHILE as SAVED,
   signUpWithTable,
 } from "./setup.ts";
@@ -435,6 +436,95 @@ test("an automation and a comment whose answers were lost are made once", async 
   await send.click();
   await expect.poll(comments).toHaveLength(2);
   await expect(panel.first()).toBeVisible();
+});
+
+test("a view, a webhook, a linked row and a base whose answers were lost are made once", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lost Makings");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const main = page.getByRole("main");
+
+  await page.getByRole("button", { name: "New view" }).click();
+  await page.getByRole("menuitem", { name: "Kanban" }).click();
+  const naming = page.getByRole("dialog", { name: "New view" });
+  await naming.getByLabel("View name").fill("By step");
+  let back = await loseReplies(page, /^catalog\.createView$/);
+  const create = naming.getByRole("button", { name: "Create", exact: true });
+  await create.click();
+  await expect(naming.getByRole("alert")).toContainText(LOST);
+  await back();
+  await create.click();
+  await expect(naming).toHaveCount(0);
+  const tab = page
+    .getByRole("navigation", { name: "Views" })
+    .getByRole("link", { name: "By step" });
+  await expect(tab).toHaveCount(1);
+
+  // A row made from a link's list, which the list now finds besides.
+  await made("catalog.addRelation", {
+    tableId,
+    name: "related",
+    label: "Related",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  await made("rows.insert", { tableId, values: { name: "Ada" } });
+  await page.goto(`/b/${baseId}/t/${tableId}`);
+  await page
+    .locator('[role="gridcell"][data-column="related"]')
+    .first()
+    .click();
+  await page.keyboard.press("Enter");
+  const option = (name: string) => page.getByRole("option", { name });
+  await expect(option("Ada")).toBeVisible();
+  await page.keyboard.type("Zoe");
+  await expect(option("Create “Zoe”")).toBeVisible();
+  back = await loseReplies(page, /^rows\.insertMany$/);
+  await option("Create “Zoe”").click();
+  await expect(page.getByText(LOST).first()).toBeVisible();
+  await back();
+  await option("Create “Zoe”").click();
+  await expect(option("Zoe")).toHaveAttribute("aria-selected", "true");
+  const named = async () =>
+    (
+      await read<{ rows: Array<{ name: string }> }>(page, "rows.read", {
+        tableId,
+      })
+    ).rows.map(({ name }) => name);
+  expect((await named()).filter((name) => name === "Zoe")).toEqual(["Zoe"]);
+  await page.keyboard.press("Escape");
+
+  await openBaseSettings(page, `/b/${baseId}`);
+  await main.getByRole("button", { name: "New webhook" }).first().click();
+  const form = main.getByRole("form", { name: "New webhook" });
+  const target = form.getByLabel("Target", { exact: true });
+  await form.getByLabel("Channel").selectOption({ label: "Email" });
+  await target.fill("desks@example.org");
+  back = await loseReplies(page, /^catalog\.createWebhook$/);
+  const save = form.getByRole("button", { name: "Add webhook" });
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText(LOST);
+  await back();
+  await target.fill("desk@example.org");
+  await save.click();
+  await expect(form).toHaveCount(0);
+  await expect(main.getByText("desk@example.org")).toHaveCount(1);
+  await expect(main.getByText("desks@example.org")).toHaveCount(0);
+
+  await page.goto("/bases/new");
+  await main.getByRole("button", { name: "Next", exact: true }).click();
+  await main.getByLabel("Base name").fill("Trips");
+  back = await loseReplies(page, /^catalog\.createBase$/);
+  const start = main.getByRole("button", { name: "Create", exact: true });
+  await start.click();
+  await expect(main.getByRole("alert")).toContainText(LOST);
+  await back();
+  await start.click();
+  await expect(page).toHaveURL(/\/b\//);
+  const bases = await read<Array<{ name: string }>>(page, "catalog.list", {});
+  expect(bases.filter(({ name }) => name === "Trips")).toHaveLength(1);
 });
 
 test("two people who word two questions of a form at once both keep theirs", async ({

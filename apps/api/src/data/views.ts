@@ -47,7 +47,7 @@ import {
 import { sqlArray } from "../auth/delegated.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
 import { mayOffer } from "./form-links.js";
-import { ReadMoved } from "./over-others.js";
+import { overOthers, ReadMoved } from "./over-others.js";
 import {
   liveColumnNames,
   liveTable,
@@ -399,6 +399,8 @@ export async function createView(
   engine: EngineCatalog,
   userId: string,
   input: {
+    /** The one its page gave it; without it, one is made for it. */
+    id?: string | undefined;
     tableId: string;
     name: string;
     viewType: ViewType;
@@ -426,7 +428,38 @@ export async function createView(
   // A copy keeps what its filter says of a field deleted for good: it
   // shows no row until that is saved again.
   assertViewConfig(engine, config, new Set([REMOVED_FIELD]));
-  return insertView(db, engine, userId, { ...input, config }, hidden);
+  return overOthers(
+    async () =>
+      (input.id &&
+        (await viewMade(db, engine, { ...input, id: input.id }, hidden))) ||
+      insertView(db, engine, userId, { ...input, config }, hidden),
+  );
+}
+
+/**
+ * The view its page made under this id, whose answer was lost (ADR 0311). One
+ * of another table, or that someone keeps for themselves, says no more of
+ * itself than any id that cannot be used.
+ */
+async function viewMade(
+  db: Database,
+  engine: EngineCatalog,
+  asked: { id: string; tableId: string; ownerId: string | null },
+  hidden: ReadonlySet<string>,
+) {
+  const made = await db
+    .selectFrom("views")
+    .selectAll()
+    .where("id", "=", asked.id)
+    .executeTakeFirst();
+  if (!made) return undefined;
+  const here =
+    made.tableId === asked.tableId &&
+    made.ownerId === asked.ownerId &&
+    made.deletedAt === null;
+  if (!here) throw new AppError("invalid_view");
+  const known = new Set(engine.table.columns.map((column) => column.name));
+  return publicView(made, known, hidden);
 }
 
 /**
@@ -463,6 +496,7 @@ async function insertView(
   engine: EngineCatalog,
   userId: string,
   input: {
+    id?: string | undefined;
     tableId: string;
     name: string;
     viewType: ViewType;
@@ -481,6 +515,7 @@ async function insertView(
       const row = await tx
         .insertInto("views")
         .values({
+          ...(input.id ? { id: input.id } : {}),
           tableId: input.tableId,
           name: input.name,
           viewType: input.viewType,
@@ -489,15 +524,15 @@ async function insertView(
           ownerId: input.ownerId,
           locked: input.locked ?? false,
         })
+        // Sent twice at once: the other one is made by now.
+        .onConflict((conflict) => conflict.column("id").doNothing())
         .returningAll()
         .executeTakeFirst();
+      if (!row) throw new ReadMoved();
       await queueSortIndexes(tx, input.tableId);
       return row;
     },
   );
-  if (!inserted) {
-    throw new AppError("no_row");
-  }
   return publicView(inserted, known, hidden);
 }
 

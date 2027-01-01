@@ -13,6 +13,7 @@ import {
   settleThread,
 } from "../services/row-comments.js";
 import { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
+import { onceByKey } from "./creation-key.js";
 import { engineFor, scopeFor, tableFor } from "./operations.js";
 import type { Actor, PublicApiDeps } from "./types.js";
 
@@ -58,7 +59,9 @@ export async function addRecordComment(
   tableId: string,
   recordId: string,
   bodyInput: unknown,
-): Promise<{ id: string }> {
+  /** The caller's own name for this request, which it may send again. */
+  key?: string,
+): Promise<{ id: string; replayed?: true }> {
   const body = commentBodySchema.safeParse(bodyInput);
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
   const { text = "", files, replyTo, field } = body.data;
@@ -73,15 +76,33 @@ export async function addRecordComment(
   }
   const table = await tableFor(deps, actor, tableId, "rows.comment");
   const { engine } = await scopeFor(deps, actor, table);
-  return commentOnRow(deps, engine, {
-    rowId: recordId,
-    authorId: actor.user.id,
-    body: text,
-    files,
-    parentId: replyTo,
-    field,
-    source: "api",
-  });
+  const say = (made?: Parameters<typeof commentOnRow>[2]["made"]) =>
+    commentOnRow(deps, engine, {
+      rowId: recordId,
+      authorId: actor.user.id,
+      body: text,
+      files,
+      parentId: replyTo,
+      field,
+      source: "api",
+      made,
+    });
+  if (key === undefined) return say();
+  const { rowIds, replayed } = await onceByKey(
+    deps.db,
+    {
+      userId: actor.user.id,
+      key,
+      request: [table.id, recordId, "comment", body.data],
+    },
+    async (note) => {
+      const { id } = await say((tx, made) => note(tx, { rowIds: [made] }));
+      return [id];
+    },
+  );
+  const [id] = rowIds;
+  if (id === undefined) throw new AppError("creation_unsettled");
+  return { id, ...(replayed ? { replayed } : {}) };
 }
 
 /** Resolves a thread, named by its first comment, or opens it again. */

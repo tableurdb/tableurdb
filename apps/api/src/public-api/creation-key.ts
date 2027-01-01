@@ -7,9 +7,9 @@ import { writesOutcome } from "../sources/writes.js";
 
 /**
  * A creation a program may send again (ADR 0247). It names its request with
- * a key of its own; the rows made are noted under it in the write itself, so
- * that the same request, sent again because its answer was lost, is given
- * the same rows and makes none.
+ * a key of its own; the rows made, or the comment, are noted under it in the
+ * write itself, so that the same request, sent again because its answer was
+ * lost, is given the same ones and makes none.
  */
 
 /** How long a key is remembered. */

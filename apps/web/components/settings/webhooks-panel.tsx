@@ -337,6 +337,7 @@ async function sendWebhook(
   tableId: string,
   hook: Hook | null,
   draft: WebhookDraft,
+  newId: string,
 ): Promise<string> {
   if (hook) {
     const changes = webhookChanges(hook, draft);
@@ -349,6 +350,7 @@ async function sendWebhook(
     return "";
   }
   const created = await trpc.catalog.createWebhook.mutate({
+    id: newId,
     tableId,
     name: draft.name.trim() || undefined,
     kind: draft.kind,
@@ -478,6 +480,8 @@ function WebhookForm(props: {
     webhookDraft(hook, new Set(props.columns.map((column) => column.name))),
   );
   const [draft, setDraft] = useState(opened);
+  // A new one is named here: saved again, its answer lost, it is the same.
+  const [newId] = useState(() => crypto.randomUUID());
   const leave = useLeaveGuard(webhookTyped(hook, opened, draft));
   const change = (part: Partial<WebhookDraft>) =>
     setDraft((current) => ({ ...current, ...part }));
@@ -540,7 +544,7 @@ function WebhookForm(props: {
     if (!ready) return;
     setBusy(true);
     try {
-      const secret = await sendWebhook(props.tableId, hook, draft);
+      const secret = await sendWebhook(props.tableId, hook, draft, newId);
       setBusy(false);
       props.onSaved(secret);
     } catch (cause) {
@@ -1059,7 +1063,11 @@ export function WebhooksPanel(props: {
             setAdding(false);
             void refresh();
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={() => {
+            setAdding(false);
+            // It may have been made, its answer lost.
+            void refresh();
+          }}
         />
       ) : (
         <div>

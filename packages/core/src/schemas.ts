@@ -117,7 +117,14 @@ export const columnDefinitionSchema = z
 
 export type ColumnDefinition = z.infer<typeof columnDefinitionSchema>;
 
+/**
+ * What names a thing its page makes: sent again because its answer was lost,
+ * it is the one already there (ADR 0311).
+ */
+const madeIdSchema = z.uuid().optional();
+
 export const createBaseInputSchema = z.object({
+  id: madeIdSchema,
   name: labelSchema,
   description: descriptionSchema.optional(),
   template: z
@@ -1000,6 +1007,7 @@ export const listViewsInputSchema = z.object({ tableId: z.uuid() });
 export const listBaseViewsInputSchema = z.object({ baseId: z.uuid() });
 
 export const createViewInputSchema = z.object({
+  id: madeIdSchema,
   tableId: z.uuid(),
   name: labelSchema,
   viewType: viewTypeSchema,
@@ -1164,6 +1172,7 @@ export function webhookTargetFits(
 
 export const createWebhookInputSchema = z
   .object({
+    id: madeIdSchema,
     tableId: z.uuid(),
     kind: z.enum(["http", "smtp"]),
     target: z.string().trim().min(1).max(500),

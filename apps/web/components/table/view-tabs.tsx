@@ -38,6 +38,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Earlier } from "../history/earlier";
+import { Additions } from "../../lib/additions";
 import { trpc } from "../../lib/trpc";
 import { grants, type Grant, type ViewItem } from "../../lib/types";
 import { ConfirmDialog, PromptDialog } from "../shell/dialogs";
@@ -84,6 +85,7 @@ export function ViewTabs(props: {
     type: ViewType;
     personal: boolean;
   } | null>(null);
+  const [additions] = useState(() => new Additions());
   const [newOpen, setNewOpen] = useState(false);
   // The open view's tab comes into the bar, which scrolls: a view opened by
   // a link, or one past the bar's end, left the bar with none marked.
@@ -366,12 +368,15 @@ export function ViewTabs(props: {
           submitLabel={t`Create`}
           onSubmit={(name) =>
             inDialog(async () => {
-              const view = await trpc.catalog.createView.mutate({
+              const asked = {
                 tableId: props.tableId,
                 name,
                 viewType: creating.type,
                 personal: creating.personal,
-              });
+              };
+              const view = await additions.add(asked, (id) =>
+                trpc.catalog.createView.mutate({ id, ...asked }),
+              );
               props.onCreated(view);
             })
           }

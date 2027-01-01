@@ -126,10 +126,18 @@ function openHeaders(hook: WebhookRow, key: KeyRing): Record<string, string> {
   );
 }
 
+/**
+ * Makes a webhook, and answers its secret, told this once. Sent again under
+ * the id its page gave it, its answer lost, it is the same one, saved as it
+ * was last sent and signed with a new secret, the first having been told to
+ * nobody (ADR 0311). Whether it is on stays as it was switched since.
+ */
 export async function createWebhook(
   db: Database,
   key: KeyRing,
   input: {
+    /** The one its page gave it; without it, one is made for it. */
+    id?: string | undefined;
     tableId: string;
     createdBy: string;
     kind: "http" | "smtp";
@@ -147,34 +155,44 @@ export async function createWebhook(
   }
   const secret = newSigningSecret();
   const sealed = encryptSecret(secret, key, "webhook");
-  const inserted = await withAudit(
+  const { tableId, createdBy } = input;
+  const saved = {
+    kind: input.kind,
+    target: input.target,
+    secretCiphertext: sealed.ciphertext,
+    secretNonce: sealed.nonce,
+    events: input.events,
+    name: input.name ?? "",
+    filter: input.filter ?? null,
+    watchColumns: input.watchColumns?.length ? input.watchColumns : null,
+    includeValues: input.includeValues ?? false,
+    ...sealHeaders(input.headers, key),
+  };
+  const made = await withAudit(
     db,
-    { userId: input.createdBy, tableId: input.tableId, source: "web" },
+    { userId: createdBy, tableId, source: "web" },
     (tx) =>
       tx
         .insertInto("webhooks")
         .values({
-          tableId: input.tableId,
-          kind: input.kind,
-          target: input.target,
-          secretCiphertext: sealed.ciphertext,
-          secretNonce: sealed.nonce,
-          events: input.events,
-          name: input.name ?? "",
-          createdBy: input.createdBy,
-          filter: input.filter ?? null,
-          watchColumns: input.watchColumns?.length ? input.watchColumns : null,
-          includeValues: input.includeValues ?? false,
-          ...sealHeaders(input.headers, key),
+          ...(input.id ? { id: input.id } : {}),
+          tableId,
+          createdBy,
+          ...saved,
         })
+        .onConflict((conflict) =>
+          conflict
+            .column("id")
+            .doUpdateSet(saved)
+            .where("webhooks.tableId", "=", tableId)
+            .where("webhooks.createdBy", "=", createdBy),
+        )
         .returning("id")
         .executeTakeFirst(),
   );
-  const id = inserted?.id;
-  if (!id) {
-    throw new AppError("unknown_webhook");
-  }
-  return { id, secret };
+  // Someone else's says no more of itself than any id that cannot be used.
+  if (!made) throw new AppError("invalid_webhook");
+  return { id: made.id, secret };
 }
 
 /**

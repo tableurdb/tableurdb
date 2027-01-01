@@ -1045,9 +1045,10 @@ A filter too long for an address goes in a body: `POST …/records/query` and
 may send them.
 
 A creation whose answer never came back is sent again without fear when it
-was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
-under the same key, within seven days, adds nothing and answers the rows of the
-first and its `change`, with `Idempotency-Replayed: true`. The other writes need no key: sent
+was named: `Idempotency-Key: <a UUID>` on `POST …/records`, and on
+`POST …/records/{recordId}/comments`. The same request under the same key, within
+seven days, adds nothing and answers the rows of the first and its `change`, or its
+comment, with `Idempotency-Replayed: true`. The other writes need no key: sent
 again, a change writes the same values, records saved by a key field find
 their rows, and a deletion is refused.
 

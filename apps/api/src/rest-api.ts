@@ -416,7 +416,16 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           "invalid_record_id",
         );
         readQuery(noQuery, request.query);
-        return addRecordComment(shared, actor, tableId, recordId, request.body);
+        const { replayed, ...made } = await addRecordComment(
+          shared,
+          actor,
+          tableId,
+          recordId,
+          request.body,
+          readCreationKey(request.headers["idempotency-key"]),
+        );
+        if (replayed) void reply.header("Idempotency-Replayed", "true");
+        return made;
       }),
   );
 

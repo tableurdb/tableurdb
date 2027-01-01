@@ -43,12 +43,14 @@ show on it again.
   that someone's arrangement covers, because their page did not know of it, goes to the first free
   place.
 - **A caller that does not say what it was opened on is not refused,** as for a row's write.
-- **The page names what it makes.** An automation and a widget take an `id` as their editor opens,
-  a comment as it is sent. Sent again because its answer was lost, it is the one already there, by
-  the same author and in the same place: the automation is saved as it now is, its webhook at a new
-  address since the first was shown to nobody; the widget is drawn as it was last sent, and stays
-  where it was put; the comment is given back, and nobody is told of it twice. An id
-  that is someone else's is refused like any that cannot be used.
+- **The page names what it makes.** An automation, a widget and a webhook take an `id` as their
+  editor opens, a comment, a view and a base as they are sent. Sent again because its answer was
+  lost, it is the one already there, by the same author and in the same place: the automation is
+  saved as it now is, its webhook at a new address since the first was shown to nobody; a webhook
+  of the table is saved as it was last sent, and signed with a new secret for the same reason; the
+  widget is drawn as it was last sent, and stays where it was put; the comment, the view and the
+  base are given back, and nobody is told of a comment twice. An id that is someone else's is
+  refused like any that cannot be used.
 
 ## Consequences
 

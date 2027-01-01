@@ -76,6 +76,7 @@ import {
 } from "../data/workbook-import.js";
 import { assertInWorkspace } from "../data/workspaces.js";
 import { readSettings } from "../settings.js";
+import { overOthers } from "../data/over-others.js";
 import { trashBase } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
 import type { Context } from "./context.js";
@@ -95,6 +96,84 @@ import { logFault } from "../http.js";
 
 function baseIndex(rows: CatalogRows): Map<string, string> {
   return new Map(rows.tables.map((table) => [table.id, table.baseId]));
+}
+
+/**
+ * Makes a base, or finds the one its page made under the same id, its answer
+ * lost (ADR 0311): `first` says which. One its asker did not make says no
+ * more of itself than any that is not theirs.
+ */
+async function baseOnce(
+  db: Context["db"],
+  userId: string,
+  input: z.infer<typeof createBaseInputSchema>,
+): Promise<{ id: string; first: boolean }> {
+  const { id } = input;
+  return overOthers(async () => {
+    const made =
+      id &&
+      (await db
+        .selectFrom("bases")
+        .select((eb) =>
+          eb
+            .exists(
+              eb
+                .selectFrom("attributions")
+                .select("id")
+                .where("scope", "=", "base")
+                .where("scopeId", "=", id)
+                .where("role", "=", "owner")
+                .where("userId", "=", userId)
+                .where("givenBy", "=", userId),
+            )
+            .as("theirs"),
+        )
+        .select("deletedAt")
+        .where("id", "=", id)
+        .executeTakeFirst());
+    if (!made) {
+      return { ...(await insertBase(db, userId, input)), first: true };
+    }
+    if (!made.theirs || made.deletedAt) throw new AppError("unknown_base");
+    return { id, first: false };
+  });
+}
+
+/** What a new base starts with. One that fails to get it is taken away. */
+async function fillBase(
+  ctx: Context,
+  userId: string,
+  baseId: string,
+  {
+    sourceId,
+    template,
+  }: {
+    sourceId: string | undefined;
+    template: ReturnType<typeof findTemplate> | null;
+  },
+): Promise<void> {
+  const remove = (onFileError: (error: unknown) => void) =>
+    removeBase(ctx.db, ctx.files, userId, baseId, onFileError);
+  if (sourceId) {
+    const { attachHome } = await import("../sources/host-table.js");
+    try {
+      await attachHome(ctx.db, userId, baseId, sourceId);
+    } catch (error) {
+      await remove(() => undefined).catch(() => undefined);
+      throw error;
+    }
+  }
+  if (!template) return;
+  try {
+    const names = await requestNames(ctx);
+    await applyTemplate(ctx.db, userId, baseId, template, names);
+  } catch (error) {
+    // A half-built base is worse than none: remove it, then report.
+    await remove((cleanup) => {
+      logFault(ctx.req, cleanup, "template cleanup failed");
+    });
+    throw error;
+  }
 }
 
 async function visibleCatalog(ctx: Context, bindings: readonly Binding[]) {
@@ -539,47 +618,18 @@ export const catalogBaseProcedures = {
         if (input.sourceId && input.template) {
           throw new AppError("source_home_template");
         }
-        const created = await insertBase(ctx.db, user.id, input);
-        if (input.sourceId) {
-          const { attachHome } = await import("../sources/host-table.js");
-          try {
-            await attachHome(ctx.db, user.id, created.id, input.sourceId);
-          } catch (error) {
-            await removeBase(
-              ctx.db,
-              ctx.files,
-              user.id,
-              created.id,
-              () => undefined,
-            ).catch(() => undefined);
-            throw error;
-          }
-        }
-        if (!template) {
-          return created;
-        }
+        const { id, first } = await baseOnce(ctx.db, user.id, input);
+        if (!first || (!template && !input.sourceId)) return { id };
         try {
-          await applyTemplate(
-            ctx.db,
-            user.id,
-            created.id,
+          await fillBase(ctx, user.id, id, {
+            sourceId: input.sourceId,
             template,
-            await requestNames(ctx),
-          );
-        } catch (error) {
-          // A half-built base is worse than none: remove it, then report.
-          await removeBase(
-            ctx.db,
-            ctx.files,
-            user.id,
-            created.id,
-            (cleanup) => {
-              logFault(ctx.req, cleanup, "template cleanup failed");
-            },
-          );
-          throw error;
+          });
+        } finally {
+          // Whoever asked again may have opened it before it held its tables.
+          await publishCatalog(ctx.bus, id, logPublish(ctx));
         }
-        return created;
+        return { id };
       }),
     ),
   updateBase: asking({ asks: ["base.manage"] })
