@@ -80,7 +80,7 @@ export type RowsAt = {
 };
 
 /** What was chosen, by its rows and its fields rather than by its places. */
-type Chosen = {
+export type Chosen = {
   rows: RowsAt;
   /** Whether some of these rows are not read: only their places tell them. */
   unread: boolean;
@@ -258,7 +258,7 @@ export class GridSelection {
   }
 
   /** What is chosen now, by its rows and its fields. */
-  private held(): Chosen | null {
+  held(): Chosen | null {
     const { range, sheet } = this;
     const { active, anchor } = this.state;
     if (!range || !active || !sheet) return null;
@@ -287,6 +287,19 @@ export class GridSelection {
   /** Whether these rows still are at their places. */
   stillAt(rows: RowsAt): boolean {
     return this.sheet === null || standStill(rows, this.sheet);
+  }
+
+  /**
+   * Whether all of this is chosen still, in its order, wherever it now
+   * stands: what was asked of it is not done to what is left of it.
+   */
+  stillHeld({ rows, columns }: Chosen): boolean {
+    const now = this.held();
+    return (
+      now !== null &&
+      this.stillAt({ ...rows, from: now.rows.from }) &&
+      columns.every((name, place) => name === now.columns[place])
+    );
   }
 
   /**

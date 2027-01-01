@@ -40,7 +40,7 @@ import {
 import { isReplaceable } from "./grid-replace";
 import { isSharedLink, type LinkRefusal } from "./grid-links";
 import type { NewOptionsAnswer } from "./new-options-dialog";
-import type { Cell, GridSelection, Range } from "./selection";
+import type { Cell, Chosen, GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
 
@@ -304,6 +304,19 @@ export function useRangeEdits(input: {
       isEditableColumn(column) || isSharedLink(column);
     if (!range || !columnsOf(range).some(fillable)) return 0;
     return Math.min(Math.max(rowCount - 1 - range.r2, 0), MAX_SERIES_ROWS);
+  }
+
+  /**
+   * Carries on the series of what was selected as it was asked: rows that
+   * came among them since, or went, would make it another.
+   */
+  async function continueSeries(asked: Chosen, count: number) {
+    const range = selection.getRange();
+    if (!range || !selection.stillHeld(asked) || count > seriesRoom()) {
+      toast.error(t`The rows changed meanwhile. Nothing was filled.`);
+      return;
+    }
+    await applyFill(range.r2 + count);
   }
 
   /** What a copy writes, the stored cells kept for a paste in this tab. */
@@ -609,6 +622,7 @@ export function useRangeEdits(input: {
     clearRange,
     fillDown,
     applyFill,
+    continueSeries,
     seriesRoom,
     copyRange,
     dropFiles,

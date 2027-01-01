@@ -21851,6 +21851,10 @@ msgstr "le statut de la ligne"
 msgid "The rows already added from it stay as they are."
 msgstr "Les lignes déjà ajoutées à partir de ce modèle restent telles quelles."
 
+#: components/grid/use-range-edits.ts
+msgid "The rows changed meanwhile. Nothing was filled."
+msgstr "Les lignes ont changé entre-temps. Rien n’a été rempli."
+
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
 msgstr "Les lignes n’ont pas pu être lues : {reason}"

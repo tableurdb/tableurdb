@@ -456,6 +456,76 @@ test("a range goes with its rows, and never takes one that comes among them", as
   await other.close();
 });
 
+// Its dialog is open while others work.
+test("a series goes on from the rows it was asked of, or not at all", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const from: Record<string, string> = { Ash: "10", Birch: "20", Cedar: "30" };
+  const { tableId, idOf } = await openRows(
+    page,
+    "Series Goer",
+    NAMES,
+    [{ name: "qty", label: "Qty", fieldType: "number" }],
+    (name) => ({ qty: name in from ? Number(from[name]) : null }),
+  );
+  const other = await elsewhere(page, browser, baseURL);
+  const names = cells(page, "name");
+  const refused = page.getByText("The rows changed meanwhile.");
+  const add = (name: string, place: Record<string, string>) =>
+    send(other, "rows.insert", { tableId, values: { name, qty: 7 }, place });
+  /** Asks for two rows more under three, as someone else does something. */
+  const goOn = async (first: number, meanwhile: () => Promise<unknown>) => {
+    // What was said of the one before has gone.
+    await expect(refused).toHaveCount(0);
+    await cells(page, "qty").nth(first).click();
+    await cells(page, "qty")
+      .nth(first + 2)
+      .click({ modifiers: ["Shift"] });
+    await cells(page, "qty").nth(first).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Continue the series…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Continue the series" });
+    await dialog.getByLabel("Rows to fill below").fill("2");
+    await meanwhile();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+  };
+
+  // All three go down together: they are those it goes on from.
+  await goOn(0, async () => {
+    await add("First", { before: idOf("Ash") });
+    await expect(names).toHaveCount(7);
+  });
+  await expect
+    .poll(() => held(page, tableId, "qty"))
+    .toEqual({ ...from, First: "7", Dogwood: "40", Elm: "50", Fir: null });
+
+  // One comes among them, then the one the keyboard is on goes, then one of
+  // the two it was to fill.
+  await goOn(1, async () => {
+    await add("Second", { after: idOf("Ash") });
+    await expect(names).toHaveCount(8);
+  });
+  await expect(refused).toBeVisible();
+  const goes = (name: string) =>
+    send(other, "rows.deleteMany", { tableId, rowIds: [idOf(name)] });
+  await goOn(3, async () => {
+    await goes("Dogwood");
+    await expect(names).toHaveCount(7);
+  });
+  await expect(refused).toBeVisible();
+  await goOn(2, async () => {
+    await goes("Fir");
+    await expect(names).toHaveCount(6);
+  });
+  await expect(refused).toBeVisible();
+  await expect.poll(() => allSent(page)).toBe(true);
+  const left = { ...from, First: "7", Second: "7", Elm: "50" };
+  expect(await held(page, tableId, "qty")).toEqual(left);
+  await other.close();
+});
+
 // The rows not read yet are known by their places alone.
 test("every cell of a long table is let go of once a row comes among them", async ({
   page,

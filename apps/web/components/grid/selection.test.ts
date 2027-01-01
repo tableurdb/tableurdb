@@ -487,6 +487,42 @@ describe("what is chosen, as the rows and the fields change", () => {
     expect(selection.stillAt(asked)).toBe(false);
   });
 
+  it("says whether all that was chosen still is, in its order", () => {
+    const whole = (...shown: Parameters<typeof sheet>) => {
+      const selection = ranged();
+      const asked = selection.held();
+      selection.follow(sheet(...shown));
+      return asked !== null && selection.stillHeld(asked);
+    };
+    expect(whole(ROWS)).toBe(true);
+    // Elsewhere, and side by side.
+    expect(whole(["r9", "r8", "r1", "r2", "r3"], ["c", "a", "b"])).toBe(true);
+    for (const ids of [
+      ["r0", "r1", "r9", "r2", "r3"],
+      ["r0", "r1", "r3", "r4"],
+      ["r0", "r1", "r2", "r4"],
+      ["r3", "r2", "r1"],
+    ]) {
+      expect(whole(ids), ids.join()).toBe(false);
+    }
+    for (const columns of [
+      ["a", "c", "b"],
+      ["b", "a", "c"],
+      ["b", "c"],
+    ]) {
+      expect(whole(ROWS, columns), columns.join()).toBe(false);
+    }
+    // Those not read are the same while there are as many.
+    const unread = over(["r0", undefined, undefined]);
+    unread.update({ anchor: { r: 0, c: 0 }, active: { r: 2, c: 0 } });
+    const asked = unread.held();
+    if (!asked) throw new Error("nothing is chosen");
+    unread.follow(sheet(["r0", "r1", undefined]));
+    expect(unread.stillHeld(asked)).toBe(true);
+    unread.follow(sheet(["r9", "r0", "r1", undefined]));
+    expect(unread.stillHeld(asked)).toBe(false);
+  });
+
   it("knows a choice of the person's from a row that moved", () => {
     const selection = over(ROWS);
     selection.update({ active: { r: 3, c: 1 } });

@@ -81,7 +81,13 @@ import { isAgain, rowKeys } from "./row-keys";
 import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
-import { cellId, GridSelection, useEditedRowId, type Cell } from "./selection";
+import {
+  cellId,
+  GridSelection,
+  useEditedRowId,
+  type Cell,
+  type Chosen,
+} from "./selection";
 import { SelectionLost } from "./selection-lost";
 import { SelectionSummaryBar } from "./selection-summary";
 import { useAddedRow } from "./use-added-row";
@@ -585,6 +591,7 @@ export function GridView(props: GridProps) {
     clearRange,
     fillDown,
     applyFill,
+    continueSeries,
     seriesRoom,
     copyRange,
     dropFiles,
@@ -608,7 +615,10 @@ export function GridView(props: GridProps) {
   // A button is being pressed on the ticked rows, in its dialog.
   const [pressing, setPressing] = useState(false);
   const buttons = pressableButtons(columns, table.role);
-  const [seriesRoomAsked, setSeriesRoomAsked] = useState<number | null>(null);
+  // The selection whose series goes on, as it was asked, and how far it can.
+  const [series, setSeries] = useState<{ of: Chosen; room: number } | null>(
+    null,
+  );
   // The cells selected as the replacement was asked for, while it is open.
   const [replacing, setReplacing] = useState<{
     selected: ReturnType<typeof selectedCells>;
@@ -1129,7 +1139,14 @@ export function GridView(props: GridProps) {
             }
             onMove={moveRow}
             seriesRoom={seriesRoom}
-            onContinueSeries={props.canEdit ? setSeriesRoomAsked : undefined}
+            onContinueSeries={
+              props.canEdit
+                ? (room) => {
+                    const of = selection.held();
+                    if (of) setSeries({ of, room });
+                  }
+                : undefined
+            }
             onCopy={(how) => void copyRange(how)}
             onReplace={openReplace}
             count={tickedUnder()?.length ?? selectedCount()}
@@ -1163,19 +1180,16 @@ export function GridView(props: GridProps) {
           onClose={widthClosed}
         />
       ) : null}
-      {seriesRoomAsked !== null ? (
+      {series ? (
         <NumberPrompt
           title={t`Continue the series`}
           label={t`Rows to fill below`}
           initial={1}
           min={1}
-          max={seriesRoomAsked}
-          onSubmit={(count) => {
-            const range = selection.getRange();
-            if (range) void applyFill(range.r2 + count);
-          }}
+          max={series.room}
+          onSubmit={(count) => void continueSeries(series.of, count)}
           onClose={() => {
-            setSeriesRoomAsked(null);
+            setSeries(null);
             backToGrid();
           }}
         />

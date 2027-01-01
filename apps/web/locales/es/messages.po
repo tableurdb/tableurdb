@@ -21851,6 +21851,10 @@ msgstr "el estado de la fila"
 msgid "The rows already added from it stay as they are."
 msgstr "Las filas ya añadidas a partir de ella quedan como están."
 
+#: components/grid/use-range-edits.ts
+msgid "The rows changed meanwhile. Nothing was filled."
+msgstr "Las filas han cambiado mientras tanto. No se ha rellenado nada."
+
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
 msgstr "No se han podido leer las filas: {reason}"
