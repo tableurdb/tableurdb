@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canDateBy,
+  daysKept,
   endField,
   MONTH_PAGE_WEEKS,
   rowsAcross,
@@ -51,6 +52,19 @@ describe("startField and endField", () => {
 
 describe("rowsAcross", () => {
   const period = { from: "2026-11-01", to: "2026-11-30" };
+
+  it("asks for no day before the year 1 nor after the year 9999", () => {
+    expect(daysKept({ from: "0000-12-31", to: "0001-02-04" })).toEqual({
+      from: "0001-01-01",
+      to: "0001-02-04",
+    });
+    const last = { from: "9999-11-29", to: "10000-01-09" };
+    expect(daysKept(last)).toEqual({ from: "9999-11-29", to: "9999-12-31" });
+    expect(JSON.stringify(rowsAcross("starts", "ends", last))).not.toContain(
+      "10000",
+    );
+    expect(daysKept(period)).toEqual(period);
+  });
 
   it("keeps the rows that start within the days, without an end", () => {
     expect(rowsAcross("starts", undefined, period)).toEqual({

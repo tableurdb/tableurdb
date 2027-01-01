@@ -1,4 +1,4 @@
-import { ceilingOf, ownValue } from "@tableurdb/core";
+import { ceilingOf, daysKept, ownValue } from "@tableurdb/core";
 import { cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
@@ -209,7 +209,7 @@ export function PublicCalendar({
       ...link,
       offset: 0,
       limit: ceilingOf("display.calendar_rows"),
-      days: period.drawn,
+      days: daysKept(period.drawn),
     }),
     placeholderData: keepPreviousData,
   });
