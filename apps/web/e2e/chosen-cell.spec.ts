@@ -637,3 +637,143 @@ test("the line of a field dragged is on the side where it falls", async ({
   await carry("Mail", "after", "Name");
   await expect.poll(order).toEqual(["Name", "Mail", "Status", "Site", "Notes"]);
 });
+
+test("a box is ticked by a click on it, and chosen by a click beside", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(
+    page,
+    "Box Ticker",
+    NAMES.slice(0, 4),
+    [
+      { name: "paid", label: "Paid", fieldType: "boolean" },
+      {
+        name: "live",
+        label: "Live",
+        fieldType: "boolean",
+        config: { appearance: "switch" },
+      },
+    ],
+    (name) =>
+      name === "Ash"
+        ? { paid: true, live: true }
+        : name === "Birch"
+          ? { live: false }
+          : {},
+  );
+  const paid = cells(page, "paid");
+  const box = (row: number) => paid.nth(row).getByRole("checkbox");
+  const grid = page.getByRole("grid");
+
+  // An empty box shows where it is pointed at; a click changes it, once.
+  await expect(box(1)).toBeHidden();
+  await paid.nth(1).hover({ position: { x: 90, y: 16 } });
+  await expect(box(1)).toBeVisible();
+  const size = await box(1).boundingBox();
+  expect(size?.width).toBeGreaterThanOrEqual(24);
+  expect(size?.height).toBeGreaterThanOrEqual(24);
+  const ticked = answered(page, "rows.updateMany");
+  await box(1).click();
+  await ticked;
+  await expect(box(1)).toBeChecked();
+  await expect(grid).toBeFocused();
+  await expect(chosen(page)).toHaveAccessibleName(/^Paid/);
+  await box(0).click();
+  await expect(box(0)).not.toBeChecked();
+  await expect
+    .poll(() => held(page, tableId, "paid"))
+    .toEqual({ Ash: false, Birch: true, Cedar: null, Dogwood: null });
+
+  // Two quick clicks tick it and take it back: a double one does no more.
+  const twice = answered(page, "rows.updateMany");
+  await box(0).dblclick({ position: { x: 2, y: 3 } });
+  await twice;
+  await expect(box(0)).not.toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box(0)).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box(0)).not.toBeChecked();
+
+  // One step to undo for each click.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box(0)).toBeChecked();
+  await expect(box(1)).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box(1)).toBeHidden();
+
+  // A switch is turned by a click too. Off, it is drawn as before; one
+  // never set shows where it is pointed at.
+  const live = (row: number) =>
+    cells(page, "live").nth(row).getByRole("checkbox");
+  await page.mouse.move(5, 5);
+  await expect(live(0)).toBeChecked();
+  await expect(live(1)).toBeVisible();
+  await expect(live(1)).not.toBeChecked();
+  await expect(live(2)).toBeHidden();
+  await live(1).click();
+  await expect(live(1)).toBeChecked();
+
+  // Beside the box, the cell is chosen, and its box shows; the keyboard
+  // ticks it as before.
+  await paid.nth(2).click({ position: { x: 90, y: 16 } });
+  await expect(chosen(page)).toHaveCount(1);
+  await page.mouse.move(5, 5);
+  await expect(box(2)).toBeVisible();
+  await expect(box(2)).not.toBeChecked();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(box(2)).toBeChecked();
+
+  // A finger's first press shows the box, and ticks nothing; the next does.
+  const tablet = await browser.newContext({
+    baseURL: baseURL ?? "",
+    ignoreHTTPSErrors: true,
+    hasTouch: true,
+    storageState: await page.context().storageState(),
+  });
+  const touched = await tablet.newPage();
+  await touched.goto(page.url());
+  const cell = cells(touched, "paid").nth(3);
+  const at = await cell.boundingBox();
+  if (!at) throw new Error("no cell to press");
+  const press = () => touched.touchscreen.tap(at.x + 16, at.y + 16);
+  await press();
+  await expect(chosen(touched)).toHaveCount(1);
+  await expect(cell.getByRole("checkbox")).not.toBeChecked();
+  // Two presses, and not a double one.
+  await touched.waitForTimeout(600);
+  await press();
+  await expect(cell.getByRole("checkbox")).toBeChecked();
+  await expect(box(3)).toBeChecked();
+  await tablet.close();
+  await box(3).click();
+  await expect(box(3)).not.toBeChecked();
+
+  // On a row whose state locks it, nothing is there to press: a click on
+  // what is ticked chooses the cell, as it does for who only reads.
+  for (const status of ["submitted", "locked"])
+    await send(page, "rows.setStatus", {
+      tableId,
+      rowId: idOf("Cedar"),
+      status,
+    });
+  await expect(box(2)).toHaveCount(0);
+  await paid.nth(2).getByRole("img", { name: "checked" }).click();
+  await expect(chosen(page)).toHaveAccessibleName(/^Paid: /);
+  await cells(page, "live").nth(2).hover();
+  await expect(live(2)).toHaveCount(0);
+  expect((await held(page, tableId, "paid")).Cedar).toBe(true);
+
+  // A save refused gives the box back as it was.
+  await page.route(
+    (url) => url.pathname.includes("rows.updateMany"),
+    (route) => route.abort(),
+  );
+  await paid.nth(3).hover({ position: { x: 90, y: 16 } });
+  await box(3).click();
+  await expect(page.getByText(/could not be reached/i).first()).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(box(3)).not.toBeChecked();
+});

@@ -7,6 +7,8 @@ import { EyeOff } from "lucide-react";
 import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useRef,
 } from "react";
 import { drawnBefore } from "../../lib/caret-place";
 import { useFileDrop } from "../../lib/file-drop";
@@ -16,7 +18,11 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import { ButtonCell, buttonOf } from "../fields/button-cell";
 import { CellEditor } from "../fields/cell-editor";
 import { CellValueView } from "../fields/cell-value";
+import { booleanAppearance } from "../fields/field-appearance";
+import { editingOf } from "../fields/field-editing";
+import { cellLets } from "../table/cell-lets";
 import { type TableContextValue, useTable } from "../table/table-context";
+import { byPointer } from "./cell-links";
 import { isEditableColumn } from "./grid-clipboard";
 import { isEditableLink } from "./grid-links";
 import {
@@ -108,6 +114,14 @@ export function GridCell(props: {
   const { over, dropProps } = useFileDrop(
     onFiles && ((files) => onFiles(cell, files)),
   );
+  const appearance = booleanAppearance(column);
+  const boxed =
+    row !== undefined &&
+    props.canEdit &&
+    error === null &&
+    editingOf(column.fieldType).by === "checkbox" &&
+    appearance !== "yes_no" &&
+    cellLets(row, column, table.states);
   const { t } = useLingui();
   return (
     <div // NOSONAR: the grid holds the focus and names the active cell (aria-activedescendant)
@@ -162,6 +176,7 @@ export function GridCell(props: {
         // The line keeps its height: the text stays in the middle of its row.
         painted?.size === "small" && "text-xs/5",
         painted?.size === "large" && "text-base/5",
+        boxed && "group/cell",
       )}
       style={{
         width: props.width,
@@ -189,6 +204,7 @@ export function GridCell(props: {
             // A button is taller than a line of text: it takes the cell's own
             // margin rather than be cut at the bottom of a short row.
             column.fieldType === "button" && "-my-1",
+            boxed && "-my-0.5 -ml-1",
             // A click on a link opens it from the cell already chosen.
             !active && "[&_a]:cursor-default",
           )}
@@ -205,6 +221,26 @@ export function GridCell(props: {
             <HiddenHere />
           ) : column.fieldType === "button" ? (
             <ButtonCell column={column} row={row} />
+          ) : boxed ? (
+            <TickBox
+              name={column.label}
+              ticked={value === true}
+              // A switch turned off is drawn; a box not ticked is a blank.
+              shown={
+                active ||
+                value === true ||
+                (value === false && appearance === "switch")
+              }
+              onTick={() => props.onEdit(cell)}
+            >
+              <CellValueView
+                value={value ?? false}
+                column={column}
+                locale={table.locale}
+                people={table.people}
+                unticked
+              />
+            </TickBox>
           ) : (
             <CellValueView
               value={value}
@@ -287,6 +323,48 @@ export function GridCell(props: {
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The box of a cell, ticked by a click on it: 24 pixels around what its
+ * checkbox draws. An empty one shows where it is pointed at, or chosen. The
+ * keyboard ticks it from the cell.
+ */
+function TickBox(props: {
+  name: string;
+  ticked: boolean;
+  shown: boolean;
+  onTick: () => void;
+  children: ReactNode;
+}) {
+  // A finger's press that shows the box is not a press on it.
+  const pressed = useRef(false);
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={props.ticked}
+      aria-label={props.name}
+      tabIndex={-1}
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center rounded-sm px-1 hover:bg-muted",
+        !props.shown && "invisible group-hover/cell:visible",
+      )}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
+      onClick={(event) => {
+        const onBox = pressed.current || !byPointer(event.nativeEvent);
+        pressed.current = false;
+        // With Shift, the press took a range to this cell.
+        if (onBox && !event.shiftKey) props.onTick();
+      }}
+      // Each of the two clicks ticked it already.
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      {props.children}
+    </button>
   );
 }
 

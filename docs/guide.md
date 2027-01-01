@@ -18,7 +18,8 @@ is at fault, by its number in the view.
 
 A click chooses a cell, which stays on its row and its field while others add,
 delete or move some. An address, an e-mail or a phone number opens from the cell
-already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held.
+already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held. A
+checkbox is ticked by a click on its box, and a double click edits any other cell.
 
 Lines copied and pasted on more cells than they fill are repeated, as long as
 they fit them whole; otherwise they are pasted once, which the page says. Lines
