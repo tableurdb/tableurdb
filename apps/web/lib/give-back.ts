@@ -1,3 +1,4 @@
+import { cutBetween } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -5,6 +6,9 @@ import { toast } from "sonner";
 import { useCopy } from "./clipboard";
 import { useTRPC } from "./trpc";
 import { unsentWords } from "./unsent-words";
+
+/** The most characters of a text given back that its notice shows. */
+const MOST_SHOWN = 200;
 
 /**
  * Gives back what someone was typing where it can no longer go, to copy:
@@ -24,9 +28,11 @@ export function useGiveBack(): (text: string) => void {
         unsentWords.keepText(text);
         return;
       }
+      // Its beginning says which text it is: the copy is whole.
+      const shown = cutBetween(text, MOST_SHOWN);
       toast.warning(t`What you were typing was not saved.`, {
         duration: Number.POSITIVE_INFINITY,
-        description: t`What you typed: ${text}`,
+        description: t`What you typed: ${{ text: shown }}`,
         action: { label: t`Copy`, onClick: () => copy(text) },
       });
     },

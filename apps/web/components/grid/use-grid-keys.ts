@@ -34,7 +34,7 @@ export function useGridKeys(input: {
   openReplace: (() => void) | undefined;
 }): {
   /** Says whether the cell answered: a field only read has nothing to say. */
-  startEdit: (cell: Cell, text?: string) => boolean;
+  startEdit: (cell: Cell, text?: string, clickedAfter?: string) => boolean;
   endEdit: (done: Cell, direction: EditDirection) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 } {
@@ -55,7 +55,11 @@ export function useGridKeys(input: {
     scrollTo(next);
   }
 
-  function startEdit(cell: Cell, text?: string): boolean {
+  function startEdit(
+    cell: Cell,
+    text?: string,
+    clickedAfter?: string,
+  ): boolean {
     const column = columns[cell.c];
     const row = rowAt(cell.r);
     if (
@@ -86,6 +90,7 @@ export function useGridKeys(input: {
         column: column.name,
         cell,
         text,
+        clickedAfter,
       },
     });
     return true;

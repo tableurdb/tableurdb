@@ -56,8 +56,10 @@ import {
   useRefusedText,
 } from "../../lib/cell-reading";
 import { Additions } from "../../lib/additions";
+import { caretAfter } from "../../lib/caret-place";
 import { composing } from "../../lib/composing";
 import { attachmentList, isLinkArray } from "../../lib/format";
+import { useGiveBack } from "../../lib/give-back";
 import { useLocale } from "../../lib/i18n";
 import { useFileDrop } from "../../lib/file-drop";
 import { useFilesTaken } from "../../lib/file-kinds";
@@ -105,7 +107,9 @@ type EditorProps = {
   column: CatalogColumn;
   row: RowItem;
   /** Text typed to start editing; replaces the current value. */
-  initialText?: string;
+  initialText?: string | undefined;
+  /** What the value drew before the point clicked to edit it (`drawnBefore`). */
+  clickedAfter?: string | undefined;
   /**
    * Told how to read what was typed in the editor, should it go away with
    * its row: nothing when it holds what it opened on.
@@ -219,10 +223,12 @@ function InlineEditor({
   row,
   typing,
   initialText,
+  clickedAfter,
   onDraft,
   onDone,
 }: EditorProps & { typing: Typing }) {
   const { t } = useLingui();
+  const giveBack = useGiveBack();
   const { locale } = useLocale();
   const refusedText = useRefusedText();
   const { updateCells } = useTable();
@@ -267,19 +273,24 @@ function InlineEditor({
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.focus();
-    if (initialText === undefined && "select" in element) {
-      element.select();
-    } else if (
-      initialText !== undefined &&
-      element instanceof HTMLTextAreaElement
-    ) {
-      // Typing opened the editor with its first key: the next ones go
-      // after it. A text area puts the caret first otherwise.
-      const end = element.value.length;
-      element.setSelectionRange(end, end);
+    // A value of one line is typed over, or kept: all of it is chosen. A long
+    // text is corrected: the caret goes where it was clicked, or to its end,
+    // as it does after the key that opened the editor.
+    if (!multiline) {
+      element.focus();
+      if (initialText === undefined) element.select();
+      return;
     }
-  }, [initialText]);
+    const clicked = initialText === undefined ? clickedAfter : undefined;
+    const caret =
+      clicked === undefined
+        ? element.value.length
+        : caretAfter(element.value, clicked);
+    // Before the focus, which brings the caret into view; what was clicked is
+    // in view already, and stays where it is.
+    element.setSelectionRange(caret, caret);
+    element.focus({ preventScroll: clicked !== undefined });
+  }, [initialText, clickedAfter, multiline]);
 
   async function commit(move?: Move) {
     if (committed.current) return;
@@ -323,6 +334,8 @@ function InlineEditor({
         return;
       }
       committed.current = true;
+      // Minutes of writing may end on a key meant for something else.
+      if (multiline && text !== held) giveBack(text);
       onDone();
     });
   }
@@ -350,9 +363,11 @@ function InlineEditor({
         <textarea
           ref={ref}
           {...shared}
+          // A browser that does not size a field to its text shows these.
+          rows={8}
           className={cn(
             INLINE_EDITOR_CLASS,
-            "bottom-auto h-40 py-1.5",
+            "bottom-auto block field-sizing-content max-h-80 min-h-20 py-1.5",
             typing.code && "font-mono text-xs",
           )}
           spellCheck={typing.code ? false : undefined}

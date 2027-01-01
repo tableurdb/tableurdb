@@ -33,7 +33,15 @@ export function holdsCell(range: Range | null, { r, c }: Cell): boolean {
  * The cell being edited: its row and field, which stay what they are when
  * rows are added or removed above it, and where they stand now.
  */
-type Editing = { rowId: string; column: string; cell: Cell; text?: string };
+type Editing = {
+  rowId: string;
+  column: string;
+  cell: Cell;
+  /** What was typed to open it. */
+  text?: string | undefined;
+  /** What the cell drew before the point clicked to open it. */
+  clickedAfter?: string | undefined;
+};
 
 type SelectionState = {
   active: Cell | null;

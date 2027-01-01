@@ -53,6 +53,7 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { rowLink } from "../../lib/address-search";
+import { drawnBefore } from "../../lib/caret-place";
 import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
 import { attachmentList } from "../../lib/format";
@@ -125,7 +126,9 @@ function FieldRow({
   const { t } = useLingui();
   const table = useTable();
   const navigate = useNavigate();
-  const [editing, setEditing] = useState(false);
+  // Being edited, and what was drawn before the point clicked for it.
+  const [edit, setEdit] = useState<{ clickedAfter?: string | undefined }>();
+  const editing = edit !== undefined;
   const [preview, setPreview] = useState<number | null>(null);
   const value = row[column.name as keyof RowItem];
   const box = useRef<HTMLDivElement>(null);
@@ -178,6 +181,7 @@ function FieldRow({
   // An editor in the value's own place: the value shows no more under it, or
   // its other lines stood out below.
   const covered = editing && !opensPanel(column.fieldType);
+  const growing = editing && takesLines(column.fieldType);
   const toggle = () =>
     void table.updateCells([
       { rowId: row.id, values: { [column.name]: !value } },
@@ -240,16 +244,19 @@ function FieldRow({
           // The pencil stands beside the value, not over its end.
           editable && !editing && !ticks && "pr-9",
           !editing && formatClass(table.formatOf?.(row, column.name)),
-          covered && "h-9",
-          takesLines(column.fieldType) && editing && "h-40",
+          covered && !growing && "h-9",
+          // A long text's editor takes the place of its words, which do not
+          // move, and pushes what is under it as it grows (`--lines-room`).
+          growing &&
+            "border-0 p-0 [&>textarea]:relative [&>textarea]:max-h-(--lines-room) [&>textarea]:py-[3px] [&>textarea]:pr-[35px] [&>textarea]:pl-[7px]",
         )}
-        onClick={() => {
+        onClick={(event) => {
           if (!editable || editing) return;
           if (ticks) {
             toggle();
             return;
           }
-          setEditing(true);
+          setEdit({ clickedAfter: drawnBefore(event.currentTarget, event) });
         }}
       >
         {editable && !editing ? (
@@ -275,7 +282,7 @@ function FieldRow({
                 className="absolute top-1 right-1 z-lifted inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-muted [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setEditing(true);
+                  setEdit({});
                 }}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden />
@@ -322,10 +329,11 @@ function FieldRow({
           <CellEditor
             column={column}
             row={row}
+            clickedAfter={edit.clickedAfter}
             onDraft={onDraft}
             onDone={() => {
               draft.current = null;
-              setEditing(false);
+              setEdit(undefined);
             }}
           />
         ) : null}
@@ -590,6 +598,11 @@ export function RecordPanel({
           : wide
             ? "absolute inset-0 z-panel"
             : "w-[26rem] max-w-full shrink-0 border-l border-border",
+        // How high a long text being written may be: most of an enlarged
+        // panel, half the window where other fields are read beside it.
+        wide && !narrow
+          ? "[--lines-room:calc(100dvh-14rem)]"
+          : "[--lines-room:50dvh]",
       )}
       aria-label={t`Row details`}
       onKeyDown={(event) => {
