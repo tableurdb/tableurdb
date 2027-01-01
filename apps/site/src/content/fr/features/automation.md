@@ -31,7 +31,7 @@ de chaque étape. Une exécution qui a échoué reprend à l’étape qui l’a 
 
 Un fichier importé n’en démarre aucune : ses lignes arrivent d’un seul coup.
 
-[Comment lancer une automatisation (en anglais)](/docs/guide/#run-an-automation)
+[Comment lancer une automatisation (en anglais)](/docs/guide/run-an-automation/)
 
 ![Une automatisation : quand le verdict d’un échantillon change, deux personnes sont prévenues.](shot:automation)
 
