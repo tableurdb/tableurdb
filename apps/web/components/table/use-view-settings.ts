@@ -5,10 +5,16 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
-import type { Grant, ViewConfig, ViewItem } from "../../lib/types";
+import type {
+  CatalogColumn,
+  Grant,
+  ViewConfig,
+  ViewItem,
+} from "../../lib/types";
 import { keepsRows } from "./figure-scope";
 import { type AroundSaves, changeOf, SettingsSaves } from "./settings-saves";
 import { canEditView } from "./table-rights";
+import { withLevelsLeft } from "./view-levels";
 import {
   changed,
   filterAside,
@@ -26,8 +32,14 @@ import { sayAndReport } from "../../lib/act";
 const NOTHING: ViewPatch = {};
 
 /** What is stored of a view, under what is changed and not stored yet. */
-const shownConfig = (stored: ViewConfig, local: ViewPatch): ViewConfig =>
-  applyViewConfigPatch(stored, local) as ViewConfig;
+const shownConfig = (
+  stored: ViewConfig,
+  local: ViewPatch,
+  columns: readonly CatalogColumn[] | undefined,
+): ViewConfig => {
+  const config = applyViewConfigPatch(stored, local) as ViewConfig;
+  return columns ? withLevelsLeft(config, columns) : config;
+};
 
 /** The notice that settings of a view wait to be saved: one for them all. */
 const unsavedNotice = (viewId: string): string => `${viewId} unsaved`;
@@ -47,6 +59,8 @@ export function useViewSettings(input: {
   role: Grant | null;
   /** They are kept to some of the table's views. */
   bound: boolean;
+  /** The table's fields, once they are known. */
+  columns: readonly CatalogColumn[] | undefined;
   /**
    * The page was opened on rows this view's own filter was not asked about:
    * it is set aside, for its reader alone. Undefined until that is known; on
@@ -54,7 +68,7 @@ export function useViewSettings(input: {
    */
   whole?: boolean | undefined;
 }) {
-  const { tableId, view, role, bound, whole } = input;
+  const { tableId, view, role, bound, columns, whole } = input;
   const api = useTRPC();
   const queryClient = useQueryClient();
   const errorText = useErrorText();
@@ -78,8 +92,8 @@ export function useViewSettings(input: {
   }
   const local = view ? unstoredOf(held, view.id) : NOTHING;
   const config = useMemo(
-    () => shownConfig(view?.config ?? {}, local),
-    [view?.config, local],
+    () => shownConfig(view?.config ?? {}, local, columns),
+    [view?.config, local, columns],
   );
 
   // A view's saves go one after another, and a setting is shown as kept
@@ -184,7 +198,7 @@ export function useViewSettings(input: {
 
   /** Another view's settings, as its page would show them. */
   const configOf = (other: ViewItem): ViewConfig =>
-    shownConfig(other.config, localOf(other.id));
+    shownConfig(other.config, localOf(other.id), columns);
 
   return { config, local, localOf, configOf, editable, trial, patch };
 }

@@ -5,6 +5,7 @@ import {
   droppedAtMinute,
   endAlongHours,
   HOUR_HEIGHT,
+  hoursShowing,
   instantAt,
   landingMinute,
   landsAt,
@@ -163,6 +164,49 @@ describe("dayHours", () => {
         dayRoom(7, false),
       ).whole,
     ).toEqual([dated]);
+  });
+
+  it("counts a day by the clock the two Sundays it changes", () => {
+    const kept = { withTime: true, zone: "Europe/Paris" };
+    const [from, to] = [
+      { ...kept, name: "starts" },
+      { ...kept, name: "ends" },
+    ];
+    const on = (day: string, starts: string, ends: string) =>
+      dayHours([{ id: "a", starts, ends }], day, from, to, dayRoom(7, true));
+    // From midnight to midnight, 23 hours: a whole day, as any other.
+    expect(
+      on("2027-03-28", "2027-03-27T23:00:00Z", "2027-03-28T22:00:00Z").whole,
+    ).toHaveLength(1);
+    // From midnight to half past eleven in the evening, 24 hours and a half.
+    expect(
+      on("2027-10-31", "2027-10-30T22:00:00Z", "2027-10-31T22:30:00Z").timed[0],
+    ).toMatchObject({ from: 0, until: 23 * 60 + 30 });
+  });
+
+  it("counts from a day's first instant where the clocks skip its midnight", () => {
+    const kept = { withTime: true, zone: "America/Santiago" };
+    const on = (starts: string, ends: string, day: string) =>
+      dayHours(
+        [{ id: "a", starts, ends }],
+        day,
+        { ...kept, name: "starts" },
+        { ...kept, name: "ends" },
+        dayRoom(7, true),
+      );
+    // 5 September 2027 begins at one: whole, it lasts 23 hours.
+    const fifth = "2027-09-05T04:00:00Z";
+    expect(on(fifth, "2027-09-06T03:00:00Z", "2027-09-05").whole).toHaveLength(
+      1,
+    );
+    // An evening until then takes its own day to the end.
+    expect(
+      on("2027-09-04T22:00:00Z", fifth, "2027-09-04").timed[0],
+    ).toMatchObject({ from: 18 * 60, until: 24 * 60 });
+    // A row that starts at one is drawn there.
+    expect(
+      on(fifth, "2027-09-05T06:00:00Z", "2027-09-05").timed[0],
+    ).toMatchObject({ from: 60, until: 3 * 60 });
   });
 
   it("draws at its start a row whose end comes before it", () => {
@@ -395,6 +439,35 @@ describe("openingHours", () => {
     expect(openingHours([10 * 60])).toBe(down(7, 30));
     expect(openingHours([5 * 60, 9 * 60])).toBe(down(4, 30));
     expect(openingHours([10])).toBe(0);
+  });
+});
+
+describe("hoursShowing", () => {
+  const seen = { down: down(8), room: down(10), least: false };
+
+  it("stays where a row's first half-hour is in sight", () => {
+    for (const minute of [8 * 60, 12 * 60, 17 * 60 + 30]) {
+      expect(hoursShowing(minute, seen)).toBe(seen.down);
+    }
+  });
+
+  it("moves by what is out of sight of a half-hour cut by an edge", () => {
+    expect(hoursShowing(7 * 60 + 45, seen)).toBe(down(7, 45));
+    expect(hoursShowing(17 * 60 + 45, seen)).toBe(down(8, 15));
+  });
+
+  it("goes just above a row that starts out of sight", () => {
+    expect(hoursShowing(5 * 60, seen)).toBe(down(4, 30));
+    expect(hoursShowing(7 * 60 + 30, seen)).toBe(down(7));
+    expect(hoursShowing(18 * 60, seen)).toBe(down(17, 30));
+    expect(hoursShowing(15, seen)).toBe(0);
+  });
+
+  it("moves no more than it takes for a row just added", () => {
+    const least = { ...seen, least: true };
+    expect(hoursShowing(12 * 60, least)).toBe(seen.down);
+    expect(hoursShowing(5 * 60, least)).toBe(down(5));
+    expect(hoursShowing(18 * 60, least)).toBe(down(8, 30));
   });
 });
 

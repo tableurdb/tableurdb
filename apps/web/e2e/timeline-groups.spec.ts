@@ -325,6 +325,19 @@ test("a timeline draws its rows group by group, and a bar goes from one to anoth
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(header("16/11/2026 1")).toBeVisible();
   await expect(header("17/11/2026 2")).toBeVisible();
+
+  // Its field deleted, a level is no longer one of the view: nothing counts
+  // it, nor offers to fold what it held.
+  await page.getByRole("link", { name: "Season" }).click();
+  await expect(header("To do 3")).toBeVisible();
+  const levels = page.getByRole("button", { name: "Group", exact: true });
+  await expect(levels).toHaveCount(0);
+  await send(page, "catalog.deleteColumn", { tableId, name: "status" });
+  await expect(levels).toBeVisible();
+  await expect(main.getByRole("button", { name: "Collapse all" })).toHaveCount(
+    0,
+  );
+  await expect(bar("Harvest")).toBeVisible();
 });
 
 /** A timeline of more rows than fit, the last of them in a group of its own. */
@@ -531,4 +544,43 @@ test("a timeline's bar stays in hand past the period, and while rows come and go
   await page.mouse.move(from.x, (end?.y ?? 0) + 10, { steps: 6 });
   await page.mouse.up();
   await expect(main.getByRole("button", { name: "Done 2" })).toBeVisible();
+});
+
+// The days stay over the lines: a line brought into view is beside them, whole,
+// whichever edge it comes in by.
+test("a timeline shows the whole line of the open row", async ({ page }) => {
+  const { ids, bar } = await longSeason(page, "Line Opener");
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  const press = async (button: string, times: number) => {
+    for (let time = 0; time < times; time += 1) {
+      await panel.getByRole("button", { name: button }).click();
+    }
+  };
+  /** The open row's bar, and that nothing lies over it nor cuts it. */
+  const shown = async (name: string) => {
+    await expect(panel.getByRole("heading", { name })).toBeVisible();
+    await expect
+      .poll(() =>
+        bar(name).evaluate((it) => {
+          const { left, width, top, bottom } = it.getBoundingClientRect();
+          return [top + 2, bottom - 2].map((y) =>
+            it.contains(document.elementFromPoint(left + width / 2, y)),
+          );
+        }),
+      )
+      .toEqual([true, true]);
+  };
+
+  const address = new URL(page.url());
+  address.searchParams.set("row", ids[29] ?? "");
+  await page.goto(address.href);
+  await shown("Row 30");
+  for (const number of [31, 32]) {
+    await press("Next row", 1);
+    await shown(`Row ${String(number)}`);
+  }
+  await press("Previous row", 20);
+  await shown("Row 12");
+  await press("Previous row", 1);
+  await shown("Row 11");
 });

@@ -7,7 +7,7 @@ import {
 } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeptMoments } from "../../lib/kept-places";
+import { keptDays } from "../../lib/kept-places";
 import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
@@ -21,7 +21,13 @@ import {
 import { placeColumns, placeFilter } from "../views/map-places";
 import { timelinePeriod, timelineScale } from "../views/timeline-period";
 import { useToday } from "../views/use-clock";
-import { countOnWeekends, countsAcross, thisDay } from "../views/view-days";
+import {
+  countOnWeekends,
+  countsAcross,
+  dayDate,
+  isoDay,
+  thisDay,
+} from "../views/view-days";
 import { dayField } from "./field-roles";
 import { readKey } from "./view-patch";
 import {
@@ -33,11 +39,6 @@ import {
   rowsQuery,
 } from "./view-read";
 import type { ViewPatch } from "./view-toolbar";
-
-/** What a table's timelines show is found again. */
-const moments = new KeptMoments(thisDay);
-/** By calendar, the day it was opened on; none for one that shows today. */
-const calendarDays = new Map<string, string>();
 
 /**
  * The rows a view shows, read as its kind of view needs them: a grid page
@@ -78,7 +79,7 @@ export function useViewRows(input: {
   // A calendar reads the rows of the days it shows, not a first page.
   const calendarName = `calendar:${tableId}`;
   const [calendarDay, setCalendarDay] = useState(() =>
-    calendarDays.get(calendarName),
+    keptDays.of(calendarName),
   );
   // A day chosen on the calendar (pointer or keyboard) for "Add a row".
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -104,9 +105,10 @@ export function useViewRows(input: {
     calendarNamedEnd === calendarStart ? undefined : calendarNamedEnd;
   // A timeline reads the rows whose bars cross the period it shows.
   const timelineName = `timeline:${tableId}`;
-  const [timelineFocus, setTimelineFocus] = useState(() =>
-    moments.of(timelineName),
-  );
+  const [timelineFocus, setTimelineFocus] = useState(() => {
+    const day = keptDays.of(timelineName);
+    return day === undefined ? thisDay() : dayDate(day);
+  });
   const timelineField =
     viewType === "timeline" ? startField(config, columns) : undefined;
   const timelineStart = timelineField?.name;
@@ -260,15 +262,15 @@ export function useViewRows(input: {
     (day: string | undefined) => {
       setCalendarDay(day);
       setPickedDay(null);
-      if (day === undefined) calendarDays.delete(calendarName);
-      else calendarDays.set(calendarName, day);
+      keptDays.note(calendarName, day);
     },
     [calendarName],
   );
   const onFocus = useCallback(
     (moment: Date) => {
       setTimelineFocus(moment);
-      moments.note(timelineName, moment);
+      const day = isoDay(moment);
+      keptDays.note(timelineName, day === isoDay(thisDay()) ? undefined : day);
     },
     [timelineName],
   );
@@ -360,6 +362,8 @@ export function useViewRows(input: {
     setPickedDay,
     timelineFocus,
     setTimelineFocus: onFocus,
+    /** The days a calendar or a timeline shows. */
+    shownDays,
     newRowValues,
   };
 }

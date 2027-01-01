@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { z } from "zod";
+import { GESTURES } from "./gestures";
 import { browserSession, type SearchMemory } from "./remembered-search";
 import { sumOf } from "./sum-of";
 
@@ -9,7 +10,7 @@ const STORED_AS = "tableurdb_places";
 const MOST = 50;
 
 const placeSchema = z.object({
-  /** The line at the top of what was shown. */
+  /** The line at the top of what was shown; for a page without, pixels. */
   line: z.number().int().nonnegative(),
   /** How far across, in pixels. */
   left: z.number().nonnegative(),
@@ -144,11 +145,12 @@ export class KeptPlaces {
       : { rowId: cleared.openRow };
   }
 
-  note(at: PlaceOf, seen: Partial<Place>): void {
+  /** `top`: its top is a place too, for a view that opens elsewhere. */
+  note(at: PlaceOf, seen: Partial<Place>, top = false): void {
     const name = nameOf(at);
     const place = { line: 0, left: 0, ...this.places.get(name), ...seen };
     this.places.delete(name);
-    if (place.line === 0 && place.left === 0 && !place.cell) return;
+    if (!top && place.line === 0 && place.left === 0 && !place.cell) return;
     this.places.set(name, place);
     for (const oldest of this.places.keys()) {
       if (this.places.size <= MOST) break;
@@ -176,31 +178,66 @@ export class KeptPlaces {
   };
 }
 
+/** Where the tab keeps the days its calendars and timelines are on. */
+const DAYS_STORED_AS = "tableurdb_days";
+const daysSchema = z.array(z.tuple([z.string(), z.iso.date()]));
+
 /**
- * The moment each table's timeline shows, as long as the page lasts. Today
+ * The day each table's calendar and timeline are opened on, for the tab. Today
  * is not noted: it is another once it has passed.
  */
-export class KeptMoments {
-  private readonly moments = new Map<string, Date>();
+export class KeptDays {
+  private readonly days: Map<string, string>;
 
-  constructor(private readonly current: () => Date) {}
-
-  of(name: string): Date {
-    return this.moments.get(name) ?? this.current();
+  constructor(private readonly memory: SearchMemory) {
+    this.days = new Map(this.stored());
   }
 
-  note(name: string, moment: Date): void {
-    if (moment.getTime() === this.current().getTime()) {
-      this.moments.delete(name);
-    } else this.moments.set(name, moment);
+  private stored() {
+    try {
+      const raw: unknown = JSON.parse(
+        this.memory.getItem(DAYS_STORED_AS) ?? "[]",
+      );
+      return daysSchema.parse(raw);
+    } catch {
+      // Written by another version, or by hand: each opens on today.
+      return [];
+    }
+  }
+
+  of(name: string): string | undefined {
+    return this.days.get(name);
+  }
+
+  note(name: string, day: string | undefined): void {
+    if (day === undefined) this.days.delete(name);
+    else this.days.set(name, day);
+    try {
+      this.memory.setItem(DAYS_STORED_AS, JSON.stringify([...this.days]));
+    } catch {
+      // Refused, or full: the days last as long as the page.
+    }
+  }
+
+  /** Forgets them all, the tab's store included. */
+  forget(): void {
+    this.days.clear();
+    try {
+      this.memory.removeItem(DAYS_STORED_AS);
+    } catch {
+      // Refused: nothing was kept there.
+    }
   }
 }
 
 const places = new KeptPlaces(browserSession());
+/** What a table's calendars and timelines show is found again. */
+export const keptDays = new KeptDays(browserSession());
 
 /** Forgets where one was in every view: a place names the row it is on. */
 export function forgetPlaces(): void {
   places.forget();
+  keptDays.forget();
 }
 
 if (typeof window !== "undefined") {
@@ -222,6 +259,13 @@ export function useKeptPlace(input: {
   /** Goes to a line; false while the view does not hold it yet. */
   goTo: (line: number) => boolean;
   /**
+   * With no place kept it opens by itself, and elsewhere than at its top: where
+   * that is, is no place of the person's until a gesture of theirs in it.
+   */
+  opensItself?: boolean;
+  /** How far across it was is not kept: that is the view's to say. */
+  linesOnly?: boolean;
+  /**
    * Told once the view is where it was, or at its top (null), and whether
    * it is the view shown before, which reads other rows. `found` is the row
    * chosen in the search that was just cleared.
@@ -231,10 +275,18 @@ export function useKeptPlace(input: {
     sameView: boolean,
     found: FoundRow | undefined,
   ) => void;
-}): { noteCell: (cell: Place["cell"]) => void } {
+}): {
+  noteCell: (cell: Place["cell"]) => void;
+  /** Where the view goes by itself from now on is not the person's place. */
+  goesItself: () => void;
+} {
   const { at, scroller, topLine, goTo, onBack } = input;
+  const opensItself = input.opensItself === true;
+  const linesOnly = input.linesOnly === true;
   /** What has been given its place, and is followed since. */
   const followed = useRef<PlaceOf | null>(null);
+  /** Where one is there, is where the person went. */
+  const byHand = useRef(false);
   const isFollowed = () =>
     at !== undefined &&
     followed.current?.view === at.view &&
@@ -243,29 +295,48 @@ export function useKeptPlace(input: {
     const node = scroller.current;
     if (!at || !node || isFollowed()) return;
     const place = places.of(at);
-    if (!goTo(place?.line ?? 0)) return;
+    const opened = opensItself && place === null;
+    if (!opened && !goTo(place?.line ?? 0)) return;
     const sameView = followed.current?.view === at.view;
     followed.current = at;
-    if (place || !sameView) node.scrollTo({ left: place?.left ?? 0 });
+    byHand.current = !opensItself;
+    if (!opened && !linesOnly && (place || !sameView)) {
+      node.scrollTo({ left: place?.left ?? 0 });
+    }
     onBack?.(place, sameView, places.foundBy(at));
   });
   useEffect(() => {
     const node = scroller.current;
     if (!at || !node) return;
     const note = () => {
-      if (isFollowed()) {
-        places.note(at, { line: topLine(), left: node.scrollLeft });
+      if (isFollowed() && byHand.current) {
+        const left = linesOnly ? 0 : node.scrollLeft;
+        places.note(at, { line: topLine(), left }, opensItself);
       }
+    };
+    const moved = () => {
+      byHand.current = true;
     };
     // Before the lazy list's own listener: it draws the view again at once,
     // which puts this one away before its turn would come.
     const first = { capture: true, passive: true };
     node.addEventListener("scroll", note, first);
-    return () => node.removeEventListener("scroll", note, first);
+    for (const gesture of GESTURES) {
+      node.addEventListener(gesture, moved, first);
+    }
+    return () => {
+      node.removeEventListener("scroll", note, first);
+      for (const gesture of GESTURES) {
+        node.removeEventListener(gesture, moved, first);
+      }
+    };
   });
   return {
     noteCell: (cell) => {
       if (at && isFollowed()) places.note(at, { cell });
+    },
+    goesItself: () => {
+      byHand.current = false;
     },
   };
 }

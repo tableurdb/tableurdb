@@ -85,9 +85,38 @@ function moment(
 }
 
 /**
+ * The last day of a row of whole days, each kept at midnight by the clock of
+ * its field: a calendar draws that day too. Undefined for any other row.
+ */
+function lastWholeDay(
+  start: string,
+  end: string,
+  zones: { start: string; end: string },
+): string | undefined {
+  const [from, to] = [new Date(start), new Date(end)];
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+    return undefined;
+  }
+  const first = dayInZone(from, zones.start);
+  const last = dayInZone(to, zones.end);
+  return first < last &&
+    from.getTime() === startOfDay(first, zones.start) &&
+    to.getTime() === startOfDay(last, zones.end)
+    ? last
+    : undefined;
+}
+
+/** The instant a day begins at in a zone; not a number for no day. */
+function startOfDay(date: string, zone: string, later = 0): number {
+  const midnight = Date.parse(`${date}T00:00:00Z`) + later * 24 * HOUR;
+  return Number.isNaN(midnight) ? midnight : instantAtWall(midnight, zone);
+}
+
+/**
  * An end said the way its start is, as an event's two must be: for one that
  * starts on a day, the day the end falls on; for one that starts at a time,
- * the last moment of the end's day.
+ * the last moment of the end's day, where that end is a day or the last of
+ * whole days kept at midnight.
  */
 export function endLikeStart(
   start: CalendarMoment,
@@ -101,11 +130,13 @@ export function endLikeStart(
       ? undefined
       : { date: dayInZone(instant, zones.end) };
   }
-  if ("instant" in end) return end;
-  const midnight = Date.parse(`${end.date}T00:00:00Z`) + 24 * HOUR;
-  return Number.isNaN(midnight)
+  const last =
+    "date" in end ? end.date : lastWholeDay(start.instant, end.instant, zones);
+  if (last === undefined) return end;
+  const until = startOfDay(last, "date" in end ? zones.start : zones.end, 1);
+  return Number.isNaN(until)
     ? undefined
-    : { instant: new Date(instantAtWall(midnight, zones.start)).toISOString() };
+    : { instant: new Date(until).toISOString() };
 }
 
 /**

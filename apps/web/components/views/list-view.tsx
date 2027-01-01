@@ -365,7 +365,7 @@ export function ListView(props: ViewProps) {
   const titleOf = titleField(table.table.columns, titleName);
   const known = (row: RowItem | undefined) => (row && valuesUnder(row)) ?? {};
   function addEmpty(row: RowItem | undefined) {
-    void props.onCreate(known(row)).then((id) => id && table.openRecord(id));
+    void props.onCreate(known(row));
   }
   /** Asks for the title of a row under another, or under none. */
   function addUnder(row: RowItem | undefined) {

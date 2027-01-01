@@ -368,10 +368,7 @@ export function KanbanBoard({
           onToggle={() => toggle(item.id)}
           {...(added
             ? {
-                onAdd: () =>
-                  void props
-                    .onCreate(added)
-                    .then((rowId) => rowId && table.openRecord(rowId)),
+                onAdd: () => void props.onCreate(added),
                 named: namedRow(props, title, added),
               }
             : {})}

@@ -28,6 +28,7 @@ import {
   PeriodSteps,
   ScalePicker,
   stepToDay,
+  useTodayBrought,
   Weekdays,
   WeekendsChoice,
 } from "../views/calendar-parts";
@@ -215,6 +216,7 @@ export function PublicCalendar({
   // Days refused: the link is no longer a calendar's that shows its
   // dates.
   useLinkAskedAgain(token, read.error, "invalid_filter");
+  const bringToday = useTodayBrought(pageRef, todayKey, read.isFetching);
   const rows: readonly LinkRow[] = read.data?.rows ?? [];
   const total = read.data?.total ?? rows.length;
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
@@ -364,9 +366,10 @@ export function PublicCalendar({
         <PeriodSteps
           day={focus}
           scale={scale}
-          onDay={(day) =>
-            setOpensOn(day && openedOn(day, scale, todayKey, weekStart))
-          }
+          onDay={(day) => {
+            setOpensOn(day && openedOn(day, scale, todayKey, weekStart));
+            if (!day) bringToday();
+          }}
         />
         <ScalePicker
           scale={scale}

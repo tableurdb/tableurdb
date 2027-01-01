@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { GESTURES } from "../grid/found-row";
+import { GESTURES } from "../../lib/gestures";
 import type { RowsState } from "../grid/use-rows";
+import type { RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
 
 /**
@@ -18,9 +19,10 @@ export const OPEN_LINE =
   "bg-accent after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-[3px] after:bg-primary";
 
 /**
- * Reads the page that holds the row open in the panel, asked for once: opened
- * by its link, a row may be far below what a view that reads its rows page by
- * page (`paged`) has read, and only a row read is brought into view.
+ * Reads the page that holds the row open in the panel, asked for until it is
+ * found: opened by its link, a row may be far below what a view that reads its
+ * rows page by page (`paged`) has read, and only a row read is brought into
+ * view. One of other days than those read is asked for again with its own.
  */
 export function useOpenRowRead(
   openRowId: string | undefined,
@@ -36,6 +38,7 @@ export function useOpenRowRead(
     asked.current = openRowId;
     void placeOf(openRowId).then((place) => {
       if (typeof place === "number") ensure(place, place);
+      else if (asked.current === openRowId) asked.current = undefined;
     });
   }, [openRowId, unread, placeOf, ensure]);
 }
@@ -46,26 +49,26 @@ const inView = ({ target }: Event) =>
 
 /**
  * Brings the row open in the panel into view as it is opened, by "Next" or a
- * link: `goTo` is told its place in the order read, once the view has read
- * it. Changed or moved meanwhile, it is not followed, nor is it gone to once
- * the person has gone on in the view: the page would leave what they are
- * looking at.
+ * link: `goTo` is told what `find` gives of it, its place in the order read,
+ * once the view has read it. Changed or moved meanwhile, it is not followed,
+ * nor is it gone to once the person has gone on in the view: the page would
+ * leave what they are looking at.
  */
-export function useOpenRowInView(
-  indexOfRow: ((rowId: string) => number | undefined) | undefined,
-  goTo: (place: number, rowId: string) => void,
+export function useOpenRowInView<Found>(
+  find: ((rowId: string) => Found | undefined) | undefined,
+  goTo: (found: Found, rowId: string) => void,
 ): void {
   const { openRowId } = useTable();
   const brought = useRef<string>(undefined);
-  // Asked at each drawing until it is known: `indexOfRow` stays the same
-  // function while the rows it looks among are read.
+  // Asked at each drawing until it is known: `find` may stay the same function
+  // while the rows it looks among are read.
   useEffect(() => {
     if (!openRowId) brought.current = undefined;
     if (!openRowId || brought.current === openRowId) return;
-    const place = indexOfRow?.(openRowId);
-    if (place !== undefined) {
+    const found = find?.(openRowId);
+    if (found !== undefined) {
       brought.current = openRowId;
-      goTo(place, openRowId);
+      goTo(found, openRowId);
       return;
     }
     const waiting = new AbortController();
@@ -82,4 +85,26 @@ export function useOpenRowInView(
     }
     return () => waiting.abort();
   });
+}
+
+/**
+ * Has a view of some days show those of the row open in the panel, where it is
+ * opened on others: by its link, or from another view. `show` is given the day
+ * it starts on. One added while the person went on to other days leaves the view
+ * on those.
+ */
+export function useOpenRowDays(
+  days: { from: string; to: string },
+  daysOfRow: (row: RowItem) => { from: string; to: string } | null,
+  show: (day: string) => void,
+): void {
+  const { rowsById, openRowLeft } = useTable();
+  useOpenRowInView(
+    (rowId) => rowsById.get(rowId),
+    (row) => {
+      const own = daysOfRow(row);
+      if (!own || openRowLeft) return;
+      if (own.to < days.from || own.from > days.to) show(own.from);
+    },
+  );
 }

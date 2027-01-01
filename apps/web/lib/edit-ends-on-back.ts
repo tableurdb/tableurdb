@@ -1,7 +1,8 @@
 import type { RouterHistory } from "@tanstack/react-router";
 
 /** What a person writes in: the edit is saved as the keyboard leaves it. */
-const WRITTEN_IN = "input:focus, textarea:focus, [contenteditable]:focus";
+export const WRITTEN_IN =
+  "input:focus, textarea:focus, [contenteditable]:focus";
 
 /**
  * Has the browser's Back and Forward end the edit under way, as a click

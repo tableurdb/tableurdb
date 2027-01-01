@@ -302,8 +302,7 @@ export function GalleryView(props: ViewProps) {
   // Among groups, a card carried to another group takes its values.
   const groupedPlace = regroup.canTake ? regroup.drop : undefined;
   const place = grouped ? groupedPlace : placeAmong;
-  const add = (values: Record<string, unknown>) =>
-    void props.onCreate(values).then((id) => id && table.openRecord(id));
+  const add = (values: Record<string, unknown>) => void props.onCreate(values);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">

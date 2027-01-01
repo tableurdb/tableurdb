@@ -5,6 +5,7 @@ import {
   orderOf,
   ordersOf,
   upsertFirstLevel,
+  withLevelsLeft,
 } from "./view-levels";
 
 describe("upsertFirstLevel", () => {
@@ -53,6 +54,29 @@ describe("upsertFirstLevel", () => {
       { column: "a", direction: "asc" },
       { column: "b", direction: "asc" },
     ]);
+  });
+});
+
+describe("withLevelsLeft", () => {
+  const columns = [{ name: "due" }, { name: "team" }];
+  const by = (column: string) => ({ column, direction: "asc" as const });
+
+  it("leaves out the levels whose field is gone, and keeps the others", () => {
+    expect(
+      withLevelsLeft(
+        { groupBy: [by("owner"), by("team")], sort: [by("due"), by("owner")] },
+        columns,
+      ),
+    ).toEqual({ groupBy: [by("team")], sort: [by("due")] });
+  });
+
+  it("counts none once their fields are all gone, and leaves the rest", () => {
+    expect(
+      withLevelsLeft({ groupBy: [by("owner")], hideWeekends: true }, columns),
+    ).toEqual({ groupBy: [], hideWeekends: true });
+    expect(withLevelsLeft({ titleColumn: "owner" }, columns)).toEqual({
+      titleColumn: "owner",
+    });
   });
 });
 

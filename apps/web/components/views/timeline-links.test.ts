@@ -254,16 +254,26 @@ describe("bars, and the arrows between them", () => {
       },
     ]);
     // Late, the arrow goes around between the two lines.
-    expect(arrowPath(arrows[0] ?? never())).toBe(
-      "M 40 50 H 46 V 68 H 24 V 86 H 30",
+    const late = arrows[0] ?? never();
+    expect(arrowPath(late, 36)).toBe("M 40 50 H 46 V 68 H 24 V 86 H 30");
+    // So it does further down, or up: at the edge of the later row's line, and
+    // not through the bars between.
+    expect(arrowPath({ ...late, to: { x: 30, y: 122 } }, 36)).toBe(
+      "M 40 50 H 46 V 104 H 24 V 122 H 30",
+    );
+    expect(arrowPath({ ...late, from: { x: 40, y: 194 } }, 36)).toBe(
+      "M 40 194 H 46 V 104 H 24 V 86 H 30",
     );
     expect(
-      arrowPath({
-        key: "a>b",
-        from: { x: 40, y: 50 },
-        to: { x: 80, y: 86 },
-        early: false,
-      }),
+      arrowPath(
+        {
+          key: "a>b",
+          from: { x: 40, y: 50 },
+          to: { x: 80, y: 86 },
+          early: false,
+        },
+        36,
+      ),
     ).toBe("M 40 50 H 46 V 86 H 80");
     // Its head points into the later bar.
     expect(

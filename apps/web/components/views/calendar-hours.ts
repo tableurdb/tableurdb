@@ -5,7 +5,9 @@ import {
   dayOf,
   daysBetween,
   daysOf,
+  minuteInDay,
   minuteOf,
+  minutesShown,
   onlyEnds,
   type DatedRow,
   type DayField,
@@ -117,7 +119,8 @@ export type HourSpan = { from: number; until: number };
 /**
  * The part of a day a row takes by the hour. Null for one that stands over
  * the hours: its field keeps none, it ends on a day without an hour, or it
- * lasts a day or more. A row that ends at midnight takes its day to the end.
+ * lasts a day or more by the clock, which 23 hours are on one Sunday a year. A
+ * row that ends at midnight takes its day to the end.
  */
 function hoursOn(
   row: DatedRow,
@@ -133,11 +136,11 @@ function hoursOn(
     const at = minuteOf(value, start);
     return days.to > days.from ? null : { from: at, until: at };
   }
-  if (Date.parse(ends) - Date.parse(value) >= WHOLE_DAY * 60_000) return null;
+  if (end && minutesShown(value, start, ends, end) >= WHOLE_DAY) return null;
   return {
     from: day === days.from ? minuteOf(value, start) : 0,
     until:
-      day === days.to && end ? minuteOf(ends, end) || WHOLE_DAY : WHOLE_DAY,
+      day === days.to && end ? minuteInDay(ends, end) || WHOLE_DAY : WHOLE_DAY,
   };
 }
 
@@ -389,6 +392,27 @@ export function droppedAtMinute(input: {
  * first row when one starts earlier, with a little of the hour before.
  */
 export function openingHours(firsts: readonly number[]): number {
-  const first = Math.min(8 * 60, ...firsts);
-  return Math.max(0, ((first - LEAST_DRAWN) / 60) * HOUR_HEIGHT);
+  return justAbove(Math.min(8 * 60, ...firsts));
+}
+
+/** Pixels down to a minute, with a little of the hour before it. */
+function justAbove(minute: number): number {
+  return Math.max(0, ((minute - LEAST_DRAWN) / 60) * HOUR_HEIGHT);
+}
+
+/**
+ * How far down the hours are for a row that starts at `minute` to be read: where
+ * they are, `down` with `room` pixels in sight, moved by what its first lines
+ * lack there, or just above it where it starts out of sight. With `least`, they
+ * move by what it lacks wherever it is.
+ */
+export function hoursShowing(
+  minute: number,
+  { down, room, least }: { down: number; room: number; least: boolean },
+): number {
+  const from = (minute / 60) * HOUR_HEIGHT;
+  const until = ((minute + LEAST_DRAWN) / 60) * HOUR_HEIGHT;
+  const unseen = until <= down || from >= down + room;
+  if (unseen && !least) return justAbove(minute);
+  return Math.min(from, Math.max(down, until - room));
 }
