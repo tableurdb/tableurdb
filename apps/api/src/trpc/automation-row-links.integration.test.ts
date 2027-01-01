@@ -512,6 +512,29 @@ describe("the rows an automation links", () => {
       [acme, fjord].sort(),
     );
     expect(await on(other)).toMatchObject({ status: "failed" });
+
+    // Those the run itself gave it are its own too.
+    const passing = await add(clients, { title: "Fjord", note: "passing" });
+    const giving = await save([
+      write({ [name]: passing }),
+      {
+        type: "for_each",
+        tableId: clients,
+        limit: 1,
+        filter: {
+          conjunction: "and",
+          conditions: [{ column: "note", op: "is", value: "passing" }],
+        },
+        actions: [{ type: "update_record", values: { title: "No more" } }],
+      },
+      write({ [name]: passing }),
+    ]);
+    expect(
+      await world.owner
+        .call()
+        .automations.runNow({ automationId: giving, rowId: other }),
+    ).toMatchObject({ status: "success" });
+    expect(await linksOf(orders, other, name)).toEqual([passing]);
   });
 
   it("gives way to a field of the row that has such a name", async () => {

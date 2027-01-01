@@ -380,7 +380,8 @@ describe("a trial of an automation", () => {
         values: [{ field: "What", value: "Copy of Two lamps" }],
       },
       {
-        to: ["ada@example.org", "desk@example.org"],
+        // The update before it would have emptied the other.
+        to: ["desk@example.org"],
         subject: "About Two lamps",
         text: "It is Two lamps.",
       },

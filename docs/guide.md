@@ -711,8 +711,10 @@ it on when it is ready. **Try**, beside **Save**, takes the automation as it
 is on screen, saved or not, and a row of the table. It says, step by step, what
 it would write, whom it would tell, where it would send or call, and what would
 fail: nothing is written or sent. A call that only reads, by GET, is made, five
-times at most, so that you see what it answers. **Run now** runs it once, for
-real: it writes, sends, and calls.
+times at most, so that you see what it answers. After an update, the texts say the
+values it would have written; what only the write works out, such as a formula that reads
+them, is shown by its name, as `{{total}}`, and a condition looks at the row as it still
+is. **Run now** runs it once, for real: it writes, sends, and calls.
 
 **Duplicate**, beside an automation, starts another from it, with the same
 steps, for you to change. The copy stays off until you switch it on. The values
@@ -850,6 +852,12 @@ whose name a call brings. Several are set apart by commas. A title is found amon
 the field offers, whatever its capitals; when no row goes by it, or several do, the action
 fails and links nothing. The rows given take the place of those that were linked; left
 empty, the field leads to none.
+
+What comes after **Update the row** reads the row as it is then, its formulas included: a
+mail placed before it says the values from before, and one placed after it the new ones,
+in a loop too. When the row is no longer there by then, or may no longer be read, the run
+ends there, as after a wait, and a loop goes on with its next row. A row that the run
+itself deletes is told as it was last.
 
 The row that **Create a row** makes is there for the actions after it:
 `{{created_record_id}}` links another row to it, `{{created_record_url}}` is its address,

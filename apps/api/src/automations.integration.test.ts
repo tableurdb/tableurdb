@@ -2376,6 +2376,30 @@ describe("automations run by the queue", () => {
           { depth: 0 },
         );
         expect(tried.steps[0]?.would?.files).toEqual(["plan.txt", "reçu.txt"]);
+        // Those the row holds as the mail leaves, and not as the run began.
+        const emptied = await tryAutomation(
+          {
+            db,
+            bus,
+            smtp,
+            files,
+            webOrigin: "https://grid.example.org",
+            log: () => undefined,
+          },
+          {
+            ...stored,
+            actions: [
+              { type: "update_record", values: { papers: "" } },
+              {
+                ...mail,
+                subject: "Enclosed",
+                attachments: ["papers", "signed"],
+              },
+            ],
+          },
+          { depth: 0 },
+        );
+        expect(emptied.steps[1]?.would?.files).toEqual(["reçu.txt"]);
 
         // Past what one mail carries, and once a file is lost, nothing leaves:
         // the mail would speak of what it does not hold.

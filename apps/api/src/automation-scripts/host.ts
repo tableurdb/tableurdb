@@ -166,6 +166,8 @@ export function scriptHost(
     request?: typeof requestOutbound;
     /** A trial: reads stay, writes and calls are refused. */
     trial?: boolean;
+    /** Told of each write, and of the row it deleted. */
+    wrote?: (deleted?: { tableId: string; id: string }) => void;
   },
 ): ScriptHost {
   let requests = 0;
@@ -316,6 +318,7 @@ export function scriptHost(
         const list = Array.isArray(input.fields)
           ? input.fields
           : [input.fields];
+        context.wrote?.();
         const made = await createRecords(
           deps,
           actor,
@@ -330,6 +333,7 @@ export function scriptHost(
         if (context.trial) throw new AppError("trial_does_not_write");
         const input = read(updateSchema, args);
         const { tableId, actor } = await resolve(input.table);
+        context.wrote?.();
         const updated = await updateRecords(
           deps,
           actor,
@@ -355,6 +359,7 @@ export function scriptHost(
           undefined,
           context.origin,
         );
+        context.wrote?.({ tableId, id: input.id });
         return deleted.records[0];
       }
       default:
