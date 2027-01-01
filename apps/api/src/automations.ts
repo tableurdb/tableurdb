@@ -108,6 +108,7 @@ import {
   waitOver,
   waitsIn,
   withShortAddresses,
+  sameDocument,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import {
@@ -154,6 +155,7 @@ import { withAudit, type AuditTx } from "./data/audit-context.js";
 import { buttonActs } from "./data/button-condition.js";
 import { loadEngine, type TableRow } from "./data/engine.js";
 import { importableColumns } from "./data/import-columns.js";
+import { overOthers, ReadMoved } from "./data/over-others.js";
 import { rowAddress } from "./data/row-address.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
@@ -781,6 +783,8 @@ export async function listAutomations(db: Database, tableId: string) {
       name: automation.name,
       description: automation.description,
       enabled: automation.enabled,
+      /** When it was last saved or switched: what an editor was opened on. */
+      updatedAt: automation.updatedAt.toISOString(),
       trigger: automation.trigger as AutomationTrigger,
       actions: automation.actions as AutomationAction[],
       // Their names and hosts, for whoever edits it: no value leaves.
@@ -1149,11 +1153,6 @@ export async function renewAutomationWebhook(
           })
           .execute();
       }
-      await tx
-        .updateTable("automations")
-        .set({ updatedAt: new Date() })
-        .where("id", "=", automationId)
-        .execute();
     },
   );
   return token;
@@ -1443,11 +1442,14 @@ type AutomationInput = {
   name: string;
   /** What it is there for; absent, the one it has stays. */
   description?: string | undefined;
-  enabled: boolean;
+  /** Absent, the one it has stays switched on or off as it is. */
+  enabled?: boolean | undefined;
   trigger: AutomationTrigger;
   actions: AutomationAction[];
   /** The secrets to keep; absent, those it has stay as they are. */
   secrets?: AutomationSecretInput[] | undefined;
+  /** When the one its editor was opened on was saved: refused if it was since. */
+  opened?: string | undefined;
   source?: string;
 };
 
@@ -1476,6 +1478,8 @@ async function checkedAutomation(
         .where("id", "=", input.id)
         .executeTakeFirst()
     : undefined;
+  if (input.id && !current) throw new AppError("no_row");
+  const enabled = input.enabled ?? current?.enabled ?? true;
   const proof = callProofOf(input.trigger);
   const secrets = sealSecrets(
     input.secrets ?? withoutIdleProof(current?.secrets, proof),
@@ -1500,23 +1504,121 @@ async function checkedAutomation(
       input.description === undefined
         ? (current?.description ?? null)
         : input.description || null,
-    enabled: input.enabled,
+    enabled,
     trigger: input.trigger,
     // Saved, a script has been read: what it may name is its author's.
     actions: withoutScriptMarks(input.actions),
-    nextRunAt: scheduleFor(input.trigger, input.enabled),
+    nextRunAt: scheduleFor(input.trigger, enabled),
     updatedAt: new Date(),
   };
   return { current, values };
 }
 
+/**
+ * Whether a save would change nothing: it came again, its answer lost. One
+ * that gives a secret a value does not say: what is kept is sealed.
+ */
+function alreadySaved(
+  asked: AutomationInput,
+  current: AutomationRow | undefined,
+  values: Awaited<ReturnType<typeof checkedAutomation>>["values"],
+): boolean {
+  const kept = (row: Pick<AutomationRow, keyof typeof values>) => ({
+    name: row.name,
+    description: row.description,
+    enabled: row.enabled,
+    trigger: row.trigger,
+    actions: row.actions,
+    secrets: secretInfo(row.secrets).map(({ name, host }) => ({ name, host })),
+  });
+  return (
+    current !== undefined &&
+    !asked.secrets?.some(({ value }) => value !== undefined) &&
+    sameDocument(kept(current), kept({ ...current, ...values }))
+  );
+}
+
+/** Holds an automation until the end, still as it was read (`overOthers`). */
+async function holdAutomation(
+  tx: AuditTx,
+  read: Pick<AutomationRow, "id" | "updatedAt">,
+): Promise<void> {
+  const now = await tx
+    .selectFrom("automations")
+    .select("updatedAt")
+    .where("id", "=", read.id)
+    .forUpdate()
+    .executeTakeFirst();
+  if (now?.updatedAt.getTime() !== read.updatedAt.getTime()) {
+    throw new ReadMoved();
+  }
+}
+
+/** An automation once saved: its webhook's token when one was just made. */
+type SavedAutomation = { id: string; updatedAt: Date; webhookToken?: string };
+
+/**
+ * Saves an automation whole: a new one, or the one `id` names, unless it was
+ * saved since its editor was `opened` (ADR 0311).
+ */
 export async function saveAutomation(
   db: Database,
-  input: AutomationInput,
+  asked: AutomationInput,
   /** Seals the secrets again, where the save changes them. */
   key?: KeyRing,
-): Promise<{ id: string; webhookToken?: string }> {
-  const { current, values } = await checkedAutomation(db, input, key);
+): Promise<SavedAutomation> {
+  return overOthers(() => saveOnce(db, asked, key));
+}
+
+/**
+ * Makes an automation, under the id its author's page gave it when it gave
+ * one (ADR 0311). Sent again, its answer lost, it is the same one, saved as
+ * it now is: as it was switched since, and its webhook at a new address, the
+ * first having been told to nobody.
+ */
+export async function createAutomation(
+  db: Database,
+  input: AutomationInput,
+  key?: KeyRing,
+): Promise<SavedAutomation> {
+  const { id, enabled, ...body } = input;
+  return overOthers(async () => {
+    const made =
+      id &&
+      (await db
+        .selectFrom("automations")
+        .select(["tableId", "createdBy"])
+        .where("id", "=", id)
+        .executeTakeFirst());
+    if (!made) return saveOnce(db, { ...body, enabled }, key, id);
+    if (made.tableId !== body.tableId || made.createdBy !== body.createdBy) {
+      throw new AppError("invalid_automation");
+    }
+    const saved = await saveOnce(db, { ...body, id }, key);
+    if (body.trigger.type !== "webhook" || saved.webhookToken) return saved;
+    const webhookToken = await renewAutomationWebhook(db, body.createdBy, id);
+    return { ...saved, webhookToken };
+  });
+}
+
+async function saveOnce(
+  db: Database,
+  asked: AutomationInput,
+  key: KeyRing | undefined,
+  /** The id a new one takes; without it, one is made for it. */
+  newId?: string,
+): Promise<SavedAutomation> {
+  const { current, values } = await checkedAutomation(db, asked, key);
+  const { opened } = asked;
+  if (
+    opened &&
+    current?.updatedAt.getTime() !== Date.parse(opened) &&
+    !alreadySaved(asked, current, values)
+  ) {
+    throw new AppError("saved_meanwhile");
+  }
+  const input = { ...asked, enabled: values.enabled };
+  const { updatedAt } = values;
   // A webhook trigger keeps its address; a new one gets one, shown once.
   const hook = input.trigger.type === "webhook";
   // Switched off, it notes nothing: it reads its condition when switched on.
@@ -1525,9 +1627,9 @@ export async function saveAutomation(
       ? { trigger: input.trigger }
       : null;
   const watched = input.trigger.type === "figure_passes" ? input.trigger : null;
-  if (input.id) {
+  if (current) {
     // Whoever saves an automation answers for it: it runs with their rights.
-    const id = input.id;
+    const id = current.id;
     // A changed condition is read anew: the rows inside it now are noted,
     // and one starts the automation when it comes to meet it afterwards.
     const kept = sameCondition(current, input);
@@ -1540,7 +1642,8 @@ export async function saveAutomation(
         source: input.source ?? "web",
       },
       async (tx) => {
-        const updated = await tx
+        await holdAutomation(tx, current);
+        await tx
           .updateTable("automations")
           // An absence told was the former author's.
           .set({
@@ -1549,9 +1652,7 @@ export async function saveAutomation(
             authorGoneToldAt: null,
           })
           .where("id", "=", id)
-          .returning("id")
           .execute();
-        if (updated.length === 0) throw new AppError("no_row");
         if (!kept) {
           await tx
             .deleteFrom("automationMatches")
@@ -1570,7 +1671,7 @@ export async function saveAutomation(
         return keepInboundHook(tx, id, input.createdBy, hook);
       },
     );
-    return { id, ...(token ? { webhookToken: token } : {}) };
+    return { id, updatedAt, ...(token ? { webhookToken: token } : {}) };
   }
   const figure = await figureNow(db, input, watched);
   const created = await withAudit(
@@ -1581,11 +1682,15 @@ export async function saveAutomation(
         .insertInto("automations")
         .values({
           ...values,
+          ...(newId ? { id: newId } : {}),
           tableId: input.tableId,
           createdBy: input.createdBy,
         })
+        // Sent twice at once: the other one is made by now.
+        .onConflict((conflict) => conflict.column("id").doNothing())
         .returning("id")
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+      if (!row) throw new ReadMoved();
       if (inside) {
         await noteRowsInside(db, tx, { ...input, ...inside, id: row.id });
       }
@@ -1596,6 +1701,7 @@ export async function saveAutomation(
   );
   return {
     id: created.id,
+    updatedAt,
     ...(created.token ? { webhookToken: created.token } : {}),
   };
 }
@@ -1657,12 +1763,25 @@ function sealSecrets(
   };
 }
 
+/**
+ * Switches an automation on or off, and nothing else. Answers when it was
+ * saved until then, and since: whoever has it open goes on from there.
+ */
 export async function setAutomationEnabled(
   db: Database,
   actorId: string,
   automationId: string,
   enabled: boolean,
-): Promise<void> {
+): Promise<{ was: Date; updatedAt: Date }> {
+  return overOthers(() => switchOnce(db, actorId, automationId, enabled));
+}
+
+async function switchOnce(
+  db: Database,
+  actorId: string,
+  automationId: string,
+  enabled: boolean,
+): Promise<{ was: Date; updatedAt: Date }> {
   const row = await db
     .selectFrom("automations")
     .selectAll()
@@ -1684,16 +1803,18 @@ export async function setAutomationEnabled(
           throw error;
         })
       : null;
+  const updatedAt = new Date();
   await withAudit(
     db,
     { userId: actorId, tableId: row.tableId, source: "web" },
     async (tx) => {
+      await holdAutomation(tx, row);
       await tx
         .updateTable("automations")
         .set({
           enabled,
           nextRunAt: parsed ? scheduleFor(parsed.trigger, enabled) : null,
-          updatedAt: new Date(),
+          updatedAt,
         })
         .where("id", "=", automationId)
         .execute();
@@ -1716,6 +1837,7 @@ export async function setAutomationEnabled(
       }
     },
   );
+  return { was: row.updatedAt, updatedAt };
 }
 
 export async function deleteAutomation(

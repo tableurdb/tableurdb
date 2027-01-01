@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./journey";
 import {
   accessibilityViolations,
   formAsking,
+  loseReplies,
   makingAs,
   signUpWithTable,
 } from "./setup.ts";
@@ -296,4 +297,142 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
   const undone = await places();
   expect(undone).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
   expect(apart(undone), JSON.stringify(undone)).toBe(true);
+});
+
+test("an automation is not saved over a colleague's, and its switch is its own", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Rule Pair");
+  const { tableId } = placeOf(page);
+  const made = makingAs(page);
+  const body = (name: string, note: string) => ({
+    name,
+    trigger: { type: "row_created" },
+    actions: [{ type: "update_record", values: { notes: note } }],
+  });
+  const { id: automationId } = await made("automations.create", {
+    tableId,
+    ...body("Stamp", "Mine"),
+  });
+  const theirs = (note: string) =>
+    made("automations.update", { automationId, ...body("Stamp", note) });
+  const stored = async () =>
+    (
+      await read<{
+        automations: Array<{ enabled: boolean; actions: unknown }>;
+      }>(page, "automations.list", { tableId })
+    ).automations[0];
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  await page.getByRole("link", { name: "Stamp", exact: true }).click();
+  const main = page.getByRole("main");
+  const value = main.getByLabel("Value", { exact: true });
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  await expect(value).toHaveValue("Mine");
+
+  await value.fill("Mine again");
+  await theirs("Theirs");
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByRole("alert")).toHaveText(SAVED);
+  await expect(save).toBeFocused();
+  await expect(value).toHaveValue("Mine again");
+  await fitsAPhone(page);
+  await main.getByRole("button", { name: "Drop mine and read theirs" }).click();
+  await expect(value).toHaveValue("Theirs");
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByLabel("Name", { exact: true })).toBeFocused();
+
+  // Switched off here with the editor open, it is no one else's change, and
+  // the save leaves it off.
+  await value.fill("Ours");
+  const active = main.getByRole("checkbox", { name: "Active: Stamp" });
+  await active.press("Space");
+  await expect(active).not.toBeChecked();
+  await save.click();
+  await expect(main.getByText(/^Saved at /)).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  expect(await stored()).toMatchObject({
+    enabled: false,
+    actions: [{ values: { notes: "Ours" } }],
+  });
+
+  // Switched on by someone else, it is.
+  await value.fill("Ours again");
+  await made("automations.setEnabled", { automationId, enabled: true });
+  await save.click();
+  await expect(main.getByRole("alert")).toHaveText(SAVED);
+  await main.getByRole("button", { name: "Save mine over it" }).press("Enter");
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(save).toBeFocused();
+  await expect.poll(stored).toMatchObject({
+    enabled: true,
+    actions: [{ values: { notes: "Ours again" } }],
+  });
+});
+
+test("an automation and a comment whose answers were lost are made once", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lost Answers");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const lost = "The server could not be reached.";
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Calls");
+  await main.getByLabel("When").selectOption("webhook");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Create a row" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Name" });
+  await main.getByLabel("Value", { exact: true }).fill("{{body}}");
+  let back = await loseReplies(page, /^automations\.create$/);
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(main.getByRole("alert")).toContainText(lost);
+  await back();
+  await main.getByLabel("Name", { exact: true }).fill("Calls us");
+  await save.click();
+  // Its address, which the first answer took with it, is given anew.
+  await expect(main.getByLabel("Webhook address")).toHaveValue(/\/hooks\//);
+  await main.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Automations of Samples" })
+      .getByRole("listitem"),
+  ).toHaveText([/Calls us/]);
+
+  // What was sent, and not heard of, is there once when it is sent again.
+  const { id: rowId } = await made("rows.insert", {
+    tableId,
+    values: { name: "Desk" },
+  });
+  await page.goto(`/b/${baseId}/t/${tableId}?row=${rowId}`);
+  const panel = page.getByRole("dialog").or(page.getByRole("complementary"));
+  const words = page.getByLabel("Comment", { exact: true });
+  await words.fill("Check the label");
+  back = await loseReplies(page, /^rows\.addComment$/);
+  const send = page.getByRole("button", { name: "Comment", exact: true });
+  await send.click();
+  await expect(page.getByText(lost).first()).toBeVisible();
+  await expect(words).toHaveValue("Check the label");
+  await back();
+  await send.click();
+  await expect(words).toHaveValue("");
+  const comments = async () =>
+    (
+      await read<{ comments: Array<{ body: string }> }>(page, "rows.comments", {
+        tableId,
+        rowId,
+      })
+    ).comments.map(({ body }) => body);
+  expect(await comments()).toEqual(["Check the label"]);
+  // The same words said again on purpose are another comment.
+  await words.fill("Check the label");
+  await send.click();
+  await expect.poll(comments).toHaveLength(2);
+  await expect(panel.first()).toBeVisible();
 });

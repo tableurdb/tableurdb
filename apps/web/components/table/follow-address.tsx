@@ -40,6 +40,8 @@ export function FollowAddress(props: {
   const [gone, setGone] = useState<"stay" | "trash">("stay");
   const [busy, setBusy] = useState(false);
   const [followed, setFollowed] = useState(false);
+  // Asked again, its answer lost, it is the same automation.
+  const [automationId] = useState(() => crypto.randomUUID());
   if (props.fields.length === 0) return null;
 
   async function follow() {
@@ -47,6 +49,7 @@ export function FollowAddress(props: {
     setBusy(true);
     try {
       await trpc.automations.create.mutate({
+        id: automationId,
         tableId: props.tableId,
         ...followedAutomation({
           name: (host) => t`Follow ${{ host }}`,

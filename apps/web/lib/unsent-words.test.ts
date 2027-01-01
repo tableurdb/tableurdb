@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { saysSomething, UnsentWords } from "./unsent-words";
+import { saysSomething, sentAs, UnsentWords } from "./unsent-words";
 
 const file = { key: "att1", filename: "screen.png", size: 7 };
 const none = { body: "", files: [], replyTo: null, field: null };
@@ -71,5 +71,25 @@ describe("a comment that says something", () => {
     expect(saysSomething(draft)).toBe(true);
     expect(saysSomething({ body: " ", files: [file] })).toBe(true);
     expect(saysSomething({ body: " \n", files: [] })).toBe(false);
+  });
+});
+
+describe("the id a comment is sent under", () => {
+  it("is the same for the same words in the same place", () => {
+    const sent = sentAs(draft);
+    expect(sentAs({ ...draft, sent })).toBe(sent);
+    expect(sentAs({ ...draft, body: " Half a thought ", sent })).toBe(sent);
+  });
+
+  it("is another for other words, files, or another place", () => {
+    const sent = sentAs(draft);
+    for (const change of [
+      { body: "A whole thought" },
+      { files: [file] },
+      { replyTo: "comment" },
+      { field: "name" },
+    ]) {
+      expect(sentAs({ ...draft, ...change, sent }).id).not.toBe(sent.id);
+    }
   });
 });

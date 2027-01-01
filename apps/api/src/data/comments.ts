@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { AppError, ceilingOf, type RowEvent } from "@tableurdb/core";
 import { sqlArray } from "../auth/delegated.js";
 import { addJob, type SqlExecutor, TASKS } from "../queue/jobs.js";
+import { ReadMoved } from "./over-others.js";
 
 /** Comments of a row listed at once: its latest, oldest first. */
 const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
@@ -252,6 +253,15 @@ export async function storedComment(db: Database, commentId: string) {
     .executeTakeFirst();
 }
 
+/** Who made the comment that bears this id, and where; none does yet. */
+export async function commentNamed(db: Database, id: string) {
+  return db
+    .selectFrom("comments")
+    .select(["tableId", "rowId", "authorId", "parentId", "columnId"])
+    .where("id", "=", id)
+    .executeTakeFirst();
+}
+
 /** The last comments of a table, or the last threads resolved there. */
 export async function lastComments(
   db: Database,
@@ -273,9 +283,12 @@ export async function lastComments(
         .execute();
 }
 
+/** Adds a comment; refused (`ReadMoved`) where its `id` was taken meanwhile. */
 export async function addComment(
   db: Database,
   input: {
+    /** The one its page gave it; without it, one is made for it. */
+    id?: string | undefined;
     tableId: string;
     rowId: string;
     authorId: string;
@@ -311,6 +324,7 @@ export async function addComment(
     const inserted = await tx
       .insertInto("comments")
       .values({
+        ...(input.id ? { id: input.id } : {}),
         tableId: input.tableId,
         rowId: input.rowId,
         authorId: input.authorId,
@@ -319,10 +333,12 @@ export async function addComment(
         parentId: input.parentId ?? null,
         columnId,
       })
+      // Sent twice at once: the other one is made by now.
+      .onConflict((conflict) => conflict.column("id").doNothing())
       .returning("id")
       .executeTakeFirst();
     if (!inserted) {
-      throw new AppError("no_row");
+      throw new ReadMoved();
     }
     // Someone has more to say: a reply opens a resolved thread again.
     if (input.parentId) {

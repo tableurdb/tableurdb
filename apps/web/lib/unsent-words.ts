@@ -10,10 +10,27 @@ export type CommentDraft = {
   files: readonly SentFile[];
   replyTo: string | null;
   field: string | null;
+  /** What it was last sent as, and not known to have arrived. */
+  sent?: SentAs;
 };
+
+/** The id a comment was sent under, and what it said, and where. */
+type SentAs = { id: string; said: string };
 
 /** A comment as it now is, or what becomes of it as it then is. */
 export type DraftChange = CommentDraft | ((was: CommentDraft) => CommentDraft);
+
+/**
+ * The id to send a comment under: the same one as long as it says the same
+ * in the same place, so that one sent again, its answer lost, is not made
+ * twice. Other words are another comment.
+ */
+export function sentAs(draft: CommentDraft): SentAs {
+  const { body, files, replyTo, field, sent } = draft;
+  const keys = files.map((file) => file.key);
+  const said = JSON.stringify([body.trim(), keys, replyTo, field]);
+  return sent?.said === said ? sent : { id: crypto.randomUUID(), said };
+}
 
 /** Whether a comment holds something to send yet: words, or a file. */
 export function saysSomething(

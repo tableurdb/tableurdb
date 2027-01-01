@@ -246,6 +246,7 @@ export async function locateRevert(
           enabled: row.enabled,
           trigger: row.trigger,
           actions: row.actions,
+          updatedAt: row.updatedAt.toISOString(),
         },
         table,
       });
@@ -679,15 +680,16 @@ async function applyRevert(
         ...(fields.includes("description")
           ? { description: value("description") ?? "" }
           : {}),
-        enabled: fields.includes("enabled")
-          ? flag(value("enabled"))
-          : flag(loaded.current.enabled),
+        ...(fields.includes("enabled")
+          ? { enabled: flag(value("enabled")) }
+          : {}),
         trigger: fields.includes("trigger")
           ? value("trigger")
           : loaded.current.trigger,
         actions: fields.includes("actions")
           ? value("actions")
           : loaded.current.actions,
+        opened: loaded.current.updatedAt,
       };
       const parsed = updateAutomationInputSchema.safeParse(body);
       if (!parsed.success) throw new AppError("revert_unavailable");
@@ -712,6 +714,7 @@ async function applyRevert(
           enabled: parsed.data.enabled,
           trigger: parsed.data.trigger,
           actions: parsed.data.actions,
+          opened: parsed.data.opened,
           source: SOURCE,
         },
         key,

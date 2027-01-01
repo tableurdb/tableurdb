@@ -5,10 +5,13 @@
  */
 import { REMOVED_FIELD } from "@tableurdb/core";
 import { sql } from "kysely";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { type AuditTx, withAudit } from "../data/audit-context.js";
 import { updateDashboard, upsertWidget } from "../data/dashboards.js";
+import { createMadeRole } from "../data/made-roles.js";
+import { setMemberRole } from "../data/members.js";
 import { purgeColumn } from "../data/schema-ops.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
@@ -405,5 +408,274 @@ describe("a dashboard two people set at once", () => {
       widgets: [{ id: last, x: 3, y, w, h }],
     });
     expect(await shown(dashboardId, last)).toMatchObject({ x: 3, y: 216 });
+  });
+});
+
+describe("an automation two people set at once", () => {
+  const body = (name: string) => ({
+    name,
+    trigger: { type: "row_created" as const },
+    actions: [
+      { type: "update_record" as const, values: { note: `By ${name}` } },
+    ],
+  });
+  const create = (input: object = {}) =>
+    call().automations.create({ tableId, ...body("First"), ...input });
+  const update = (automationId: string, input: object) =>
+    call().automations.update({ automationId, ...body("Mine"), ...input });
+  const read = async (id: string) => {
+    const { automations } = await call().automations.list({ tableId });
+    const found = automations.find((item) => item.id === id);
+    if (!found) throw new Error("the automation is not there");
+    return found;
+  };
+  const stored = (id: string) =>
+    world.db
+      .selectFrom("automations")
+      .select(["name", "enabled", "trigger", "nextRunAt"])
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+  const daily = {
+    type: "schedule" as const,
+    every: "day" as const,
+    at: "09:00",
+    timeZone: "Europe/Paris",
+  };
+
+  it("refuses one saved or switched off since its editor was opened", async () => {
+    const { id, updatedAt } = await create();
+    const { updatedAt: opened } = await read(id);
+    expect(opened).toBe(updatedAt);
+    const theirs = await update(id, { name: "Theirs", opened });
+    expect(await errorCode(update(id, { opened }))).toBe("saved_meanwhile");
+    expect(await stored(id)).toMatchObject({ name: "Theirs" });
+    // Sent again, its answer lost, a save is not refused for its own doing.
+    await update(id, { name: "Theirs", opened });
+    const { updatedAt: last } = await read(id);
+    expect(last).not.toBe(theirs.updatedAt);
+    // Told when it was saved, its own author goes on.
+    const again = await update(id, { opened: last });
+    const off = await call().automations.setEnabled({
+      automationId: id,
+      enabled: false,
+    });
+    expect(off.was).toBe(again.updatedAt);
+    const changed = (opened: string) => update(id, { name: "New", opened });
+    expect(await errorCode(changed(off.was))).toBe("saved_meanwhile");
+    // Whoever switched it goes on from there, and it stays switched off.
+    await changed(off.updatedAt);
+    expect(await stored(id)).toMatchObject({ name: "New", enabled: false });
+    // A caller that does not say is not refused.
+    await update(id, { name: "By a program" });
+    expect(await stored(id)).toMatchObject({ enabled: false });
+  });
+
+  it("compares with what is stored once it is its turn", async () => {
+    const { id, updatedAt: opened } = await create();
+    const refused = await errorCode(
+      meanwhile(
+        (tx) =>
+          tx
+            .updateTable("automations")
+            .set({ name: "Theirs", updatedAt: new Date() })
+            .where("id", "=", id)
+            .execute(),
+        () => update(id, { opened }),
+      ),
+    );
+    expect(refused).toBe("saved_meanwhile");
+    expect(await stored(id)).toMatchObject({ name: "Theirs" });
+  });
+
+  it("puts no earlier version back over what was saved meanwhile", async () => {
+    const { id } = await create();
+    await update(id, { name: "Renamed" });
+    const { events } = await call().catalog.earlier({ kind: "automation", id });
+    const event = events.find((item) =>
+      item.changes.some((change) => change.field === "name"),
+    );
+    const now = await read(id);
+    const refused = await errorCode(
+      meanwhile(
+        (tx) =>
+          tx
+            .updateTable("automations")
+            .set({ name: "Theirs", updatedAt: new Date() })
+            .where("id", "=", id)
+            .execute(),
+        () =>
+          call().catalog.revert({
+            kind: "automation",
+            id,
+            eventId: event?.id ?? "",
+            field: "name",
+            seen: {
+              name: now.name,
+              description: now.description,
+              enabled: now.enabled,
+              trigger: now.trigger,
+              actions: now.actions,
+            },
+          }),
+      ),
+    );
+    expect(refused).toBe("revert_stale");
+    expect(await stored(id)).toMatchObject({ name: "Theirs" });
+  });
+
+  it("switches it alone, as what someone else saved of it asks", async () => {
+    const { id } = await create();
+    await meanwhile(
+      (tx) =>
+        tx
+          .updateTable("automations")
+          .set({
+            name: "Theirs",
+            trigger: daily,
+            enabled: false,
+            nextRunAt: null,
+            updatedAt: new Date(),
+          })
+          .where("id", "=", id)
+          .execute(),
+      () => call().automations.setEnabled({ automationId: id, enabled: true }),
+    );
+    const now = await stored(id);
+    expect(now).toMatchObject({ name: "Theirs", enabled: true });
+    expect(now.trigger).toEqual(daily);
+    // Its next hour is the new trigger's: read from the first, it has none.
+    expect(now.nextRunAt).not.toBeNull();
+  });
+
+  it("gives a webhook a new address, and refuses nobody who had it open", async () => {
+    const { id, updatedAt: opened } = await create({
+      trigger: { type: "webhook" },
+      actions: [
+        { type: "create_record", tableId, values: { name: "{{body}}" } },
+      ],
+    });
+    await call().automations.renewWebhook({ automationId: id });
+    expect((await read(id)).updatedAt).toBe(opened);
+  });
+});
+
+describe("what is sent again, its answer lost", () => {
+  const hook = (name: string) => ({
+    tableId,
+    name,
+    trigger: { type: "webhook" as const },
+    actions: [
+      {
+        type: "create_record" as const,
+        tableId,
+        values: { name: "{{body}}" },
+      },
+    ],
+  });
+  const counted = (table: "automations" | "comments") =>
+    world.db
+      .selectFrom(table)
+      .select(({ fn }) => fn.countAll<string>().as("rows"))
+      .where("tableId", "=", tableId)
+      .executeTakeFirstOrThrow()
+      .then(({ rows }) => Number(rows));
+
+  beforeAll(async () => {
+    const role = await createMadeRole(world.db, world.ownerId, {
+      name: "Comments and automates",
+      permissions: [
+        "rows.read",
+        "rows.comment",
+        "rows.write",
+        "automations.manage",
+      ],
+    });
+    await setMemberRole(world.db, world.ownerId, {
+      baseId: world.baseId,
+      userId: world.viewerId,
+      role,
+    });
+  });
+
+  it("is one automation, saved as it now is, at a new address", async () => {
+    const id = randomUUID();
+    const before = await counted("automations");
+    const first = await call().automations.create({ id, ...hook("Calls") });
+    await call().automations.setEnabled({ automationId: id, enabled: false });
+    const again = await call().automations.create({ id, ...hook("Calls us") });
+    expect(first.id).toBe(id);
+    expect(again.id).toBe(id);
+    expect(again.webhookUrl).toBeDefined();
+    expect(again.webhookUrl).not.toBe(first.webhookUrl);
+    expect(await counted("automations")).toBe(before + 1);
+    const made = await world.db
+      .selectFrom("automations")
+      .select(["name", "enabled"])
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(made).toEqual({ name: "Calls us", enabled: false });
+  });
+
+  it("is one automation, sent twice at the same moment", async () => {
+    const id = randomUUID();
+    const before = await counted("automations");
+    const sent = await Promise.all(
+      [1, 2, 3].map(() =>
+        call().automations.create({ id, ...hook("At once") }),
+      ),
+    );
+    expect(new Set(sent.map((saved) => saved.id))).toEqual(new Set([id]));
+    expect(await counted("automations")).toBe(before + 1);
+  });
+
+  it("says nothing of an automation that is someone else's", async () => {
+    const id = randomUUID();
+    await call().automations.create({ id, ...hook("Theirs") });
+    const taken = world.viewer
+      .call()
+      .automations.create({ id, ...hook("Mine") });
+    expect(await errorCode(taken)).toBe("invalid_automation");
+    const { name } = await world.db
+      .selectFrom("automations")
+      .select("name")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(name).toBe("Theirs");
+  });
+
+  it("is one comment, and whoever it names is told once", async () => {
+    const { id: rowId } = await call().rows.insert({
+      tableId,
+      values: { name: "Desk" },
+    });
+    const told = async () =>
+      (
+        await world.db
+          .selectFrom("notifications")
+          .select("id")
+          .where("userId", "=", world.viewerId)
+          .where("rowId", "=", rowId)
+          .execute()
+      ).length;
+    const id = randomUUID();
+    const comment = {
+      id,
+      tableId,
+      rowId,
+      body: `Look @[Vera](${world.viewerId})`,
+    };
+    const say = (change: object = {}) =>
+      call().rows.addComment({ ...comment, ...change });
+    await Promise.all([say(), say()]);
+    expect(await say()).toEqual({ id });
+    expect(await told()).toBe(1);
+    const { comments } = await call().rows.comments({ tableId, rowId });
+    expect(comments.map((item) => item.id)).toEqual([id]);
+    // In another place, or someone else's, it says nothing of what it is.
+    expect(await errorCode(say({ field: "note" }))).toBe("invalid_comment");
+    const theirs = world.viewer.call().rows.addComment(comment);
+    expect(await errorCode(theirs)).toBe("invalid_comment");
+    await say({ id: undefined });
+    expect(await told()).toBe(2);
   });
 });

@@ -941,11 +941,29 @@ function checkShape(
 }
 
 export const createAutomationInputSchema = z
-  .object({ tableId: z.uuid(), ...automationShape })
+  .object({
+    tableId: z.uuid(),
+    ...automationShape,
+    /**
+     * The id its editor gave it as it opened: sent again, its answer lost,
+     * it is the same one, saved as it now is (ADR 0311).
+     */
+    id: z.uuid().optional(),
+  })
   .superRefine(checkShape);
 
 export const updateAutomationInputSchema = z
-  .object({ automationId: z.uuid(), ...automationShape })
+  .object({
+    automationId: z.uuid(),
+    ...automationShape,
+    /** Absent, it stays switched on or off as it is. */
+    enabled: z.boolean().optional(),
+    /**
+     * When the one its editor was opened on was saved (`updatedAt`): refused
+     * when someone else changed it since (ADR 0311).
+     */
+    opened: z.iso.datetime().optional(),
+  })
   .superRefine(checkShape);
 
 /** An automation to try as it is on screen: a saved one with its changes, or one not saved yet. */

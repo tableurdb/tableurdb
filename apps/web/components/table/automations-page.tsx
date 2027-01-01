@@ -64,7 +64,13 @@ import { useTableFrame } from "./table-page";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Earlier } from "../history/earlier";
-import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
+import {
+  backToDialog,
+  ConfirmDialog,
+  Refusal,
+  SavedMeanwhile,
+  useRefusal,
+} from "../shell/dialogs";
 import { CodeSample } from "../shell/code-sample";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
@@ -1593,14 +1599,37 @@ function FieldsGoneNotice(props: { automation: Automation }) {
   );
 }
 
+/** What saves the one open: the keyboard goes back to it. */
+const SAVE_BUTTON = "automation-save";
+
+/** The keyboard goes to the name of what was just read again. */
+function toName(): void {
+  setTimeout(
+    () => document.getElementById(partControl("", "name"))?.focus(),
+    50,
+  );
+}
+
+/** When the one opened was last saved, its own switch used here included. */
+function since(
+  opened: string | undefined,
+  switched: ReadonlyMap<string, string>,
+): string | undefined {
+  let at = opened;
+  for (const [was, now] of switched) if (was === at) at = now;
+  return at;
+}
+
 function AutomationEditor(props: {
   initial: Automation | null;
   /** The one a new automation is copied from, under the copy's name. */
   copied?: Automation | undefined;
   /** Once it is saved: what it is now called by. */
   onSaved: (automationId: string) => Promise<void>;
-  /** Once an earlier version of it was put back. */
-  onReverted: () => void;
+  /** Reads it again as it now is, in place of what is on screen. */
+  onRead: () => Promise<void>;
+  /** Its own switch in the list, used here: when it was saved by then. */
+  switched: ReadonlyMap<string, string>;
   onCancel: () => void;
   /** Whether its earlier versions are shown: to whoever sees every field. */
   earlier: boolean;
@@ -1611,6 +1640,10 @@ function AutomationEditor(props: {
   const table = useTableFrame();
   const labels = useLabels();
   const start = props.initial ?? props.copied;
+  // A new one is named here: saved again, its answer lost, it is the same.
+  const [newId] = useState(() => crypto.randomUUID());
+  /** When the one on screen was last saved, as it was read or saved here. */
+  const [opened, setOpened] = useState(props.initial?.updatedAt);
   const [name, setName] = useState(start?.name ?? "");
   const [description, setDescription] = useState(start?.description ?? "");
   const [trigger, setTrigger] = useState<AutomationTrigger>(
@@ -1691,6 +1724,8 @@ function AutomationEditor(props: {
     setActions((current) =>
       current.map((item, at) => (at === index ? next : item)),
     );
+  // A copy waits to be read before it does what the first one does.
+  const switchedOn = props.initial?.enabled ?? props.copied === undefined;
   const rowless = triggerRow(trigger.type) !== "row";
   const done = actionsDone(actions);
   const offer: Offer = {
@@ -1720,8 +1755,6 @@ function AutomationEditor(props: {
   const onScreen = () => ({
     name: name.trim(),
     description: description.trim(),
-    // A copy waits to be read before it does what the first one does.
-    enabled: props.initial?.enabled ?? props.copied === undefined,
     trigger,
     actions,
     secrets: [
@@ -1756,6 +1789,7 @@ function AutomationEditor(props: {
         tableId: table.table.id,
         automationId: props.initial?.id,
         ...body,
+        enabled: switchedOn,
       });
       setTrial((last) => ({
         result,
@@ -1770,18 +1804,26 @@ function AutomationEditor(props: {
     }
   }
 
-  async function save(body: ReturnType<typeof onScreen>) {
+  /** Saves it, over what someone else saved meanwhile when `over` says so. */
+  async function save(body: ReturnType<typeof onScreen>, over = false) {
+    const held = over
+      ? document.getElementById(SAVE_BUTTON)
+      : document.activeElement;
     setBusy("save");
     try {
       const saved = props.initial
         ? await trpc.automations.update.mutate({
             automationId: props.initial.id,
             ...body,
+            ...(over ? {} : { opened: since(opened, props.switched) }),
           })
         : await trpc.automations.create.mutate({
+            id: newId,
             tableId: table.table.id,
             ...body,
+            enabled: switchedOn,
           });
+      setOpened(saved.updatedAt);
       setKept(draft);
       setProofKept(callProofOf(body.trigger)?.secret);
       setSavedAt(new Date());
@@ -1795,6 +1837,7 @@ function AutomationEditor(props: {
       refusal.say(cause);
     } finally {
       setBusy(null);
+      backToDialog(held);
     }
   }
 
@@ -2071,7 +2114,12 @@ function AutomationEditor(props: {
             .{" "}
             {t`The automation acts with your access; every write is recorded in the audit trail.`}
           </p>
-          <Refusal text={refusal.text} />
+          <SavedMeanwhile
+            refusal={refusal}
+            busy={busy !== null}
+            onMine={() => send((body) => save(body, true))}
+            onTheirs={() => void props.onRead().then(toName)}
+          />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <SaveState
               status={busy === "save" ? "saving" : savedAt ? "saved" : "idle"}
@@ -2099,7 +2147,11 @@ function AutomationEditor(props: {
               )}
               {t`Try`}
             </Button>
-            <Button onClick={() => send(save)} disabled={busy !== null}>
+            <Button
+              id={SAVE_BUTTON}
+              onClick={() => send(save)}
+              disabled={busy !== null}
+            >
               {busy === "save" ? <Spinner /> : null}
               {t`Save`}
             </Button>
@@ -2126,7 +2178,7 @@ function AutomationEditor(props: {
                 trigger: props.initial?.trigger,
                 actions: props.initial?.actions,
               })}
-              onReverted={props.onReverted}
+              onReverted={() => void props.onRead()}
             />
           ) : null}
         </div>
@@ -2189,8 +2241,12 @@ export function AutomationsPage(props: {
   const list = useQuery(options);
   // The automation about to be deleted, once that is confirmed.
   const [removing, setRemoving] = useState<Automation | null>(null);
-  // Bumped when an earlier version is put back: the editor reads it anew.
+  // Bumped to read the one open anew: an earlier version, or a colleague's.
   const [version, setVersion] = useState(0);
+  // What this page switched on or off: when each was saved before, and since.
+  const [switched, setSwitched] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
   // An automation run by hand, one at a time: the server answers once it
   // ran, and a second click would send its mail and its calls again.
   const runs = useSubmitGuard();
@@ -2262,7 +2318,8 @@ export function AutomationsPage(props: {
             await refresh();
             await at(automationId);
           }}
-          onReverted={() => undefined}
+          onRead={() => Promise.resolve()}
+          switched={switched}
           onCancel={() => void at()}
           earlier={false}
         />
@@ -2304,9 +2361,11 @@ export function AutomationsPage(props: {
             key={`${opened.id}:${version}`}
             initial={opened}
             onSaved={() => refresh()}
-            onReverted={() =>
-              void refresh().then(() => setVersion((count) => count + 1))
-            }
+            onRead={async () => {
+              await refresh();
+              setVersion((count) => count + 1);
+            }}
+            switched={switched}
             onCancel={() => void at()}
             earlier={list.data?.earlier === true}
           />
@@ -2373,12 +2432,14 @@ export function AutomationsPage(props: {
                   aria-label={t`Active: ${{ name: automation.name }}`}
                   checked={automation.enabled}
                   onChange={(event) =>
-                    void act(() =>
-                      trpc.automations.setEnabled.mutate({
-                        automationId: automation.id,
-                        enabled: event.target.checked,
-                      }),
-                    )
+                    void act(async () => {
+                      const { was, updatedAt } =
+                        await trpc.automations.setEnabled.mutate({
+                          automationId: automation.id,
+                          enabled: event.target.checked,
+                        });
+                      setSwitched((now) => new Map(now).set(was, updatedAt));
+                    })
                   }
                 />
                 <div className="min-w-0 flex-1">

@@ -1050,6 +1050,11 @@ export const addCommentInputSchema = z
     parentId: z.uuid().optional(),
     /** The field of the row it is about; without it, the row. */
     field: columnNameSchema.optional(),
+    /**
+     * The id its page gave it as it was sent: sent again, its answer lost,
+     * it is the same one, and nobody is told twice (ADR 0311).
+     */
+    id: z.uuid().optional(),
   })
   .refine(saysSomething)
   // A reply is about what it answers.
