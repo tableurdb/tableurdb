@@ -736,6 +736,7 @@ export {
 export {
   SHIPPED_CIRCUIT_KEYS,
   assertCircuitEdit,
+  assertProved,
   findAllowedTransition,
   takesTransition,
   stepBetween,

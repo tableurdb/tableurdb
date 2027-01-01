@@ -4,6 +4,7 @@ import { assertCircuitDefinition } from "./schemas.js";
 import {
   assertCircuitEdit,
   definitionOf,
+  assertProved,
   findAllowedTransition,
   hasStep,
   initialState,
@@ -101,6 +102,23 @@ describe("status circuit", () => {
     expect(
       findAllowedTransition(compliance, "locked", "unlock", "owner").key,
     ).toBe("unlock");
+  });
+
+  it("takes a signed step from who proved what it asks, and nothing else", () => {
+    const codeOf = (...given: Parameters<typeof assertProved>) => {
+      try {
+        assertProved(...given);
+        return "ok";
+      } catch (error) {
+        return error instanceof AppError ? error.code : "other";
+      }
+    };
+    expect(codeOf({ signature: "none" })).toBe("ok");
+    expect(codeOf({ signature: "none" }, "password")).toBe("ok");
+    expect(codeOf({ signature: "password" }, "password")).toBe("ok");
+    expect(codeOf({ signature: "password" })).toBe("invalid_status");
+    expect(codeOf({ signature: "password" }, "step_up")).toBe("invalid_status");
+    expect(codeOf({ signature: "step_up" }, "password")).toBe("invalid_status");
   });
 
   it("names the initial state", () => {

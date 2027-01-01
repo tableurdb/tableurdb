@@ -29,7 +29,7 @@ import {
   type Permission,
   placeTarget,
   resolveChangeReason,
-  takesTransition,
+  findAllowedTransition,
   transitionKeyForStatus,
   type RowPlace,
   ownValue,
@@ -85,6 +85,7 @@ import {
   readByIds,
   type RowKeys,
   rowsInScope,
+  rowState,
   saveRows as saveRowRecords,
   setRowStatus,
   shownAmong,
@@ -97,7 +98,11 @@ import {
 } from "../data/rows.js";
 import { claimStagedAttachments } from "../data/staged-attachments.js";
 import { loadTableCircuit } from "../data/status-circuits.js";
-import { assertWritable, transitionExternalRow } from "../sources/statuses.js";
+import {
+  assertWritable,
+  externalState,
+  transitionExternalRow,
+} from "../sources/statuses.js";
 import {
   restoreExternalRows,
   deleteExternalRows,
@@ -2063,17 +2068,16 @@ export async function transitionRowAs(
     "rows.transition",
   );
   const circuit = await loadTableCircuit(deps.db, scope.table.id);
-  const asked = circuit.transitions
-    .filter(
-      (item) =>
-        item.key === input.transitionKey && takesTransition(item, scope.role),
-    )
-    .map((item) => item.signature);
-  const signature = asked.includes("step_up")
-    ? "step_up"
-    : asked.includes("password")
-      ? "password"
-      : "none";
+  // Two steps of one key each ask their own: the one that leaves the state
+  // the row is in, which is asked again once the row is held.
+  const { signature } = findAllowedTransition(
+    circuit,
+    external
+      ? await externalState(deps.db, circuit, scope.table.id, input.rowId)
+      : await rowState(deps.db, scope.table.physicalName, input.rowId),
+    input.transitionKey,
+    scope.role,
+  );
   if (signature !== "none") {
     await proveSigned(deps, scope.actorId, signature, input);
   }
@@ -2084,6 +2088,7 @@ export async function transitionRowAs(
     transitionKey: input.transitionKey,
     reason: input.reason,
     meaning: input.meaning,
+    proved: signature,
     source: meta.source,
     depth: meta.depth ?? 0,
   };

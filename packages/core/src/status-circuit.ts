@@ -253,8 +253,24 @@ export function findAllowedTransition(
 }
 
 /**
+ * Refuses a signed step to whom another proof was asked than its own, or
+ * none: two steps of one key may ask each theirs, and the row may have moved
+ * from the one to the other since.
+ */
+export function assertProved(
+  step: Pick<StatusTransition, "signature">,
+  proved: TransitionSignature = "none",
+): void {
+  if (step.signature !== "none" && step.signature !== proved) {
+    throw new AppError("invalid_status");
+  }
+}
+
+/**
  * Refuses a circuit edit that would leave a row without a state, or remove
- * the only / initial state without a replacement.
+ * the only / initial state without a replacement. `removedKeys` are the
+ * states it takes away, and any that rows are in and the circuit in place has
+ * no longer.
  */
 export function assertCircuitEdit(input: {
   remainingStateKeys: readonly string[];

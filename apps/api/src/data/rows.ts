@@ -4,7 +4,9 @@ import {
   AppError,
   type AuditRole,
   type Permission,
+  assertProved,
   findAllowedTransition,
+  type TransitionSignature,
   isBlankCell,
   transitionKeyForStatus,
   buildAggregates,
@@ -1847,6 +1849,15 @@ async function heldPeople(
   return held;
 }
 
+/** The state a row is in, once the writes of it under way have ended. */
+export function rowState(
+  db: Database,
+  physicalName: string,
+  rowId: string,
+): Promise<string> {
+  return db.transaction().execute((tx) => lockRow(tx, physicalName, rowId));
+}
+
 async function lockRow(
   tx: AuditTx,
   physicalName: string,
@@ -3168,11 +3179,12 @@ export async function transitionRow(
     transitionKey: string;
     reason?: string;
     meaning?: string;
+    /** What whoever takes the step was asked to prove; absent, nothing. */
+    proved?: TransitionSignature;
     source?: string;
     depth?: number;
   },
 ): Promise<{ from: string; to: string; transitionKey: string }> {
-  const circuit = await loadTableCircuit(db, input.table.id);
   let outcome = { from: "", to: "", transitionKey: input.transitionKey };
 
   await withAudit(
@@ -3187,7 +3199,9 @@ export async function transitionRow(
       events: { depth: input.depth ?? 0 },
     },
     async (tx) => {
+      // The row held, no circuit is saved until the step is taken.
       const current = await lockRow(tx, input.table.physicalName, input.rowId);
+      const circuit = await loadTableCircuit(tx, input.table.id);
       const transition = findAllowedTransition(
         circuit,
         current,
@@ -3259,6 +3273,7 @@ export async function transitionRow(
         if (!input.meaning || input.meaning.trim() === "") {
           throw new AppError("meaning_required");
         }
+        assertProved(transition, input.proved);
         const named = await tx
           .selectFrom("users")
           .select("displayName")
@@ -3318,6 +3333,7 @@ export async function signRow(
     rowId: input.rowId,
     transitionKey: "sign",
     meaning: input.meaning,
+    proved: "password",
     source: input.source,
     depth: input.depth,
   });

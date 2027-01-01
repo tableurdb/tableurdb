@@ -19,7 +19,9 @@ import { holdersOf } from "../data/attributions.js";
 import { createHash } from "node:crypto";
 import {
   AppError,
+  assertProved,
   findAllowedTransition,
+  type TransitionSignature,
   initialState,
   isBlankCell,
   stateAllows,
@@ -43,6 +45,7 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import type { AuditTx } from "../data/audit-context.js";
 import { loadEngine, type TableRow } from "../data/engine.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { readByIds, type RowRecord } from "../data/rows.js";
@@ -498,6 +501,8 @@ type StepInput = StatusInput & {
   transitionKey: string;
   reason?: string;
   meaning?: string;
+  /** What whoever takes the step was asked to prove; absent, nothing. */
+  proved?: TransitionSignature;
 };
 
 type Moved = { from: string; to: string; transitionKey: string };
@@ -509,6 +514,33 @@ async function circuitOf(
 ): Promise<StatusCircuit> {
   const { loadTableCircuit } = await import("../data/status-circuits.js");
   return loadTableCircuit(db, tableId);
+}
+
+/** The state of a client's row: with no entry, the circuit's first one. */
+export async function externalState(
+  db: Database,
+  circuit: StatusCircuit,
+  tableId: string,
+  rowId: string,
+): Promise<string> {
+  const state = await readState(db, tableId, rowId);
+  if (state?.fencedFrom) throw new AppError("source_row_busy");
+  return state?.status ?? initialState(circuit).key;
+}
+
+/**
+ * Holds the circuit a step was read in until the step is kept: a circuit
+ * saved meanwhile waits for it, and one saved since takes another place, its
+ * states perhaps gone, which refuses the step.
+ */
+async function holdCircuit(tx: AuditTx, circuit: StatusCircuit): Promise<void> {
+  await sql`lock table external_statuses in row exclusive mode`.execute(tx);
+  const there = await tx
+    .selectFrom("statusCircuits")
+    .select("id")
+    .where("id", "=", circuit.id)
+    .executeTakeFirst();
+  if (!there) throw new AppError("invalid_status");
 }
 
 /** What the trail names a step: the four of compliance, any other a step. */
@@ -557,11 +589,12 @@ export async function transitionExternalRow(
   if (step.signature !== "none" && !input.meaning?.trim()) {
     throw new AppError("meaning_required");
   }
+  assertProved(step, input.proved);
   if (step.fourEyes) await assertOtherHand(db, input);
   const moved = { from, to: entering.key, transitionKey: step.key };
   const sealedBefore = leaving.seal && state?.fingerprint ? state : undefined;
   if (entering.seal && !sealedBefore) {
-    await sealInto(db, input, state, step, moved);
+    await sealInto(db, input, circuit, state, step, moved);
     return moved;
   }
   if (!entering.isInitial || step.requireFields.length > 0) {
@@ -572,6 +605,7 @@ export async function transitionExternalRow(
   }
   const fingerprint = sealedBefore ? (state?.fingerprint ?? null) : null;
   await db.transaction().execute(async (tx) => {
+    await holdCircuit(tx, circuit);
     const done = await moveEntry(tx, input, state, entering);
     if (!done) throw new AppError("invalid_status");
     if (step.signature !== "none") {
@@ -700,6 +734,7 @@ async function signedBy(
 async function sealInto(
   db: Database,
   input: StepInput,
+  circuit: StatusCircuit,
   state: State | undefined,
   step: StatusTransition,
   moved: Moved,
@@ -707,7 +742,7 @@ async function sealInto(
   const { table, rowId } = input;
   const fenced = (state?.version ?? -1) + 1;
   const fence = state
-    ? await sql`
+    ? sql`
         update external_statuses
            set status = ${moved.to}, sealed = null, fingerprint = null,
                sealed_at = null, drift = null, drift_at = null,
@@ -715,8 +750,8 @@ async function sealInto(
                updated_by = ${input.userId}, updated_at = now()
          where table_id = ${table.id} and row_id = ${rowId}
            and version = ${state.version}
-      `.execute(db)
-    : await sql`
+      `
+    : sql`
         insert into external_statuses
           (table_id, row_id, status, fenced_from, version, updated_by)
         values (
@@ -724,8 +759,12 @@ async function sealInto(
           ${input.userId}
         )
         on conflict do nothing
-      `.execute(db);
-  if (fence.numAffectedRows !== 1n) throw new AppError("invalid_status");
+      `;
+  await db.transaction().execute(async (tx) => {
+    await holdCircuit(tx, circuit);
+    const { numAffectedRows } = await fence.execute(tx);
+    if (numAffectedRows !== 1n) throw new AppError("invalid_status");
+  });
   let sealed: Record<string, unknown> | null;
   try {
     if (step.requireFields.length > 0) {

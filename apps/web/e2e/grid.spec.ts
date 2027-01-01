@@ -3823,6 +3823,60 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await expect(
     page.getByRole("group", { name: "Active filters" }),
   ).toContainText("State is Approved");
+
+  // Drawn further on its page, on a phone and by the keyboard: a state, and
+  // two steps out of one that is not the first.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/t/${tableId}/circuit`);
+  const press = async (name: string) => {
+    await editor.getByRole("button", { name, exact: true }).focus();
+    await page.keyboard.press("Enter");
+  };
+  await press("Add a state");
+  await editor.getByLabel("Name of state 4").fill("With the lawyers");
+  const steps = editor.getByLabel(/^Name of step/);
+  const shipped = await steps.count();
+  for (const [index, name] of ["Ask the lawyers", "Send back"].entries()) {
+    const place = shipped + index;
+    await press("Add a step");
+    await steps.nth(place).fill(name);
+    await editor
+      .getByLabel("From", { exact: true })
+      .nth(place)
+      .selectOption("In review");
+    await editor
+      .getByLabel("To", { exact: true })
+      .nth(place)
+      .selectOption(index === 0 ? "With the lawyers" : "Draft");
+  }
+  await press("Save");
+  await expect(savedHere(editor)).toBeVisible();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
+
+  // Removed while a row is in it, its rows are asked about, and still are
+  // once another state is added in the same change.
+  const rowId =
+    (await readRows(page, tableId)).find(
+      (row) => row.tableurdb_status === "draft",
+    )?.id ?? "";
+  for (const key of ["submit", "new_step"]) {
+    await call(page, "rows.transition", { tableId, rowId, transitionKey: key });
+  }
+  await page.reload();
+  await press("Remove the state With the lawyers");
+  const going = editor.getByLabel("Rows in “With the lawyers” (1) move to");
+  await expect(going).toBeVisible();
+  await press("Add a state");
+  await editor.getByLabel("Name of state 4").fill("Paid out");
+  await expect(going).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await going.selectOption("Draft");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await press("Save");
+  await expect(savedHere(editor)).toBeVisible();
+  expect((await rowById(page, tableId, rowId)).tableurdb_status).toBe("draft");
   expect(blocked).toEqual([]);
 });
 

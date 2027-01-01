@@ -31,6 +31,7 @@ import {
   addState,
   addStep,
   keepState,
+  leaveFrom,
   type DraftStep,
   makeInitial,
   removeState,
@@ -368,7 +369,14 @@ function CircuitForm(props: {
           variant="outline"
           className="self-start"
           disabled={draft.states.length >= 30}
-          onClick={() => setDraft(addState(draft, t`New state`))}
+          onClick={() =>
+            setDraft(
+              addState(draft, t`New state`, [
+                ...props.saved.states.map((state) => state.key),
+                ...Object.keys(props.counts),
+              ]),
+            )
+          }
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`Add a state`}
@@ -403,7 +411,7 @@ function CircuitForm(props: {
                 className="h-8 w-40"
                 value={step.from}
                 onChange={(event) =>
-                  setStep(index, { from: event.target.value })
+                  setDraft(leaveFrom(draft, index, event.target.value))
                 }
               >
                 {draft.states.map((state) => (
@@ -562,7 +570,9 @@ function CircuitForm(props: {
           variant="outline"
           className="self-start"
           disabled={draft.states.length < 2 || draft.steps.length >= 60}
-          onClick={() => setDraft(addStep(draft, t`New step`))}
+          onClick={() =>
+            setDraft(addStep(draft, t`New step`, definitionOf(props.saved)))
+          }
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`Add a step`}
@@ -575,7 +585,7 @@ function CircuitForm(props: {
             {t`Rows of the states that go`}
           </legend>
           {toMove.map((state) =>
-            state.seal ? (
+            "seal" in state && state.seal ? (
               <div
                 key={state.key}
                 className="flex flex-wrap items-center gap-2 text-sm"

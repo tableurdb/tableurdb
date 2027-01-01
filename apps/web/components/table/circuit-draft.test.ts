@@ -5,6 +5,7 @@ import {
   addStep,
   keepState,
   keyFrom,
+  leaveFrom,
   makeInitial,
   removeState,
   setStateRules,
@@ -140,17 +141,69 @@ describe("a circuit's draft", () => {
     ).toEqual([false, true]);
   });
 
-  it("keys a step apart from the steps of its own state only", () => {
+  it("keys a step apart from every other, whatever state each leaves", () => {
     let draft = addState(addState(empty, "Draft"), "Approved");
-    draft = addStep(draft, "Approve");
-    const [approve] = draft.steps;
-    if (!approve) throw new Error("no step");
-    // The same name, leaving another state.
-    draft = {
-      ...draft,
-      steps: [{ ...approve, from: "approved", to: "draft" }],
+    draft = addStep(draft, "New step");
+    draft = leaveFrom(draft, 0, "approved");
+    draft = addStep(draft, "New step");
+    draft = leaveFrom(draft, 1, "approved");
+    expect(draft.steps.map(({ key, from }) => [key, from])).toEqual([
+      ["new_step", "approved"],
+      ["new_step_2", "approved"],
+    ]);
+    // Nor one of the circuit in place, which an automation may name.
+    expect(addStep({ ...draft, steps: [] }, "New step", draft).steps).toEqual([
+      expect.objectContaining({ key: "new_step_3" }),
+    ]);
+  });
+
+  it("gives a step a key of its own where it meets another of the same", () => {
+    const states = addState(
+      addState(addState(empty, "Draft"), "Submitted"),
+      "Approved",
+    );
+    const [reject] = addStep(states, "Reject").steps;
+    if (!reject) throw new Error("no step");
+    // As shipped: one key for two steps out of two states.
+    const draft = {
+      ...states,
+      steps: [
+        { ...reject, from: "submitted", to: "draft" },
+        { ...reject, from: "approved", to: "draft" },
+      ],
     };
-    expect(addStep(draft, "Approve").steps[1]?.key).toBe("approve");
+    const met = leaveFrom(draft, 1, "submitted");
+    expect(met.steps.map(({ key }) => key)).toEqual(["reject", "reject_2"]);
+    expect(met.steps[1]).toMatchObject({ label: "Reject", from: "submitted" });
+    // Alone there, it keeps the one it had.
+    expect(leaveFrom(draft, 0, "draft").steps[0]?.key).toBe("reject");
+    expect(leaveFrom(draft, 9, "draft")).toBe(draft);
+  });
+
+  it("gives a new state no key that rows may hold", () => {
+    const saved = addState(addState(empty, "Draft"), "New state");
+    const without = removeState(saved, "new_state");
+    const added = addState(
+      without,
+      "New state",
+      saved.states.map((state) => state.key),
+    );
+    expect(added.states.map((state) => state.key)).toEqual([
+      "draft",
+      "new_state_2",
+    ]);
+    expect(
+      statesToMove(saved.states, added, { new_state: 2 }).map(
+        ({ key, rows }) => [key, rows],
+      ),
+    ).toEqual([["new_state", 2]]);
+  });
+
+  it("asks where rows go whose state the circuit in place has no longer", () => {
+    const draft = addState(empty, "Draft");
+    expect(statesToMove(draft.states, draft, { draft: 1, waiting: 4 })).toEqual(
+      [{ key: "waiting", rows: 4 }],
+    );
   });
 
   it("adds a state that writes and deletes, sealed by no one, first only alone", () => {

@@ -141,6 +141,8 @@ describe("what a table's copies keep of its status circuit", () => {
           rowId: ids[index] ?? "",
           transitionKey,
           meaning: "Reviewed",
+          proved: circuit.steps.find(({ key }) => key === transitionKey)
+            ?.signature,
         });
       }
     }
