@@ -152,8 +152,23 @@ first.
 - **The browser asks before a change that waits for its turn is lost:** typed behind another
   of its row that was slow to be saved, a value had not left the page yet, and a reload or a
   closed tab lost it without a word.
+- **A row pressed twice stays the one open,** on a calendar, a timeline, a kanban, a gallery
+  and a list: its panel moved what was under the pointer, and the second press opened
+  another row in its place.
+- **A calendar's address keeps its past events as far as its 3,000 go:** once 2,000 were to
+  come, it told none of those before, though the dialog says six months of them.
+- **A calendar's address takes a row that ends on the last day of 9999,** as many databases
+  write "no end": its end was no date, and a calendar could refuse the whole address.
+- **The count of a day's other rows is written as your language writes it,** "+1,000", and a
+  screen reader says "+1 row".
+- **A bar of a timeline says what it comes after by the name the page gives that row,** where
+  the view names its rows by another field.
 - **Rows that have come are shown,** even when someone changes the table just before they do:
   they were asked for again and the lines stayed empty until then.
+- **`tableurdb settings check` refuses what would stop the start:** a store of objects named
+  without its address, its bucket or one of its keys, and a mistyped entry of
+  `TABLEURDB_SOURCES_ALLOWED_HOSTS`. Both passed, and stopped the application once its
+  database had been moved to the new version.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
@@ -302,6 +317,11 @@ first.
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
   written on each card as well. On a phone, a card's name takes two lines. In French and in
   German, "None" agrees with the field it stands for.
+- **A page that redirects for ever behind a proxy says why in the log** in the two likeliest
+  cases too: a proxy that forwards in clear while `TABLEURDB_PROXY_ALLOW_PLAINTEXT` is not
+  set left no line. It now names the setting, once.
+- **The guide to moving files to an object store writes `STORAGE_DRIVER=disk`:** it said to
+  leave it, where no line held it, and the files could not be opened until the copy ended.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.

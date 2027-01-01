@@ -25,6 +25,8 @@ hold and what would fail. It writes nothing, sends nothing, and makes only the
 calls that read. Each run is kept 30 days with how each of its steps went. One
 that failed goes on from the step that stopped it.
 
+An imported file starts none: its rows arrive in one go.
+
 [How to run an automation](/docs/guide/#run-an-automation)
 
 ![An automation: when a sample's verdict changes, two people are told.](shot:automation)
@@ -39,8 +41,7 @@ bases you name, for reading or for writing.
 
 ## Webhooks
 
-Tell another program when rows change, with only the rows and fields that
-matter. Each call is signed, following the Standard Webhooks convention.
+Tell another program when the rows and the fields you choose change. Each call is signed, following the Standard Webhooks convention.
 Failed calls are tried again for a day, and can be sent again by hand, all at
 once after an outage.
 

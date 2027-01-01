@@ -2037,6 +2037,10 @@ msgstr "{trashed, plural, one {# linha que saiu do ficheiro foi para o lixo.} ot
 msgid "{unchanged, plural, one {# row already held what the file says: it was left as it is.} other {# rows already held what the file says: they were left as they are.}}"
 msgstr "{unchanged, plural, one {# linha já tinha os valores do ficheiro: ficou como estava.} other {# linhas já tinham os valores do ficheiro: ficaram como estavam.}}"
 
+#: components/views/calendar-parts.tsx
+msgid "{undrawn, plural, one {+{more} row on {day}} other {+{more} rows on {day}}}"
+msgstr "{undrawn, plural, one {+{more} linha em {day}} other {+{more} linhas em {day}}}"
+
 #: components/table/import-report.tsx
 msgid "{unlistedErrors, plural, one {# more rejected row is not listed.} other {# more rejected rows are not listed.}}"
 msgstr "{unlistedErrors, plural, one {Há mais # linha rejeitada que não aparece na lista.} other {Há mais # linhas rejeitadas que não aparecem na lista.}}"
@@ -2161,10 +2165,6 @@ msgstr "% únicos"
 #: components/table/values-editor.tsx
 msgid "+ Field to fill"
 msgstr "+ Campo a preencher"
-
-#: components/views/calendar-parts.tsx
-msgid "+{more} rows on {day}"
-msgstr "+{more} linhas em {day}"
 
 #: components/table/filter-builder.tsx
 msgid "<"

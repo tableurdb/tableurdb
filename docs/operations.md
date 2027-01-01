@@ -709,7 +709,8 @@ machine can then ask for the role: give it this bucket and nothing else. A pod's
 `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`), which
 the platform sets, are read as they are.
 
-Set `S3_*`, leave `STORAGE_DRIVER=disk`, then:
+Set `S3_*` and write `STORAGE_DRIVER=disk`, without which a store set whole
+is read at once, files still to be copied or not. Then:
 
 ```bash
 docker compose up -d

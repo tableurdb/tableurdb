@@ -14,6 +14,7 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Http2SecureServer } from "node:http2";
 import type { Socket } from "node:net";
+import { nearbyProxy } from "../trust-proxy.js";
 
 export type PlainProxy = {
   /** Whether a connection from `address` is a declared proxy's. */
@@ -28,6 +29,39 @@ export type PlainProxy = {
     address: string | undefined,
   ) => void;
 };
+
+/** What the log says to do of a proxy that was redirected. */
+const REDIRECTED = {
+  unsaid:
+    "a request in clear from a declared proxy's address did not say it was asked over HTTPS: it was redirected. If it is your proxy's, have it send `X-Forwarded-Proto: https` (docs/operations.md, Behind a reverse proxy).",
+  undeclared:
+    "a proxy forwarded in clear from an address TABLEURDB_TRUSTED_PROXIES does not hold, or a public one: it was redirected. Declare that address if it is your proxy's (docs/operations.md, Behind a reverse proxy).",
+  off: "a proxy forwarded in clear, which this instance does not take: it was redirected, and each of its requests will be. If it is your proxy's, have it forward over HTTPS, or declare its address in TABLEURDB_TRUSTED_PROXIES and set TABLEURDB_PROXY_ALLOW_PLAINTEXT=true (docs/operations.md, Behind a reverse proxy).",
+};
+
+/**
+ * The proxies the settings let forward in clear: none unless they say so.
+ * One that does all the same is told to the log either way, once for each
+ * reason: its every request would say it again.
+ */
+export function proxyInClear(
+  settings: {
+    PROXY_ALLOW_PLAINTEXT: boolean;
+    TRUSTED_PROXIES: readonly string[];
+  },
+  warn: (address: string | undefined, message: string) => void,
+): PlainProxy {
+  const allowed = settings.PROXY_ALLOW_PLAINTEXT;
+  const said = new Set<string>();
+  return {
+    declares: allowed ? nearbyProxy(settings.TRUSTED_PROXIES) : () => false,
+    redirected: (why, address) => {
+      if (said.has(why)) return;
+      said.add(why);
+      warn(address, REDIRECTED[allowed ? why : "off"]);
+    },
+  };
+}
 
 /** What the listener asks of a connection in clear. */
 export type PlainConnections = {

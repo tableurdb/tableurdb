@@ -579,11 +579,11 @@ export function MoreOfDay({
   /** The list the count opens, given the way to close it. */
   children?: ((close: () => void) => ReactNode) | undefined;
 }) {
-  const { t } = useLingui();
+  const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   if (undrawn <= 0) return null;
   // Named as the sentence names them.
-  const more = String(undrawn);
+  const more = formatNumber(undrawn, locale);
   if (!children) {
     return <span className="text-micro text-muted-foreground">+{more}</span>;
   }
@@ -593,7 +593,10 @@ export function MoreOfDay({
         <button
           type="button"
           // The name holds the count as it is written (WCAG 2.5.3).
-          aria-label={t`+${more} rows on ${day}`}
+          aria-label={plural(undrawn, {
+            one: `+${more} row on ${day}`,
+            other: `+${more} rows on ${day}`,
+          })}
           // As large as a pointer needs, whatever the size of its text.
           className="inline-flex min-h-6 min-w-6 items-center self-start rounded px-1 text-micro text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           // The day under it takes a click to be picked, two to add a row,

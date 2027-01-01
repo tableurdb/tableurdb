@@ -38,14 +38,19 @@ export function dependencyColumn(
     ?.name;
 }
 
-/** The rows a row comes after, as its link names them. */
+/**
+ * The rows a row comes after: as the page names them, by the field it chose
+ * (`named`), and as its link does one that was not read, of another period.
+ */
 export function predecessorsOf(
   row: DatedRow,
   column: string | undefined,
+  named?: (id: string) => string | undefined,
 ): Array<{ id: string; label: string }> {
   if (!column) return [];
   const value = ownValue(row, column);
-  return isLinkArray(value) ? value : [];
+  if (!isLinkArray(value)) return [];
+  return value.map(({ id, label }) => ({ id, label: named?.(id) ?? label }));
 }
 
 /** Where a row's bar lies: its first day, and the day after its last. */
