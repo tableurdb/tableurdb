@@ -160,6 +160,25 @@ export async function exerciseHostedBase(input: {
     addColumn(db, admin, created.id, { label: "Spent", fieldType: "duration" }),
   ).rejects.toMatchObject({ code: "source_home_field_type" });
 
+  // Two of one name at once: one is made, and the other leaves no column.
+  const twins = async (label: string, names: readonly string[]) => {
+    const made = await Promise.allSettled(
+      names.map((name) =>
+        addColumn(db, admin, created.id, { name, label, fieldType: "text" }),
+      ),
+    );
+    return made
+      .map((one) =>
+        one.status === "fulfilled"
+          ? "made"
+          : (one.reason as { code?: string }).code,
+      )
+      .sort();
+  };
+  const once = ["column_already_exists", "made"];
+  expect(await twins("Twin", ["twin_a", "twin_b"])).toEqual(once);
+  expect(await twins("Same", ["same", "same"])).toEqual(once);
+
   // Reading the table's columns again finds what the catalog says.
   expect(await refreshExposedTable(deps, admin, created.id)).toMatchObject({
     added: [],

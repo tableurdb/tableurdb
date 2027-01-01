@@ -5,15 +5,15 @@ import {
   type SelectOption,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { withAudit } from "./audit-context.js";
+import { changeFields } from "./column-lock.js";
 import { OptionFinder } from "./import-options.js";
 import { conversionRunning } from "./schema-ops.js";
 
 /**
  * Adds to a list the options it lacks, and answers every one it then has.
- * The list is read again under the field's lock, and only the new names are
- * sent: two people who add one at once both keep theirs, where a change of
- * the whole list would lose the first.
+ * The list is read again with the table's line held, and only the new names
+ * are sent: two people who add one at once both keep theirs, where a change
+ * of the whole list would lose the first.
  */
 export async function addOptions(
   db: Database,
@@ -21,20 +21,19 @@ export async function addOptions(
   table: { id: string },
   input: { name: string; options: readonly string[] },
 ): Promise<SelectOption[]> {
-  if (await conversionRunning(db, table.id)) {
-    throw new AppError("table_converting");
-  }
-  return withAudit(
+  return changeFields(
     db,
     { userId, tableId: table.id, reason: null, source: "web" },
     async (tx) => {
+      if (await conversionRunning(tx, table.id)) {
+        throw new AppError("table_converting");
+      }
       const column = await tx
         .selectFrom("dataColumns")
         .select(["id", "fieldType", "config"])
         .where("tableId", "=", table.id)
         .where("name", "=", input.name)
         .where("deletedAt", "is", null)
-        .forUpdate()
         .executeTakeFirst();
       if (!column) throw new AppError("unknown_column", input.name);
       if (!isListType(column.fieldType)) throw new AppError("invalid_option");

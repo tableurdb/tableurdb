@@ -34,7 +34,8 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
-import { lockColumnPositions } from "../data/column-lock.js";
+import { changeFields } from "../data/column-lock.js";
+import { alreadyThere } from "./enrich.js";
 import { sourcePools } from "./pools.js";
 
 /** A field as `planColumn` made it. */
@@ -302,19 +303,27 @@ export async function addHostedColumn(
   table: HostedTable,
   field: HostedField,
   position: number,
+  /** Asked again once no other change of the table's fields is under way. */
+  stillAddable: (tx: AuditTx) => Promise<void>,
 ): Promise<{ id: string; name: string }> {
   const { sourceId, schema, name } = located(table);
   const dialect = await homeDialect(db, sourceId);
   const column = homeColumn(field);
   if (column) {
-    await inSource(sourceId, [buildHomeColumn(dialect, schema, name, column)]);
+    const statements = [buildHomeColumn(dialect, schema, name, column)];
+    await inSource(sourceId, statements).catch((error: unknown) => {
+      // Another field of that name is being added.
+      throw alreadyThere(error instanceof AppError ? error.cause : error)
+        ? new AppError("column_already_exists", { cause: error })
+        : error;
+    });
   }
   try {
-    return await withAudit(
+    return await changeFields(
       db,
       { userId, tableId: table.id, source: "web" },
       async (tx) => {
-        await lockColumnPositions(tx, table.id);
+        await stillAddable(tx);
         await tx
           .updateTable("dataColumns")
           .set((eb) => ({ position: eb("position", "+", 1) }))

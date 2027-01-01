@@ -15,8 +15,8 @@ import {
   sideColumnType,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { withAudit } from "../data/audit-context.js";
-import { lockColumnPositions } from "../data/column-lock.js";
+import type { AuditTx } from "../data/audit-context.js";
+import { changeFields } from "../data/column-lock.js";
 import { loadEngine, type TableRow } from "../data/engine.js";
 import { oracleErrorNumber } from "./oracle.js";
 import { firstSqlServerError } from "./sqlserver.js";
@@ -72,6 +72,8 @@ export function alreadyThere(error: unknown): boolean {
   return (
     field(error, "code") === "42P07" ||
     field(error, "code") === "42701" ||
+    // PostgreSQL's own catalog, where another was making it at that moment.
+    field(error, "code") === "23505" ||
     field(error, "errno") === "1050" ||
     field(error, "errno") === "1060" ||
     field(first, "number") === "2714" ||
@@ -145,6 +147,8 @@ export async function addSideField(
   table: TableRow,
   planned: SideField,
   position: number,
+  /** Asked again once no other change of the table's fields is under way. */
+  stillAddable: (tx: AuditTx) => Promise<void>,
 ): Promise<{ id: string; name: string }> {
   const sideType = planned.fieldType;
   if (!isSideFieldType(sideType)) {
@@ -165,11 +169,11 @@ export async function addSideField(
   const schema = source.sideSchema;
   // No side schema: keep the field in TableurDB (ADR 0046).
   if (!schema) {
-    return withAudit(
+    return changeFields(
       db,
       { userId, tableId: table.id, source: "web" },
       async (tx) => {
-        await lockColumnPositions(tx, table.id);
+        await stillAddable(tx);
         await tx
           .updateTable("dataColumns")
           .set((eb) => ({ position: eb("position", "+", 1) }))
@@ -228,11 +232,11 @@ export async function addSideField(
     taken.add(column.toLowerCase());
     column = sideColumnName(planned.name, taken);
   }
-  return withAudit(
+  return changeFields(
     db,
     { userId, tableId: table.id, source: "web" },
     async (tx) => {
-      await lockColumnPositions(tx, table.id);
+      await stillAddable(tx);
       if (!table.externalSide) {
         await tx
           .updateTable("dataTables")

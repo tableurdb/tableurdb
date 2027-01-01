@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
+import { changeFields, lockColumnPositions } from "../data/column-lock.js";
 import type { CatalogRows } from "../data/engine.js";
 import { formerColumnNames, returningColumnNames } from "../data/live.js";
 import { uniqueLabel } from "../data/relations.js";
@@ -242,6 +243,7 @@ async function addClientColumn(
  */
 async function linkBack(tx: AuditTx, link: ClientLink): Promise<void> {
   const { table, column, target } = link;
+  await lockColumnPositions(tx, target);
   await tx
     .insertInto("relations")
     .values({
@@ -966,7 +968,7 @@ async function refreshOne(
     changed: [],
     removed: [],
   };
-  await withAudit(
+  await changeFields(
     deps.db,
     { userId: actorId, tableId: table.id, source: "web" },
     async (tx) => {

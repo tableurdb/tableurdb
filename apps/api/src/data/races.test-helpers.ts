@@ -32,12 +32,13 @@ export async function openStep(
 
 /**
  * Waits until `answer` has come, or until a statement of this database
- * waits on a lock: a change that waits for the one under way, or one that
- * answered without waiting.
+ * waits on a lock (`waits` of them): a change that waits for the one under
+ * way, or one that answered without waiting.
  */
 export async function settledOrWaiting(
   db: Database,
   answer: Promise<unknown>,
+  waits = 1,
 ): Promise<void> {
   let settled = false;
   const ended = () => {
@@ -51,7 +52,7 @@ export async function settledOrWaiting(
         select count(*)::int as n from pg_stat_activity
          where datname = current_database() and wait_event_type = 'Lock'
       `.execute(db);
-      expect(rows[0]?.n).toBeGreaterThan(0);
+      expect(rows[0]?.n).toBeGreaterThanOrEqual(waits);
     },
     { timeout: 10_000, interval: 50 },
   );

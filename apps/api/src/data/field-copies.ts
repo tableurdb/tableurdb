@@ -17,8 +17,7 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
-import { withAudit } from "./audit-context.js";
-import { lockColumnPositions } from "./column-lock.js";
+import { changeFields } from "./column-lock.js";
 import {
   type ComputedInput,
   insertComputed,
@@ -198,7 +197,8 @@ export async function keepLinkSettings(
 ): Promise<void> {
   const { description, selectFrom } = kept;
   if (!description && !selectFrom) return;
-  await withAudit(db, { userId, tableId: field.tableId, source: "web" }, (tx) =>
+  const context = { userId, tableId: field.tableId, source: "web" };
+  await changeFields(db, context, (tx) =>
     tx
       .updateTable("dataColumns")
       .set({
@@ -223,7 +223,8 @@ export async function keepButtonCondition(
   field: { tableId: string; name: string },
   when: FilterGroup,
 ): Promise<void> {
-  await withAudit(db, { userId, tableId: field.tableId, source: "web" }, (tx) =>
+  const context = { userId, tableId: field.tableId, source: "web" };
+  await changeFields(db, context, (tx) =>
     tx
       .updateTable("dataColumns")
       .set({
@@ -249,8 +250,7 @@ export async function placeFields(
 ): Promise<void> {
   const ranks = new Map(names.map((name, rank) => [name, rank]));
   const rankOf = (name: string) => ranks.get(name) ?? -1;
-  await withAudit(db, { userId, tableId, source: "web" }, async (tx) => {
-    await lockColumnPositions(tx, tableId);
+  await changeFields(db, { userId, tableId, source: "web" }, async (tx) => {
     const columns = sortColumns(
       await tx
         .selectFrom("dataColumns")

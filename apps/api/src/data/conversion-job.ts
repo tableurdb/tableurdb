@@ -22,6 +22,7 @@ import {
 } from "@tableurdb/db";
 import { sql } from "kysely";
 import { runRows, withAudit } from "./audit-context.js";
+import { changeFields } from "./column-lock.js";
 import {
   CONVERSION_BATCH,
   readConverted,
@@ -278,7 +279,12 @@ export async function runConversion(
   if (!current) throw new AppError("unknown_column", asked.name);
   // A run that died after its switch has nothing left to do.
   if (current.fieldType === asked.fieldType) return { converted: 0, lost: 0 };
-  const first = await planColumnUpdate(db, table, asked, job.id);
+  // A change of its fields under way ends first; the next are refused.
+  const first = await changeFields(
+    db,
+    { userId, tableId: table.id, source: "web" },
+    (tx) => planColumnUpdate(tx, table, asked, job.id),
+  );
   // What a run that died may have left.
   await clearConversion(db, table.physicalName, asked.name);
   try {
@@ -328,7 +334,7 @@ export async function runConversion(
         userId,
         table,
         asked,
-        { ...plan, renames: [] },
+        () => Promise.resolve({ ...plan, renames: [] }),
         "web",
         true,
       ),

@@ -7,7 +7,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clearTableAcl, setTableAcl } from "../data/acl.js";
-import { withAudit } from "../data/audit-context.js";
+import { changeFields } from "../data/column-lock.js";
 import { createMadeRole } from "../data/made-roles.js";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
@@ -156,7 +156,7 @@ describe("options added to a list", () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     let begun: () => void = () => undefined;
     const started = new Promise<void>((resolve) => (begun = resolve));
-    const first = withAudit(
+    const first = changeFields(
       db,
       { userId: world.ownerId, tableId, source: "web" },
       async (tx) => {

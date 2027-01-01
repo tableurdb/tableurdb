@@ -22,6 +22,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
+import { changeFields } from "./column-lock.js";
 import { formerColumnNames, liveTable } from "./live.js";
 import {
   assertOpen,
@@ -86,6 +87,18 @@ export function uniqueLabel(
   throw new AppError("column_already_exists");
 }
 
+type NewRelation = {
+  tableId: string;
+  name?: string;
+  label?: string;
+  kind: "one_to_many" | "many_to_many";
+  targetTableId: string;
+  twoWay?: boolean;
+  inverseLabel?: string;
+  /** Kept when free, as a snapshot restore asks; derived otherwise. */
+  inverseName?: string;
+};
+
 /**
  * Adds a link column. One-to-many stores a foreign key on the source table;
  * many-to-many creates a junction. `twoWay` also adds the inverse column
@@ -94,19 +107,32 @@ export function uniqueLabel(
 export async function addRelation(
   db: Database,
   userId: string,
-  input: {
-    tableId: string;
-    name?: string;
-    label?: string;
-    kind: "one_to_many" | "many_to_many";
-    targetTableId: string;
-    twoWay?: boolean;
-    inverseLabel?: string;
-    /** Kept when free, as a snapshot restore asks; derived otherwise. */
-    inverseName?: string;
-  },
+  input: NewRelation,
 ): Promise<{ id: string; name: string; inverseId: string | null }> {
-  const source = await db
+  try {
+    return await changeFields(
+      db,
+      {
+        userId,
+        tableId: input.tableId,
+        source: "web",
+        too: input.twoWay ? [input.targetTableId] : [],
+      },
+      (tx) => makeRelation(tx, input),
+    );
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AppError("column_already_exists", { cause: error });
+    }
+    throw error;
+  }
+}
+
+async function makeRelation(
+  tx: AuditTx,
+  input: NewRelation,
+): Promise<{ id: string; name: string; inverseId: string | null }> {
+  const source = await tx
     .selectFrom("dataTables")
     .selectAll()
     .where("id", "=", input.tableId)
@@ -115,7 +141,7 @@ export async function addRelation(
   if (source?.storage === "external") {
     throw new AppError("external_table_schema");
   }
-  const target = await db
+  const target = await tx
     .selectFrom("dataTables")
     .selectAll()
     .where("id", "=", input.targetTableId)
@@ -132,7 +158,7 @@ export async function addRelation(
   if (source.baseId !== target.baseId) {
     throw new AppError("invalid_relation");
   }
-  const sourceColumns = await columnNamesOf(db, source.id);
+  const sourceColumns = await columnNamesOf(tx, source.id);
   const label = uniqueLabel(
     sourceColumns.live,
     input.label ?? input.name ?? target.name,
@@ -143,7 +169,7 @@ export async function addRelation(
   }
   const twoWay = input.twoWay === true && source.id !== target.id;
   const targetColumns = twoWay
-    ? await columnNamesOf(db, target.id)
+    ? await columnNamesOf(tx, target.id)
     : { names: new Set<string>(), live: [] };
   const inverseLabel = twoWay
     ? uniqueLabel(targetColumns.live, input.inverseLabel ?? source.name)
@@ -160,106 +186,93 @@ export async function addRelation(
     input.kind === "one_to_many"
       ? "relation_one_to_many"
       : "relation_many_to_many";
-  try {
-    return await withAudit(
-      db,
-      { userId, tableId: source.id, source: "web" },
-      async (tx) => {
-        const created = await tx
-          .insertInto("dataColumns")
-          .values({
-            tableId: source.id,
-            name,
-            physicalName: name,
-            fieldType,
-            config: {},
-            label,
-            position: await nextPosition(tx, source.id),
-          })
-          .returning("id")
-          .executeTakeFirst();
-        if (!created) {
-          throw new AppError("no_row");
-        }
-        let inverseId: string | null = null;
-        if (twoWay) {
-          const inverse = await tx
-            .insertInto("dataColumns")
-            .values({
-              tableId: target.id,
-              name: inverseName,
-              physicalName: inverseName,
-              fieldType: "relation_many_to_many",
-              config: { inverseOf: created.id },
-              label: inverseLabel,
-              position: await nextPosition(tx, target.id),
-            })
-            .returning("id")
-            .executeTakeFirst();
-          inverseId = inverse?.id ?? null;
-        }
-        await tx
-          .insertInto("relations")
-          .values({
-            fromColumnId: created.id,
-            toTableId: target.id,
-            kind: input.kind,
-            junctionName: junction,
-            inverseColumnId: inverseId,
-          })
-          .execute();
-        if (inverseId) {
-          await tx
-            .insertInto("relations")
-            .values({
-              fromColumnId: inverseId,
-              toTableId: source.id,
-              kind: input.kind,
-              junctionName: null,
-              inverseColumnId: created.id,
-            })
-            .execute();
-        }
-        if (input.kind === "one_to_many") {
-          await runRows(
-            tx,
-            buildAddForeignKeyColumn({
-              table: source.physicalName,
-              column: name,
-              targetTable: target.physicalName,
-            }),
-          );
-          await runRows(
-            tx,
-            buildForeignKeyIndex({ table: source.physicalName, column: name }),
-          );
-        } else {
-          for (const statement of buildCreateJunction({
-            junction: junction ?? "",
-            leftTable: source.physicalName,
-            rightTable: target.physicalName,
-          })) {
-            await runRows(tx, statement);
-          }
-        }
-        // A copy's field may follow a link that the copy takes only now.
-        const waiting = await tx
-          .selectFrom("dataColumns")
-          .select("id")
-          .where("tableId", "=", source.id)
-          .where(sqlTag<boolean>`config -> 'watch' ? ${name}`)
-          .limit(1)
-          .executeTakeFirst();
-        if (waiting) await settleStamps(tx, source);
-        return { id: created.id, name, inverseId };
-      },
-    );
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError("column_already_exists", { cause: error });
-    }
-    throw error;
+  const created = await tx
+    .insertInto("dataColumns")
+    .values({
+      tableId: source.id,
+      name,
+      physicalName: name,
+      fieldType,
+      config: {},
+      label,
+      position: await nextPosition(tx, source.id),
+    })
+    .returning("id")
+    .executeTakeFirst();
+  if (!created) {
+    throw new AppError("no_row");
   }
+  let inverseId: string | null = null;
+  if (twoWay) {
+    const inverse = await tx
+      .insertInto("dataColumns")
+      .values({
+        tableId: target.id,
+        name: inverseName,
+        physicalName: inverseName,
+        fieldType: "relation_many_to_many",
+        config: { inverseOf: created.id },
+        label: inverseLabel,
+        position: await nextPosition(tx, target.id),
+      })
+      .returning("id")
+      .executeTakeFirst();
+    inverseId = inverse?.id ?? null;
+  }
+  await tx
+    .insertInto("relations")
+    .values({
+      fromColumnId: created.id,
+      toTableId: target.id,
+      kind: input.kind,
+      junctionName: junction,
+      inverseColumnId: inverseId,
+    })
+    .execute();
+  if (inverseId) {
+    await tx
+      .insertInto("relations")
+      .values({
+        fromColumnId: inverseId,
+        toTableId: source.id,
+        kind: input.kind,
+        junctionName: null,
+        inverseColumnId: created.id,
+      })
+      .execute();
+  }
+  if (input.kind === "one_to_many") {
+    await runRows(
+      tx,
+      buildAddForeignKeyColumn({
+        table: source.physicalName,
+        column: name,
+        targetTable: target.physicalName,
+      }),
+    );
+    await runRows(
+      tx,
+      buildForeignKeyIndex({ table: source.physicalName, column: name }),
+    );
+  } else {
+    for (const statement of buildCreateJunction({
+      junction: junction ?? "",
+      leftTable: source.physicalName,
+      rightTable: target.physicalName,
+    })) {
+      await runRows(tx, statement);
+    }
+  }
+  // A copy's field may follow a link that the copy takes only now.
+  const waiting = await tx
+    .selectFrom("dataColumns")
+    .select("id")
+    .where("tableId", "=", source.id)
+    .where(sqlTag<boolean>`config -> 'watch' ? ${name}`)
+    .limit(1)
+    .executeTakeFirst();
+  if (waiting) await settleStamps(tx, source);
+  return { id: created.id, name, inverseId };
 }
 
 /**

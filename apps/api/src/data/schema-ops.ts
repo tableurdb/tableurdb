@@ -105,7 +105,7 @@ import { type BasePlace, workspaceForNewBase } from "./workspaces.js";
 import { sql as sqlTag } from "kysely";
 import { forgetFieldAccess, rewriteRules } from "./acl.js";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
-import { lockColumnPositions } from "./column-lock.js";
+import { changeFields, tablesLinkedTo } from "./column-lock.js";
 import { heldColumnNames, liveColumn, liveTable } from "./live.js";
 import { filesInComments } from "./comment-files.js";
 import { columnAttachmentKeys } from "./column-files.js";
@@ -756,7 +756,6 @@ async function shiftPositions(
   tableId: string,
   from: number,
 ): Promise<void> {
-  await lockColumnPositions(tx, tableId);
   await tx
     .updateTable("dataColumns")
     .set((eb) => ({ position: eb("position", "+", 1) }))
@@ -797,15 +796,19 @@ export async function assertColumnsAddable(
   }
 }
 
-export async function addColumn(
-  db: Database,
-  userId: string,
-  tableId: string,
-  definition: ColumnDefinition,
-  position?: number,
+type AddedColumn = {
+  definition: ColumnDefinition;
+  position: number | undefined;
   /** A copy's formula, kept as it was though it no longer reads. */
-  asItWas = false,
-): Promise<{ id: string; name: string }> {
+  asItWas: boolean;
+};
+
+/** A field about to be added, checked against its table as it is now. */
+async function planAddedColumn(
+  db: Database,
+  tableId: string,
+  { definition, position, asItWas }: AddedColumn,
+) {
   const { table, rows } = await tableRows(db, tableId);
   const existing = ownColumns(rows, table.id);
   if (existing.length >= MAX_TABLE_FIELDS) {
@@ -823,56 +826,7 @@ export async function addColumn(
     );
   }
   assertFollowable(existing, planned.config.watch);
-  // TableurDB never changes a client's table: on one, a field that stores
-  // something lives in the side table (ADR 0032); a formula, a button, or
-  // the row's id stores nothing. A table this product created in a schema
-  // it owns is the exception: the new column is a column of that table.
-  if (isHomeTable(table)) {
-    if (planned.fieldType === "formula") {
-      assertCompiles(
-        withPlanned(rows, table, [planned], existing.length),
-        table.id,
-        planned.name,
-      );
-    }
-    const { addHostedColumn } = await import("../sources/host-table.js");
-    return addHostedColumn(
-      db,
-      userId,
-      table,
-      planned,
-      position === undefined
-        ? existing.length
-        : Math.min(position, existing.length),
-    );
-  }
-  if (
-    table.storage === "external" &&
-    planned.fieldType !== "formula" &&
-    planned.fieldType !== "button" &&
-    planned.fieldType !== "row_id"
-  ) {
-    if (!isSideFieldType(planned.fieldType)) {
-      throw new AppError("external_table_schema");
-    }
-    return addSideField(
-      db,
-      userId,
-      table,
-      {
-        name: planned.name,
-        label: planned.label,
-        description: planned.description ?? null,
-        fieldType: planned.fieldType,
-        config: planned.config,
-        requireReason: planned.requireReason,
-      },
-      position === undefined
-        ? existing.length
-        : Math.min(position, existing.length),
-    );
-  }
-  if (planned.fieldType === "formula" && !asItWas) {
+  if (planned.fieldType === "formula" && (!asItWas || isHomeTable(table))) {
     assertCompiles(
       withPlanned(rows, table, [planned], existing.length),
       table.id,
@@ -883,84 +837,154 @@ export async function addColumn(
     position === undefined
       ? existing.length
       : Math.min(position, existing.length);
+  return { table, existing, definition, planned, at };
+}
+
+export async function addColumn(
+  db: Database,
+  userId: string,
+  tableId: string,
+  definition: ColumnDefinition,
+  position?: number,
+  asItWas = false,
+): Promise<{ id: string; name: string }> {
+  const context = { userId, tableId, source: "web" };
+  const asked = { definition, position, asItWas };
   try {
-    return await withAudit(
-      db,
-      { userId, tableId: table.id, source: "web" },
-      async (tx) => {
-        await shiftPositions(tx, table.id, at);
-        const inserted = await tx
-          .insertInto("dataColumns")
-          .values({
-            tableId: table.id,
-            name: planned.name,
-            physicalName: planned.name,
-            fieldType: planned.fieldType,
-            requireReason: planned.requireReason,
-            required: planned.required,
-            config: planned.config as Record<string, unknown>,
-            label: planned.label,
-            description: planned.description,
-            position: at,
-            isPrimary:
-              !existing.some((column) => column.isPrimary) &&
-              PRIMARY_TYPES.has(planned.fieldType),
-            isUnique: planned.unique,
-          })
-          .returning("id")
-          .executeTakeFirst();
-        const id = inserted?.id;
-        if (!id) {
-          throw new AppError("no_row");
-        }
-        if (isWritableType(planned.fieldType)) {
-          await runRows(
-            tx,
-            buildAddColumn({
-              table: table.physicalName,
-              column: planned,
-            }),
-          );
-          const fallback = defaultLiteral(planned);
-          if (fallback !== undefined) {
-            await runRows(
-              tx,
-              buildSetDefault({
-                table: table.physicalName,
-                column: planned,
-                defaultValue: fallback,
-              }),
-            );
-          }
-          if (planned.fieldType === "attachment") {
-            await runRows(
-              tx,
-              buildFileIndex({
-                table: table.physicalName,
-                column: planned.name,
-              }),
-            );
-          }
-          if (planned.unique) {
-            await runRows(
-              tx,
-              buildUniqueIndex({
-                table: table.physicalName,
-                column: planned.name,
-              }),
-            );
-          }
-        }
-        if (planned.config.watch) await settleStamps(tx, table);
-        return { id, name: planned.name };
-      },
-    );
+    const added = await changeFields(db, context, async (tx) => {
+      const plan = await planAddedColumn(tx, tableId, asked);
+      return storedElsewhere(plan.table, plan.planned)
+        ? { elsewhere: plan }
+        : { field: await insertColumn(tx, plan) };
+    });
+    return added.field ?? (await addElsewhere(db, userId, added.elsewhere));
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new AppError("column_already_exists", { cause: error });
     }
     throw error;
   }
+}
+
+type ColumnToAdd = Awaited<ReturnType<typeof planAddedColumn>>;
+
+/**
+ * Whether the field has a column on another server. TableurDB never changes a
+ * client's table: on one, a field that stores something lives in the side
+ * table (ADR 0032); a formula, a button, or the row's id stores nothing. A
+ * table this product created in a schema it owns is the exception: the new
+ * column is a column of that table.
+ */
+function storedElsewhere(table: TableRow, planned: PlannedColumn): boolean {
+  return (
+    isHomeTable(table) ||
+    (table.storage === "external" &&
+      planned.fieldType !== "formula" &&
+      planned.fieldType !== "button" &&
+      planned.fieldType !== "row_id")
+  );
+}
+
+/**
+ * Its column is made there first, and no other change of the table's fields
+ * waits for that server: what was planned is checked again with the line held.
+ */
+async function addElsewhere(
+  db: Database,
+  userId: string,
+  { table, definition, planned, at }: ColumnToAdd,
+): Promise<{ id: string; name: string }> {
+  const { name, label, fieldType, config, requireReason } = planned;
+  const stillAddable = (tx: AuditTx) =>
+    assertColumnsAddable(tx, table.id, [{ ...definition, name }]);
+  if (isHomeTable(table)) {
+    const { addHostedColumn } = await import("../sources/host-table.js");
+    return addHostedColumn(db, userId, table, planned, at, stillAddable);
+  }
+  if (!isSideFieldType(fieldType)) {
+    throw new AppError("external_table_schema");
+  }
+  const description = planned.description ?? null;
+  return addSideField(
+    db,
+    userId,
+    table,
+    { name, label, description, fieldType, config, requireReason },
+    at,
+    stillAddable,
+  );
+}
+
+/** The field's line, and its column in TableurDB's own table. */
+async function insertColumn(
+  tx: AuditTx,
+  { table, existing, planned, at }: ColumnToAdd,
+): Promise<{ id: string; name: string }> {
+  await shiftPositions(tx, table.id, at);
+  const inserted = await tx
+    .insertInto("dataColumns")
+    .values({
+      tableId: table.id,
+      name: planned.name,
+      physicalName: planned.name,
+      fieldType: planned.fieldType,
+      requireReason: planned.requireReason,
+      required: planned.required,
+      config: planned.config as Record<string, unknown>,
+      label: planned.label,
+      description: planned.description,
+      position: at,
+      isPrimary:
+        !existing.some((column) => column.isPrimary) &&
+        PRIMARY_TYPES.has(planned.fieldType),
+      isUnique: planned.unique,
+    })
+    .returning("id")
+    .executeTakeFirst();
+  const id = inserted?.id;
+  if (!id) {
+    throw new AppError("no_row");
+  }
+  if (isWritableType(planned.fieldType)) {
+    await runRows(
+      tx,
+      buildAddColumn({
+        table: table.physicalName,
+        column: planned,
+      }),
+    );
+    const fallback = defaultLiteral(planned);
+    if (fallback !== undefined) {
+      await runRows(
+        tx,
+        buildSetDefault({
+          table: table.physicalName,
+          column: planned,
+          defaultValue: fallback,
+        }),
+      );
+    }
+    if (planned.fieldType === "attachment") {
+      await runRows(
+        tx,
+        buildFileIndex({
+          table: table.physicalName,
+          column: planned.name,
+        }),
+      );
+    }
+    if (planned.unique) {
+      await runRows(
+        tx,
+        buildUniqueIndex({
+          table: table.physicalName,
+          column: planned.name,
+        }),
+      );
+    }
+  }
+  if (planned.config.watch) await settleStamps(tx, table);
+  return { id, name: planned.name };
 }
 
 /** Columns in the base that would break if `name` on `tableId` went away. */
@@ -1815,11 +1839,15 @@ export async function purgeColumn(
   // A client's table has no column of TableurDB to drop: forgetting the
   // field is all a purge does there.
   const native = table.storage === "native";
-  await withAudit(
+  await changeFields(
     db,
-    { userId, tableId: table.id, source: "trash" },
+    {
+      userId,
+      tableId: table.id,
+      source: "trash",
+      too: await tablesLinkedTo(db, table.id),
+    },
     async (tx) => {
-      if (native) await lockColumnPositions(tx, table.id);
       if (relation && !config.inverseOf) {
         if (relation.junctionName) {
           await runRows(tx, buildDropTable(relation.junctionName));
@@ -1863,25 +1891,28 @@ export async function setPrimaryColumn(
   tableId: string,
   name: string,
 ): Promise<void> {
-  const existing = await db
-    .selectFrom("dataColumns")
-    .selectAll()
-    .where("tableId", "=", tableId)
-    .where(liveColumn())
-    .execute();
-  const column = existing.find((item) => item.name === name);
-  if (!column) {
-    throw new AppError("unknown_column", name);
-  }
-  if (!PRIMARY_TYPES.has(column.fieldType)) {
-    throw new AppError("invalid_column");
-  }
-  // A row's label is read in the client's query, which a field kept in
-  // TableurDB's database is not in (ADR 0046).
-  if (column.externalControlPlane) {
-    throw new AppError("control_plane_formula", column.label);
-  }
-  await withAudit(db, { userId, tableId, source: "web" }, async (tx) => {
+  await changeFields(db, { userId, tableId, source: "web" }, async (tx) => {
+    if (await conversionRunning(tx, tableId)) {
+      throw new AppError("table_converting");
+    }
+    const column = await tx
+      .selectFrom("dataColumns")
+      .selectAll()
+      .where("tableId", "=", tableId)
+      .where("name", "=", name)
+      .where(liveColumn())
+      .executeTakeFirst();
+    if (!column) {
+      throw new AppError("unknown_column", name);
+    }
+    if (!PRIMARY_TYPES.has(column.fieldType)) {
+      throw new AppError("invalid_column");
+    }
+    // A row's label is read in the client's query, which a field kept in
+    // TableurDB's database is not in (ADR 0046).
+    if (column.externalControlPlane) {
+      throw new AppError("control_plane_formula", column.label);
+    }
     await tx
       .updateTable("dataColumns")
       .set({ isPrimary: false })
@@ -2371,29 +2402,39 @@ export async function planColumnUpdate(
 }
 
 /**
- * Writes a planned change in one transaction. `filled`: a job has already
- * written the converted values beside the field, and this is its switch.
+ * Plans a change with the table's line held, and writes it. `filled`: a job
+ * has already written the converted values beside the field, and this is its
+ * switch.
  */
 export async function applyColumnUpdate(
   db: Database,
   userId: string,
   table: TableRow,
   input: ColumnUpdate,
-  plan: ColumnPlan,
+  planned: (tx: AuditTx) => Promise<ColumnPlan>,
   source = "web",
   filled = false,
 ): Promise<void> {
-  const { column, own, fieldType, converting, unique, renames } = plan;
-  let { config } = plan;
-  const { watch } = columnConfig(column);
-  await withAudit(
+  await changeFields(
     db,
-    { userId, tableId: table.id, reason: input.reason ?? null, source },
+    {
+      userId,
+      tableId: table.id,
+      reason: input.reason ?? null,
+      source,
+      // A renamed option is named in the fields that read it from there too.
+      too: input.optionRenames?.length
+        ? await tablesLinkedTo(db, table.id)
+        : [],
+    },
     async (tx) => {
+      const plan = await planned(tx);
+      const { column, own, fieldType, converting, unique, renames } = plan;
+      let { config } = plan;
+      const { watch } = columnConfig(column);
       // The switch waits briefly for the table, and is tried again: a long
       // wait here would hold every reader behind it.
       if (filled) await sqlTag`set local lock_timeout = '3s'`.execute(tx);
-      if (watch ?? config.watch) await lockColumnPositions(tx, table.id);
       const rewrites =
         converting &&
         hasPhysicalColumn(column.fieldType) &&
@@ -2577,7 +2618,7 @@ export async function updateColumn(
   source = "web",
 ): Promise<void> {
   try {
-    const plan = await planColumnUpdate(db, table, input);
+    const plan = (tx: AuditTx) => planColumnUpdate(tx, table, input);
     await applyColumnUpdate(db, userId, table, input, plan, source);
   } catch (error) {
     // Past the pool's limit for a statement: the table is left as it was.
