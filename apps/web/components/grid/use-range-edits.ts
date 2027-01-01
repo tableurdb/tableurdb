@@ -19,6 +19,7 @@ import {
   pasteWarnings,
   planPaste,
   type PasteRefusal,
+  textPasted,
 } from "./grid-clipboard";
 import {
   clearUpdates,
@@ -362,7 +363,11 @@ export function useRangeEdits(input: {
     const range = selection.getRange();
     if (editing || !active || !canEdit) return;
     event.preventDefault();
-    const pasted = event.clipboardData.getData("text/plain");
+    const pasted = textPasted(event.clipboardData, copyBuffer);
+    if (pasted === null) {
+      toast.info(t`Nothing was pasted: what was copied holds no text`);
+      return;
+    }
     const matrix = parseClipboard(pasted);
     const exact = copyBuffer.recall(pasted);
     const start = range ? { r: range.r1, c: range.c1 } : active;

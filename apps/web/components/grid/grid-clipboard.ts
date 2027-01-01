@@ -20,7 +20,7 @@ import {
 } from "../fields/new-options";
 import type { HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
-import type { CopiedCell } from "./copy-buffer";
+import type { CopiedCell, CopyBuffer } from "./copy-buffer";
 import { linkedRows, pastedLinks, type LinkRefusal } from "./grid-links";
 import type { People } from "../../lib/people";
 
@@ -167,6 +167,32 @@ function exactValue(
     typeof value === "boolean"
     ? value
     : undefined;
+}
+
+/** What a paste event holds (`DataTransfer`), as far as its text goes. */
+type Held = {
+  types: readonly string[];
+  files: ArrayLike<File>;
+  getData: (type: string) => string;
+};
+
+/**
+ * The text a paste gives the cells; null when what was copied has none, a
+ * picture or a file, which empties nothing. The empty text of an empty cell
+ * is one, and empties those it is pasted on: a browser may say of it that
+ * the clipboard holds nothing at all, which only the cells `copied` in this
+ * tab tell from a clipboard the page cannot read.
+ */
+export function textPasted(
+  held: Held,
+  copied: Pick<CopyBuffer, "recall">,
+): string | null {
+  const text = held.getData("text/plain");
+  if (text !== "") return text;
+  const said = held.types.includes("text/plain")
+    ? held.files.length === 0
+    : held.types.length === 0 && copied.recall("") !== null;
+  return said ? "" : null;
 }
 
 /**

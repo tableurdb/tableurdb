@@ -14549,6 +14549,10 @@ msgstr "Nothing to import: this file holds no header row"
 msgid "Nothing to replace"
 msgstr "Nothing to replace"
 
+#: components/grid/use-range-edits.ts
+msgid "Nothing was pasted: what was copied holds no text"
+msgstr "Nothing was pasted: what was copied holds no text"
+
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Nothing yet."

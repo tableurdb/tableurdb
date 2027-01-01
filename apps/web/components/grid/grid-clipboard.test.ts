@@ -5,9 +5,11 @@ import {
   parseClipboard,
   pasteWarnings,
   planPaste,
+  textPasted,
   toTsv,
 } from "./grid-clipboard";
 import { NO_PEOPLE } from "../../lib/people";
+import { CopyBuffer } from "./copy-buffer";
 
 const columns = [
   {
@@ -364,6 +366,43 @@ describe("grid clipboard", () => {
       inserts: [],
       refusals: [{ link: "inCell", count: 1, raw: "Ada" }],
     });
+  });
+});
+
+describe("the text a paste gives", () => {
+  const held = (types: string[], text = "", files: File[] = []) => ({
+    types,
+    files,
+    getData: (type: string) => (type === "text/plain" ? text : ""),
+  });
+  const shot = new File(["made up"], "image.png", { type: "image/png" });
+  const none = new CopyBuffer();
+  const emptyCell = new CopyBuffer();
+  emptyCell.keep("", [[{ fieldType: "text", value: null }]]);
+
+  it("is none for a picture, a file, or a page's picture", () => {
+    for (const copied of [none, emptyCell]) {
+      expect(textPasted(held(["Files"], "", [shot]), copied)).toBeNull();
+      expect(
+        textPasted(held(["text/html", "Files"], "", [shot]), copied),
+      ).toBeNull();
+      expect(
+        textPasted(held(["text/plain", "Files"], "", [shot]), copied),
+      ).toBeNull();
+      expect(textPasted(held(["text/html"]), copied)).toBeNull();
+    }
+  });
+
+  it("is a spreadsheet's words, though it comes with their picture", () => {
+    expect(
+      textPasted(held(["text/plain", "Files"], "a\tb", [shot]), none),
+    ).toBe("a\tb");
+  });
+
+  it("is the empty text of an empty cell, which a browser may not name", () => {
+    expect(textPasted(held(["text/plain"]), none)).toBe("");
+    expect(textPasted(held([]), emptyCell)).toBe("");
+    expect(textPasted(held([]), none)).toBeNull();
   });
 });
 

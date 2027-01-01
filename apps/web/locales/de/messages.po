@@ -14549,6 +14549,10 @@ msgstr "Nichts zu importieren: Diese Datei hat keine Kopfzeile"
 msgid "Nothing to replace"
 msgstr "Nichts zu ersetzen"
 
+#: components/grid/use-range-edits.ts
+msgid "Nothing was pasted: what was copied holds no text"
+msgstr "Nichts wurde eingefügt: Das Kopierte enthält keinen Text"
+
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Noch nichts."

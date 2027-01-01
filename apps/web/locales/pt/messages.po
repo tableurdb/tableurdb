@@ -14549,6 +14549,10 @@ msgstr "Nada a importar: este ficheiro não tem linha de cabeçalho"
 msgid "Nothing to replace"
 msgstr "Nada a substituir"
 
+#: components/grid/use-range-edits.ts
+msgid "Nothing was pasted: what was copied holds no text"
+msgstr "Nada foi colado: o que foi copiado não contém texto"
+
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Ainda não há nada."

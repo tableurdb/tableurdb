@@ -14549,6 +14549,10 @@ msgstr "Rien à importer : ce fichier n’a pas de ligne d’en-tête"
 msgid "Nothing to replace"
 msgstr "Rien à remplacer"
 
+#: components/grid/use-range-edits.ts
+msgid "Nothing was pasted: what was copied holds no text"
+msgstr "Rien n’a été collé : ce qui a été copié ne contient aucun texte"
+
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Rien pour l’instant."
