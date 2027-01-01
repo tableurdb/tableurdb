@@ -101,7 +101,7 @@ const under = (slug: string) =>
       </p>
       <p class="terms">{copy.terms}</p>
       {latest && (
-        <p class="terms">
+        <p class="terms latest">
           <a href={addressOf(latest)} hreflang="en">
             {copy.version(numberOf(latest))}
           </a>
