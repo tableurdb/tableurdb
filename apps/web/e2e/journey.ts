@@ -13,26 +13,9 @@ import {
 } from "@playwright/test";
 import { journeyAddress } from "../lib/journey-address";
 import { appScriptPath, pagePath } from "../lib/journey-coverage";
+import { allSent } from "./setup.ts";
 
 export * from "@playwright/test";
-
-/**
- * Waits until a page would be left without a question. The app holds one whose
- * changes have not gone yet (`lib/unsent-changes.ts`), and the browser then
- * asks. A person reads it and waits; Playwright says yes at once, and what was
- * waiting for its turn is lost: on a slow machine, two cards out of four.
- */
-async function letsGo(page: Page): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() =>
-          window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-        ),
-      { message: "the page still holds changes that have not been sent" },
-    )
-    .toBe(true);
-}
 
 /**
  * The e2e server takes this header for the client's address
@@ -55,7 +38,12 @@ const base = playwrightTest.extend({
   page: async ({ page }, use) => {
     const reload = page.reload.bind(page);
     page.reload = async (options) => {
-      await letsGo(page);
+      // A person is asked before they leave what is not sent, and waits;
+      // Playwright says yes, and it is lost: cards dropped quickly, on a slow
+      // machine. A journey that leaves a draft goes to the address instead.
+      await expect
+        .poll(() => allSent(page), { message: "Something is not sent yet" })
+        .toBe(true);
       return reload(options);
     };
     await use(page);
