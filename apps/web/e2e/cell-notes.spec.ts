@@ -3,7 +3,7 @@
  * menu, from the keyboard, and from the row's panel.
  */
 import { expect, test, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import { accessibilityViolations, allSent, signUpWithTable } from "./setup.ts";
 
 /** One call of the API as the page's own session. */
 async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
@@ -349,4 +349,66 @@ test("a phone's row says what is said of each field", async ({ page }) => {
     sheet.getByRole("textbox", { name: "Comment on Notes" }),
   ).toBeFocused();
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+test("a comment begun is asked about before the page is left", async ({
+  page,
+}) => {
+  const { tableId, rowId } = await open(page, "Half Said");
+  await page.goto(`${page.url().split("?")[0] ?? ""}?row=${rowId}`);
+  const panel = panelOf(page);
+  const box = panel.getByRole("textbox", { name: "Comment", exact: true });
+  const sends = panel.getByRole("button", { name: "Comment", exact: true });
+  await expect(box).toBeVisible();
+  expect(await allSent(page)).toBe(true);
+
+  // Begun, then sent.
+  await box.fill("Half a thought");
+  expect(await allSent(page)).toBe(false);
+  // The panel closed on it, it is kept still, and would be lost still.
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  expect(await allSent(page)).toBe(false);
+  await cellOf(page, "Alpha 1", "name").click();
+  await page.keyboard.press(" ");
+  await expect(box).toHaveValue("Half a thought");
+  // Refused, it is neither sent nor lost.
+  await page.route("**/trpc/rows.addComment**", (route) => route.abort());
+  await sends.click();
+  await expect(page.getByText(/connection/i).first()).toBeVisible();
+  await expect(box).toHaveValue("Half a thought");
+  expect(await allSent(page)).toBe(false);
+  await page.unroute("**/trpc/rows.addComment**");
+  await sends.click();
+  await expect(
+    panel.getByText("Half a thought", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => allSent(page)).toBe(true);
+
+  // An answer, and a comment being corrected, no less.
+  await panel.getByRole("button", { name: "Reply" }).click();
+  expect(await allSent(page)).toBe(true);
+  await box.fill("An answer");
+  expect(await allSent(page)).toBe(false);
+  await box.fill("");
+  expect(await allSent(page)).toBe(true);
+  await panel.getByRole("button", { name: "Edit", exact: true }).click();
+  expect(await allSent(page)).toBe(true);
+  const corrected = box.first();
+  await corrected.fill("A whole thought");
+  expect(await allSent(page)).toBe(false);
+  // Left for another tab of the panel, its words are given back.
+  await panel.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByText("What you typed: A whole thought")).toBeVisible();
+  expect(await allSent(page)).toBe(true);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Its row deleted by someone else, a comment is given back in the panel:
+  // nothing can be sent any more, and nothing is asked.
+  await panel.getByRole("tab", { name: "Comments" }).click();
+  await box.fill("Too late");
+  expect(await allSent(page)).toBe(false);
+  await send(page, "rows.deleteMany", { tableId, rowIds: [rowId] });
+  await expect(panel.getByText("What you typed: Too late")).toBeVisible();
+  expect(await allSent(page)).toBe(true);
 });

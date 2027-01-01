@@ -177,6 +177,12 @@ export function useRecordPanel(input: {
   // panel says when that read fails, or finds none, and when the row it
   // showed is there no more.
   const lacks = recordId && !row ? (apart?.lacks ?? "reading") : undefined;
+  // A comment begun on a row that is gone is given back in the panel: the
+  // page is not held for it. It is there still if the row comes back.
+  useEffect(() => {
+    if (recordId && lacks === "gone")
+      unsentWords.keepComment(recordId, NO_COMMENT);
+  }, [recordId, lacks]);
   return {
     /** The row the panel shows, read yet or not. */
     rowId: recordId ?? undefined,

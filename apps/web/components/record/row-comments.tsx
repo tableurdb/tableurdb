@@ -1,3 +1,4 @@
+import { plainMentions } from "@tableurdb/core";
 import { Avatar, Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,11 +15,13 @@ import {
 import { useEffect, useEffectEvent, useState } from "react";
 import { useAct } from "../../lib/act";
 import { formatInstant } from "../../lib/format";
+import { useGiveBack } from "../../lib/give-back";
 import { useSession } from "../../lib/session";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants } from "../../lib/types";
 import type { SentFile } from "../../lib/send-file";
+import { holdUntilSent } from "../../lib/unsent-changes";
 import {
   type CommentDraft,
   type DraftChange,
@@ -123,6 +126,20 @@ export function RowComments({
   const { run } = useAct(refresh);
   const follow = useAct(refresh);
   const list = comments.data?.comments ?? [];
+  // A comment being corrected is lost with the page, which asks before; left
+  // for another tab or another row, its words are given back.
+  const corrected = list.find((comment) => comment.id === editing?.id);
+  const correcting =
+    editing !== null &&
+    (editing.body !== corrected?.body ||
+      editing.files.length !== corrected.files.length ||
+      editing.files.some((file, at) => file.key !== corrected.files[at]?.key));
+  useEffect(() => (correcting ? holdUntilSent() : undefined), [correcting]);
+  const giveBack = useGiveBack();
+  const gone = useEffectEvent(() => {
+    if (correcting) giveBack(plainMentions(editing.body));
+  });
+  useEffect(() => () => gone(), []);
   const roots = threadsAbout(list, field);
   const answered = list.find((comment) => comment.id === replyTo);
   const labelOf = (name: string) =>
