@@ -79,7 +79,7 @@ ready() {
   done
   die "TableurDB did not answer in a minute."
 }
-ask() { sudo -u postgres psql --dbname tableurdb --tuples-only --no-align --command "$1"; }
+ask() { runuser -u postgres -- psql --dbname tableurdb --tuples-only --no-align --command "$1"; }
 # What a step of the account printed is given back to the steps after it,
 # and its password is this trial's: neither is written to a file.
 use() { NODE_EXTRA_CA_CERTS=/var/lib/tableurdb/tls/authority.crt VERIFY_URL="$url" \
@@ -101,7 +101,7 @@ ready
 curl --fail --silent --show-error --cacert /var/lib/tableurdb/tls/authority.crt "$url/health"
 echo
 version="$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$root/package.json" | head -n 1)"
-reported="$(sudo -u tableurdb_app tableurdb version)"
+reported="$(runuser -u tableurdb_app -- /usr/local/bin/tableurdb version)"
 echo "$reported"
 grep -Fq "TableurDB $version (commit $(git -C /opt/tableurdb rev-parse --short=12 HEAD)," <<<"$reported" ||
   die "It reports another version or commit than the checkout's."
@@ -115,24 +115,24 @@ owners="$(ask "select string_agg(distinct tableowner, ',') from pg_tables where 
 [[ "$owners" == "tableurdb" ]] || die "The tables are not all the owner's: $owners"
 [[ "$(ask "select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname = 'tableurdb_app'")" == "f" ]] ||
   die "The application's role holds more than its own sign-in."
-if sudo -u tableurdb cat /etc/tableurdb/env >/dev/null 2>&1 ||
-  sudo -u tableurdb_app cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
-  sudo -u tableurdb_app cat /etc/tableurdb/backup.env >/dev/null 2>&1 ||
-  sudo -u tableurdb_backup cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
-  sudo -u tableurdb_backup cat /etc/tableurdb/env >/dev/null 2>&1; then
+if runuser -u tableurdb -- cat /etc/tableurdb/env >/dev/null 2>&1 ||
+  runuser -u tableurdb_app -- cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
+  runuser -u tableurdb_app -- cat /etc/tableurdb/backup.env >/dev/null 2>&1 ||
+  runuser -u tableurdb_backup -- cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
+  runuser -u tableurdb_backup -- cat /etc/tableurdb/env >/dev/null 2>&1; then
   die "An account reads another's settings."
 fi
 backup_pid="$(systemctl show tableurdb-backup --property MainPID --value)"
 [[ "$(awk '$1 == "Uid:" { print $3 }' "/proc/$backup_pid/status")" == "$(id -u tableurdb_backup)" ]] ||
   die "The backup service does not run as tableurdb_backup."
-if sudo -u tableurdb_app ls /var/lib/tableurdb-backups >/dev/null 2>&1 ||
-  sudo -u tableurdb_app mv /var/lib/tableurdb-backups /var/lib/tableurdb/moved >/dev/null 2>&1; then
+if runuser -u tableurdb_app -- ls /var/lib/tableurdb-backups >/dev/null 2>&1 ||
+  runuser -u tableurdb_app -- mv /var/lib/tableurdb-backups /var/lib/tableurdb/moved >/dev/null 2>&1; then
   die "The application reads or moves the folder backups are kept in."
 fi
-if tableurdb version >/dev/null 2>&1; then die "A command ran as root."; fi
-sudo -u tableurdb tableurdb database indexes >/dev/null
+if /usr/local/bin/tableurdb version >/dev/null 2>&1; then die "A command ran as root."; fi
+runuser -u tableurdb -- /usr/local/bin/tableurdb database indexes >/dev/null
 # Typed where root's session opens, a folder the account may not read.
-(cd "$(mktemp -d)" && sudo -u tableurdb_app tableurdb version) >/dev/null ||
+(cd "$(mktemp -d)" && runuser -u tableurdb_app -- /usr/local/bin/tableurdb version) >/dev/null ||
   die "A command stops in a folder its account may not read."
 
 # The process holds no privilege, and its system calls are filtered.
@@ -163,7 +163,7 @@ if [[ "${SMOKE_UNPROTECTED:-}" != "1" ]]; then
 fi
 
 # An automation's script runs in a process of its own (ADR 0099).
-sudo -u tableurdb_app tableurdb scripts check
+runuser -u tableurdb_app -- /usr/local/bin/tableurdb scripts check
 
 # A first start leaves nothing to stop on: no warning, no error.
 said="$(journalctl -u tableurdb-prepare -u tableurdb -u tableurdb-backup --no-pager --output cat)"
@@ -177,7 +177,7 @@ fi
 # The first account, a table, two rows, and an image the server read and
 # made smaller with its native library.
 password="$(openssl rand -hex 24)"
-token="$(sudo -u tableurdb_app tableurdb install-token | head -n 1)"
+token="$(runuser -u tableurdb_app -- /usr/local/bin/tableurdb install-token | head -n 1)"
 state="$(use first "$token")"
 [[ "$(ask "select width || 'x' || height || ' ' || (thumb_key is not null) from attachments")" == "1x1 true" ]] ||
   die "The image was not read, or its thumbnail not made."

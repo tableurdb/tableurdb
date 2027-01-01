@@ -16,6 +16,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+# Root's own PATH leaves it out after `sudo` on Red Hat's family, and Node.js
+# is looked for there by the units.
+PATH="$PATH:/usr/local/bin"
 
 warn() { printf 'warning: %s\n' "$1" >&2; }
 die() {

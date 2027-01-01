@@ -51,8 +51,8 @@ the same bundle, settings, commands and migrations.
   `/var/cache/tableurdb` (what is on its way: an import, an export), which
   systemd makes and gives to its account.
 - **One command**, `tableurdb`, as in the stack: it reads the settings of
-  the account that runs it (`sudo -u tableurdb_app tableurdb install-token`,
-  `sudo -u tableurdb tableurdb database indexes`) and refuses anyone else.
+  the account that runs it (`tableurdb_app` for `install-token`, `tableurdb`
+  for `database indexes`) and refuses anyone else.
 - **Backups are the operator's**: `pg_dump` as the owner, the two folders,
   then `tableurdb backups record`, so that Health shows the run and the
   alert of a late backup holds. The guide gives the commands and the

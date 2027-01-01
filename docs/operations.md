@@ -178,8 +178,9 @@ would leave a browser that does not trust it yet no way past its warning.
 TLS keys — lose it and they stay closed. Leave disk room beside the volumes
 for the largest upload/import/export/snapshot, written there whole on its way.
 
-A modified build that publishes its own source: set `SOURCE_URL` before
-build (shown in About, and where a screen names a guide).
+A modified build that publishes its own source gives its address in
+`apps/web/lib/source-address.ts` before the build (shown in About, and where
+a screen names a guide).
 
 ### With Podman
 
@@ -257,7 +258,8 @@ On a Linux machine with systemd and no container engine, TableurDB runs as
 a service, built from a release's sources (ADR 0239). It needs PostgreSQL
 16 or later, on this machine in what follows, Node.js 26 or later with
 pnpm (`npm install --global pnpm`), `git`, `openssl`, and the port 4000
-free. On Debian and Ubuntu, Node.js's own build also asks for `libatomic1`.
+free. Node.js's own build also asks for `libatomic1` on Debian and Ubuntu,
+`libatomic` on Fedora, Red Hat and what is built from it.
 
 Three accounts with no shell, which PostgreSQL knows by their names through
 its socket and asks no password: `tableurdb` owns the tables and runs the
@@ -273,13 +275,13 @@ groupadd --system tableurdb_files
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb_app
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb_backup
-sudo -u postgres createuser tableurdb
-sudo -u postgres createuser tableurdb_app
-sudo -u postgres createuser tableurdb_backup
-sudo -u postgres createdb --owner tableurdb tableurdb
-sudo -u postgres psql -c 'GRANT tableurdb_app TO tableurdb WITH INHERIT FALSE, SET TRUE'
-sudo -u postgres psql -c 'ALTER ROLE tableurdb_backup LOGIN INHERIT BYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
-sudo -u postgres psql -d tableurdb -c 'GRANT pg_read_all_data TO tableurdb_backup'
+runuser -u postgres -- createuser tableurdb
+runuser -u postgres -- createuser tableurdb_app
+runuser -u postgres -- createuser tableurdb_backup
+runuser -u postgres -- createdb --owner tableurdb tableurdb
+runuser -u postgres -- psql -c 'GRANT tableurdb_app TO tableurdb WITH INHERIT FALSE, SET TRUE'
+runuser -u postgres -- psql -c 'ALTER ROLE tableurdb_backup LOGIN INHERIT BYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+runuser -u postgres -- psql -d tableurdb -c 'GRANT pg_read_all_data TO tableurdb_backup'
 ```
 
 Then the release, built where it will run, its settings, the command and
@@ -307,7 +309,7 @@ makes the first account:
 ```sh
 systemctl daemon-reload
 systemctl enable --now tableurdb tableurdb-backup
-sudo -u tableurdb_app tableurdb install-token
+runuser -u tableurdb_app -- /usr/local/bin/tableurdb install-token
 ```
 
 Each start makes the database ready first (`tableurdb-prepare.service`,
@@ -322,20 +324,20 @@ in a drop-in (`systemctl edit tableurdb`), which an update leaves.
 
 The rest of this guide is written for Compose. Here:
 
-| In this guide                                 | Without a container                                       |
-| --------------------------------------------- | --------------------------------------------------------- |
-| `docker/.env`                                 | `/etc/tableurdb/env`, under the same names                |
-| `docker compose up -d`, `docker compose stop` | `systemctl start tableurdb`, `systemctl stop tableurdb`   |
-| `docker compose exec app tableurdb …`         | `sudo -u tableurdb_app tableurdb …`                       |
-| `docker compose logs app`, `… logs prepare`   | `journalctl -u tableurdb`, `-u tableurdb-prepare`         |
-| `docker compose logs backup`                  | `journalctl -u tableurdb-backup`                          |
-| The volumes `files_data` and `tls_data`       | `/var/lib/tableurdb/files` and `/var/lib/tableurdb/tls`   |
-| The volume `backups_data`                     | `/var/lib/tableurdb-backups`                              |
-| `BACKUP_SERVICE_DIR`                          | A drop-in of `tableurdb-backup` that binds another disk   |
-| A file of the stack (`own-tls/`, `own-ca/`)   | A file `tableurdb_app` reads, named in the settings       |
-| The folder `extensions` of the stack          | A folder `tableurdb_app` reads, named by `EXTENSIONS_DIR` |
-| `TABLEURDB_ACCEPT_UPGRADE` in `.env`          | In `/etc/tableurdb/owner.env`                             |
-| `docker compose run --rm indexes`             | `sudo -u tableurdb tableurdb database indexes`            |
+| In this guide                                 | Without a container                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| `docker/.env`                                 | `/etc/tableurdb/env`, under the same names                          |
+| `docker compose up -d`, `docker compose stop` | `systemctl start tableurdb`, `systemctl stop tableurdb`             |
+| `docker compose exec app tableurdb …`         | `runuser -u tableurdb_app -- /usr/local/bin/tableurdb …`            |
+| `docker compose logs app`, `… logs prepare`   | `journalctl -u tableurdb`, `-u tableurdb-prepare`                   |
+| `docker compose logs backup`                  | `journalctl -u tableurdb-backup`                                    |
+| The volumes `files_data` and `tls_data`       | `/var/lib/tableurdb/files` and `/var/lib/tableurdb/tls`             |
+| The volume `backups_data`                     | `/var/lib/tableurdb-backups`                                        |
+| `BACKUP_SERVICE_DIR`                          | A drop-in of `tableurdb-backup` that binds another disk             |
+| A file of the stack (`own-tls/`, `own-ca/`)   | A file `tableurdb_app` reads, named in the settings                 |
+| The folder `extensions` of the stack          | A folder `tableurdb_app` reads, named by `EXTENSIONS_DIR`           |
+| `TABLEURDB_ACCEPT_UPGRADE` in `.env`          | In `/etc/tableurdb/owner.env`                                       |
+| `docker compose run --rm indexes`             | `runuser -u tableurdb -- /usr/local/bin/tableurdb database indexes` |
 
 **To update**, back up first, then, the services stopped while the new
 version is built:
@@ -349,13 +351,16 @@ scripts/build-native.sh
 install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
 install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
 systemctl daemon-reload
-sudo -u tableurdb_app tableurdb settings check && systemctl start tableurdb tableurdb-backup
+runuser -u tableurdb_app -- /usr/local/bin/tableurdb settings check && systemctl start tableurdb tableurdb-backup
 ```
 
 The check names the line of the settings the new version refuses, before
 anything has changed. An upgrade that stops says why in `journalctl -u
-tableurdb-prepare` ([when an upgrade stops](#from-the-sources-and-when-an-upgrade-stops)):
-to go back, check out the version before, build it and start it.
+tableurdb-prepare` ([when an upgrade stops](#from-the-sources-and-when-an-upgrade-stops)).
+To go back, play the same commands with the tag of the version before. When
+the journal says that migrations were kept, that version no longer opens the
+database: in place of the last line, restore the backup taken before the
+update, as below.
 
 An install made before it had a backup service lacks what this one runs
 under. Once, after the checkout and before the last line: the lines of the
@@ -401,9 +406,9 @@ backup=/var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
   tar -tzf "$backup/files_data.tar.gz" >/dev/null
   tar -tzf "$backup/tls_data.tar.gz" >/dev/null
   systemctl stop tableurdb-backup tableurdb
-  sudo -u postgres dropdb --if-exists tableurdb
-  sudo -u postgres createdb --owner tableurdb --template template0 tableurdb
-  sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
+  runuser -u postgres -- dropdb --if-exists tableurdb
+  runuser -u postgres -- createdb --owner tableurdb --template template0 tableurdb
+  runuser -u tableurdb -- pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
   rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
   install -d -o tableurdb_app -g tableurdb_files -m 2750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
   tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"

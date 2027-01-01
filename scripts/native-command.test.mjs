@@ -31,7 +31,7 @@ async function typed(account, settings) {
       await mkdir(made, { recursive: true });
     }
     for (const [name, text] of Object.entries({
-      node: '#!/bin/sh\npwd\nfor said in "$@"; do echo "$said"; done\n',
+      node: '#!/bin/sh\npwd\necho "$PATH"\nfor said in "$@"; do echo "$said"; done\n',
       id: `#!/bin/sh\necho "${account}"\n`,
     })) {
       await writeFile(join(dir, "bin", name), text);
@@ -53,7 +53,8 @@ async function typed(account, settings) {
       code,
       stderr,
       stands: lines[0],
-      given: lines.slice(1),
+      path: lines[1],
+      given: lines.slice(2),
       home,
       from,
     };
@@ -84,9 +85,17 @@ describe("tableurdb, without a container", () => {
     assert.equal(whole.given[0], "--env-file=/srv/trial.env");
   });
 
+  it("finds Node.js where the units do, when root's PATH leaves that place out", async () => {
+    const { path } = await typed("tableurdb_app");
+    assert.match(path, /^.+\/bin:\/usr\/bin:\/bin:\/usr\/local\/bin$/);
+  });
+
   it("refuses anyone else", async () => {
     const { code, stderr } = await typed("root");
     assert.equal(code, 2);
-    assert.match(stderr, /sudo -u tableurdb_app tableurdb/);
+    assert.match(
+      stderr,
+      /runuser -u tableurdb_app -- \/usr\/local\/bin\/tableurdb/,
+    );
   });
 });
