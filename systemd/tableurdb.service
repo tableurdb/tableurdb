@@ -16,7 +16,7 @@ Documentation=https://github.com/tableurdb/tableurdb/blob/main/docs/operations.m
 Wants=network-online.target
 # A start runs the migrations first, and stops there when they are refused.
 Requires=tableurdb-prepare.service
-After=network-online.target postgresql.service tableurdb-prepare.service
+After=network-online.target postgresql.service postgresql-16.service postgresql-17.service postgresql-18.service tableurdb-prepare.service
 
 [Service]
 Type=exec

@@ -134,7 +134,7 @@ describe("the units of an install without a container", async () => {
     );
     assert.equal(
       one(prepare.Service, "ExecStart"),
-      "/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup",
+      "/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup --wait 300",
     );
     assert.equal(
       one(backup.Service, "ExecStart"),
@@ -207,6 +207,17 @@ describe("the units of an install without a container", async () => {
     assert.deepEqual(valuesOf(prepare.Service, "StateDirectory"), []);
     // A port a process without privilege may take.
     assert.ok(Number(set(settings, "PORT")) > 1024);
+  });
+
+  it("wait for PostgreSQL by the names its packages give it, and repeat no migration", () => {
+    for (const { Unit } of [application, prepare, backup]) {
+      const after = one(Unit, "After").split(" ");
+      for (const name of ["", "-16", "-17", "-18"]) {
+        assert.ok(after.includes(`postgresql${name}.service`), name);
+      }
+    }
+    assert.deepEqual(valuesOf(prepare.Service, "Restart"), []);
+    assert.equal(one(prepare.Service, "TimeoutStartSec"), "infinity");
   });
 
   it("name only settings the application reads", async () => {
@@ -285,7 +296,7 @@ describe("the units of an install without a container", async () => {
         (match) => match[1],
       ),
     );
-    const given = [...section.matchAll(/^install .*-g (\w+)/gm)].map(
+    const given = [...section.matchAll(/^ *install .*-g (\w+)/gm)].map(
       (match) => match[1],
     );
     assert.ok(given.length > 2);

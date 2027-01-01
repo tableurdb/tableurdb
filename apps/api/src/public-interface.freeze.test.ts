@@ -396,7 +396,7 @@ const docker = (file: string) =>
   readFileSync(join(ROOT, "docker", file), "utf8");
 
 /** The scripts an operator runs, with what each reads from its caller. */
-const SCRIPTS = ["backup.sh", "restore.sh"];
+const SCRIPTS = ["backup.sh", "restore.sh", "restore-native.sh"];
 
 function scriptFacts(): string[] {
   return SCRIPTS.flatMap((file) => {

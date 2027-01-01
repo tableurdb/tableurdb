@@ -287,20 +287,27 @@ runuser -u postgres -- psql -d tableurdb -c 'GRANT pg_read_all_data TO tableurdb
 
 Then the release, built where it will run, its settings, the command and
 the units. `pg_dump` of this machine must be of a version the server
-accepts (the PostgreSQL packages install it):
+accepts (the PostgreSQL packages install it). The build takes some 1.5 GiB of
+free memory: on a smaller machine, add a swap file for its time.
 
 ```sh
-git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb
-cd /opt/tableurdb
-git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
-scripts/build-native.sh
-install -d /etc/tableurdb
-install -m 640 -g tableurdb_app systemd/env.example /etc/tableurdb/env
-install -m 640 -g tableurdb systemd/owner.env.example /etc/tableurdb/owner.env
-install -m 640 -g tableurdb_backup systemd/backup.env.example /etc/tableurdb/backup.env
-install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
-install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
+(
+  set -e
+  umask 022
+  git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb
+  cd /opt/tableurdb
+  git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+  scripts/build-native.sh
+  install -d /etc/tableurdb
+  install -m 640 -g tableurdb_app systemd/env.example /etc/tableurdb/env
+  install -m 640 -g tableurdb systemd/owner.env.example /etc/tableurdb/owner.env
+  install -m 640 -g tableurdb_backup systemd/backup.env.example /etc/tableurdb/backup.env
+  install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
+  install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
+)
 ```
+
+It ends at the first command that fails: what follows was not done.
 
 In `/etc/tableurdb/env`, give `AUTH_ENCRYPTION_KEY` (`openssl rand -base64
 32`; keep a copy elsewhere) and `PUBLIC_URL`, the address people will open,
@@ -313,15 +320,17 @@ systemctl enable --now tableurdb tableurdb-backup
 runuser -u tableurdb_app -- /usr/local/bin/tableurdb install-token
 ```
 
-Each start makes the database ready first (`tableurdb-prepare.service`,
-as the tables' owner, with `/etc/tableurdb/owner.env`, which the
-application cannot read), then starts the application, which holds no
-privilege, writes in `/var/lib/tableurdb` and `/var/cache/tableurdb` alone,
-and listens above 1024: a [reverse proxy](#behind-a-reverse-proxy) on the
-machine answers on 443. The backup service starts beside it
-(`tableurdb-backup.service`), reads `/etc/tableurdb/backup.env`, and
-writes `/var/lib/tableurdb-backups` alone. What you change in a unit goes
-in a drop-in (`systemctl edit tableurdb`), which an update leaves.
+Each start makes the database ready first (`tableurdb-prepare.service`, as the
+tables' owner, with `/etc/tableurdb/owner.env`, which the application cannot
+read). It waits up to five minutes for a PostgreSQL that does not answer yet,
+one that recovers or whose machine starts later, and never repeats a migration
+that was refused. Then it starts the application, which holds no privilege,
+writes in `/var/lib/tableurdb` and `/var/cache/tableurdb` alone, and listens
+above 1024: a [reverse proxy](#behind-a-reverse-proxy) on the machine answers
+on 443. The backup service starts beside it (`tableurdb-backup.service`),
+reads `/etc/tableurdb/backup.env`, and writes `/var/lib/tableurdb-backups`
+alone. What you change in a unit goes in a drop-in (`systemctl edit
+tableurdb`), which an update leaves.
 
 The rest of this guide is written for Compose. Here:
 
@@ -345,27 +354,35 @@ The rest of this guide is written for Compose. Here:
 version is built:
 
 ```sh
-cd /opt/tableurdb
-git fetch --tags
-git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
-systemctl stop tableurdb-backup tableurdb
-scripts/build-native.sh
-install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
-install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
-systemctl daemon-reload
-runuser -u tableurdb_app -- /usr/local/bin/tableurdb settings check && systemctl start tableurdb tableurdb-backup
+(
+  set -e
+  umask 022
+  cd /opt/tableurdb
+  git fetch --tags
+  git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+  systemctl stop tableurdb-backup tableurdb
+  scripts/build-native.sh
+  install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
+  install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
+  systemctl daemon-reload
+  runuser -u tableurdb_app -- /usr/local/bin/tableurdb settings check
+  systemctl start tableurdb tableurdb-backup
+)
 ```
 
-The check names the line of the settings the new version refuses, before
-anything has changed. An upgrade that stops says why in `journalctl -u
+It ends at the first command that fails, a build that lacked memory for one,
+and leaves the services stopped, the database as it was: put right what it
+says, then play it again. The check names the line of the settings the new
+version refuses, before anything has changed. An upgrade that stops says why in `journalctl -u
 tableurdb-prepare` ([when an upgrade stops](#from-the-sources-and-when-an-upgrade-stops)).
 To go back, play the same commands with the tag of the version before. When
 the journal says that migrations were kept, that version no longer opens the
-database: in place of the last line, restore the backup taken before the
-update, as below.
+database: in place of the line that starts the services, restore the backup
+taken before the update, as below. A version before 0.44.0 has no
+`restore-native.sh`: its own `docs/operations.md`, in the checkout, says how.
 
 An install made before it had a backup service lacks what this one runs
-under. Once, after the checkout and before the last line: the lines of the
+under. Once, after the checkout and before the services start: the lines of the
 first block above that name `tableurdb_files` or `tableurdb_backup`, the one
 of the second that installs `/etc/tableurdb/backup.env`, then
 `chmod -R g+rX /var/lib/tableurdb`, for the group to read what is kept
@@ -400,33 +417,24 @@ ls /var/lib/tableurdb-backups
 ```
 
 ```sh
-backup=/var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
-(
-  set -e
-  (cd "$backup" && sha256sum --check SHA256SUMS)
-  pg_restore --list "$backup/database.dump" >/dev/null
-  tar -tzf "$backup/files_data.tar.gz" >/dev/null
-  tar -tzf "$backup/tls_data.tar.gz" >/dev/null
-  systemctl stop tableurdb-backup tableurdb
-  runuser -u postgres -- dropdb --if-exists tableurdb
-  runuser -u postgres -- createdb --owner tableurdb --template template0 tableurdb
-  runuser -u tableurdb -- pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
-  rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
-  install -d -o tableurdb_app -g tableurdb_files -m 2750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
-  tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"
-  tar -C /var/lib/tableurdb/tls -xzf "$backup/tls_data.tar.gz"
-  chown -R tableurdb_app:tableurdb_files /var/lib/tableurdb/files /var/lib/tableurdb/tls
-  chmod -R g+rX /var/lib/tableurdb/files /var/lib/tableurdb/tls
-  systemctl start tableurdb tableurdb-backup
-)
+/opt/tableurdb/scripts/restore-native.sh /var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
 ```
 
-It reads the whole backup before it stops anything, and ends at the first
-command that fails: what follows was not done. An encrypted backup is first
-opened with `age --decrypt --identity`, each `.age` file to the name without
-that ending, beside it: `SHA256SUMS` names the sealed ones. After the
-restore, `database prepare` runs at the next start and gives the roles their
-rights again.
+The instance serves while the backup is restored beside what it holds: there
+must be room for both, and a backup that cannot be restored whole changes
+nothing. Then the services stop, the new data takes the place of the old, and
+they start. A failure before they start puts back what was there. An
+application that does not become healthy is left as it is: people may have
+written in what was restored, and what was there before is kept, where the
+message says, until the next restore. A restore that was cut (a session
+closed, a machine that stopped) is run again: it begins anew. What others
+added to the database comes back as [with
+Compose](#what-others-add-to-the-database), and belongs to `tableurdb`.
+
+An encrypted backup is first opened with `age --decrypt --identity`, each
+`.age` file to the name without that ending, beside it: `SHA256SUMS` names the
+sealed ones. `database prepare`, at the start, gives the roles their rights
+again.
 
 ### What machine
 

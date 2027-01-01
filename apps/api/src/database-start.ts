@@ -105,6 +105,50 @@ export async function assertSessionConnection(
 }
 
 /**
+ * What a server that is on its way up refuses a connection with: nothing
+ * listens yet, its socket is not made, it is starting or recovering, or its
+ * machine or its name is not on the network yet.
+ */
+const COMING_UP = new Set([
+  "ECONNREFUSED",
+  "ENOENT",
+  "57P03",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ETIMEDOUT",
+]);
+
+const ASKED_AGAIN_MS = 1_000;
+
+/**
+ * `assertSessionConnection`, asked again for `withinMs` of a server that is
+ * on its way up; `waiting` is told once. A sign-in it refuses, or a name
+ * nobody knows, is refused at once: time would change nothing of it.
+ */
+export async function awaitSessionConnection(
+  pool: { connect(): Promise<pg.PoolClient> },
+  withinMs: number,
+  waiting: (code: string) => void,
+): Promise<void> {
+  const until = Date.now() + withinMs;
+  for (let told = false; ; told = true) {
+    try {
+      await assertSessionConnection(pool);
+      return;
+    } catch (error) {
+      const code =
+        error instanceof NoDatabaseConnection
+          ? loggedError(error.cause).code
+          : undefined;
+      if (!code || !COMING_UP.has(code) || Date.now() >= until) throw error;
+      if (!told) waiting(code);
+    }
+    await new Promise((resolve) => setTimeout(resolve, ASKED_AGAIN_MS));
+  }
+}
+
+/**
  * Whether this session's role owns the tables. A database with no such
  * function is one this version has not migrated yet, or an empty one: the
  * role that may make tables there brings it to this version, and another

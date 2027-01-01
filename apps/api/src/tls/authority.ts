@@ -14,6 +14,7 @@
 import type { KeyRing } from "../auth/key-ring.js";
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import {
+  chmod,
   chown,
   constants,
   link,
@@ -650,7 +651,10 @@ export async function resetTlsFolder(
   const moved = present.filter((name) => INSTANCE_FILE.test(name));
   if (moved.length === 0) return { moved, folder: null };
   const folder = `replaced-${new Date().toISOString().replace(/[-:.]/g, "")}`;
-  await mkdir(join(dir, folder), { mode: 0o700 });
+  await mkdir(join(dir, folder));
+  // Whatever the umask: without a container, the account that makes the
+  // backups reads this folder through its group, as it does the one it is in.
+  await chmod(join(dir, folder), 0o750);
   for (const name of moved) {
     await rename(join(dir, name), join(dir, folder, name));
   }

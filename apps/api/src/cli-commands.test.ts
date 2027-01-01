@@ -30,6 +30,19 @@ describe("tableurdb database prepare", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  it.each(["-1", "1.5", "3601", "soon"])(
+    "refuses to wait for %s seconds",
+    async (wait) => {
+      let said = "";
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+        said += String(chunk);
+        return true;
+      });
+      expect(await main(["database", "prepare", `--wait=${wait}`])).toBe(2);
+      expect(said).toContain("--wait must be an integer between 0 and 3600");
+    },
+  );
+
   it("names the file of the address it cannot read, before it connects", async () => {
     vi.stubEnv(
       "DATABASE_URL",
