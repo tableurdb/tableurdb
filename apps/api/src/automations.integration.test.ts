@@ -59,6 +59,7 @@ import {
   deleteRows,
   findLiveTable,
   loadRowScope,
+  restoreRows,
   updateRows,
 } from "./services/rows.js";
 import { writeSettings } from "./settings.js";
@@ -1271,6 +1272,54 @@ describe("automations run by the queue", () => {
     await write(inside, { name: "Outside" });
     expect(await runs()).toBe(3);
     await setAutomationEnabled(db, owner, saved.id, false);
+  });
+
+  it("starts nothing for a row put back, which is not a new one", async () => {
+    const deps = { db, bus, log: () => undefined };
+    const note: AutomationAction[] = [
+      { type: "create_record", tableId: logId, values: { note: "seen" } },
+    ];
+    const saved = [
+      await automation("New", { type: "row_created" }, note),
+      await automation(
+        "New or changed",
+        { type: "row_updated", columns: ["points"], created: true },
+        note,
+      ),
+      await automation(
+        "Kept",
+        { type: "enters_filter", filter: statusIs("kept") },
+        note,
+      ),
+    ];
+    const runs = () =>
+      Promise.all(saved.map(async ({ id }) => (await stepsOf(id)).length));
+    const [row] = await createRows(
+      deps,
+      await scope(tasksId),
+      [{ values: { name: "Back", status: "kept" } }],
+      meta,
+    );
+    if (!row) throw new Error("no row");
+    await work();
+    expect(await runs()).toEqual([1, 1, 1]);
+    await deleteRows(deps, await scope(tasksId), [row], meta);
+    await work();
+    await restoreRows(deps, await scope(tasksId), [row], meta);
+    await work();
+    expect(await runs()).toEqual([1, 1, 1]);
+    // It meets the condition as it did: a change of something else enters
+    // nothing, and the one that is waited for still starts its own.
+    await updateRows(
+      deps,
+      await scope(tasksId),
+      [{ rowId: row, values: { points: 2 } }],
+      meta,
+    );
+    await work();
+    expect(await runs()).toEqual([1, 2, 1]);
+    for (const { id } of saved)
+      await setAutomationEnabled(db, owner, id, false);
   });
 
   it("tells its author that it failed, once a day, and nobody of a run by hand", async () => {

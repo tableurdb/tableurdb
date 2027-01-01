@@ -89,6 +89,12 @@ export function withoutOuterGroup(text: string): string {
 
 /** A NUL, or half of a surrogate pair: `u` reads a whole pair as one. */
 const UNWRITABLE = /[\0\p{Cs}]/u;
+const ALL_UNWRITABLE = /[\0\p{Cs}]/gu;
+
+/** A text as it can be kept, what cannot be (`UNWRITABLE`) marked as lost. */
+export function writableText(text: string): string {
+  return text.replaceAll(ALL_UNWRITABLE, "\uFFFD");
+}
 
 /**
  * Whether a value from outside holds a text nothing can keep: PostgreSQL's

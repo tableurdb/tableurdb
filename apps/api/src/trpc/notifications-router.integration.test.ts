@@ -4,8 +4,9 @@
  * it silenced reaches the person again, and no one lifts another's. And
  * the bell: its count is of what its list shows.
  */
-import type { Database } from "@tableurdb/db";
+import { type Database, readingUntil } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listNotifications } from "../notifications.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -294,6 +295,21 @@ describe("the bell", () => {
     expect((await readBack({ limit: 2, unreadOnly: true })).flat()).toEqual(
       whole?.slice(0, 5),
     );
+  });
+
+  it("ends with whoever opened it, and logs no error for that", async () => {
+    const logged: unknown[] = [];
+    await expect(
+      readingUntil(AbortSignal.abort(), () =>
+        listNotifications(
+          world.db,
+          viewerId,
+          { limit: 50, unreadOnly: false },
+          (error) => logged.push(error),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "request_closed" });
+    expect(logged).toEqual([]);
   });
 
   it("refuses a cursor it did not give", async () => {

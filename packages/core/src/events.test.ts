@@ -3,8 +3,22 @@ import {
   nextRetryDelay,
   quietAfter,
   rowEventSchema,
+  rowPutBack,
   touchesWatched,
 } from "./events";
+
+describe("rowPutBack", () => {
+  it("is a row added again from the trash, or by undoing its deletion", () => {
+    expect(rowPutBack({ event: "insert", source: "restore" })).toBe(true);
+    expect(rowPutBack({ event: "insert", source: "revert" })).toBe(true);
+  });
+
+  it("is no row added, nor one whose former values were put back", () => {
+    expect(rowPutBack({ event: "insert", source: "web" })).toBe(false);
+    expect(rowPutBack({ event: "insert" })).toBe(false);
+    expect(rowPutBack({ event: "update", source: "revert" })).toBe(false);
+  });
+});
 
 describe("rowEventSchema", () => {
   it("accepts a row change", () => {

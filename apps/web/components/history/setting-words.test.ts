@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogBase } from "../../lib/types";
-import { settingNames, settingWords } from "./setting-words";
+import { listsNamed, settingNames, settingWords } from "./setting-words";
 
 const TASKS = "11111111-1111-4111-8111-111111111111";
 const CLIENTS = "22222222-2222-4222-8222-222222222222";
@@ -72,6 +72,14 @@ describe("settingWords", () => {
     expect(place(["1", "values", "due_date"])).toBe("1 › Values › Échéance");
     expect(place(["aggregations", "town"])).toBe("Totals › Ville");
     expect(place(["timeZone"])).toBe("Time zone");
+  });
+
+  it("names a field by the table its settings are about, and none it does not see", () => {
+    const { place, value } = words(TASKS);
+    const at = ["2", "values", "due_date"];
+    expect(place(at, CLIENTS)).toBe("2 › Values › Paiement");
+    expect(place(at, "another")).toBe("2 › Values › due_date");
+    expect(value(["1", "key"], "title", CLIENTS)).toBe("Civilité");
   });
 
   it("says a value in words: a kind, a choice, a yes, a name", () => {
@@ -152,5 +160,37 @@ describe("settingWords", () => {
     expect(value(["config", "constructor"], "toString")).toBe("toString");
     expect(value(["actions", "1", "tableId"], CLIENTS)).toBe(CLIENTS);
     expect(place(["1", "values", "gone"])).toBe("1 › Values › gone");
+  });
+});
+
+describe("listsNamed", () => {
+  const part = (path: string[], table?: string) => ({
+    path,
+    before: "",
+    after: "",
+    ...(table === undefined ? {} : { table }),
+  });
+
+  it("gives the tables whose lists hold what is named by its identifier", () => {
+    const changes = [
+      { parts: [part(["1", "viewId"]), part(["2", "viewId"], CLIENTS)] },
+      { parts: [part(["3", "actions", "1", "automationId"], CLIENTS)] },
+      { parts: [part(["4", "dashboardId"]), part(["5", "dashboardId"])] },
+    ];
+    expect(listsNamed(changes, TASKS)).toEqual({
+      views: [TASKS, CLIENTS],
+      automations: [CLIENTS],
+      dashboards: [TASKS],
+    });
+  });
+
+  it("asks for none when none is named", () => {
+    const none = { views: [], automations: [], dashboards: [] };
+    expect(
+      listsNamed([{ parts: [part(["1", "subject"])] }, {}], TASKS),
+    ).toEqual(none);
+    expect(listsNamed([{ parts: [part(["viewId"])] }], undefined)).toEqual(
+      none,
+    );
   });
 });

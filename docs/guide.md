@@ -731,7 +731,8 @@ on a schedule, from every five minutes to one day of the month, or its last; whe
 another automation calls it; or when another program posts to its own secret address. One that watches changes can
 start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. An imported file starts none: its rows
+it starts when a row comes to meet it. A deleted row put back is not a new
+one, and starts none of these. An imported file starts none either: its rows
 arrive in one go. Give them a button to click, or an automation on a schedule
 that looks for them. A client's table does not offer the
 change from one option to another, whose values it does not keep: there, wait

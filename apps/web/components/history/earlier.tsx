@@ -66,10 +66,11 @@ function EarlierList(props: {
   const words = useSettingWords(props.tableId, {
     baseId: props.baseId,
     columnId: props.columnId,
+    changes: props.events.flatMap((event) => event.changes),
   });
   // A creation has nothing before, and a removal nothing after.
-  const said = (path: readonly string[], text: string) =>
-    text === "" ? "" : words.value(path, text);
+  const said = (path: readonly string[], text: string, table?: string) =>
+    text === "" ? "" : words.value(path, text, table);
   if (props.events.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">{t`Nothing earlier yet.`}</p>
@@ -120,7 +121,7 @@ function EarlierList(props: {
                           {change.parts.map((part) => (
                             <li key={part.path.join(".")}>
                               <span className="text-muted-foreground">
-                                {words.place(part.path)}
+                                {words.place(part.path, part.table)}
                               </span>{" "}
                               <Shown
                                 verb={event.verb}
@@ -128,10 +129,12 @@ function EarlierList(props: {
                                   before: said(
                                     [change.field, ...part.path],
                                     part.before,
+                                    part.table,
                                   ),
                                   after: said(
                                     [change.field, ...part.path],
                                     part.after,
+                                    part.table,
                                   ),
                                 }}
                               />

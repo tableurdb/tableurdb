@@ -1874,7 +1874,11 @@ function AutomationEditor(props: {
                 : null}
             </p>
           ) : null}
-          <NameField name={name} onChange={setName} />
+          <NameField
+            name={name}
+            first={props.initial === null}
+            onChange={setName}
+          />
           <DescriptionField
             description={description}
             onChange={setDescription}
@@ -2132,7 +2136,12 @@ function AutomationEditor(props: {
 }
 
 /** The automation's name, and what it says while it has none. */
-function NameField(props: { name: string; onChange: (name: string) => void }) {
+function NameField(props: {
+  name: string;
+  /** Whether the keyboard starts there: in what was just asked for. */
+  first: boolean;
+  onChange: (name: string) => void;
+}) {
   const { t } = useLingui();
   const part = usePart("", "name");
   return (
@@ -2140,6 +2149,7 @@ function NameField(props: { name: string; onChange: (name: string) => void }) {
       <Label htmlFor={part.id}>{t`Name`}</Label>
       <Input
         {...part.props}
+        autoFocus={props.first} // NOSONAR: the button that asked for it is the one it follows
         maxLength={AUTOMATION_NAME_CHARS}
         value={props.name}
         onChange={(event) => props.onChange(event.target.value)}

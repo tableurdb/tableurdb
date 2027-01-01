@@ -153,11 +153,29 @@ first.
   A message said "in_review" for "In review". A filter on such a lookup offers the states by
   their names. A text of yours that looked for the key in a message finds the name there now;
   a condition, a program, an export and a button's address still have the key.
+- **A deleted row put back is the row it was:** from the trash or by Undo, it started again the
+  automations that wait for a new row, or for one that comes to meet a filter, so that a
+  welcome message left twice, and told again the people it is assigned to. A webhook still
+  says it, as an added row, for whoever keeps a copy of the table.
+- **A failed run is in the history whatever its message holds:** one cut in the middle of an
+  emoji left no trace of it, and its author was not told.
+- **The earlier versions of an automation name what it used:** a dashboard, a form and another
+  automation were told by their identifiers, and a field written in another table by the
+  label this one gives to a field of that name.
+- **"New automation" takes the keyboard to its name:** pressed from the keyboard, it left it at
+  the top of the page, with the whole list to go through.
+- **A page left while the bell is read is no error in the log:** it wrote one for each table the
+  notices were about.
 - **The history of a view names a timeline's scale as its bar does:** a quarter was told as
   "Week", a year as "Month".
 - **A calendar, a timeline and a map show at once a row someone else brings into them,**
   and let go of one taken out: until then a row given a day of the month on the screen was
   drawn after a reload alone.
+- **The application stays up when its database goes away as a job ends:** the one moment at
+  which a mail, an automation or an export was being noted as done stopped it, and it
+  started again in a loop until the database was back, where it answers
+  `database_unreachable` meanwhile. What was done is noted once the database is there,
+  and not done a second time.
 - **A row whose date was just taken off is given another from the list beside the month:**
   dropped on a day, it stayed in the list until the calendar was read again.
 - **A timeline says every row that starts too soon,** though the row it comes after is

@@ -4,14 +4,17 @@ import { useLingui } from "@lingui/react/macro";
 import {
   type AutomationAction,
   type AutomationTrigger,
+  type EarlierChange,
   LIVE_DEFAULTS,
   ownValue,
   type ViewConfig,
   type WEBHOOK_EVENTS,
 } from "@tableurdb/core";
+import { useQueries } from "@tanstack/react-query";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { useCatalog } from "../../lib/session";
+import { useTRPC } from "../../lib/trpc";
 import type { CatalogBase } from "../../lib/types";
 import { useLabels } from "../table/automation-labels";
 import { PROOF_NAMES } from "../table/call-proof";
@@ -22,6 +25,8 @@ import { OPERATOR_LABELS } from "../table/filter-builder";
 type SettingNames = {
   fields: ReadonlyMap<string, string>;
   ids: ReadonlyMap<string, string>;
+  /** Each table's own fields, for a setting that names its table. */
+  tables: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** The type of the field whose settings are told, when they are a field's. */
   fieldType?: string | undefined;
 };
@@ -354,9 +359,16 @@ export function settingWords(
   say: (word: MessageDescriptor) => string,
   kind: (type: string) => string,
 ) {
-  const word = (part: string, at: number, path: readonly string[]) => {
+  const field = (name: string, table: string | undefined) =>
+    (table === undefined ? names.fields : names.tables.get(table))?.get(name);
+  const word = (
+    part: string,
+    at: number,
+    path: readonly string[],
+    table: string | undefined,
+  ) => {
     if (isPlace(part)) return part;
-    if (BY_FIELD.has(path[at - 1] ?? "")) return names.fields.get(part) ?? part;
+    if (BY_FIELD.has(path[at - 1] ?? "")) return field(part, table) ?? part;
     if (part === "then") return say(THEN);
     // The same key is a column of a file elsewhere.
     if (part === "header" && path[at - 1] === "proof") return say(KEYS.headers);
@@ -364,9 +376,10 @@ export function settingWords(
     return known ? say(known) : part;
   };
   return {
-    place: (path: readonly string[]) =>
-      path.map((part, at) => word(part, at, path)).join(" › "),
-    value: (path: readonly string[], text: string): string => {
+    /** `table` is the one these settings name for themselves, if they do. */
+    place: (path: readonly string[], table?: string) =>
+      path.map((part, at) => word(part, at, path, table)).join(" › "),
+    value: (path: readonly string[], text: string, table?: string): string => {
       // The key a value stands under: a list's own, or a record's of fields.
       const named = path.filter((part) => !isPlace(part));
       const key = named.at(-1) ?? "";
@@ -392,7 +405,7 @@ export function settingWords(
       if (chosen) return say(chosen);
       if (text === "true") return say(msg`Yes`);
       if (text === "false") return say(msg`No`);
-      return names.ids.get(text) ?? names.fields.get(text) ?? text;
+      return names.ids.get(text) ?? field(text, table) ?? text;
     },
   };
 }
@@ -415,8 +428,13 @@ export function settingNames(
   const ids = new Map<string, string>();
   const fields = new Map<string, string>();
   const twice = new Set<string>();
+  const own = new Map<string, ReadonlyMap<string, string>>();
   for (const table of tables) {
     ids.set(table.id, table.name);
+    own.set(
+      table.id,
+      new Map(table.columns.map((column) => [column.name, column.label])),
+    );
     for (const column of table.columns) {
       ids.set(column.id, column.label);
       if (fields.has(column.name)) twice.add(column.name);
@@ -424,11 +442,87 @@ export function settingNames(
     }
   }
   for (const name of twice) fields.delete(name);
-  const own = tables.find((table) => table.id === tableId);
-  for (const column of own?.columns ?? []) {
-    fields.set(column.name, column.label);
+  for (const [name, label] of own.get(tableId ?? "") ?? []) {
+    fields.set(name, label);
   }
-  return { fields, ids };
+  return { fields, ids, tables: own };
+}
+
+/** What settings name by an identifier that the catalog does not hold. */
+const LISTED = {
+  viewId: "views",
+  automationId: "automations",
+  dashboardId: "dashboards",
+} as const;
+
+/**
+ * The tables whose views, automations and dashboards earlier versions name:
+ * each is read for its names, and only when one is to be told.
+ */
+export function listsNamed(
+  changes: ReadonlyArray<Pick<EarlierChange, "parts">>,
+  tableId: string | undefined,
+): Record<(typeof LISTED)[keyof typeof LISTED], string[]> {
+  const named = {
+    views: new Set<string>(),
+    automations: new Set<string>(),
+    dashboards: new Set<string>(),
+  };
+  for (const { path, table = tableId } of changes.flatMap(
+    (change) => change.parts ?? [],
+  )) {
+    const list = ownValue<(typeof LISTED)[keyof typeof LISTED]>(
+      LISTED,
+      path.at(-1) ?? "",
+    );
+    if (list && table !== undefined) named[list].add(table);
+  }
+  return {
+    views: [...named.views],
+    automations: [...named.automations],
+    dashboards: [...named.dashboards],
+  };
+}
+
+/** Those names, as the person reading may see them. */
+function useListedNames(
+  changes: ReadonlyArray<Pick<EarlierChange, "parts">>,
+  tableId: string | undefined,
+  bases: readonly CatalogBase[],
+): ReadonlyMap<string, string> {
+  const api = useTRPC();
+  const lists = listsNamed(changes, tableId);
+  const baseIds = bases
+    .filter((base) =>
+      base.tables.some((table) => lists.dashboards.includes(table.id)),
+    )
+    .map((base) => base.id);
+  const views = useQueries({
+    queries: lists.views.map((id) =>
+      api.catalog.views.queryOptions({ tableId: id }),
+    ),
+  });
+  const automations = useQueries({
+    queries: lists.automations.map((id) =>
+      api.automations.list.queryOptions({ tableId: id }),
+    ),
+  });
+  const dashboards = useQueries({
+    queries: baseIds.map((baseId) =>
+      api.dashboards.list.queryOptions({ baseId }),
+    ),
+  });
+  return new Map([
+    ...views.flatMap(({ data }) =>
+      (data?.views ?? []).map(({ id, name }) => [id, name] as const),
+    ),
+    ...automations.flatMap(({ data }) =>
+      (data?.automations ?? []).map(({ id, name }) => [id, name] as const),
+    ),
+    ...dashboards.flatMap(({ data }) =>
+      (data?.dashboards ?? []).map(({ id, name }) => [id, name] as const),
+    ),
+  ]);
 }
 
 /**
@@ -440,7 +534,13 @@ export function useSettingWords(
   {
     baseId,
     columnId,
-  }: { baseId?: string | undefined; columnId?: string | undefined } = {},
+    changes,
+  }: {
+    baseId: string | undefined;
+    columnId: string | undefined;
+    /** What is to be put into words. */
+    changes: ReadonlyArray<Pick<EarlierChange, "parts">>;
+  },
 ) {
   const { i18n } = useLingui();
   const labels = useLabels();
@@ -453,8 +553,10 @@ export function useSettingWords(
           .flatMap((base) => base.tables)
           .find((table) => table.id === tableId)
           ?.columns.find((column) => column.id === columnId)?.fieldType;
+  const listed = useListedNames(changes, tableId, bases);
+  const names = settingNames(bases, tableId, baseId);
   return settingWords(
-    { ...settingNames(bases, tableId, baseId), fieldType },
+    { ...names, ids: new Map([...names.ids, ...listed]), fieldType },
     (word) => i18n._(word),
     (type) => {
       const step = labels.step(type);

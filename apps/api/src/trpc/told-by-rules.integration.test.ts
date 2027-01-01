@@ -351,6 +351,25 @@ describe("someone whose rule keeps rows and fields from them", () => {
     await owner().rows.deleteMany({ tableId, rowIds: made });
   });
 
+  it("is not told again of a row they were given, once it is put back", async () => {
+    await rule({});
+    const { id } = await owner().rows.insert({
+      tableId,
+      values: { name: "Back", ward: "north", care: [ids.nina] },
+    });
+    const added = (source: string) =>
+      handleAssignments(notifyDeps(), [
+        { tableId, event: "insert", rowId: id, actorId: ids.owner, source },
+      ]);
+    await added("web");
+    expect(await bell()).toHaveLength(1);
+    await owner().rows.deleteMany({ tableId, rowIds: [id] });
+    await owner().rows.restore({ tableId, rowIds: [id] });
+    await added("restore");
+    expect(await bell()).toHaveLength(1);
+    await owner().rows.deleteMany({ tableId, rowIds: [id] });
+  });
+
   it("finds in the bell the names of the rows they read, and no other", async () => {
     const tell = () =>
       notify(notifyDeps(), [

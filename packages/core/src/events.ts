@@ -33,6 +33,22 @@ export const rowEventSchema = z.object({
 
 export type RowEvent = z.infer<typeof rowEventSchema>;
 
+/** What a deleted row comes back by: from the trash, or its deletion undone. */
+const PUTS_BACK: ReadonlySet<string> = new Set(["restore", "revert"]);
+
+/**
+ * Whether the event is a deleted row put back. It is told as added, for whoever
+ * keeps a copy of the table, but it is the row it was: nothing that waits for a
+ * new one begins again.
+ */
+export function rowPutBack(event: Pick<RowEvent, "event" | "source">): boolean {
+  return (
+    event.event === "insert" &&
+    event.source !== undefined &&
+    PUTS_BACK.has(event.source)
+  );
+}
+
 /**
  * Seconds before each attempt after the first; then the delivery fails. A
  * webhook's outlast a day (ADR 0283), so that a night's outage loses nothing.

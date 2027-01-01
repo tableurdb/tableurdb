@@ -24,6 +24,7 @@ overrides:
 
 patchedDependencies:
   exceljs@4.4.0: fb6c57d7fb464ee49fca3adfc3ffdc5007442f3d4dab5c36683704d7e5b32b23
+  graphile-worker@0.18.1: fd45615f92d3537581b1376ca8281bb5aceea15ac227cf0792f191f983e79881
   mysql2@3.25.0: 7c35115c35e1c11204e7d2d50aa087a6e317e37ddc9e8ca3446f6c88f651e3bd
   unzipper@0.12.5: 7030156d24eb69deb46c2aec681689df0d9705504ce5773e6c594d264ca3fa36
 
@@ -147,7 +148,7 @@ importers:
         version: 5.12.10
       graphile-worker:
         specifier: 0.18.1
-        version: 0.18.1(supports-color@7.2.0)(typescript@6.0.3)
+        version: 0.18.1(patch_hash=fd45615f92d3537581b1376ca8281bb5aceea15ac227cf0792f191f983e79881)(supports-color@7.2.0)(typescript@6.0.3)
       ical.js:
         specifier: 2.2.1
         version: 2.2.1
@@ -11105,7 +11106,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  graphile-worker@0.18.1(supports-color@7.2.0)(typescript@6.0.3):
+  graphile-worker@0.18.1(patch_hash=fd45615f92d3537581b1376ca8281bb5aceea15ac227cf0792f191f983e79881)(supports-color@7.2.0)(typescript@6.0.3):
     dependencies:
       '@graphile/logger': 0.3.0
       '@types/debug': 4.1.13
