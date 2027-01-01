@@ -12,7 +12,7 @@ next:
 
 ## Des rôles
 
-Propriétaire, éditeur, commentateur, lecteur, contributeur, valideur, ou un rôle
+Propriétaire, éditeur, commentateur, lecteur, consultant, contributeur, valideur, ou un rôle
 créé par votre administrateur. Donnez-le sur toute une base ou sur une seule
 table, à une personne ou à un groupe, sans limite ou jusqu’à une date.
 
@@ -36,8 +36,8 @@ et les seconds facteurs se gèrent dans l’application.
 
 Partagez une vue, un formulaire ou une base entière par un lien. Ajoutez un mot
 de passe et une date de fin, et révoquez-le quand vous voulez. Une vue ou une
-base partagée est en lecture seule ; un formulaire partagé ne fait qu’ajouter
-des lignes.
+base partagée est en lecture seule ; un formulaire partagé ajoute des lignes, et
+laisse chacun corriger sa propre réponse si vous le choisissez.
 
 ## Qui a encore accès ?
 

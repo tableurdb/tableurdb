@@ -13,6 +13,14 @@ const repository = "https://github.com/tableurdb/tableurdb";
 
 /** What the check says of a site of one page, in both languages, with a link. */
 async function said(link, ...options) {
+  return saidOf({ link }, ...options);
+}
+
+/** The same, of a page described otherwise. */
+async function saidOf(
+  { link = "/", description = "A page made up to be checked." },
+  ...options
+) {
   const dist = mkdtempSync(join(tmpdir(), "tableurdb-dist-"));
   try {
     for (const [path, title] of [
@@ -24,7 +32,7 @@ async function said(link, ...options) {
         join(dist, path, "index.html"),
         `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">
 <title>${title}</title>
-<meta name="description" content="A page made up to be checked.">
+<meta name="description" content="${description}">
 <h1 id="top">${title}</h1><a href="${link}">a link</a>`,
       );
     }
@@ -50,6 +58,13 @@ test("looks in this tree for the files of the repository", async () => {
   assert.match(
     await said(`${repository}/blob/main/docs/nowhere.md`),
     /docs\/nowhere\.md is not in this tree/,
+  );
+});
+
+test("refuses a description that begins inside a sentence", async () => {
+  assert.match(
+    await saidOf({ description: "id); put the new key in its setting." }),
+    /begins inside a sentence/,
   );
 });
 

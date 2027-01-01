@@ -1,7 +1,12 @@
+import { saysWhatWasTyped } from "./found-words";
+
 /** The search of the documentation, on the visitor's machine alone. */
 type Found = {
   url: string;
   excerpt: string;
+  /** The page's words, and the places among them of those found. */
+  content: string;
+  locations: number[];
   meta: { title?: string };
   sub_results: { title: string; url: string; excerpt: string }[];
 };
@@ -50,11 +55,18 @@ if (form && field && count && list) {
     const answer = await (await index).debouncedSearch(words);
     // Null: another word was typed since, whose own search answers.
     if (answer === null) return;
-    const found = await Promise.all(
-      answer.results.slice(0, SHOWN).map((result) => result.data()),
+    const read = await Promise.all(
+      answer.results.map((result) => result.data()),
     );
+    const found = read.filter(({ content, locations }) => {
+      const held = content.split(/\s+/);
+      return saysWhatWasTyped(
+        words,
+        locations.map((at) => held[at] ?? ""),
+      );
+    });
     list.replaceChildren(
-      ...found.map((page) => {
+      ...found.slice(0, SHOWN).map((page) => {
         const best = page.sub_results[0];
         const line = document.createElement("li");
         const link = document.createElement("a");
@@ -66,7 +78,7 @@ if (form && field && count && list) {
         return line;
       }),
     );
-    const total = answer.results.length;
+    const total = found.length;
     count.textContent =
       total === 0
         ? `Nothing found for “${words}”. Try fewer or simpler words.`

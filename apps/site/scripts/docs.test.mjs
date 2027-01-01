@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -69,6 +75,34 @@ test("writes a page for each guide of the tree", async () => {
   assert.match(
     formulas,
     /source: "https:\/\/github.com\/tableurdb\/tableurdb\/blob\/main\/docs\/formulas.md"/,
+  );
+});
+
+test("describes a page by its first paragraph, never by the end of a list's item", async () => {
+  const io = tree(
+    stubs({
+      "docs/guide.md":
+        "# Using TableurDB\n\n- a first step,\n  which goes on here;\n- a second.\n\n1. Another\n   that goes on.\n\nWhat the page is about.\n",
+      "docs/formulas.md": "# Functions\n\n- a list,\n  and nothing else.\n",
+    }),
+  );
+  await assemble({ ...io, releases, ref: "v0.32.0", out: io.out });
+  const described = (page) =>
+    /^description: (.+)$/m.exec(
+      readFileSync(join(io.out, "docs", page), "utf8"),
+    )?.[1];
+  assert.equal(described("guide.md"), '"What the page is about."');
+  assert.equal(described("formulas.md"), '"Functions"');
+});
+
+test("has a page for every guide of the integrations", () => {
+  const written = readdirSync(
+    new URL("../../../docs/integrations", import.meta.url),
+  ).map((name) => `docs/integrations/${name}`);
+  const named = guides.map(({ from }) => from);
+  assert.deepEqual(
+    written.filter((name) => !named.includes(name)),
+    [],
   );
 });
 

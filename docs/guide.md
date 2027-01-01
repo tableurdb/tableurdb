@@ -399,7 +399,8 @@ this one, and hide it there.
 ## Share by a link
 
 A view, a form, or a whole base can also be opened by a link, with a
-password and a date it stops working. A shared form accepts new rows. A
+password and a date it stops working. A shared form adds rows, and lets each
+person correct their own answer if you choose so. A
 shared view and a shared base are read-only. A shared calendar is drawn
 as its calendar, by the month, the week or the day, and a shared timeline as its
 bars, over the length its reader chooses, as long as the view shows the date
@@ -730,7 +731,9 @@ on a schedule, from every five minutes to one day of the month, or its last; whe
 another automation calls it; or when another program posts to its own secret address. One that watches changes can
 start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. A client's table does not offer the
+it starts when a row comes to meet it. An imported file starts none: its rows
+arrive in one go. Give them a button to click, or an automation on a schedule
+that looks for them. A client's table does not offer the
 change from one option to another, whose values it does not keep: there, wait
 for a row changed, or for one that meets a filter. The secret address answers
 202 to a JSON body, and 404 to what it cannot read, or to anything while the

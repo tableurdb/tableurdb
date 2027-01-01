@@ -29,6 +29,8 @@ qui réussirait et ce qui échouerait. Elle n’écrit rien, n’envoie rien, et
 que les appels qui lisent. Chaque exécution est gardée 30 jours, avec le résultat
 de chaque étape. Une exécution qui a échoué reprend à l’étape qui l’a arrêtée.
 
+Un fichier importé n’en démarre aucune : ses lignes arrivent d’un seul coup.
+
 [Comment lancer une automatisation (en anglais)](/docs/guide/#run-an-automation)
 
 ![Une automatisation : quand le verdict d’un échantillon change, deux personnes sont prévenues.](shot:automation)
@@ -43,8 +45,8 @@ vous nommez, en lecture ou en écriture.
 
 ## Webhooks
 
-Prévenez un autre programme quand des lignes changent, avec seulement les lignes
-et les champs utiles. Chaque appel est signé, selon la convention Standard
+Prévenez un autre programme quand changent les lignes et les champs que vous
+choisissez. Chaque appel est signé, selon la convention Standard
 Webhooks. Un appel qui échoue est retenté pendant un jour, et peut être renvoyé à
 la main, avec tous les autres après une panne.
 

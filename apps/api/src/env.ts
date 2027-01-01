@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { ATTACHMENT_MAX_BYTES_CEILING, LIMITS } from "@tableurdb/core";
 import { z } from "zod";
 import { parseKeyRing, type KeyRing } from "./auth/key-ring.js";
-import type { FileSettings } from "./files/index.js";
+import { type FileSettings, storeLacks } from "./files/settings.js";
 import { HostList } from "./host-list.js";
 import type { OutboundProxy } from "./outbound/proxy.js";
 
@@ -101,7 +101,7 @@ export type Env = {
   /** Imports, exports, copies, and snapshots run at once, per process. */
   JOB_CONCURRENCY: number;
   /** Where sources may be declared (ADR 0006); empty allows none. */
-  SOURCES_ALLOWED_HOSTS: string;
+  SOURCES_ALLOWED_HOSTS: HostList;
   /**
    * Reverse proxies whose `X-Forwarded-For` is the client address, as IP
    * addresses or CIDR ranges. Empty: the TCP peer is the client, and a
@@ -579,6 +579,17 @@ function isProxyAddress(url: URL): boolean {
   }
 }
 
+/** The hosts a setting names; an entry the operator mistyped is said. */
+function hostsNamed(source: NodeJS.ProcessEnv, setting: string): HostList {
+  try {
+    return new HostList(setting, source[setting]);
+  } catch (error) {
+    throw new SettingRefused(
+      error instanceof Error ? error.message : `${setting} is refused`,
+    );
+  }
+}
+
 /**
  * `TABLEURDB_OUTBOUND_PROXY`, or the file `TABLEURDB_OUTBOUND_PROXY_FILE`
  * names, since it may hold a password, and `TABLEURDB_OUTBOUND_PROXY_EXCEPT`:
@@ -603,18 +614,7 @@ export function readOutboundProxy(
       "TABLEURDB_OUTBOUND_PROXY must be the proxy's address, http://host:port or https://host:port, with user:password@ before the host when it asks for them",
     );
   }
-  try {
-    return {
-      url,
-      except: new HostList("TABLEURDB_OUTBOUND_PROXY_EXCEPT", spec),
-    };
-  } catch (error) {
-    throw new SettingRefused(
-      error instanceof Error
-        ? error.message
-        : "TABLEURDB_OUTBOUND_PROXY_EXCEPT is refused",
-    );
-  }
+  return { url, except: hostsNamed(source, "TABLEURDB_OUTBOUND_PROXY_EXCEPT") };
 }
 
 /**
@@ -660,7 +660,7 @@ export function readFileSettings(
       "S3_KMS_KEY_ID needs S3_SERVER_SIDE_ENCRYPTION=aws:kms",
     );
   }
-  return {
+  const settings: FileSettings = {
     STORAGE_DRIVER: driver,
     STORAGE_PATH: source.STORAGE_PATH || "./data/files",
     S3_ENDPOINT: source.S3_ENDPOINT || undefined,
@@ -673,6 +673,9 @@ export function readFileSettings(
     S3_KMS_KEY_ID: source.S3_KMS_KEY_ID || undefined,
     S3_TLS_CA: authorityFor(source, "S3_CA_FILE", "S3_ENDPOINT"),
   };
+  const lacks = storeLacks(settings);
+  if (lacks) throw new SettingRefused(lacks);
+  return settings;
 }
 
 /**
@@ -796,7 +799,10 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     EXPORT_MAX_ROWS: rowCeiling(source, "EXPORT_MAX_ROWS", "export.max_rows"),
     IMPORT_MAX_ROWS: rowCeiling(source, "IMPORT_MAX_ROWS", "import.max_rows"),
     JOB_CONCURRENCY: count(source, "JOB_CONCURRENCY", 2),
-    SOURCES_ALLOWED_HOSTS: source.TABLEURDB_SOURCES_ALLOWED_HOSTS ?? "",
+    SOURCES_ALLOWED_HOSTS: hostsNamed(
+      source,
+      "TABLEURDB_SOURCES_ALLOWED_HOSTS",
+    ),
     SOURCES_ALLOW_PLAINTEXT: allowPlaintext,
     TRUSTED_PROXIES: proxies,
     PROXY_ALLOW_PLAINTEXT: proxyPlaintext,

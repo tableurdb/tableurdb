@@ -36,7 +36,7 @@ second factors are managed in the application.
 
 Share a view, a form or a whole base by a link. Give it a password and an end
 date, and revoke it when you want. A shared view or base is read-only; a shared
-form only adds rows.
+form adds rows, and lets each person correct their own answer if you choose so.
 
 ## Who still has access?
 
