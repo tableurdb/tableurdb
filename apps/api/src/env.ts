@@ -485,6 +485,50 @@ function assertEncryptedDatabase(raw: string, name: string): void {
   }
 }
 
+/**
+ * The certificates and the key `DATABASE_URL` names beside the address. The
+ * driver opens them as it connects, when the rest of the settings has passed,
+ * and its failure names neither the file nor the setting.
+ */
+export function assertDatabaseFiles(raw: string): void {
+  const given = new Map(
+    new URLSearchParams(raw.split("?").slice(1).join("?")).entries(),
+  );
+  for (const name of ["sslrootcert", "sslcert", "sslkey"]) {
+    const path = given.get(name);
+    if (!path) continue;
+    const file = settingFile(path);
+    if ("failure" in file) {
+      throw new SettingRefused(
+        `DATABASE_URL: the file ${name} names, ${path}, could not be read (${file.failure})`,
+      );
+    }
+  }
+}
+
+/**
+ * `NODE_EXTRA_CA_CERTS` named in a file of settings, where it does nothing:
+ * Node.js reads it as the process starts, before it opens that file
+ * (`--env-file`). Linux keeps the environment a process started with, which
+ * says what it was given; elsewhere nothing is said.
+ */
+export function authorityNotRead(
+  source: NodeJS.ProcessEnv,
+  startedWith = "/proc/self/environ",
+): string | undefined {
+  if (!source.NODE_EXTRA_CA_CERTS) return undefined;
+  const started = settingFile(startedWith);
+  if (
+    "failure" in started ||
+    started.text
+      .split("\0")
+      .some((setting) => /^NODE_EXTRA_CA_CERTS=./.test(setting))
+  ) {
+    return undefined;
+  }
+  return "NODE_EXTRA_CA_CERTS does nothing in a file of settings: Node.js reads it before that file. Give it to the service itself, with `systemctl edit tableurdb` (docs/operations.md, Authorities of your own).";
+}
+
 /** An https:// URL, or http:// on the loopback, for a service TableurDB calls. */
 function assertEncryptedUrl(raw: string, name: string): void {
   let url: URL;
@@ -733,6 +777,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   assertReadableDatabaseUrl(databaseUrl, "DATABASE_URL");
   assertEncryptedDatabase(databaseUrl, "DATABASE_URL");
+  assertDatabaseFiles(databaseUrl);
   if (source.SAML_ENTRY_POINT) {
     assertEncryptedUrl(source.SAML_ENTRY_POINT, "SAML_ENTRY_POINT");
   }

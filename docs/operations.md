@@ -335,6 +335,7 @@ The rest of this guide is written for Compose. Here:
 | The volume `backups_data`                     | `/var/lib/tableurdb-backups`                                        |
 | `BACKUP_SERVICE_DIR`                          | A drop-in of `tableurdb-backup` that binds another disk             |
 | A file of the stack (`own-tls/`, `own-ca/`)   | A file `tableurdb_app` reads, named in the settings                 |
+| `NODE_EXTRA_CA_CERTS` in `.env`               | In a drop-in ([Authorities of your own](#authorities-of-your-own))  |
 | The folder `extensions` of the stack          | A folder `tableurdb_app` reads, named by `EXTENSIONS_DIR`           |
 | `TABLEURDB_ACCEPT_UPGRADE` in `.env`          | In `/etc/tableurdb/owner.env`                                       |
 | `docker compose run --rm indexes`             | `runuser -u tableurdb -- /usr/local/bin/tableurdb database indexes` |
@@ -825,7 +826,15 @@ cannot be read, or one named without its server, stops the start and says so.
 
 A notification channel or a heartbeat has no such setting:
 `NODE_EXTRA_CA_CERTS=/own-ca/company.pem` trusts the authority for every call
-the instance makes.
+the instance makes. Without a container, that line does nothing in
+`/etc/tableurdb/env`, which Node.js opens too late for it: the check of the
+settings and the start say so. Give it to the service, in a drop-in
+(`systemctl edit tableurdb`), then restart it:
+
+```
+[Service]
+Environment=NODE_EXTRA_CA_CERTS=/etc/tableurdb/company.pem
+```
 
 ### Extensions of your own
 

@@ -38,6 +38,8 @@ import { mintKey } from "./auth/key-ring.js";
 import { recordBackup } from "./alerts.js";
 import { BUILD, describeBuild } from "./build-info.js";
 import {
+  assertDatabaseFiles,
+  authorityNotRead,
   databaseAddress,
   databasePasswordHint,
   publicUrl,
@@ -317,6 +319,8 @@ async function trashRecoverLinks(args: string[]) {
 async function settingsCheck(args: string[]): Promise<number> {
   parseArgs({ args, options: {}, strict: true });
   const env = readEnv();
+  const ignored = authorityNotRead(process.env);
+  if (ignored) process.stderr.write(`${ignored}\n`);
   // The operator's own certificate is opened. The instance's authority is
   // left alone: a start may issue or renew it.
   if (env.TLS_CERT_FILE) {
@@ -332,6 +336,7 @@ function databaseUrl(): string {
   if (!url) {
     throw new UsageError("DATABASE_URL or DATABASE_URL_FILE is required");
   }
+  assertDatabaseFiles(url);
   return url;
 }
 

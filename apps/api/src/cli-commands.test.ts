@@ -29,6 +29,22 @@ describe("tableurdb database prepare", () => {
     // Nothing was asked of a database that gave no connection.
     expect(logged).not.toHaveBeenCalled();
   });
+
+  it("names the file of the address it cannot read, before it connects", async () => {
+    vi.stubEnv(
+      "DATABASE_URL",
+      "postgres://grid@127.0.0.1:9/grid?sslrootcert=/managed-ca/mistyped.pem",
+    );
+    let said = "";
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      said += String(chunk);
+      return true;
+    });
+    expect(await main(["database", "prepare"])).toBe(1);
+    expect(said).toBe(
+      "DATABASE_URL: the file sslrootcert names, /managed-ca/mistyped.pem, could not be read (ENOENT)\n",
+    );
+  });
 });
 
 describe("tableurdb settings check", () => {
@@ -63,6 +79,20 @@ describe("tableurdb settings check", () => {
     });
   });
 
+  // As a file of settings gives it: once the process has started.
+  it.runIf(process.platform === "linux")(
+    "says that Node.js did not read an authority named there, and takes the rest",
+    async () => {
+      const { code, said } = await checked({
+        NODE_EXTRA_CA_CERTS: "/etc/tableurdb/own-ca.pem",
+      });
+      expect(code).toBe(0);
+      expect(said).toMatch(
+        /^NODE_EXTRA_CA_CERTS does nothing in a file of settings[^\n]+\nThis version takes these settings\.\n$/,
+      );
+    },
+  );
+
   it.each([
     ["an address", { PUBLIC_URL: "http://grid.example.org" }, /^PUBLIC_URL /],
     [
@@ -74,6 +104,14 @@ describe("tableurdb settings check", () => {
       "a certificate, which the start opens after the rest",
       { TLS_CERT_FILE: "/own-tls/absent.pem", TLS_KEY_FILE: "/own-tls/k.pem" },
       /^TLS_(CERT|KEY)_FILE could not be read \(ENOENT\)/,
+    ],
+    [
+      "the database's authority, which the driver opens as it connects,",
+      {
+        DATABASE_URL:
+          "postgres://grid:made-up@db.example.org/grid?sslmode=verify-full&sslrootcert=/managed-ca/mistyped.pem",
+      },
+      /^DATABASE_URL: the file sslrootcert names, \/managed-ca\/mistyped\.pem, could not be read \(ENOENT\)\n$/,
     ],
   ])("names %s it refuses, on one line", async (_what, settings, refusal) => {
     const { code, said } = await checked(settings);
