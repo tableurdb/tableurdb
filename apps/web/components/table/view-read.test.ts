@@ -234,17 +234,17 @@ describe("standingOf", () => {
     });
     return (
       said && {
-        then: said.then,
+        how: said.how,
         by: said.by === "any" ? said.by : [...said.by].sort(),
       }
     );
   };
 
   it("has a row go where it belongs wherever rows are drawn as cards", () => {
-    const goes = { by: ["done", "rank"], then: "goes" };
+    const goes = { by: ["done", "rank"], how: "goes" };
     expect(standing("gallery", "pages")).toEqual(goes);
     expect(standing("grid", "pages", { narrow: true })).toEqual(goes);
-    const grouped = { by: ["done", "rank", "who"], then: "goes" };
+    const grouped = { by: ["done", "rank", "who"], how: "goes" };
     expect(standing("gallery", "grouped")).toEqual(grouped);
     expect(standing("grid", "grouped", { narrow: true })).toEqual(grouped);
   });
@@ -253,7 +253,7 @@ describe("standingOf", () => {
     const more = { across: ["hours"] };
     expect(standing("gallery", "pages", more)).toEqual({
       by: ["done", "hours", "rank"],
-      then: "goes",
+      how: "goes",
     });
     expect(standing("grid", "grouped", more)).toEqual(
       standing("grid", "grouped"),
@@ -265,16 +265,16 @@ describe("standingOf", () => {
     const stackedBy = [{ column: "team" }, { column: "stage" }];
     expect(standing("kanban", "stacks", { stackedBy })).toEqual({
       by: ["done", "rank", "stage", "team"],
-      then: "goes",
+      how: "goes",
     });
   });
 
   it("places a timeline's rows by its dates, those of one it groups going with them", () => {
     expect(standing("timeline", "grouped", { scope })).toEqual({
       by: ["done", "due", "rank", "start", "who"],
-      then: "goes",
+      how: "goes",
     });
-    const placed = { by: ["due", "start"], then: "placed" };
+    const placed = { by: ["due", "start"], how: "placed" };
     expect(standing("timeline", "pages", { scope })).toEqual(placed);
     expect(standing("calendar", "onePage", { scope })).toEqual(placed);
     // Nor do rows kept to a search go: they are where their dates say.
@@ -286,13 +286,13 @@ describe("standingOf", () => {
   it("counts a grid's groups again, where one goes on typing", () => {
     expect(standing("grid", "grouped")).toEqual({
       by: ["done", "who"],
-      then: "counted",
+      how: "counted",
     });
     expect(
       standing("grid", "grouped", {
         config: { ...config, filtersDisabled: true },
       }),
-    ).toEqual({ by: ["who"], then: "counted" });
+    ).toEqual({ by: ["who"], how: "counted" });
   });
 
   it("is any field under a search, or among the rows of a link", () => {

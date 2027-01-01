@@ -385,7 +385,7 @@ describe("rows store", () => {
     async function placed(...by: string[]) {
       read.mockResolvedValue(answer);
       const store = new RowPages("key", "table", {}, 100);
-      if (by.length > 0) store.stand({ by, then: "placed" });
+      if (by.length > 0) store.stand({ by, how: "placed" });
       store.start();
       await vi.waitFor(() => {
         expect(store.rowAt(0)).toBeDefined();
@@ -626,7 +626,7 @@ describe("rows store", () => {
     async function grouped(by: Standing["by"] = ["score"]) {
       read.mockResolvedValueOnce(answer(1, 1));
       const store = new RowPages("grouped", "table", {}, 100, "starts");
-      store.stand({ by, then: "counted" });
+      store.stand({ by, how: "counted" });
       store.start();
       await vi.waitFor(() => {
         expect(store.rowAt(0)).toBeDefined();
@@ -669,7 +669,7 @@ describe("rows store", () => {
       expect(get).toHaveBeenCalledTimes(1);
       expect(read).toHaveBeenCalledTimes(1);
       read.mockResolvedValue(answer(1, 1));
-      store.stand({ by: "any", then: "counted" });
+      store.stand({ by: "any", how: "counted" });
       await store.readEdited(["r1"]);
       expect(read).toHaveBeenCalledTimes(2);
     });
@@ -778,7 +778,7 @@ describe("rows store", () => {
   describe("a view whose rows go where their values place them", () => {
     async function following() {
       const store = await loaded();
-      store.stand({ by: ["score"], then: "goes" });
+      store.stand({ by: ["score"], how: "goes" });
       vi.useFakeTimers();
       return store;
     }

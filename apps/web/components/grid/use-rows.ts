@@ -57,7 +57,7 @@ export type RowsLayout = "pages" | "grouped" | "stacks" | "onePage";
  */
 export type Standing = {
   by: readonly string[] | "any";
-  then: "goes" | "placed" | "counted";
+  how: "goes" | "placed" | "counted";
 };
 
 /**
@@ -763,7 +763,7 @@ export class RowPages {
     // A reload about to begin reads them too. One under way may have read them
     // before: lines that stay until the view is read anew may not follow on.
     if (this.reloadTimer !== undefined) return;
-    if (this.reloading && this.standing?.then !== "goes") {
+    if (this.reloading && this.standing?.how !== "goes") {
       this.refreshSoon();
       return;
     }
@@ -788,8 +788,8 @@ export class RowPages {
     rowIds: string[],
     since?: ReadonlyMap<string, RowItem>,
   ) {
-    const then = this.standing?.then;
-    const comes = then === "goes" || then === "placed";
+    const how = this.standing?.how;
+    const comes = how === "goes" || how === "placed";
     // One the view has not read may have come among its days, or its places.
     if (comes && this.onPages(rowIds).length < rowIds.length)
       this.refreshSoon();
@@ -799,19 +799,20 @@ export class RowPages {
   /** Reads again, in a moment, what says where the rows stand. */
   private placeSoon() {
     if (!this.open) return;
-    if (this.standing?.then === "counted") this.countSoon();
+    if (this.standing?.how === "counted") this.countSoon();
     else this.refreshSoon();
   }
 
   readonly readEdited = async (rowIds: string[], carried = false) => {
     if (this.closed()) return;
-    const then = this.standing?.then;
+    const how = this.standing?.how;
     // One that is being saved again is looked at after that save.
     const over = rowIds.filter((id) => !this.saving.has(id));
-    const adrift = over.filter((id) => this.adrift.delete(id)).length > 0;
+    const adrift = over.some((id) => this.adrift.has(id));
+    for (const id of over) this.adrift.delete(id);
     const comes =
-      then === "placed" && this.onPages(rowIds).length < rowIds.length;
-    const goes = then === "goes" && adrift;
+      how === "placed" && this.onPages(rowIds).length < rowIds.length;
+    const goes = how === "goes" && adrift;
     if (carried || comes || goes || rowIds.length > MAX_ROWS_PER_READ) {
       const read = this.readAgain();
       if (this.holding === 0) {
@@ -821,12 +822,12 @@ export class RowPages {
     }
     // Those a page under way may leave out for now are read after it too.
     if (this.inflight.size > 0) for (const id of over) this.late.add(id);
-    const counts = then === "counted" && adrift;
+    const counts = how === "counted" && adrift;
     if (counts) void this.recount();
     if (!(await this.readRows(rowIds))) return;
-    if (then === "counted") {
+    if (how === "counted") {
       if (!counts) void this.recount();
-    } else if (then === "goes") {
+    } else if (how === "goes") {
       const read = this.readAgain();
       if (this.holding === 0) await read;
     } else this.refreshSoon();

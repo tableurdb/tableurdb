@@ -188,28 +188,28 @@ export function standingOf(input: {
   among: boolean;
 }): Standing | undefined {
   const { config, scope, layout } = input;
-  const then = rowsFollow(input)
+  const how = rowsFollow(input)
     ? "goes"
     : scope
       ? "placed"
       : layout === "grouped"
         ? "counted"
         : undefined;
-  if (!then) return undefined;
+  if (!how) return undefined;
   const placed = scope ? [...new Set(filterColumnNames(scope))] : [];
-  if (then === "placed") return { by: placed, then };
-  if (input.among) return { by: "any", then };
+  if (how === "placed") return { by: placed, how };
+  if (input.among) return { by: "any", how };
   const { filter, filtersDisabled, groupBy, sort } = config;
   const grouped = layout === "grouped" ? (groupBy ?? []) : input.stackedBy;
   const named = [
     ...placed,
     ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
     ...grouped.map(({ column }) => column),
-    ...(then === "goes"
+    ...(how === "goes"
       ? [...(sort ?? []).map(({ column }) => column), ...input.across]
       : []),
   ];
-  return { by: [...new Set(named)], then };
+  return { by: [...new Set(named)], how };
 }
 
 /** The people of the base, by whom a field of people is written. */

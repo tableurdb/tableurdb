@@ -19,7 +19,7 @@ const { RowPages } = await import("./use-rows");
 type Row = { id: string; lane: number; note: number };
 type Values = Partial<Pick<Row, "lane" | "note">>;
 /** What is read again once a row has moved; nothing in a grid without groups. */
-type Then = "goes" | "counted" | undefined;
+type How = "goes" | "counted" | undefined;
 type Kind = { others: boolean; again: boolean; holds: boolean };
 
 const PAGE = 5;
@@ -44,7 +44,7 @@ const told = ({ id, lane, note }: Row) =>
   ({ id, lane, note, twice: note * 2 }) as unknown as RowItem;
 
 /** A table, its server and the network, which the store reads through. */
-function world(seed: number, then: Then, together: boolean) {
+function world(seed: number, how: How, together: boolean) {
   const draw = draws(seed * 7_919 + 13);
   const spread = draws(seed * 104_729 + 7);
   vi.spyOn(Math, "random").mockImplementation(spread.next);
@@ -104,7 +104,7 @@ function world(seed: number, then: Then, together: boolean) {
   });
 
   const store = new RowPages("key", "table", {}, PAGE, "starts");
-  if (then) store.stand({ by: ["lane"], then });
+  if (how) store.stand({ by: ["lane"], how });
   const tell = async (ids: string[] | "pages") => {
     await later(5 + draw.below(60));
     if (ids === "pages") store.refreshSoon();
@@ -153,7 +153,7 @@ function world(seed: number, then: Then, together: boolean) {
    * has seen.
    */
   const moves = (id: string) => {
-    if (then === "goes") return true;
+    if (how === "goes") return true;
     const long = Date.now() - (movedAt.get(id) ?? 0) > 3_000;
     return long && held().some((row) => row.id === id);
   };
@@ -180,11 +180,11 @@ function world(seed: number, then: Then, together: boolean) {
 /** Plays a sequence, and says what the store then has wrong. */
 async function play(
   seed: number,
-  then: Then,
+  how: How,
   { others, again, holds }: Kind,
   together: boolean,
 ): Promise<string[]> {
-  const at = world(seed, then, together);
+  const at = world(seed, how, together);
   const { store, draw } = at;
   store.start();
   await later(1_500);
@@ -231,7 +231,7 @@ async function play(
   const held = at.held();
   const snapshot = store.getSnapshot();
   const groups = snapshot.recounted ?? snapshot.groups;
-  if (then === "goes") {
+  if (how === "goes") {
     same("rows", held, at.shown().slice(0, held.length).map(told));
     same("total", snapshot.total, at.shown().length);
   } else {
@@ -244,7 +244,7 @@ async function play(
       kept.map(({ id }) => stored.get(id)),
     );
   }
-  if (then) {
+  if (how) {
     same(
       "counts",
       groups.map(({ count }) => count),
@@ -275,7 +275,7 @@ describe.each([
   ["rows that go where their values place them", "goes"],
   ["a grouped grid's lines, which stay", "counted"],
   ["a grid's lines, which stay", undefined],
-] as const)("%s", (_name, then) => {
+] as const)("%s", (_name, how) => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_000_000 });
   });
@@ -293,7 +293,7 @@ describe.each([
       async (_kind, kind) => {
         const wrong: string[] = [];
         for (let seed = 1; seed <= SEQUENCES; seed += 1) {
-          const played = play(seed, then, kind, together);
+          const played = play(seed, how, kind, together);
           await vi.advanceTimersByTimeAsync(30_000);
           for (const fault of await played) {
             wrong.push(`sequence ${String(seed)}, ${fault}`);
