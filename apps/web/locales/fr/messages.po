@@ -19201,7 +19201,7 @@ msgstr "Quelqu’un a modifié cette valeur pendant que vous la changiez : la v
 
 #: lib/errors.ts
 msgid "Someone else saved this meanwhile: your change is not saved"
-msgstr "Quelqu’un d’autre a enregistré ceci entre-temps : votre modification n’est pas enregistrée"
+msgstr "Quelqu’un d’autre a enregistré ceci entre-temps : votre modification n’est pas enregistrée"
 
 #: lib/errors.ts
 msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
