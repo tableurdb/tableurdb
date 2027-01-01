@@ -56,7 +56,7 @@ import { callWebhookAutomation } from "./automations.js";
 import { logUrl } from "./log-url.js";
 import { failureReporter } from "./notify/failure-reports.js";
 import { logDestination, processLog } from "./process-log.js";
-import { nearbyProxy, trustProxy } from "./trust-proxy.js";
+import { trustProxy } from "./trust-proxy.js";
 import { registerOauth } from "./oauth/routes.js";
 import { registerScim } from "./scim/routes.js";
 import { registerEnterpriseAuth } from "./auth/enterprise.js";
@@ -94,7 +94,7 @@ import type { SourceSettings } from "./sources/types.js";
 import { refreshTls, TLS_CHECK_MS, type TlsState } from "./tls/authority.js";
 import { serializeError } from "./logged-error.js";
 import { createListener, serveCertificate } from "./tls/listener.js";
-import type { PlainProxy } from "./tls/plain-proxy.js";
+import { proxyInClear } from "./tls/plain-proxy.js";
 import { refuseRequest } from "./tls/refused-request.js";
 import { RENEW_MS, seatFor, SocketSeats } from "./socket-seats.js";
 import { readGateSettings } from "./settings.js";
@@ -157,18 +157,6 @@ export async function createApp(deps: {
   const first = deps.tls;
   let tls = first;
   let secure: Http2SecureServer | undefined;
-  // Each is said once: the proxy's every request would say it again.
-  const said = new Set<string>();
-  const sayRedirected: PlainProxy["redirected"] = (why, address) => {
-    if (said.has(why)) return;
-    said.add(why);
-    app.log.warn(
-      { address },
-      why === "unsaid"
-        ? "a request in clear from a declared proxy's address did not say it was asked over HTTPS: it was redirected. If it is your proxy's, have it send `X-Forwarded-Proto: https` (docs/operations.md, Behind a reverse proxy)."
-        : "a proxy forwarded in clear from an address TABLEURDB_TRUSTED_PROXIES does not hold, or a public one: it was redirected. Declare that address if it is your proxy's (docs/operations.md, Behind a reverse proxy).",
-    );
-  };
   const app = Fastify({
     ...(first
       ? {
@@ -183,12 +171,9 @@ export async function createApp(deps: {
               first,
               handler as unknown as Parameters<typeof createListener>[1],
               deps.waits,
-              deps.env.PROXY_ALLOW_PLAINTEXT
-                ? {
-                    declares: nearbyProxy(deps.env.TRUSTED_PROXIES),
-                    redirected: sayRedirected,
-                  }
-                : undefined,
+              proxyInClear(deps.env, (address, message) => {
+                app.log.warn({ address }, message);
+              }),
             );
             return secure as unknown as HttpsServer;
           },

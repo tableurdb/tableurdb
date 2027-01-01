@@ -291,6 +291,11 @@ first.
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
   written on each card as well. On a phone, a card's name takes two lines. In French and in
   German, "None" agrees with the field it stands for.
+- **A page that redirects for ever behind a proxy says why in the log** in the two likeliest
+  cases too: a proxy that forwards in clear while `TABLEURDB_PROXY_ALLOW_PLAINTEXT` is not
+  set left no line. It now names the setting, once.
+- **The guide to moving files to an object store writes `STORAGE_DRIVER=disk`:** it said to
+  leave it, where no line held it, and the files could not be opened until the copy ended.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.
