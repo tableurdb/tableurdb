@@ -90,9 +90,10 @@ first.
   level; Enter adds it and waits for the next, and "Add a row", at the end, does the same.
   The field that says which row each is under is filled for you. Where a new row has other
   fields to fill, it opens as before.
-- **A card's fields are changed where it shows them,** on a kanban, a gallery and a phone's
-  cards: press a choice, a person, a linked row, a date or a rating to change it, a box to
-  tick it. The card's menu offers the same, and gives a value to a field that has none.
+- **A row's fields are changed where its view shows them,** on the cards of a kanban, a
+  gallery and a phone, and on the lines of a list: press a choice, a person, a linked row, a
+  date or a rating to change it, a box to tick it. "⋯" beside the row offers the same, and
+  gives a value to a field that has none.
 - **The rows of a list are arranged by hand:** drag a line onto the middle of another to put
   its row under it, or onto an edge to put it beside. "⋯" on a line moves its row up, down,
   under the one before it or out of the one it is under, as Alt+Shift and the arrows do. A

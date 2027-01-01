@@ -331,17 +331,19 @@ export function CardFields({
  * A value on a card, which a press changes there. It stands above the button
  * that covers the card, and is told by its field's name and what it shows.
  */
-function ChangedHere({
+export function ChangedHere({
   column,
   ticked,
   nameId,
   changes,
+  className,
   children,
 }: {
   column: CatalogColumn;
   ticked: boolean;
   nameId: string;
-  changes: CardChanges;
+  changes: Pick<CardChanges, "onValue">;
+  className?: string;
   children: ReactNode;
 }) {
   const id = `${nameId}-value`;
@@ -349,6 +351,7 @@ function ChangedHere({
     <button
       type="button"
       id={id}
+      data-value=""
       {...(editingOf(column.fieldType).by === "checkbox"
         ? {
             role: "checkbox",
@@ -361,8 +364,15 @@ function ChangedHere({
           })}
       // The card's menu offers the same to the keyboard, in one stop.
       tabIndex={-1}
-      onClick={(event) => changes.onValue(column, event.currentTarget)}
-      className="relative -mx-1 -my-0.5 inline-flex min-h-6 max-w-full min-w-6 items-center rounded-sm px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={(event) => {
+        // Nor is it a press on what holds it, which opens the row.
+        event.stopPropagation();
+        changes.onValue(column, event.currentTarget);
+      }}
+      className={cn(
+        "relative -mx-1 -my-0.5 inline-flex min-h-6 max-w-full min-w-6 items-center rounded-sm px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+        className,
+      )}
     >
       {children}
     </button>

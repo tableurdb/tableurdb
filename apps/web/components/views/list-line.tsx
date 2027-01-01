@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Tooltip,
 } from "@tableurdb/ui";
@@ -18,16 +19,19 @@ import {
   MoreHorizontal,
   Plus,
 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
-import type { RowItem } from "../../lib/types";
+import type { CatalogColumn, RowItem } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { useTable } from "../table/table-context";
-import { type cardColumns, drawnFields } from "./card-fields";
+import { type CardChanges, useCardChanges } from "./card-changes";
+import { drawnFields } from "./card-fields";
+import { ChangeItems } from "./card-menu";
 import type { ListLine } from "./list-lines";
 import { lineSide, type LineSide, type ListWay } from "./list-moves";
 import { OPEN_LINE } from "./open-row";
+import { ChangedHere } from "./view-common";
 
 /** How far each level sits from the one above it. */
 const INDENT = 20;
@@ -64,10 +68,12 @@ export function ListLineView({
   name,
   nameClass,
   fields,
+  mayChange,
   tint,
   moves,
   onOpen,
   onHold,
+  onChanging,
   onToggle,
   onAddUnder,
   onKeyDown,
@@ -79,12 +85,16 @@ export function ListLineView({
   current: boolean;
   name: string;
   nameClass: string | undefined;
-  fields: ReturnType<typeof cardColumns>;
+  fields: readonly CatalogColumn[];
+  /** Whether the fields it shows may be changed on it. */
+  mayChange: boolean;
   tint: string | undefined;
   moves: LineMoves;
   onOpen: () => void;
   /** The keyboard, or a press, is on this line. */
   onHold: () => void;
+  /** One of its fields is about to be changed on it. */
+  onChanging: () => void;
   onToggle: () => void;
   /** Unset where no row may be added under this one. */
   onAddUnder: (() => void) | undefined;
@@ -94,6 +104,7 @@ export function ListLineView({
   const table = useTable();
   const { row, level, children, folded } = line;
   const { sides, takes, onDrop, onCarry } = moves;
+  const changes = useCardChanges(row, fields, mayChange);
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<LineSide | null>(null);
   // Let go of by Escape, a row leaves no line it was over.
@@ -209,7 +220,12 @@ export function ListLineView({
               </span>
             ) : null}
           </span>
-          <LineFields row={row} columns={fields} />
+          <LineFields
+            row={row}
+            columns={fields}
+            changes={changes}
+            onChanging={onChanging}
+          />
         </span>
         {onAddUnder ? (
           <Tooltip content={t`Add a row under this one`}>
@@ -228,10 +244,20 @@ export function ListLineView({
             </button>
           </Tooltip>
         ) : null}
-        {moves.ways.length > 0 ? (
-          <LineMenu name={name} current={current} moves={moves} />
+        {moves.ways.length + changes.columns.length > 0 ? (
+          <LineMenu
+            name={name}
+            current={current}
+            moves={moves}
+            changes={changes.columns}
+            onChange={(column, button) => {
+              onChanging();
+              changes.fromMenu(column, button);
+            }}
+          />
         ) : null}
       </div>
+      {changes.editor}
     </div>
   );
 }
@@ -243,17 +269,26 @@ const WAY_ICONS = {
   out: IndentDecrease,
 } as const;
 
-/** What moves a row by one step without carrying it, as its keys do. */
+/**
+ * What changes a row's fields without opening it, one that is empty and so not
+ * drawn among them, and moves it by one step without carrying it, as its keys
+ * do.
+ */
 function LineMenu({
   name,
   current,
   moves,
+  changes,
+  onChange,
 }: {
   name: string;
   current: boolean;
   moves: LineMoves;
+  changes: readonly CatalogColumn[];
+  onChange: (column: CatalogColumn, button: Element | null) => void;
 }) {
   const { t } = useLingui();
+  const button = useRef<HTMLButtonElement>(null);
   return (
     // A press in the menu is none on the line, which would open its row.
     <span
@@ -264,6 +299,7 @@ function LineMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
+            ref={button}
             type="button"
             aria-label={t`Actions for ${{ name: name }}`}
             tabIndex={current ? 0 : -1}
@@ -273,6 +309,13 @@ function LineMenu({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-w-80">
+          <ChangeItems
+            columns={changes}
+            onChange={(column) => onChange(column, button.current)}
+          />
+          {changes.length > 0 && moves.ways.length > 0 ? (
+            <DropdownMenuSeparator />
+          ) : null}
           {moves.ways.map(({ way, label }) => {
             const Icon = WAY_ICONS[way];
             return (
@@ -292,38 +335,82 @@ function LineMenu({
 function LineFields({
   row,
   columns,
+  changes,
+  onChanging,
 }: {
   row: RowItem;
-  columns: ReturnType<typeof cardColumns>;
+  columns: readonly CatalogColumn[];
+  changes: CardChanges;
+  onChanging: () => void;
 }) {
   const table = useTable();
-  const shown = drawnFields(row, columns);
+  const id = useId();
+  const shown = drawnFields(row, columns, changes.held);
   if (shown.length === 0) return null;
   return (
-    // A link stands on a line that opens its row: tall enough to be pointed at.
-    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-xs [&_a]:-my-1 [&_a]:py-1">
-      {shown.map(({ column, value, error }) => (
-        <span key={column.name} className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 text-muted-foreground">{column.label}</span>
+    // What is pressed stands on a line that opens its row: tall enough to be
+    // pointed at, without making the line taller.
+    <span
+      className={cn(
+        "flex min-w-0 flex-wrap gap-x-4 text-xs [&_a]:-my-1 [&_a]:py-1",
+        changes.columns.length > 0 ? "gap-y-2" : "gap-y-0.5",
+      )}
+    >
+      {shown.map(({ column, value, error }) => {
+        const nameId = `${id}${column.name}`;
+        const changed = error === null && changes.columns.includes(column);
+        const told = (
+          <CellValueView
+            value={value}
+            column={column}
+            locale={table.locale}
+            people={table.people}
+            inColumn={false}
+            oneLine
+            unticked
+            error={error}
+          />
+        );
+        return (
           <span
+            key={column.name}
+            // What is pressed has an edge of its own around its value.
             className={cn(
-              "flex min-w-0",
-              formatClass(table.formatOf?.(row, column.name)),
+              "flex min-w-0 items-center",
+              changed ? "gap-0.5" : "gap-1.5",
             )}
           >
-            <CellValueView
-              value={value}
-              column={column}
-              locale={table.locale}
-              people={table.people}
-              inColumn={false}
-              oneLine
-              unticked
-              error={error}
-            />
+            <span id={nameId} className="shrink-0 text-muted-foreground">
+              {column.label}
+            </span>
+            <span
+              className={cn(
+                "flex min-w-0",
+                formatClass(table.formatOf?.(row, column.name)),
+              )}
+            >
+              {changed ? (
+                <ChangedHere
+                  column={column}
+                  ticked={value === true}
+                  nameId={nameId}
+                  changes={{
+                    onValue: (field, value) => {
+                      onChanging();
+                      changes.onValue(field, value);
+                    },
+                  }}
+                  className="mx-0 -my-1"
+                >
+                  {told}
+                </ChangedHere>
+              ) : (
+                told
+              )}
+            </span>
           </span>
-        </span>
-      ))}
+        );
+      })}
     </span>
   );
 }

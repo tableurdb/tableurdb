@@ -78,6 +78,32 @@ export function CardMenu({
   );
 }
 
+/** The fields changed on a row without opening it, as its menu lists them. */
+export function ChangeItems({
+  columns,
+  onChange,
+}: {
+  columns: readonly CatalogColumn[];
+  onChange: (column: CatalogColumn) => void;
+}) {
+  const { t } = useLingui();
+  if (columns.length === 0) return null;
+  return (
+    <DropdownMenuSection title={t`Change`}>
+      {columns.map((column) => (
+        <DropdownMenuItem
+          key={column.name}
+          textValue={column.label}
+          onSelect={() => onChange(column)}
+        >
+          <FieldIcon fieldType={column.fieldType} />
+          <span className="truncate">{column.label}</span>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuSection>
+  );
+}
+
 const NO_MOVES: CardWays = { stacks: [], lanes: [], ends: [] };
 
 function CardMenuItems({
@@ -109,20 +135,7 @@ function CardMenuItems({
     });
   return (
     <>
-      {changes.length > 0 ? (
-        <DropdownMenuSection title={t`Change`}>
-          {changes.map((column) => (
-            <DropdownMenuItem
-              key={column.name}
-              textValue={column.label}
-              onSelect={() => onChange(column)}
-            >
-              <FieldIcon fieldType={column.fieldType} />
-              <span className="truncate">{column.label}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuSection>
-      ) : null}
+      <ChangeItems columns={changes} onChange={onChange} />
       {changes.length > 0 && stacks.length + lanes.length + ends.length > 0 ? (
         <DropdownMenuSeparator />
       ) : null}

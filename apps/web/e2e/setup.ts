@@ -638,6 +638,16 @@ export async function findAccount(page: Page, email: string): Promise<void> {
 }
 
 /**
+ * Whether the page may be left: it asks while something is being saved. Once
+ * it has been quiet, `networkidle` waits for nothing, and a page loaded again
+ * too soon sends none of what is left.
+ */
+export const allSent = (page: Page): Promise<boolean> =>
+  page.evaluate(() =>
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  );
+
+/**
  * Picks a field's type in the field dialog: its "Type" button opens the
  * list of types, where one is chosen by its name.
  */

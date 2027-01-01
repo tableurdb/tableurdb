@@ -293,3 +293,234 @@ test("a change begun on a card is its row's, and within reach", async ({
   await expect(tags).toHaveCount(0);
   await expect(row("Doors").getByText("L", { exact: true })).toBeVisible();
 });
+
+// The same on a line of a list, which a press opens everywhere else.
+test("a line's fields are changed where a list shows them", async ({
+  page,
+}) => {
+  const { tableId, main } = await openCards(page, "Line Keeper", [
+    {
+      name: "tags",
+      label: "Tags",
+      fieldType: "multi_select",
+      config: options("Brick", "Wood"),
+    },
+    { name: "owner", label: "Owner", fieldType: "user" },
+  ]);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: ["Doors", "Roof", "Walls", "Floor"].map((name) => ({
+      name,
+      step: "To do",
+      tags: ["Brick"],
+      due: "2026-03-10",
+      paid: false,
+    })),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Unpaid",
+    viewType: "list",
+    config: {
+      cardFields: ["step", "tags", "owner", "due", "paid"],
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "paid", op: "is", value: false }],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Unpaid", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "Rows" });
+  const line = (name: string) =>
+    tree.getByRole("treeitem", { name: new RegExp(`^${name} `) });
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  const editor = (name: string) => page.getByRole("dialog", { name });
+  const actions = (name: string) =>
+    line(name).getByRole("button", { name: `Actions for ${name}` });
+
+  // Each value is read whole where the line has the room.
+  const values = line("Roof").getByRole("button", {
+    name: /^(Step|Tags|Due) /,
+  });
+  await expect(values).toHaveCount(3);
+  const cut = await values.evaluateAll((all) =>
+    all.flatMap((value) =>
+      [value, ...value.querySelectorAll("*")].some(
+        (part) => part.scrollWidth > part.clientWidth + 1,
+      )
+        ? [value.textContent]
+        : [],
+    ),
+  );
+  expect(cut).toEqual([]);
+
+  // A choice and a day, picked and typed on the line: its row stays closed.
+  await line("Roof").getByRole("button", { name: "Step To do" }).click();
+  await expect(editor("Step")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await editor("Step").getByRole("option", { name: "Done" }).click();
+  await expect(editor("Step")).toHaveCount(0);
+  const step = line("Roof").getByRole("button", { name: "Step Done" });
+  await expect(step).toBeVisible();
+  const due = line("Roof").getByRole("button", { name: /^Due / });
+  await due.click();
+  await editor("Due").getByRole("spinbutton", { name: /day/ }).focus();
+  await page.keyboard.type("24");
+  await page.keyboard.press("Enter");
+  await expect(editor("Due")).toHaveCount(0);
+  await expect(due).toContainText("24");
+  await expect(panel).toHaveCount(0);
+
+  // What is empty is given its value from the line's menu, by the keyboard.
+  await line("Roof").focus();
+  for (let stop = 0; stop < 4; stop += 1) {
+    if (await actions("Roof").evaluate((it) => it === document.activeElement))
+      break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(actions("Roof")).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByRole("menuitem", { name: "Owner" }).click();
+  await expect(editor("Owner").getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Line");
+  await expect(
+    editor("Owner").getByRole("option", { name: "Line Keeper" }),
+  ).toHaveAttribute("data-focused", "true");
+  await page.keyboard.press("Enter");
+  await expect(
+    line("Roof").getByRole("button", { name: "Owner Line Keeper" }),
+  ).toBeVisible();
+  await expect(actions("Roof")).toBeFocused();
+
+  // Emptied, a field goes, and the keyboard goes to its line.
+  await line("Roof").getByRole("button", { name: "Tags Brick" }).click();
+  await editor("Tags").getByRole("option", { name: "Brick" }).click();
+  await expect(
+    line("Roof").getByRole("button", { name: "Tags" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(editor("Tags")).toHaveCount(0);
+  await expect(line("Roof").getByRole("button", { name: "Tags" })).toHaveCount(
+    0,
+  );
+  await expect(line("Roof")).toBeFocused();
+
+  // Once a value is pressed, the keys go on from its line.
+  await step.click();
+  await page.keyboard.press("Escape");
+  await expect(editor("Step")).toHaveCount(0);
+  await expect(step).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(line("Walls")).toBeFocused();
+
+  // A box ticked leaves its row in sight until the view is read again, here
+  // for one added elsewhere: the keyboard goes on with the first line after
+  // it that is still there, and with what adds a row once there is none.
+  const pay = async (name: string) => {
+    await actions(name).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Paid" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      line(name).getByRole("checkbox", { name: "Paid" }),
+    ).toBeChecked();
+    await expect(actions(name)).toBeFocused();
+  };
+  const readAgain = () =>
+    send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Elsewhere", paid: true }],
+    });
+  await pay("Doors");
+  await pay("Roof");
+  await readAgain();
+  await expect(line("Roof")).toHaveCount(0);
+  await expect(line("Walls")).toBeFocused();
+  await pay("Walls");
+  await pay("Floor");
+  await readAgain();
+  await expect(line("Floor")).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: "Add a row", exact: true }),
+  ).toBeFocused();
+  await expect(panel).toHaveCount(0);
+
+  // The rest of a line still opens its row.
+  await main.getByRole("button", { name: "Remove filter" }).click();
+  await line("Walls").getByText("Walls", { exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Walls" })).toBeVisible();
+});
+
+// Its row sorted far from there, or its field gone, a line keeps the keyboard.
+test("a line changed keeps the keyboard wherever its row goes", async ({
+  page,
+}) => {
+  const { tableId } = await openCards(page, "Line Sorter", [
+    {
+      name: "size",
+      label: "Size",
+      fieldType: "single_select",
+      config: options("Small", "Large"),
+    },
+  ]);
+  const day = (at: number) =>
+    new Date(Date.UTC(2026, 0, 1 + at)).toISOString().slice(0, 10);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 150 }, (_, at) => ({
+      name: `Task ${String(at + 1).padStart(3, "0")}`,
+      size: "Small",
+      due: day(at),
+    })),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "By day",
+    viewType: "list",
+    config: {
+      cardFields: ["size", "due"],
+      sort: [{ column: "due", direction: "asc" }],
+    },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "By day", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "Rows" });
+  const line = (name: string) =>
+    tree.getByRole("treeitem", { name: new RegExp(`^${name} `) });
+  const first = line("Task 001");
+  const actions = first.getByRole("button", { name: "Actions for Task 001" });
+
+  await actions.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Due" }).focus();
+  await page.keyboard.press("Enter");
+  const due = page.getByRole("dialog", { name: "Due" });
+  await expect(due.getByRole("spinbutton", { name: /day/ })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("2031");
+  await page.keyboard.press("Enter");
+  await expect(actions).toBeFocused();
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Elsewhere", due: day(3) }],
+  });
+  await expect(line("Elsewhere")).toBeVisible();
+  // Last of all now, and the arrow goes on from there.
+  await expect(first).not.toBeInViewport();
+  await expect(actions).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(line("Task 150")).toBeFocused();
+  await expect(line("Task 150")).toBeInViewport();
+
+  // Someone deletes the field one is choosing in: back to the line.
+  await line("Task 149").getByRole("button", { name: "Size Small" }).click();
+  await expect(page.getByRole("dialog", { name: "Size" })).toBeVisible();
+  await send(page, "catalog.deleteColumn", { tableId, name: "size" });
+  await expect(page.getByRole("dialog", { name: "Size" })).toHaveCount(0);
+  await expect(line("Task 149")).toBeFocused();
+});
