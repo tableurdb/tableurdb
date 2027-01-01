@@ -12,6 +12,10 @@ const GROUPS = [
 
 export const addressOf = (doc: Doc) => `/docs/${doc.data.path}/`;
 
+/** Whether two pages are of one guide: cut from the same file. */
+export const sameGuide = (one: Doc, other: Doc) =>
+  one.data.source === other.data.source;
+
 /** The documentation in the order it is read, by group. */
 export async function shelf() {
   const all = (await getCollection("docs")).sort(

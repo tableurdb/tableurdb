@@ -36,6 +36,8 @@ export const collections = {
       description: z.string(),
       group: z.enum(["use", "operate", "connect", "integrate", "trust"]),
       depth: z.number(),
+      /** Whether the page lists the parts its guide is cut into. */
+      contents: z.boolean().default(false),
       source: z.url(),
       path: z.string(),
       order: z.number(),

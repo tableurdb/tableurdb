@@ -141,6 +141,34 @@ test("refuses a link to a heading that is not there", async () => {
   );
 });
 
+test("cuts the guide into a page for each part, listed on its first page", async () => {
+  const files = stubs({
+    "docs/guide.md":
+      "# Using TableurDB\n\nFor someone who has an account.\n\n## Edit rows\n\nType in a cell.\n\n## Make a form\n\nEach answer is [a row](#edit-rows).\n",
+    "docs/sources.md":
+      "# Connecting a database\n\nThen [make a form](guide.md#make-a-form).\n",
+  });
+  const io = tree(files);
+  const done = await assemble({
+    ...io,
+    releases,
+    ref: "this tree",
+    sourceRef: "main",
+  });
+  assert.equal(done.pages, guides.length + 2);
+  const page = (path) => readFileSync(join(io.out, "docs", path), "utf8");
+  assert.match(page("guide.md"), /^contents: true$/m);
+  assert.doesNotMatch(page("guide.md"), /Type in a cell/);
+  const form = page("guide/make-a-form.md");
+  assert.match(form, /^title: "Make a form"$/m);
+  assert.match(form, /^contents: false$/m);
+  assert.match(form, /\[a row\]\(\/docs\/guide\/edit-rows\/\)/);
+  // A link from another guide follows the part to its page.
+  assert.match(page("sources.md"), /\(\/docs\/guide\/make-a-form\/\)/);
+  // A guide kept whole lists nothing: its parts are on its one page.
+  assert.match(page("sources.md"), /^contents: false$/m);
+});
+
 test("asks the network nothing of a tree that names no release", async (t) => {
   t.mock.method(globalThis, "fetch", () => {
     throw new Error("the network was asked");

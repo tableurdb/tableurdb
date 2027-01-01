@@ -812,8 +812,13 @@ button.button {
   text-decoration: underline;
 }
 
+/* The parts of the guide at hand, under its name. */
+.docs nav li.depth-1 a {
+  padding-left: 22px;
+}
+
 .docs nav li.depth-2 a {
-  padding-left: 24px;
+  padding-left: 34px;
 }
 
 .docs nav li a[aria-current] {
@@ -889,6 +894,12 @@ button.button {
   columns: 18rem;
   padding: 0;
   list-style: none;
+}
+
+/* The part an address named, when its guide was one page. */
+.docs-list li:target a {
+  font-weight: 600;
+  text-decoration-thickness: 2px;
 }
 
 .docs-end {
