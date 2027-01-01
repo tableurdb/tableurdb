@@ -129,6 +129,9 @@ first.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
+- **The browser asks before a change that waits for its turn is lost:** typed behind another
+  of its row that was slow to be saved, a value had not left the page yet, and a reload or a
+  closed tab lost it without a word.
 - **Rows that have come are shown,** even when someone changes the table just before they do:
   they were asked for again and the lines stayed empty until then.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { journeysDatabaseUrl } from "./database-url";
 import {
@@ -12,6 +11,8 @@ import {
 } from "./journey";
 import {
   accessibilityViolations,
+  downloadedBytes,
+  downloadedText,
   openBaseSettings,
   pickFieldType,
   readIn,
@@ -1257,7 +1258,7 @@ test.describe("a file of more rows than one batch", () => {
       expect(file.suggestedFilename().replaceAll("_", " ")).toBe(
         "stock - rejected rows.csv",
       );
-      return readFile(await file.path(), "utf8");
+      return downloadedText(file);
     };
     const csv = await downloaded(main);
     expect(csv).toBe(
@@ -1394,7 +1395,7 @@ test.describe("a file of more rows than one batch", () => {
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Data", exact: true }).click();
     await page.getByRole("menuitem", { name: "Export view as CSV" }).click();
-    const own = await readFile(await (await download).path());
+    const own = await downloadedBytes(await download);
     await page.getByRole("button", { name: "Data", exact: true }).click();
     await page.getByRole("menuitem", { name: "Import a file" }).click();
     const main = page.getByRole("main");
@@ -1785,7 +1786,7 @@ test.describe("a gallery, a timeline, a kanban, and a map past their first page"
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Data", exact: true }).click();
     await page.getByRole("menuitem", { name: "Export view as CSV" }).click();
-    const exported = await readFile(await (await download).path(), "utf8");
+    const exported = await downloadedText(await download);
     const lines = exported.split("\n");
     expect(lines).toHaveLength(1_101);
     expect(lines.at(-1)).toContain("c1100");
@@ -3842,6 +3843,35 @@ test("a value typed is kept when the page is left at once", async ({
   await expect(names.nth(0)).toHaveText("Delta");
   await page.reload();
   await expect(names.nth(0)).toHaveText("Delta");
+
+  // Behind a slow save of its row, a value waits for its turn: it is asked
+  // about too, until it has gone.
+  asked.length = 0;
+  let answer = () => undefined as void;
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(
+    "**/trpc/rows.updateMany",
+    async (route) => {
+      await slow;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await names.nth(0).click();
+  await page.keyboard.type("Echo");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Waiting");
+  await page.keyboard.press("Tab");
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  await expect(notes.nth(0)).toHaveText("Waiting");
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  answer();
+  await page.reload();
+  await expect(names.nth(0)).toHaveText("Echo");
+  await expect(notes.nth(0)).toHaveText("Waiting");
 });
 
 test("two edits of a cell lost on the way show what it held", async ({

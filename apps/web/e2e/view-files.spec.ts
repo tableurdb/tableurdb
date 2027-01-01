@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./journey";
-import { signUpWithTable } from "./setup.ts";
+import { downloadedBytes, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send(page: Page, path: string, data: unknown): Promise<void> {
@@ -57,7 +56,7 @@ test("the files of a view are downloaded in one archive, named after their rows"
   const file = await given;
   expect(file.suggestedFilename()).toMatch(/\.zip$/);
   // Stored as they are: names and texts are read in the bytes.
-  const bytes = (await readFile(await file.path())).toString("latin1");
+  const bytes = (await downloadedBytes(file)).toString("latin1");
   expect(bytes.startsWith("PK")).toBe(true);
   for (const name of ["Invoice 1", "Invoice 2"]) {
     expect(bytes).toContain(`${name} - scan.txt`);

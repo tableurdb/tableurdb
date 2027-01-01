@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hasUnsentChanges } from "../../lib/unsent-changes";
 import { RowsInOrder } from "./rows-in-order";
 
 function pending() {
@@ -56,5 +57,24 @@ describe("the saves of a row", () => {
     await expect(refused).rejects.toThrow("refused");
     await after;
     expect(sent).toEqual(["r1", "r2", "both"]);
+  });
+
+  it("hold the page while one waits for its turn, and no longer", async () => {
+    const order = new RowsInOrder();
+    const first = pending();
+    const second = pending();
+    const one = order.send(["r1"], () => first.promise);
+    await settled();
+    // Sent, the browser finishes it without its page.
+    expect(hasUnsentChanges()).toBe(false);
+    const two = order.send(["r1"], () => second.promise);
+    await settled();
+    expect(hasUnsentChanges()).toBe(true);
+    first.fail();
+    await expect(one).rejects.toThrow("refused");
+    await settled();
+    expect(hasUnsentChanges()).toBe(false);
+    second.finish();
+    await two;
   });
 });
