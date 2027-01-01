@@ -39,7 +39,6 @@ import { mintKey } from "./auth/key-ring.js";
 import { recordBackup } from "./alerts.js";
 import { BUILD, describeBuild } from "./build-info.js";
 import {
-  assertDatabaseFiles,
   authorityNotRead,
   databaseAddress,
   databasePasswordHint,
@@ -338,7 +337,6 @@ function databaseUrl(): string {
   if (!url) {
     throw new UsageError("DATABASE_URL or DATABASE_URL_FILE is required");
   }
-  assertDatabaseFiles(url);
   return url;
 }
 
