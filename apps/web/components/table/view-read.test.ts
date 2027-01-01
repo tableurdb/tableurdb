@@ -229,6 +229,7 @@ describe("standingOf", () => {
       scope: undefined,
       stackedBy: [],
       across: [],
+      columns: [],
       among: false,
       ...more,
     });
@@ -293,6 +294,30 @@ describe("standingOf", () => {
         config: { ...config, filtersDisabled: true },
       }),
     ).toEqual({ by: ["who"], how: "counted" });
+  });
+
+  it("moves a row by what the formulas that place it are made of", () => {
+    const late = {
+      ...columns[0],
+      name: "who",
+      fieldType: "formula",
+      config: { expr: { op: "col", name: "paid" } },
+    } as (typeof columns)[number];
+    const more = { columns: [late] };
+    expect(standing("grid", "grouped", more)?.by).toEqual([
+      "done",
+      "paid",
+      "who",
+    ]);
+    expect(
+      standing("calendar", "onePage", {
+        scope: rowsAcross("who", undefined, {
+          from: "2026-11-01",
+          to: "2026-11-30",
+        }),
+        ...more,
+      })?.by,
+    ).toEqual(["paid", "who"]);
   });
 
   it("is any field under a search, or among the rows of a link", () => {

@@ -13,6 +13,32 @@ type Table = {
   >[];
 };
 
+/** The fields of its own row that one is worked out from. */
+const fieldsOf = (
+  column: Pick<CatalogColumn, "name" | "fieldType" | "config">,
+): readonly string[] =>
+  column.config.expr
+    ? formulaReferences(column.config.expr)
+    : (fieldStampOf(column)?.fields ?? []);
+
+/**
+ * These fields, and those of the same row they are worked out from: what a
+ * formula says is known once the row is read again, and what it is made of as
+ * soon as it is changed.
+ */
+export function fieldsWithin(
+  columns: Table["columns"],
+  names: readonly string[],
+): string[] {
+  const within = new Set(names);
+  // What is added as it is walked is walked too.
+  for (const name of within) {
+    const column = columns.find((item) => item.name === name);
+    for (const field of column ? fieldsOf(column) : []) within.add(field);
+  }
+  return [...within];
+}
+
 /**
  * The fields of a table that its other rows are worked out from, through links
  * that come back to it: the name of the row one comes after, the hours of the
@@ -39,10 +65,8 @@ export function fieldsAcross(
     met.add(key);
     if (elsewhere && table === home) across.add(name);
     const { config } = column;
-    const here = config.expr
-      ? formulaReferences(config.expr)
-      : (fieldStampOf(column)?.fields ?? []);
-    for (const field of here) waiting.push({ table, name: field, elsewhere });
+    for (const field of fieldsOf(column))
+      waiting.push({ table, name: field, elsewhere });
     const link = column.relation
       ? column
       : table.columns.find((item) => item.name === config.relation);

@@ -131,6 +131,9 @@ first.
   been typed until then was saved, and the rest lost without a word.
 - **Rows that have come are shown,** even when someone changes the table just before they do:
   they were asked for again and the lines stayed empty until then.
+- **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
+  had left the screen, a list, a gallery and a kanban went no further, and Tab started the
+  page over.
 - **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
   a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
   the other rows until one left the view.

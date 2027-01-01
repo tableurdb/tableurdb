@@ -69,7 +69,7 @@ export function topToShow(
   list: Pick<Scroller, "scrollTop" | "clientHeight">,
   card: { start: number; end: number },
 ): number {
+  const least = card.end - list.clientHeight;
   // One taller than the list is shown from its top.
-  const least = Math.min(card.end - list.clientHeight, card.start);
   return Math.min(Math.max(list.scrollTop, least), card.start);
 }

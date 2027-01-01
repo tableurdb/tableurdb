@@ -417,8 +417,11 @@ test("a list is left where it was scrolled to while a row is moved", async ({
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await expect(line("Fence")).toBeFocused();
   await tree.hover();
-  await page.mouse.wheel(0, 5000);
-  await expect(line("Plank 60")).toBeInViewport();
+  // Its lines are measured as they come: one turn of the wheel may end short.
+  await expect(async () => {
+    await page.mouse.wheel(0, 5000);
+    await expect(line("Plank 60")).toBeInViewport({ timeout: 500 });
+  }).toPass();
   letGo();
   await expect(told).toHaveText("Fence: 1 of 63");
   await expect.poll(() => allSent(page)).toBe(true);

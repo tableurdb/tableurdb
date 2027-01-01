@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldsAcross } from "./fields-across";
+import { fieldsAcross, fieldsWithin } from "./fields-across";
 
 type Table = Parameters<typeof fieldsAcross>[0][number];
 type Column = Table["columns"][number];
@@ -111,6 +111,20 @@ describe("fieldsAcross", () => {
     ).toEqual(["cost", "hours", "name", "project", "rate"]);
   });
 
+  it("goes through a date that follows some fields", () => {
+    const seen = column("seen", {
+      fieldType: "last_modified_time",
+      config: { watch: ["hours"] },
+    });
+    const tasks = [name, column("hours"), seen, link("after", "tasks")];
+    const last = rollup("last", "after", "seen");
+    expect(across(["tasks", [...tasks, last]])).toEqual([
+      "hours",
+      "name",
+      "seen",
+    ]);
+  });
+
   it("ends where fields lead back to one another, or to what the reader is not shown", () => {
     expect(
       across([
@@ -126,5 +140,40 @@ describe("fieldsAcross", () => {
         ],
       ]),
     ).toEqual(["name", "parts", "total", "whole"]);
+  });
+});
+
+describe("fieldsWithin", () => {
+  const formula = (from: string, reads: string) =>
+    column(from, {
+      fieldType: "formula",
+      config: { expr: { op: "col", name: reads } },
+    });
+
+  it("names what a formula is made of, and what that is", () => {
+    const columns = [
+      column("paid"),
+      column("note"),
+      formula("late", "paid"),
+      formula("told", "late"),
+      column("seen", {
+        fieldType: "last_modified_time",
+        config: { watch: ["note"] },
+      }),
+    ];
+    expect(fieldsWithin(columns, ["told"])).toEqual(["told", "late", "paid"]);
+    expect(fieldsWithin(columns, ["note", "seen"])).toEqual(["note", "seen"]);
+    expect(fieldsWithin(columns, ["seen", "gone"])).toEqual([
+      "seen",
+      "gone",
+      "note",
+    ]);
+    expect(fieldsWithin(columns, [])).toEqual([]);
+  });
+
+  it("ends where formulas name each other", () => {
+    expect(
+      fieldsWithin([formula("one", "two"), formula("two", "one")], ["one"]),
+    ).toEqual(["one", "two"]);
   });
 });

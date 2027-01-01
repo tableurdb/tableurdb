@@ -216,9 +216,20 @@ export function useViewRows(input: {
         scope,
         stackedBy,
         across,
+        columns,
         among,
       }),
-    [viewType, layout, narrow, config, scope, stackedBy, across, among],
+    [
+      viewType,
+      layout,
+      narrow,
+      config,
+      scope,
+      stackedBy,
+      across,
+      columns,
+      among,
+    ],
   );
   const rows = useRows(tableId, readQuery, asked, layout, ready, standing);
 

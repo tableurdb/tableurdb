@@ -50,7 +50,7 @@ describe("OwnScrolls", () => {
     const scrolls = new OwnScrolls();
     const list = scroller(200);
     scrolls.move(list, nothing);
-    list.scrollTop = 600;
+    list.scrollTop = 400;
     scrolls.move(list, () => {
       list.scrollTop += 30;
     });

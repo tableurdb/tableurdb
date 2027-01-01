@@ -16,7 +16,10 @@ vi.mock("../../lib/realtime", () => ({ useChannel: () => undefined }));
 const { RowPages } = await import("./use-rows");
 const { Unreached } = await import("../../lib/reach");
 
-/** `lane` places the row, 3 being left out; `twice` is worked out of `note`. */
+/**
+ * `lane` places the row, 3 being left out; `twice` is worked out of `note`, and
+ * `column`, by which the view may place its rows, out of `lane`.
+ */
 type Row = { id: string; lane: number; note: number };
 type Values = Partial<Pick<Row, "lane" | "note">>;
 /** What is read again once a row has moved; nothing in a grid without groups. */
@@ -33,10 +36,14 @@ type Kind = Partial<{
   rows: boolean;
   /** A request may be lost, not twice in a row. */
   loses: boolean;
+  /** What places the rows is worked out of the field that is changed. */
+  computed: boolean;
 }>;
 
 const PAGE = 5;
 const SEQUENCES = 250;
+/** Further on: one that sees what the first do not, a row others moved as it is saved. */
+const SEEN = [303];
 
 const later = (ms: number) =>
   new Promise<void>((done) => {
@@ -54,14 +61,20 @@ function draws(seed: number) {
 }
 
 const told = ({ id, lane, note }: Row) =>
-  ({ id, lane, note, twice: note * 2 }) as unknown as RowItem;
+  ({
+    id,
+    lane,
+    note,
+    twice: note * 2,
+    column: `lane ${String(lane)}`,
+  }) as unknown as RowItem;
 
 /** A table, its server and the network, which the store reads through. */
 function world(
   seed: number,
   how: How,
   together: boolean,
-  { loses = false }: Kind,
+  { loses = false, computed = false }: Kind,
 ) {
   const draw = draws(seed * 7_919 + 13);
   const spread = draws(seed * 104_729 + 7);
@@ -132,7 +145,8 @@ function world(
   });
 
   const store = new RowPages("key", "table", {}, PAGE, "starts");
-  if (how) store.stand({ by: ["lane"], how });
+  // As `fieldsWithin` names them.
+  if (how) store.stand({ by: computed ? ["column", "lane"] : ["lane"], how });
   const tell = async (ids: string[] | "pages") => {
     await later(5 + draw.below(60));
     if (ids === "pages") store.refreshSoon();
@@ -338,6 +352,10 @@ const KINDS: [string, Kind][] = [
   ["the same, links among them", { others: true, again: true, links: true }],
   ["rows added and deleted among them", { others: true, rows: true }],
   ["requests lost on their way", { others: true, loses: true }],
+  [
+    "the same as an editor's, placed by a formula",
+    { others: true, again: true, holds: true, computed: true },
+  ],
 ];
 
 describe.each([
@@ -361,7 +379,8 @@ describe.each([
       "are as a reload has them after changes: %s",
       async (_kind, kind) => {
         const wrong: string[] = [];
-        for (let seed = 1; seed <= SEQUENCES; seed += 1) {
+        const first = Array.from({ length: SEQUENCES }, (_, at) => at + 1);
+        for (const seed of [...first, ...SEEN]) {
           const played = play(seed, how, kind, together);
           await vi.advanceTimersByTimeAsync(30_000);
           for (const fault of await played) {

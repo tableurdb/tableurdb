@@ -376,10 +376,8 @@ export class RowPages {
       by === "any" ||
       by.some(
         (name) =>
-          // One its reader is not given is not known to be the same.
-          !Object.hasOwn(now, name) ||
           JSON.stringify(ownValue(now, name)) !==
-            JSON.stringify(ownValue(was, name)),
+          JSON.stringify(ownValue(was, name)),
       )
     );
   }

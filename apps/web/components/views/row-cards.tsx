@@ -16,7 +16,7 @@ import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
 import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
-import { useCardLeft } from "./keyboard-left";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import { StackFigures } from "./stack-figures";
 import {
   CardFields,
@@ -120,7 +120,8 @@ export function RowCards(
   return (
     <div
       ref={scrollRef}
-      className={cn(VIEW_BODY, "overflow-y-auto")}
+      tabIndex={-1}
+      className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto")}
       role="list"
       aria-label={t`Rows`}
     >

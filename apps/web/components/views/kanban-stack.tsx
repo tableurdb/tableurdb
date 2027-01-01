@@ -37,7 +37,7 @@ import {
 } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { FoldedStack, OpenStack } from "./kanban-parts";
-import { useCardLeft } from "./keyboard-left";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import type { NamedRow } from "./named-row";
 import { ComingCards, NewCard } from "./new-card";
 import { OPEN_CARD } from "./open-row";
@@ -462,7 +462,8 @@ export function Stack({
       <div
         ref={listRef}
         data-list=""
-        className="min-h-12 flex-1 overflow-y-auto"
+        tabIndex={-1}
+        className={cn("min-h-12 flex-1 overflow-y-auto", LIST_FOCUS)}
       >
         <div
           className="relative w-full"

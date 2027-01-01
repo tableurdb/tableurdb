@@ -15,6 +15,7 @@ import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import type { RowsLayout, RowsQuery, Standing } from "../grid/use-rows";
 import { writtenDate } from "./field-roles";
+import { fieldsWithin } from "./fields-across";
 import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
 import type { ViewPatch } from "./view-toolbar";
@@ -184,6 +185,8 @@ export function standingOf(input: {
   stackedBy: readonly { column: string }[];
   /** The fields its other rows are worked out from (`fieldsAcross`). */
   across: readonly string[];
+  /** The fields of the table, which say what a formula is made of. */
+  columns: Parameters<typeof fieldsWithin>[0];
   /** Kept to those a search finds, or to those of a link or a figure. */
   among: boolean;
 }): Standing | undefined {
@@ -196,8 +199,8 @@ export function standingOf(input: {
         ? "counted"
         : undefined;
   if (!how) return undefined;
-  const placed = scope ? [...new Set(filterColumnNames(scope))] : [];
-  if (how === "placed") return { by: placed, how };
+  const placed = scope ? filterColumnNames(scope) : [];
+  if (how === "placed") return { by: fieldsWithin(input.columns, placed), how };
   if (input.among) return { by: "any", how };
   const { filter, filtersDisabled, groupBy, sort } = config;
   const grouped = layout === "grouped" ? (groupBy ?? []) : input.stackedBy;
@@ -209,7 +212,7 @@ export function standingOf(input: {
       ? [...(sort ?? []).map(({ column }) => column), ...input.across]
       : []),
   ];
-  return { by: [...new Set(named)], how };
+  return { by: fieldsWithin(input.columns, named), how };
 }
 
 /** The people of the base, by whom a field of people is written. */

@@ -19,7 +19,7 @@ import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
 import { cardColumns } from "./card-fields";
 import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
-import { useCardLeft } from "./keyboard-left";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
   CardFields,
@@ -338,7 +338,11 @@ export function GalleryView(props: ViewProps) {
           />
         </ViewChoices>
       </div>
-      <div ref={scrollRef} className={cn(VIEW_BODY, "overflow-y-auto p-4")}>
+      <div
+        ref={scrollRef}
+        tabIndex={-1}
+        className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto p-4")}
+      >
         <div
           className="relative w-full"
           style={{ height: virtualizer.getTotalSize() }}
