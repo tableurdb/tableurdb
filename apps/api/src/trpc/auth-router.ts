@@ -463,6 +463,8 @@ async function issueSession(
     throw error;
   }
   clearCookie(ctx, MFA_COOKIE);
+  // The session this browser had is replaced: it would stay open behind it.
+  await revokeSession(ctx.db, ctx.req.cookies[SESSION_COOKIE]);
   ctx.res.setCookie(
     SESSION_COOKIE,
     session.token,
@@ -823,10 +825,10 @@ export const authRouter = t.router({
         await signInFailed(ctx, "password", user.id, "account_disabled");
         throw new AppError("account_disabled");
       }
-      await revokeSession(ctx.db, ctx.req.cookies[SESSION_COOKIE]);
       const methods = await factorMethods(ctx.db, user.id);
       if (methods.length > 0) {
         const challenge = await createLoginChallenge(ctx.db, user.id);
+        await revokeSession(ctx.db, ctx.req.cookies[SESSION_COOKIE]);
         clearCookie(ctx, SESSION_COOKIE);
         ctx.res.setCookie(
           MFA_COOKIE,
@@ -1380,6 +1382,8 @@ export const authRouter = t.router({
         await sendSecurityNotice(mailDeps(ctx), done.userId, {
           kind: "password_changed",
         });
+        // Someone else's, when the link was opened where they are signed in.
+        await revokeSession(ctx.db, ctx.req.cookies[SESSION_COOKIE]);
         clearCookie(ctx, SESSION_COOKIE);
         clearCookie(ctx, MFA_COOKIE);
         return { ok: true as const };

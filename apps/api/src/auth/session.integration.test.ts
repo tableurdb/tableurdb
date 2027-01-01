@@ -5,8 +5,17 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test-database.js";
+import {
+  enrollTotp,
+  nextTotp,
+  plainBrowsers,
+  signUpProved,
+  type TestBrowser,
+} from "../trpc/caller.test-helpers.js";
+import { hashPassword } from "./argon2.js";
+import { createResetLink } from "./password-reset.js";
 import {
   createSession,
   findSession,
@@ -14,7 +23,9 @@ import {
   findSessionUser,
   renewSession,
   revokeSession,
+  SESSION_COOKIE,
 } from "./session.js";
+import { createSignupRequest } from "./signup-requests.js";
 
 const suffix = randomBytes(6).toString("hex");
 
@@ -147,5 +158,112 @@ describe("opening a session", () => {
     await db.deleteFrom("sessions").where("id", "=", revoked.id).execute();
     expect(await renewSession(db, revoked)).toBeNull();
     expect(await endOf(revoked.id)).toBeUndefined();
+  });
+});
+
+describe("a browser that signs in over a session it has", () => {
+  const PASSWORD = "correct horse battery staple";
+  let db: Database;
+  let close: (() => Promise<void>) | undefined;
+  /** Who was signed in there before, and is no more. */
+  let before = "";
+  const browser = plainBrowsers(() => db);
+  const address = (name: string) => `${name}-${suffix}@example.org`;
+
+  /** Opens a session of who was there before, as this browser's own. */
+  const signedInBefore = async (page: TestBrowser) => {
+    page.jar[SESSION_COOKIE] = (await createSession(db, before)).token;
+  };
+  const openSessions = async () =>
+    (await db.selectFrom("sessions").select("userId").execute()).map(
+      ({ userId }) => userId,
+    );
+
+  beforeAll(async () => {
+    const created = await createTestDatabase("session_replaced");
+    db = created.db;
+    close = created.close;
+    before = (
+      await db
+        .insertInto("users")
+        .values({ email: address("before"), displayName: "Before" })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+  }, 120_000);
+
+  beforeEach(async () => {
+    await db.deleteFrom("sessions").execute();
+  });
+
+  afterAll(async () => {
+    await close?.();
+  });
+
+  it("ends it with a password, and with the second step", async () => {
+    const page = browser();
+    const account = { email: address("cora"), password: PASSWORD };
+    await signedInBefore(page);
+    const id = await signUpProved(page, db, {
+      ...account,
+      displayName: "Cora",
+    });
+    expect(await openSessions()).toEqual([id]);
+
+    const secret = await enrollTotp(page);
+    expect(await page.call().auth.login(account)).toMatchObject({
+      status: "mfa",
+    });
+    expect(await openSessions()).toEqual([]);
+    expect(page.jar[SESSION_COOKIE]).toBe("");
+    // Signed in meanwhile from another tab.
+    await signedInBefore(page);
+    await page.call().auth.totp.verify({ code: nextTotp(secret) });
+    expect(await openSessions()).toEqual([id]);
+  });
+
+  it("ends it with a sign-up's link, and with a link for a new password", async () => {
+    const page = browser();
+    const email = address("dina");
+    const request = await createSignupRequest(db, {
+      email,
+      displayName: "Dina",
+      passwordHash: await hashPassword(PASSWORD),
+    });
+    await signedInBefore(page);
+    await page
+      .call()
+      .auth.confirmSignup({ token: request?.token ?? "", password: PASSWORD });
+    const { id } = await db
+      .selectFrom("users")
+      .select("id")
+      .where("email", "=", email)
+      .executeTakeFirstOrThrow();
+    expect(await openSessions()).toEqual([id]);
+
+    // The browser is left signed out: nobody's session stays behind it.
+    await signedInBefore(page);
+    const link = await createResetLink(db, {
+      userId: id,
+      createdBy: null,
+      ttlMs: 60_000,
+    });
+    await page
+      .call()
+      .auth.resetPassword({ token: link.token, password: `${PASSWORD} two` });
+    expect(page.jar[SESSION_COOKIE]).toBe("");
+    expect(await openSessions()).toEqual([]);
+  });
+
+  it("keeps it when the sign-in is refused", async () => {
+    const page = browser();
+    await signedInBefore(page);
+    await expect(
+      page
+        .call()
+        .auth.login({ email: address("cora"), password: "not the password" }),
+    ).rejects.toThrow();
+    expect(await openSessions()).toEqual([before]);
+    expect((await page.call().session.current())?.id).toBe(before);
   });
 });

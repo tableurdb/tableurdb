@@ -193,6 +193,8 @@ describe("single sign-on, end to end", () => {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       cookies: {
         ...jar,
+        // Strict: no browser sends it with a form another site posts.
+        [SESSION_COOKIE]: "",
         [SSO_BROWSER_COOKIES.saml]:
           cookies(started)[SSO_BROWSER_COOKIES.saml] ?? "",
       },
@@ -626,6 +628,23 @@ describe("single sign-on, end to end", () => {
         email,
       });
       expect(opened(transient.back)).toBeNull();
+    });
+
+    it("ends the session its browser showed where it started", async () => {
+      env.SAML_TRUST_ADDRESSES = true;
+      clearSamlCache(db);
+      const who = { nameId: address("again"), email: address("again") };
+      const first = opened((await samlSignIn(who)).back) ?? "";
+      const second = opened(
+        (await samlSignIn(who, { [SESSION_COOKIE]: first })).back,
+      );
+      const open = await db
+        .selectFrom("sessions as s")
+        .innerJoin("users as u", "u.id", "s.userId")
+        .select("s.tokenHash")
+        .where("u.email", "=", who.email)
+        .execute();
+      expect(open).toEqual([{ tokenHash: hashSessionToken(second ?? "") }]);
     });
 
     it("keeps an account bound through SAML from another OIDC subject while SAML is set up", async () => {

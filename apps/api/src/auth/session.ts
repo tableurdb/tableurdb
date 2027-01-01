@@ -396,12 +396,19 @@ export async function revokeSession(
   db: Database,
   token: string | undefined,
 ): Promise<{ userId: string; signOn: string | null } | null> {
-  if (!isSessionToken(token)) {
-    return null;
-  }
+  return isSessionToken(token)
+    ? revokeSessionHashed(db, hashSessionToken(token))
+    : null;
+}
+
+/** The same, of a session known by the hash of its token alone. */
+export async function revokeSessionHashed(
+  db: Database,
+  tokenHash: string,
+): Promise<{ userId: string; signOn: string | null } | null> {
   const removed = await db
     .deleteFrom("sessions")
-    .where("tokenHash", "=", hashSessionToken(token))
+    .where("tokenHash", "=", tokenHash)
     .returning(["userId", "signOn"])
     .executeTakeFirst();
   return removed ?? null;

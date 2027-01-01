@@ -31,6 +31,8 @@ import {
   SSO_AGAIN_COOKIE,
   createSession,
   hashSessionToken,
+  isSessionToken,
+  revokeSessionHashed,
   sessionCookieOptions,
   ssoAgainOptions,
   type SignOn,
@@ -153,10 +155,16 @@ function wantedPage(request: FastifyRequest): string {
   return returnPath((request.query as { next?: unknown }).next);
 }
 
+/** The session a browser shows, by its token's hash; null for none. */
+function shownSession(request: FastifyRequest): string | null {
+  const token = request.cookies[SESSION_COOKIE];
+  return isSessionToken(token) ? hashSessionToken(token) : null;
+}
+
 /**
- * Keeps a sign-in under way: its secrets, the browser that starts it and
- * the page the person was going to, sealed under the state the provider
- * brings back.
+ * Keeps a sign-in under way: its secrets, the browser that starts it, the
+ * session open there and the page the person was going to, sealed under the
+ * state the provider brings back.
  */
 async function saveState(
   { db, env }: Deps,
@@ -169,6 +177,7 @@ async function saveState(
     JSON.stringify({
       ...secrets,
       browser: hashSessionToken(browserValue(request, reply, kind)),
+      session: shownSession(request),
       next: wantedPage(request),
     }),
     env.AUTH_ENCRYPTION_KEY,
@@ -197,7 +206,7 @@ async function takeState(
   kind: SignOnProvider,
   state: string,
   request: FastifyRequest,
-): Promise<{ verifier: string; nonce: string; next: string }> {
+): Promise<{ verifier: string; nonce: string } & Trip> {
   // One statement takes the state: it is used once, even under a race.
   const row = await db
     .deleteFrom("oauthStates")
@@ -220,6 +229,7 @@ async function takeState(
     verifier?: unknown;
     nonce?: unknown;
     browser?: unknown;
+    session?: unknown;
     next?: unknown;
   };
   if (
@@ -233,11 +243,15 @@ async function takeState(
     verifier: parsed.verifier,
     nonce: parsed.nonce,
     next: returnPath(parsed.next),
+    session: typeof parsed.session === "string" ? parsed.session : null,
   };
 }
 
-/** Where a sign-on under way leads: known once its state is taken. */
-type Trip = { next: string };
+/**
+ * Where a sign-on under way leads, and the session its browser showed when
+ * it started: known once its state is taken.
+ */
+type Trip = { next: string; session: string | null };
 
 /**
  * What a provider brings back in the browser's address: its code, and the
@@ -257,8 +271,10 @@ async function answerBrought(
     error?: unknown;
   };
   const take = async (held: string) => {
-    const { next, ...secrets } = await takeState(deps, kind, held, request);
+    const taken = await takeState(deps, kind, held, request);
+    const { next, session, ...secrets } = taken;
     trip.next = next;
+    trip.session = session;
     return secrets;
   };
   if (typeof error === "string") {
@@ -465,6 +481,24 @@ type Vouched = SignOn & {
 };
 
 /**
+ * Ends the session the browser had, as a sign-in with a password does, and
+ * says whether it had one. Back from the provider's site a browser does not
+ * send its session (`SameSite=Strict`): the one it showed at the start is
+ * ended too.
+ */
+async function endReplaced(
+  db: Database,
+  request: FastifyRequest,
+  trip: Trip,
+): Promise<boolean> {
+  const held = [trip.session, shownSession(request)].filter(
+    (hash) => hash !== null,
+  );
+  for (const hash of held) await revokeSessionHashed(db, hash);
+  return held.length > 0;
+}
+
+/**
  * After the identity provider vouched for the person: a session, or first
  * TableurDB's own second step, when the policy asks for it (ADR 0043), when
  * the person is an administrator, when the provider itself says it asked a
@@ -477,7 +511,7 @@ async function finishSignIn(
   reply: FastifyReply,
   userId: string,
   vouched: Vouched,
-  page: string,
+  trip: Trip,
 ): Promise<string> {
   const { oneFactor, proofFirst, said, ...signOn } = vouched;
   const policy = await readSettings(deps.db);
@@ -519,16 +553,20 @@ async function finishSignIn(
       challenge.token,
       sessionCookieOptions(challenge.expiresAt),
     );
-    return signInPage({ mfa: 1 }, page);
+    if (await endReplaced(deps.db, request, trip)) {
+      reply.setCookie(SESSION_COOKIE, "", sessionCookieOptions(new Date(0)));
+    }
+    return signInPage({ mfa: 1 }, trip.next);
   }
   const session = await createSession(deps.db, userId, signOn);
+  await endReplaced(deps.db, request, trip);
   reply.setCookie(
     SESSION_COOKIE,
     session.token,
     sessionCookieOptions(session.expiresAt),
   );
   await signedIn(deps.db, request, userId, signOn.provider);
-  return page;
+  return trip.next;
 }
 
 /** The person hears of a new way into an account that already existed. */
@@ -581,11 +619,11 @@ async function endSignOn(
   { request, reply }: { request: FastifyRequest; reply: FastifyReply },
   reach: (trip: Trip) => Promise<{ userId: string } & Vouched>,
 ) {
-  const trip: Trip = { next: "/" };
+  const trip: Trip = { next: "/", session: null };
   let to: string;
   try {
     const { userId, ...vouched } = await reach(trip);
-    to = await finishSignIn(deps, request, reply, userId, vouched, trip.next);
+    to = await finishSignIn(deps, request, reply, userId, vouched, trip);
   } catch (error) {
     to = await signInRefused(deps.db, request, kind, error, trip.next);
   }
@@ -802,13 +840,14 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         ) {
           throw new AppError("challenge_expired");
         }
-        const { next } = await takeState(
+        const { next, session } = await takeState(
           deps,
           "saml",
           body.RelayState,
           request,
         );
         trip.next = next;
+        trip.session = session;
         const { profile } = await samlClient(deps, samlEnv)
           .validatePostResponseAsync({ SAMLResponse: body.SAMLResponse })
           .catch((error: unknown) => {
