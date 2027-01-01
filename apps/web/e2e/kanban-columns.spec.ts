@@ -939,6 +939,50 @@ test("the card opened by its address stays in sight while those over it are read
   expect(await scroll(elsewhere)).toBe(elsewhere);
 });
 
+// A card not read yet is drawn as tall as one is taken to be.
+test("the cards in sight keep their place as those over them are read", async ({
+  page,
+}) => {
+  const { card, column, open } = await openStages(page, "Upward Reader", {
+    stages: 3,
+    each: 300,
+  });
+  let letGo = () => {};
+  const waited = new Promise<void>((go) => {
+    letGo = go;
+  });
+  let asked = false;
+  await page.route("**/trpc/*rows.read*", async (route) => {
+    const request = route.request();
+    const said = decodeURIComponent(request.url()) + (request.postData() ?? "");
+    if (said.includes('"offset":400')) {
+      asked = true;
+      await waited;
+    }
+    await route.continue();
+  });
+  await open("Stage 2, 215");
+  const list = column("Stage 2").locator("[data-list]");
+  const first = card(column("Stage 2"), "Stage 2, 201");
+  // Up to the first of the cards read, by hand: those over it are awaited.
+  await expect(async () => {
+    await list.evaluate((it) => {
+      it.scrollTop -= 200;
+    });
+    await expect(first).toBeInViewport({ ratio: 1, timeout: 200 });
+  }).toPass();
+  await expect.poll(() => asked).toBe(true);
+  await list.evaluate((it) => {
+    it.scrollTop -= 150;
+  });
+  await expect(first).toBeInViewport({ ratio: 1 });
+  const place = async () => Math.round((await first.boundingBox())?.y ?? 0);
+  const before = await place();
+  letGo();
+  await expect(card(column("Stage 2"), "Stage 2, 200")).toBeVisible();
+  await expect.poll(place).toBe(before);
+});
+
 test("a card is sent to another column from its menu, a hidden one included, and the keyboard goes on", async ({
   page,
 }) => {

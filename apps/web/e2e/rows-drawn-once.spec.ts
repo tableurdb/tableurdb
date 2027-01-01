@@ -104,3 +104,77 @@ test("a row read twice as one goes down is drawn once in the end", async ({
       expect(await drawn(twice)).toBeGreaterThan(0);
     });
 });
+
+// The last row read is the first of the next page too, once someone adds one on
+// top: it is then on two lines until both pages are read again.
+test("what one types in a row read twice stays whole", async ({ page }) => {
+  await signUpWithTable(page, "Long Writer");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "rank",
+    fieldType: "number",
+  });
+  const add = (...ranks: number[]) =>
+    send(page, "rows.insertMany", {
+      tableId,
+      rows: ranks.map((rank) => ({ name: `Row ${String(rank)}`, rank })),
+    });
+  await add(...Array.from({ length: 250 }, (_, at) => 250 - at));
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Ranks",
+    viewType: "grid",
+    config: { sort: [{ column: "rank", direction: "desc" }] },
+  });
+  /** What keeps a reading waiting, and whether it has been asked. */
+  const gate = () => {
+    let letGo = () => {};
+    const waited = new Promise<void>((go) => {
+      letGo = go;
+    });
+    return { asked: false, letGo, waited };
+  };
+  const [next, anew] = [gate(), gate()];
+  let opened = false;
+  await page.route("**/trpc/*rows.read*", async (route) => {
+    const said = decodeURIComponent(route.request().url());
+    const first = said.includes('"offset":0');
+    const at = first ? opened && anew : said.includes('"offset":100') && next;
+    if (at) {
+      at.asked = true;
+      await at.waited;
+    }
+    await route.continue();
+  });
+  const there = page.url().split("/t/")[0] ?? "";
+  await page.goto(`${there}/t/${tableId}/${id}`);
+  const grid = page.getByRole("grid");
+  const line = (rank: number) =>
+    grid.getByText(`Row ${String(rank)}`, { exact: true });
+  await expect(line(250)).toBeVisible();
+  opened = true;
+  await line(250).hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 300);
+    await expect(line(151)).toBeInViewport({ timeout: 100 });
+  }).toPass({ intervals: [50] });
+  await expect.poll(() => next.asked).toBe(true);
+  await add(251);
+  await expect.poll(() => anew.asked).toBe(true);
+  await line(151).dblclick();
+  const editor = grid.getByRole("textbox");
+  await expect(editor).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Hello");
+  next.letGo();
+  // Its other line, among those of the page that has come.
+  await expect(line(151)).toHaveCount(2);
+  await expect(editor).toHaveCount(1);
+  await page.keyboard.type(" world");
+  anew.letGo();
+  await expect(line(151)).toHaveCount(1);
+  await expect(editor).toHaveValue("Hello world");
+  await page.keyboard.press("Enter");
+  await expect(grid.getByText("Hello world", { exact: true })).toHaveCount(1);
+});

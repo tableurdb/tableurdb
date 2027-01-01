@@ -76,7 +76,7 @@ import {
 } from "./group-layout";
 import { useRegroup } from "./use-regroup";
 import { useGroupWords } from "./group-words";
-import { rowKeys } from "./row-keys";
+import { isAgain, rowKeys } from "./row-keys";
 import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
@@ -735,15 +735,19 @@ export function GridView(props: GridProps) {
     row: RowItem | undefined,
     line: { top: number; height: number; width: number },
   ) {
+    const key = row ? rowKey(row, index) : `r-${index}`;
+    // Of a row read twice, one line is edited: a second editor would take the
+    // keyboard, and the first save what it had of a word.
+    const edits = isAgain(key, index) ? undefined : row?.id;
     const editedColumn =
-      row && row.id === editedRowId
+      edits !== undefined && edits === editedRowId
         ? columns.findIndex(
             (column) => column.name === selection.getState().editing?.column,
           )
         : -1;
     return (
       <GridDataRow
-        key={row ? rowKey(row, index) : `r-${index}`}
+        key={key}
         selection={selection}
         row={row}
         index={index}
@@ -778,6 +782,7 @@ export function GridView(props: GridProps) {
           layout={cellLayout}
           row={row}
           position={position}
+          edits={edits}
           editedColumn={editedColumn}
         />
       </GridDataRow>

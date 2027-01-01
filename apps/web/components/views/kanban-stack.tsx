@@ -401,7 +401,14 @@ export function Stack({
   // A card sent away, or changed so that the view has it no more, takes the
   // keyboard with it: the one that comes in its place has it next, so that a
   // stack is gone through.
-  const leaves = useCardLeft(listRef, () => ref.current);
+  const leaves = useCardLeft(
+    listRef,
+    (rowId) => {
+      const place = (indexOfRow?.(rowId) ?? -1) - start;
+      return place >= 0 && place < count ? place : undefined;
+    },
+    () => ref.current,
+  );
   /**
    * Where a card dropped on the stack and on none of its cards goes: between
    * the two the pointer is between, or last.
@@ -515,7 +522,9 @@ export function Stack({
                 ) : (
                   <div
                     aria-hidden
-                    className="flex h-20 flex-col gap-2 rounded-sm border border-border bg-card p-2.5"
+                    // As tall as it is taken to be: read, it moves no other.
+                    style={{ height: estimate }}
+                    className="flex flex-col gap-2 rounded-sm border border-border bg-card p-2.5"
                   >
                     <span className="h-3 w-2/3 animate-pulse rounded-sm bg-muted" />
                     <span className="h-2.5 w-1/2 animate-pulse rounded-sm bg-muted" />

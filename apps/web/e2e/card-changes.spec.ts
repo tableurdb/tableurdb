@@ -281,6 +281,72 @@ test("a card ticked, then unticked while it is read, is under its own header", a
   await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
 });
 
+// Its card goes out of those drawn as one reads on: it has not left the view,
+// and the keyboard is not for another to have.
+test("one reads on by the keyboard after a card is changed", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Further Reader");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const main = page.getByRole("main");
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "paid",
+    label: "Paid",
+    fieldType: "boolean",
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 300 }, (_, at) => ({
+      name: `Row ${String(at)}`,
+      status: "To do",
+      paid: false,
+    })),
+  });
+  const there = page.url().split("/t/")[0] ?? "";
+  for (const [viewType, width] of [
+    ["grid", 390],
+    ["gallery", 1280],
+    ["kanban", 1280],
+  ] as const)
+    await test.step(viewType, async () => {
+      const { id } = await send<{ id: string }>(page, "catalog.createView", {
+        tableId,
+        name: `${viewType} ${String(width)}`,
+        viewType,
+        config: viewType === "kanban" ? { stackColumn: "status" } : {},
+      });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${there}/t/${tableId}/${id}`);
+      const card = main.locator("[data-card]", {
+        has: page.getByRole("button", { name: "Row 1", exact: true }),
+      });
+      await expect(card).toBeVisible();
+      const scroller = await card.evaluateHandle((it) => {
+        let over = it.parentElement;
+        while (over && over.scrollHeight <= over.clientHeight + 50)
+          over = over.parentElement;
+        return over;
+      });
+      const top = () => scroller.evaluate((it) => it?.scrollTop ?? 0);
+      const saved = page.waitForResponse("**/trpc/*rows.updateMany*");
+      await card.getByRole("checkbox", { name: "Paid" }).click();
+      await saved;
+      let before = await top();
+      for (let step = 0; step < 6; step += 1) {
+        await page.keyboard.press("PageDown");
+        await expect.poll(top).toBeGreaterThan(before + 50);
+        // It scrolls smoothly, and what would bring it back does so once the
+        // card is drawn no more.
+        await page.waitForTimeout(300);
+        const now = await top();
+        expect(now).toBeGreaterThan(before);
+        before = now;
+      }
+      await expect(card).toHaveCount(0);
+    });
+});
+
 // Someone else changes the rows, or the reader empties the field, while a
 // card's editor is open: it stays where it is, on its own row.
 test("a change begun on a card is its row's, and within reach", async ({
@@ -456,6 +522,55 @@ test("a change begun on a card is its row's, and within reach", async ({
   await expect(
     row("Doors").getByRole("button", { name: "Actions for Doors" }),
   ).toBeFocused();
+});
+
+// What others change in a row while one's own link is on its way is left for
+// after it, whether the link is taken or not.
+test("a link refused leaves its row as others have made it meanwhile", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Link Keeper");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parent",
+    label: "Parent",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: ["Ash", "Birch"].map((name) => ({ name, notes: "Dry" })),
+  });
+  await page.reload();
+  const cell = (column: string) =>
+    page.locator(`[role="gridcell"][data-column="${column}"]`).first();
+  await expect(cell("notes")).toHaveText("Dry");
+  let letGo = () => {};
+  const waited = new Promise<void>((go) => {
+    letGo = go;
+  });
+  await page.route("**/trpc/*rows.setLinks*", async (route) => {
+    await waited;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/trpc/*rows.setLinks*");
+  await cell("parent").click();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "Birch" }).click();
+  await asked;
+  const [rowId] = ids;
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId, values: { notes: "Watered" } }],
+  });
+  for (const status of ["submitted", "locked"])
+    await send(page, "rows.setStatus", { tableId, rowId, status });
+  // Heard of while the link is on its way.
+  await page.waitForTimeout(700);
+  letGo();
+  await expect(cell("notes")).toHaveText("Watered");
+  await expect(cell("parent")).not.toContainText("Birch");
 });
 
 // The same on a line of a list, which a press opens everywhere else.

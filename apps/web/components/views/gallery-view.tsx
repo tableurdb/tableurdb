@@ -296,8 +296,10 @@ export function GalleryView(props: ViewProps) {
   useOpenRowInView(props.indexOfRow, (place) => {
     virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
   });
-  const leaves = useCardLeft(scrollRef, () =>
-    scrollRef.current?.querySelector("button"),
+  const leaves = useCardLeft(
+    scrollRef,
+    (rowId) => props.indexOfRow?.(rowId),
+    () => scrollRef.current?.querySelector("button"),
   );
   const regroup = useRegroup({
     levels,

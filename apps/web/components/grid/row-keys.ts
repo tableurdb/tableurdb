@@ -1,3 +1,9 @@
+/** The key of a row read twice, at the place it is not told by. */
+const again = (place: number) => `again-${String(place)}`;
+
+/** Whether the line at this place is the other one of a row read twice. */
+export const isAgain = (key: string, place: number) => key === again(place);
+
 /**
  * What tells the rows a view draws apart, for React and for the heights kept
  * of them: each by itself, so that what is open on one goes with it. Two pages
@@ -13,7 +19,5 @@ export function rowKeys(
   const twice = new Set<string>();
   for (const { id } of rows) (held.has(id) ? twice : held).add(id);
   return ({ id }, place) =>
-    twice.has(id) && placeOf?.(id) !== place
-      ? `again-${String(place)}`
-      : `row-${id}`;
+    twice.has(id) && placeOf?.(id) !== place ? again(place) : `row-${id}`;
 }

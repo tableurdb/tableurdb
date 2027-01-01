@@ -111,8 +111,10 @@ export function RowCards(
       return true;
     },
   });
-  const leaves = useCardLeft(scrollRef, () =>
-    scrollRef.current?.querySelector("button"),
+  const leaves = useCardLeft(
+    scrollRef,
+    (rowId) => indexOfRow?.(rowId),
+    () => scrollRef.current?.querySelector("button"),
   );
 
   return (
@@ -189,7 +191,7 @@ export function RowCards(
               ) : (
                 <div
                   aria-hidden
-                  className="flex min-h-20 flex-col gap-2 rounded-sm border border-border bg-card p-3"
+                  className="flex min-h-21 flex-col gap-2 rounded-sm border border-border bg-card p-3"
                 >
                   <span className="h-3 w-2/3 animate-pulse rounded-sm bg-muted" />
                   <span className="h-2.5 w-1/2 animate-pulse rounded-sm bg-muted" />

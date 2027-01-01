@@ -31,8 +31,11 @@ export function useKeyboardLeft<Left>({
     const { left } = leaving.current;
     const nowhere = !holds || holds === document.body;
     if (has(left)) {
-      // It may go a moment later, once the rows are read again.
-      if (!nowhere && !own(left)?.contains(holds)) leaving.current = null;
+      // It may go a moment later, once the rows are read again. Scrolled out of
+      // what is drawn, or the keyboard elsewhere, one has gone on by oneself.
+      const stays = own(left);
+      if (!stays?.isConnected || (!nowhere && !stays.contains(holds)))
+        leaving.current = null;
       return;
     }
     leaving.current = null;
@@ -63,6 +66,8 @@ export function useKeyboardLeft<Left>({
  */
 export function useCardLeft(
   list: RefObject<HTMLElement | null>,
+  /** Where a row stands among them, drawn or not. */
+  placeOf: (rowId: string) => number | undefined,
   /** What has the keyboard once no card is left. */
   otherwise: () => HTMLElement | null | undefined,
 ): (rowId: string) => void {
@@ -72,10 +77,14 @@ export function useCardLeft(
   const cardOf = (rowId: string) =>
     cards().find((card) => card.dataset.card === rowId);
   const leaves = useKeyboardLeft<{
+    rowId: string;
+    place: number | undefined;
     card: HTMLElement | undefined;
     near: readonly string[];
   }>({
-    has: ({ card }) => card?.isConnected === true,
+    has: ({ rowId, place, card }) =>
+      card?.isConnected === true ||
+      (place !== undefined && placeOf(rowId) === place),
     own: ({ card }) => card,
     next: ({ near }) => {
       const beside = near.flatMap((rowId) => cardOf(rowId) ?? []).at(0);
@@ -87,6 +96,6 @@ export function useCardLeft(
     const ids = cards().map((card) => card.dataset.card ?? "");
     const at = ids.indexOf(rowId);
     const near = [...ids.slice(at + 1), ...ids.slice(0, at).toReversed()];
-    leaves({ card: cardOf(rowId), near });
+    leaves({ rowId, place: placeOf(rowId), card: cardOf(rowId), near });
   };
 }

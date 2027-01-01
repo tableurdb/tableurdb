@@ -126,6 +126,11 @@ first.
   until a reload once that other row had changed.
 - **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
   when the rows were being read again for a change someone else had made.
+- **What one types in a grid is kept whole when its row is read twice:** someone adding or
+  deleting rows above it could put it on two lines for a moment, each with an editor. What had
+  been typed until then was saved, and the rest lost without a word.
+- **Rows that have come are shown,** even when someone changes the table just before they do:
+  they were asked for again and the lines stayed empty until then.
 - **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
   a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
   the other rows until one left the view.
