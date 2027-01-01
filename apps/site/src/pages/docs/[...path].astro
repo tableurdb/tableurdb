@@ -2,16 +2,24 @@
 import { render } from "astro:content";
 import Scrolling from "../../components/scrolling.astro";
 import Docs from "../../layouts/docs.astro";
-import { addressOf, shelf } from "../../lib/shelf";
+import { addressOf, sameGuide, shelf } from "../../lib/shelf";
 
 export async function getStaticPaths() {
   const all = (await shelf()).flatMap(({ docs }) => docs);
   return all.map((doc, index) => ({
     params: { path: doc.data.path },
-    props: { doc, before: all[index - 1], after: all[index + 1] },
+    props: {
+      doc,
+      before: all[index - 1],
+      after: all[index + 1],
+      // The parts its guide is cut into, for the page that lists them.
+      parts: doc.data.contents
+        ? all.filter((other) => other.data.depth === 1 && sameGuide(other, doc))
+        : [],
+    },
   }));
 }
-const { doc, before, after } = Astro.props;
+const { doc, before, after, parts } = Astro.props;
 const { Content, headings } = await render(doc);
 const inside = headings.filter(({ depth }) => depth === 2);
 ---
@@ -37,6 +45,17 @@ const inside = headings.filter(({ depth }) => depth === 2);
     <Scrolling>
       <Content />
     </Scrolling>
+    {parts.length > 0 && (
+      <ul class="docs-list" data-pagefind-ignore>
+        {parts.map((part) => (
+          // A part keeps the anchor it had on this page, when the guide was
+          // one: an address given before still leads to it.
+          <li id={part.data.path.split("/").at(-1)}>
+            <a href={addressOf(part)}>{part.data.title}</a>
+          </li>
+        ))}
+      </ul>
+    )}
     <footer class="docs-end" data-pagefind-ignore>
       <p>
         <a href={doc.data.source}>See or correct the source of this page</a>

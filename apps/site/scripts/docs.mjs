@@ -13,10 +13,18 @@ export const repository = "tableurdb/tableurdb";
 
 /**
  * Each guide and where it goes. One that is `cut` gives a page for each part,
- * and for each part of the parts named `inside`, too long for one page.
+ * and for each part of the parts named `inside`, too long for one page. One
+ * with `contents` lists its parts on its first page: the other holds a table
+ * of its own.
  */
 export const guides = [
-  { from: "docs/guide.md", to: "guide", group: "use" },
+  {
+    from: "docs/guide.md",
+    to: "guide",
+    group: "use",
+    cut: true,
+    contents: true,
+  },
   { from: "docs/formulas.md", to: "formulas", group: "use" },
   {
     from: "docs/operations.md",
@@ -230,6 +238,7 @@ export async function assemble({
         description: describe(page.lines) || page.title,
         group: page.guide.group,
         depth: page.depth,
+        contents: page.depth === 0 && page.guide.contents === true,
         source: `https://github.com/${repository}/blob/${sourceRef}/${page.guide.from}`,
         path: page.path,
         order,

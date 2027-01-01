@@ -1,19 +1,26 @@
 ---
-import { addressOf, shelf } from "../lib/shelf";
+import { addressOf, sameGuide, shelf, type Doc } from "../lib/shelf";
 
 const { path, field } = Astro.props as { path: string; field: string };
 const groups = await shelf();
+const here = groups
+  .flatMap(({ docs }) => docs)
+  .find((doc) => addressOf(doc) === path);
+// A guide cut into parts names them while one of its pages is read: the
+// menu stays a list of guides, and the guide at hand is laid open.
+const shown = (doc: Doc) =>
+  doc.data.depth === 0 || (here !== undefined && sameGuide(doc, here));
 ---
 
 <form class="docs-search" action="/docs/search/" role="search">
   <label for={field}>Search the documentation</label>
   <input id={field} name="q" type="search" autocomplete="off" />
 </form>
-{groups.map(({ key, name, docs }) => (
-  <details open={key !== "operate" || path.startsWith("/docs/operations/")}>
+{groups.map(({ name, docs }) => (
+  <details open>
     <summary>{name}</summary>
     <ul>
-      {docs.map((doc) => (
+      {docs.filter(shown).map((doc) => (
         <li class={`depth-${doc.data.depth}`}>
           <a
             href={addressOf(doc)}
