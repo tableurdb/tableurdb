@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Lock, UserRound } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { refusedAs, useErrorText } from "../../lib/errors";
 import { useTRPC } from "../../lib/trpc";
 import { LoadFailed } from "../shell/load-failed";
@@ -53,6 +53,8 @@ export type OpenedShare<T extends { locked: boolean }> = {
   isError: boolean;
   error: unknown;
   data: T | null | undefined;
+  /** Asks for the link again, with what was given to open it. */
+  refetch: () => Promise<unknown>;
 };
 
 export type ShareOpening<T> =
@@ -70,7 +72,7 @@ export type ShareOpening<T> =
  * cut short when it was copied), which trying again would not change.
  */
 export function openingOf<T extends { locked: boolean }>(
-  opened: OpenedShare<T>,
+  opened: Omit<OpenedShare<T>, "refetch">,
 ): ShareOpening<T> {
   if (opened.isLoading) return { step: "loading" };
   if (opened.isError && refusedAs(opened.error, "share_signed_out")) {
@@ -157,6 +159,36 @@ export function useShareAccess(token: string) {
   };
 }
 
+/** What the server answers to a page whose link no longer opens as it did. */
+export const shutSince = (cause: unknown): boolean =>
+  refusedAs(cause, "share_password_asked", "share_signed_out");
+
+/**
+ * A link whose password was set or changed while its page was open, or whose
+ * reader signed out: whatever the page reads next is refused, and the link is
+ * asked for again, which shows what it takes to go on.
+ */
+function useShutSince(open: boolean, again: () => Promise<unknown>) {
+  const client = useQueryClient();
+  const asked = useEffectEvent(() => {
+    // The link's own refusal is shown for what it is, and asks no more.
+    if (open) void again();
+  });
+  useEffect(
+    () =>
+      client.getQueryCache().subscribe((event) => {
+        if (
+          event.type === "updated" &&
+          event.action.type === "error" &&
+          shutSince(event.action.error)
+        ) {
+          asked();
+        }
+      }),
+    [client],
+  );
+}
+
 function useKeptProof(proofKey: string, access: string | undefined) {
   useEffect(() => {
     if (!access) return;
@@ -179,6 +211,7 @@ export function ShareOpened<
   const opening = openingOf(props.opened);
   const access = props.share.accessOf(props.opened.data?.access);
   useKeptProof(props.share.proofKey, access);
+  useShutSince(opening.step === "open", props.opened.refetch);
 
   if (opening.step === "loading") {
     return (

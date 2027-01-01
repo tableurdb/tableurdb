@@ -841,7 +841,11 @@ test("a link asks its password, and says when guesses have locked it", async ({
   await expect(sharing.getByRole("status")).toHaveText(
     "The link is changed. Its address is the same.",
   );
-  await reader.reload();
+  // The page left open asks for it as soon as it reads anything more.
+  await reader.getByLabel("Search", { exact: true }).fill("row");
+  await expect(
+    reader.getByLabel("This link is password protected."),
+  ).toBeVisible();
   await give(password);
   await expect(reader.getByRole("alert")).toHaveText("Wrong password");
   await give("another password");
@@ -4049,6 +4053,73 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
   await second.reload();
   await expect(second.getByRole("status")).toContainText("It is closed.");
   await expect.poll(kept).toBe(0);
+  await anonymous.close();
+});
+
+// What its maker changes while someone answers is met where they are, and
+// what they answered is kept.
+test("a public form goes on when a question is added or its password changes", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Mira Maker");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const send = makingAs(page);
+  await send("catalog.addColumn", {
+    tableId,
+    name: "phone",
+    label: "Phone",
+    fieldType: "text",
+  });
+  const asking = (...fields: string[]) => ({
+    form: { fields: fields.map((column) => ({ column, required: true })) },
+  });
+  const view = await send("catalog.createView", {
+    tableId,
+    name: "Visit",
+    viewType: "form",
+    config: asking("name"),
+  });
+  const link = await send("catalog.createShare", { viewId: view.id });
+  const change = async (path: string, data: unknown) => {
+    const answer = await page.request.post(`/trpc/${path}`, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+  };
+
+  const anonymous = await browser.newContext(from("198.51.100.68"));
+  const visitor = await anonymous.newPage();
+  const name = visitor.getByRole("textbox", { name: /^Name/ });
+  const phone = visitor.getByRole("textbox", { name: /^Phone/ });
+  const submit = visitor.getByRole("button", { name: "Submit" });
+  await visitor.goto(`/s/${link.token}`);
+  await name.fill("Ada");
+  await change("catalog.updateView", {
+    viewId: view.id,
+    patch: asking("name", "phone"),
+  });
+  await submit.click();
+  await expect(visitor.getByText("a question was added")).toBeVisible();
+  await expect(visitor.getByText("A value is required: Phone")).toBeVisible();
+  await expect(name).toHaveValue("Ada");
+  await expect(phone).toBeFocused();
+  await phone.fill("0102");
+  await expect(visitor.getByText("a question was added")).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  await change("catalog.changeShare", {
+    shareId: link.id,
+    password: "a link password",
+  });
+  await submit.click();
+  const asked = visitor.getByLabel("This link is password protected.");
+  await asked.fill("a link password");
+  await visitor.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(name).toHaveValue("Ada");
+  await expect(phone).toHaveValue("0102");
+  await submit.click();
+  await expect(
+    visitor.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
   await anonymous.close();
 });
 

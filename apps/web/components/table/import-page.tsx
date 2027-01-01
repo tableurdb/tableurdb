@@ -46,6 +46,7 @@ import { formatDate } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import { reach } from "../../lib/reach";
+import { fileBody } from "../../lib/send-file";
 import {
   type Choice,
   initialChoices,
@@ -456,10 +457,8 @@ export function ImportPage(props: {
   }
 
   function upload(file: File) {
-    const body = new FormData();
-    body.append("file", file, file.name);
     setFrom(null);
-    return read("/api/import/preview", { body });
+    return read("/api/import/preview", { body: fileBody(file) });
   }
 
   function readLink() {

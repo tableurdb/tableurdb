@@ -107,11 +107,19 @@ export function FormStepParts({
 }) {
   const { t } = useLingui();
   const { moves, field } = place;
+  const step = steps[at];
+  // A field sought before it is drawn, as a question just added to the form,
+  // takes the keyboard once it is there, and only that once.
+  const there =
+    field === undefined || (step !== undefined && asksField(step, field));
+  const followed = useRef(0);
   useEffect(() => {
+    if (moves === followed.current || (moves > 0 && !there)) return;
+    followed.current = moves;
     if (moves === 0) return;
     if (field === undefined) document.getElementById(STEP)?.focus();
     else focusFormField(field);
-  }, [moves, field]);
+  }, [moves, field, there]);
   return (
     <>
       {steps.length > 1 ? (
@@ -123,7 +131,7 @@ export function FormStepParts({
           {t`Step ${{ step: at + 1 }} of ${{ steps: steps.length }}`}
         </p>
       ) : null}
-      {(steps[at]?.parts ?? []).map(({ key, title, text, asked }) =>
+      {(step?.parts ?? []).map(({ key, title, text, asked }) =>
         key === "" ? (
           <div key={key} className="contents">
             {draw(asked)}

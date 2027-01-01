@@ -183,7 +183,9 @@ describe("a base shared by one link", () => {
       password: "a base password",
     });
     expect((await open(link.token)).locked).toBe(true);
-    expect(await errorCode(rowsOf(link.token, clients))).toBe("unknown_share");
+    expect(await errorCode(rowsOf(link.token, clients))).toBe(
+      "share_password_asked",
+    );
     const granted = await unlock(link.token, "a base password");
     expect(granted.locked).toBe(false);
     const access = granted.access ?? undefined;

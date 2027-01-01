@@ -4876,8 +4876,8 @@ msgid "Anyone with the link opens a form filled in with what this row holds, and
 msgstr "Toute personne qui a le lien ouvre un formulaire rempli avec ce que cette ligne contient, et sa réponse modifie la ligne, sous votre nom. Elle ne voit rien d’autre de la table."
 
 #: components/settings/base-links.tsx
-msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files stay out."
-msgstr "Quiconque a le lien lit chaque table de la base, comme vous les lisez, et ne change rien. Les fichiers restent à l’écart."
+msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files and the tables of a connected database stay out."
+msgstr "Quiconque a le lien lit chaque table de la base, comme vous les lisez, et ne change rien. Les fichiers et les tables d’une base de données connectée restent à l’écart."
 
 #: components/dashboards/share-dashboard.tsx
 msgid "Anyone with the link reads this dashboard's figures, charts and pivot tables, as you read them, and chooses in its filters. No list of rows is shown, and nobody is named."
@@ -22453,6 +22453,10 @@ msgid "This form asks nothing of a visitor."
 msgstr "Ce formulaire ne demande rien à un visiteur."
 
 #: components/public/public-form.tsx
+msgid "This form changed while you were answering: a question was added. Your answers are kept: answer it, then send again."
+msgstr "Ce formulaire a changé pendant que vous répondiez : une question a été ajoutée. Vos réponses sont gardées : répondez-y, puis envoyez à nouveau."
+
+#: components/public/public-form.tsx
 msgid "This form does not take answers yet."
 msgstr "Ce formulaire ne prend pas encore de réponses."
 
@@ -22644,6 +22648,10 @@ msgstr "Ce type de champ n’est pas une colonne d’une table qui vit dans une 
 #: lib/errors.ts
 msgid "This kind of file is not imported: use a CSV, TSV, JSON, Excel (.xlsx), or calendar (.ics) file"
 msgstr "Ce type de fichier ne s’importe pas : utilisez un fichier CSV, TSV, JSON, Excel (.xlsx) ou de calendrier (.ics)"
+
+#: lib/errors.ts
+msgid "This link asks for its password, set or changed since you opened it"
+msgstr "Ce lien demande son mot de passe, mis ou changé depuis que vous l’avez ouvert"
 
 #: components/public/share-access.tsx
 msgid "This link does not exist, has expired, or was revoked."

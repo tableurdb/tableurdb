@@ -48,7 +48,7 @@ export function BaseLinks({ baseId }: { baseId: string }) {
   return (
     <RuledSection
       title={t`Read-only link`}
-      description={t`Anyone with the link reads every table of the base, as you read them, and changes nothing. Files stay out.`}
+      description={t`Anyone with the link reads every table of the base, as you read them, and changes nothing. Files and the tables of a connected database stay out.`}
     >
       {links === "off" ? (
         <p role="status" className={notice()}>

@@ -399,7 +399,8 @@ this one, and hide it there.
 ## Share by a link
 
 A view, a form, or a whole base can also be opened by a link, with a
-password and a date it stops working. A shared form accepts new rows. A
+password and a date it stops working. A base's link leaves out its files and the tables of a
+connected database. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
 as its calendar, by the month, the week or the day, and a shared timeline as its
 bars, over the length its reader chooses, as long as the view shows the date
@@ -415,7 +416,8 @@ Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,
 past or to come, and says whether its data is copied and which sites embed it.
 Its address stays. Another password is asked of everyone, those who gave the
-last one included. A link shows what the person who made it reads, so nobody
+last one included, as soon as their page reads anything more; what they had
+begun to answer waits for them. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
 "Only for signed-in people" keeps a link to those who have an account on the

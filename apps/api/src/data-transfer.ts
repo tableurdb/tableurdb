@@ -46,6 +46,7 @@ import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
 import {
   cleanFilename,
+  sentName,
   contentDisposition,
   filenameOf,
   denyBusy,
@@ -882,7 +883,7 @@ export function registerDataTransferRoutes(
             },
           });
           if (!file) return await deny(reply, 400);
-          filename = cleanFilename(file.filename);
+          filename = cleanFilename(sentName(file));
           await pipeline(
             file.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
@@ -1029,7 +1030,7 @@ export function registerDataTransferRoutes(
             },
           });
           if (!file) return await deny(reply, 400);
-          filename = cleanFilename(file.filename);
+          filename = cleanFilename(sentName(file));
           await pipeline(
             file.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
@@ -1304,7 +1305,7 @@ export function registerDataTransferRoutes(
             userId: actor.user.id,
             path,
             size,
-            filename: cleanFilename(upload.filename || "base.tableurdb.json"),
+            filename: cleanFilename(sentName(upload) || "base.tableurdb.json"),
             maxRows: await importCeiling(deps.db, deps.rowsFixed),
           });
         } catch (error) {

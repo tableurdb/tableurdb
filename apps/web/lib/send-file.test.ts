@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   commentFileUrl,
+  fileBody,
   FileRefused,
   formFileUrl,
   filesThatFit,
@@ -83,6 +84,12 @@ describe("sendFile", () => {
       method: "POST",
       headers: { "x-share-access": "proof" },
     });
+  });
+
+  it("says the file's name apart, before the file, as it is written", () => {
+    const body = fileBody(new File(["made up"], 'Plan "B" %22.txt'));
+    expect([...body.keys()]).toEqual(["filename", "file"]);
+    expect(body.get("filename")).toBe('Plan "B" %22.txt');
   });
 
   it("throws the refusal when the server says no", async () => {

@@ -135,6 +135,18 @@ export function cleanFilename(raw: string | undefined): string {
 }
 
 /**
+ * The name of a file as it was sent. A browser writes a quote of the file's
+ * own name as `%22`, which a name may hold as well: a page says it apart, in
+ * a field before the file.
+ */
+export function sentName({ filename, fields }: MultipartFile): string {
+  const { filename: said } = fields;
+  return said && "value" in said && typeof said.value === "string"
+    ? said.value
+    : filename;
+}
+
+/**
  * The name of a file made of what someone named (a table, a person): the
  * whole of it, where `cleanFilename` keeps what follows a path's folders.
  */
@@ -741,7 +753,7 @@ async function receiveAttachment(
     try {
       meta = await storeAttachment(deps.db, deps.files, {
         ...owner,
-        filename: cleanFilename(file.filename),
+        filename: cleanFilename(sentName(file)),
         path,
         size,
       });
@@ -870,6 +882,7 @@ export async function registerAttachmentRoutes(
           ? deny(reply, 401, error.code)
           : deny(reply, 404);
       }
+      if (opened.locked) return deny(reply, 401, "share_password_asked");
       if (!acceptsFormFile(opened, query.data.field)) return deny(reply, 404);
       return receiveAttachment(
         deps,

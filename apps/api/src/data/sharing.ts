@@ -1771,6 +1771,16 @@ async function unlockShare(
   return { access: null, locked: true };
 }
 
+/**
+ * Refuses what a link shows to whoever has not given its password: they may
+ * have opened it before one was set, or changed, and can give the new one.
+ */
+export function assertUnlocked<T extends { locked: boolean }>(
+  opened: T,
+): asserts opened is T & { locked: false } {
+  if (opened.locked) throw new AppError("share_password_asked");
+}
+
 type OpenedLink = {
   share: ShareRow;
   access: string | null;

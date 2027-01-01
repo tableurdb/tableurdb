@@ -169,6 +169,7 @@ export const ERRORS = {
   share_sign_in_required: [BAD, "Share for signed-in people required"],
   /** A link kept to signed-in people, opened by nobody signed in. */
   share_signed_out: [401, "Share opened by nobody signed in"],
+  share_password_asked: [401, "Share opened without its password"],
   invalid_embed_origin: [BAD, "Invalid embedding site"],
   unknown_template: [BAD, "Unknown template"],
   table_already_exists: [409, "Table already exists"],

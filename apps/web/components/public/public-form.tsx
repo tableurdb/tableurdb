@@ -61,6 +61,7 @@ import {
   keyDraft,
   openDraft,
 } from "./form-draft";
+import { shutSince } from "./share-access";
 
 /** What the row a link completes holds, in the fields its form asks. */
 export type RowHeld = {
@@ -587,9 +588,9 @@ function FormFilled({
       );
       if (read) return;
     }
-    // Signed out meanwhile: the page asks them to sign in, and what they
-    // answered waits for them as any answer begun does.
-    if (refusedAs(cause, "share_signed_out")) door.refresh();
+    // Signed out meanwhile, or the link's password changed: the page asks
+    // for it, and what they answered waits as any answer begun does.
+    if (shutSince(cause)) door.refresh();
     const lost = refusedAs(cause, "form_field_hidden");
     // What can still be changed of the row is asked again.
     if (row && lost) door.refresh();
@@ -629,6 +630,15 @@ function FormFilled({
       drawn.some(({ column }) => column.name === field)
     ) {
       answers.refuse(field, errorText(cause));
+      return;
+    }
+    // Asked since the page was opened: it is read again, and draws it.
+    if (code === "value_required" && field && !prefill.hidden.has(field)) {
+      door.refresh();
+      answers.refuse(field, errorText(cause));
+      setError(
+        t`This form changed while you were answering: a question was added. Your answers are kept: answer it, then send again.`,
+      );
       return;
     }
     setError(errorText(cause));
