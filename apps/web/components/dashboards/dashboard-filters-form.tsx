@@ -35,7 +35,7 @@ import {
 function startOn(filters: readonly DashboardFilter[]) {
   const drafts: readonly FilterDraft[] =
     filters.length > 0
-      ? filters.map(draftOf)
+      ? filters.map((filter) => draftOf(filter))
       : [{ id: freshFilterId([]), label: "", fields: {} }];
   return { filters, drafts };
 }
