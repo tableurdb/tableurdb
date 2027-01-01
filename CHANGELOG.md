@@ -145,6 +145,15 @@ first.
 - **A row opens from the public link of a grid, a gallery or a list,** and of a base: a long
   text was cut there, and nothing gave the rest of it. It opens on every field the link
   shows, as on the link of a kanban, a calendar or a timeline.
+- **The command palette finds its own actions by their names,** in the five languages: typed
+  whole, "Account settings" found nothing, and no action was found in German, Spanish or
+  Portuguese.
+- **Administration says the role someone holds:** a role made there was shown as "Owner" on
+  the pages of a base, of an account and of a group, when the page was opened by its
+  address. Nobody's rights were other than those of their role.
+- **The bounds and the default of a number field are read as a cell is:** in English, "10,000"
+  was kept as 10, and "1,500" as 1.5. One that reads two ways is refused, and says so. Look
+  at the fields whose bounds were typed with a separator of thousands.
 - **What a public form refuses is said under its field** also when the field has changed
   since the page was opened: an option taken off its list, a lower limit. The page said
   "Invalid value" at its foot, and marked nothing. By the API, `invalid_cell` and
