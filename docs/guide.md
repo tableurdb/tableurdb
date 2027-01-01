@@ -712,9 +712,11 @@ is on screen, saved or not, and a row of the table. It says, step by step, what
 it would write, whom it would tell, where it would send or call, and what would
 fail: nothing is written or sent. A call that only reads, by GET, is made, five
 times at most, so that you see what it answers. After an update, the texts say the
-values it would have written; what only the write works out, such as a formula that reads
-them, is shown by its name, as `{{total}}`, and a condition looks at the row as it still
-is. **Run now** runs it once, for real: it writes, sends, and calls.
+values it would have written. What only the write works out is shown by its name, as
+`{{total}}`: a formula that reads them, a field that brings them through a link, a column
+that a connected database computes. A script works with what was last read of those, and a
+condition looks at the row as it still is. What a trigger of a connected database changes is
+known in the run alone. **Run now** runs it once, for real: it writes, sends, and calls.
 
 **Duplicate**, beside an automation, starts another from it, with the same
 steps, for you to change. The copy stays off until you switch it on. The values
@@ -857,7 +859,8 @@ What comes after **Update the row** reads the row as it is then, its formulas in
 mail placed before it says the values from before, and one placed after it the new ones,
 in a loop too. When the row is no longer there by then, or may no longer be read, the run
 ends there, as after a wait, and a loop goes on with its next row. A row that the run
-itself deletes is told as it was last.
+itself deletes is told as it was last. A row of a connected table whose key the run changes
+is the same row: what follows finds it by its new key.
 
 The row that **Create a row** makes is there for the actions after it:
 `{{created_record_id}}` links another row to it, `{{created_record_url}}` is its address,
@@ -914,8 +917,11 @@ when a schedule runs next. Each run is listed under the automation: when, on
 which row, what started it, whether it succeeded, failed, or was skipped, who
 started it, and how each of its steps went; one that stopped in the middle of
 other rows names the row it stopped at. A failed run also tells its author, once a day
-at most for each automation. So does one that a stop of the instance cut: it is not run
-again, since it may have done a part of its work. Runs are kept 30 days.
+at most for each automation. So does one that started by itself, for a row or at its time
+for instance, and that a stop of the instance cut: it is not run again, since it may have
+done a part of its work. One that somebody waited for, by **Run now**, a button or a call
+that is answered, is not in the list when it is cut: whoever waited for it gets no answer.
+Runs are kept 30 days.
 
 An automation runs with the access of whoever saved it last. When that person's account
 is switched off, or they lose the right to write the table's rows, it stops: the list says

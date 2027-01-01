@@ -2,7 +2,7 @@
  * What follows an action that wrote the run's row reads the row as it is now:
  * its texts as its conditions, in the run itself, in a loop and in a trial.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type {
   AutomationAction,
   AutomationTrigger,
@@ -19,10 +19,16 @@ import {
   it,
   vi,
 } from "vitest";
-import { runAutomation } from "../automations.js";
+import { keyRing } from "../auth/key-ring.js";
+import {
+  askedNow,
+  runAutomation,
+  runQueuedAutomation,
+  takeUpRuns,
+  tryAutomation,
+} from "../automations.js";
 import { withAudit } from "../data/audit-context.js";
 import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
-import { readPage } from "../data/rows.js";
 import { queueBench } from "../queue/queue-bench.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import {
@@ -804,6 +810,198 @@ describe("a row that its run wrote", () => {
       expect(rows).toMatchObject([{ title: "One", stage: "Open", note: null }]);
     });
 
+    it("gives a script what only the write would tell as it was last read", async () => {
+      const tableId = await newTable();
+      await add(tableId, { title: "One", stage: "Open", price: 1 });
+      // Each fails on a total that is not a number.
+      const script = (read: string) =>
+        ({
+          type: "run_script",
+          code: `const total = Number(${read}); if (!(total > 0)) throw new Error("No total"); return { total, price: input.record.fields.price };`,
+        }) satisfies AutomationAction;
+      const said = "{{script_total}} {{script_price}} {{total}}";
+      expect(
+        await tell(tableId, [
+          update({ price: "10" }),
+          script("input.record.fields.total"),
+          say("record", said),
+          update({ price: "20" }),
+          script("input.values.total"),
+          say("values", said),
+        ]),
+      ).toEqual(["2 10 {{total}}", "2 20 {{total}}"]);
+    });
+
+    it("tells by its key what a write would change through a link, whatever its row", async () => {
+      const tableId = await newTable();
+      const { catalog, rows } = owner.call();
+      const { id: lines } = await catalog.createTable({
+        baseId,
+        name: `Tried lines ${String(serial)}`,
+        columns: [
+          { name: "what", label: "What", fieldType: "text" },
+          { name: "qty", label: "Qty", fieldType: "number" },
+        ],
+      });
+      const order = await catalog.addRelation({
+        tableId: lines,
+        label: "Order",
+        kind: "one_to_many",
+        targetTableId: tableId,
+        twoWay: true,
+        inverseLabel: "Lines",
+      });
+      const { name: inverse } = await db
+        .selectFrom("dataColumns")
+        .select("name")
+        .where("tableId", "=", tableId)
+        .where("label", "=", "Lines")
+        .executeTakeFirstOrThrow();
+      const { name: quantity } = await catalog.addRollup({
+        tableId,
+        label: "Quantity",
+        relation: inverse,
+        target: "qty",
+        fn: "sum",
+      });
+      const { name: back } = await catalog.addLookup({
+        tableId: lines,
+        label: "Order quantity",
+        relation: order.name,
+        target: quantity,
+      });
+      const rowId = await add(tableId, { title: "One", price: 1 });
+      const line = await add(lines, { what: "Bolt", qty: 2 });
+      await rows.setLinks({
+        tableId: lines,
+        rowId: line,
+        column: order.name,
+        targetIds: [rowId],
+      });
+      const top = say("top", `{{title}} {{price}} {{${quantity}}}`);
+      const each = (actions: AutomationAction[]) =>
+        ({
+          type: "for_each",
+          tableId: lines,
+          limit: 10,
+          actions,
+        }) as AutomationAction;
+      const untold = `One 1 {{${quantity}}}`;
+      // What the row itself writes reaches nothing of its lines.
+      expect(
+        await tell(tableId, [
+          update({ note: "Seen" }),
+          each([say("line", `{{what}} {{${back}}}`)]),
+          top,
+        ]),
+      ).toEqual(["Bolt 2", "One 1 2"]);
+      expect(
+        await tell(tableId, [
+          each([update({ qty: "5" }), say("line", `{{qty}} {{${back}}}`)]),
+          top,
+        ]),
+      ).toEqual([`5 {{${back}}}`, untold]);
+      expect(
+        await tell(tableId, [
+          top,
+          {
+            type: "create_record",
+            tableId: lines,
+            values: { qty: "3", [order.name]: "{{record_id}}" },
+          },
+          top,
+        ]),
+      ).toEqual(["One 1 2", untold]);
+      // A row that nothing links changes nothing here.
+      expect(
+        await tell(tableId, [
+          { type: "create_record", tableId: lines, values: { qty: "3" } },
+          top,
+        ]),
+      ).toEqual(["One 1 2"]);
+      expect(
+        await tell(tableId, [
+          each([{ type: "delete_record" }, say("line", "{{what}} {{qty}}")]),
+          top,
+        ]),
+      ).toEqual(["Bolt 2", untold]);
+    });
+
+    it("names by their field the files that only the write would bring", async () => {
+      const tableId = await newTable();
+      const { catalog } = owner.call();
+      const { id: folders } = await catalog.createTable({
+        baseId,
+        name: `Folders ${String(serial)}`,
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "scans", label: "Scans", fieldType: "attachment" },
+        ],
+      });
+      const folder = await catalog.addRelation({
+        tableId,
+        label: "Folder",
+        kind: "one_to_many",
+        targetTableId: folders,
+      });
+      const { name: scans } = await catalog.addLookup({
+        tableId,
+        label: "Scans",
+        relation: folder.name,
+        target: "scans",
+      });
+      await add(folders, { name: "Blue" });
+      await add(tableId, { title: "One" });
+      const mail = {
+        type: "send_email",
+        to: "ada@example.org",
+        subject: "Scans",
+        body: "{{title}}",
+        attachments: [scans],
+      } satisfies AutomationAction;
+      const trial = await owner.call().automations.try({
+        tableId,
+        name: "Approve",
+        trigger: { type: "row_created" },
+        actions: [mail, update({ [folder.name]: "Blue" }), mail],
+      });
+      expect(
+        trial.steps.flatMap(({ type, would }) =>
+          type.endsWith("send_email") ? [would?.files] : [],
+        ),
+      ).toEqual([undefined, [`{{${scans}}}`]]);
+    });
+
+    it("names by its field whom only the write would name", async () => {
+      const tableId = await newTable();
+      await owner.call().catalog.addColumn({
+        tableId,
+        label: "Changed by",
+        fieldType: "last_modified_by",
+      });
+      await add(tableId, { title: "One" });
+      const notice = {
+        type: "notify",
+        users: [],
+        columns: ["changed_by"],
+        message: "{{title}}",
+      } satisfies AutomationAction;
+      const trial = await owner.call().automations.try({
+        tableId,
+        name: "Approve",
+        trigger: { type: "row_created" },
+        actions: [notice, update({ title: "Two" }), notice],
+      });
+      expect(
+        trial.steps.flatMap(({ type, would }) =>
+          would?.to ? [[type, would.to]] : [],
+        ),
+      ).toEqual([
+        ["1.notify", ["admin"]],
+        ["3.notify", ["{{changed_by}}"]],
+      ]);
+    });
+
     it("says nothing of a field that whoever tries it is not shown", async () => {
       const tableId = await newTable();
       const { member, userId } = await newMember(tableId, [
@@ -840,6 +1038,7 @@ describe("a row that its run wrote", () => {
 
 describe("a row of a client's table that its run wrote", () => {
   let source: ClientSource;
+  const key = keyRing(randomBytes(32));
 
   beforeAll(async () => {
     const table =
@@ -862,67 +1061,219 @@ describe("a row of a client's table that its run wrote", () => {
       ],
       writes: { update: true, insert: false, delete: false },
     });
+    await writeSettings(source.db, source.actor, { automationScripts: true });
   }, 180_000);
 
   afterAll(async () => {
     await source.close();
   });
 
-  it("is told as it is now, from where it is written", async () => {
-    const { db, actor, tableId, field } = source;
-    const label = field("label");
-    const message = `{{${label}}} {{${field("price")}}} {{${field("total")}}}`;
-    const call = (to: string): AutomationAction => ({
+  beforeEach(async () => {
+    posted.length = 0;
+    refusing.clear();
+    await source.client.query(
+      "delete from entries; insert into entries (id, label, price) values (1, 'Open', 10)",
+    );
+  });
+
+  const deps = () => ({
+    ...source.services(),
+    smtp: {},
+    files: {} as never,
+    webOrigin: "https://grid.example.org",
+    key,
+  });
+  const text = (names: string[]) =>
+    names.map((name) => `{{${source.field(name)}}}`).join(" ");
+  /** What it says by its key, and where its address leads. */
+  const named = "{{record_id}} {{record_url}}";
+  const call = (to: string, body: string) =>
+    ({
       type: "call_webhook",
       url: `https://hooks.example.org/${to}`,
-      body: message,
+      body,
+    }) satisfies AutomationAction;
+  const update = (values: Record<string, string>) =>
+    ({
+      type: "update_record",
+      values: Object.fromEntries(
+        Object.entries(values).map(([name, value]) => [
+          source.field(name),
+          value,
+        ]),
+      ),
+    }) satisfies AutomationAction;
+  const said = () =>
+    posted.map(({ to, body }) =>
+      `${to}: ${body}`.replace(/https:\S+row=/, "row="),
+    );
+  const save = ({ db, actor, tableId } = source, actions: AutomationAction[]) =>
+    withAudit(db, { userId: actor, tableId, source: "web" }, (tx) =>
+      tx
+        .insertInto("automations")
+        .values({
+          tableId,
+          createdBy: actor,
+          name: "Close",
+          enabled: true,
+          trigger: { type: "row_created" },
+          actions: JSON.stringify(actions),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow(),
+    );
+  const run = async (actions: AutomationAction[]) => {
+    const automation = await save(source, actions);
+    const end = await runAutomation(deps(), automation, {
+      rowId: "1",
+      trigger: "manual",
+      depth: 0,
+      triggeredBy: source.actor,
     });
-    const actions: AutomationAction[] = [
-      call("before"),
-      {
-        type: "update_record",
-        values: { [label]: "Closed", [field("price")]: "25" },
-      },
-      call("after"),
-    ];
-    const automation = await withAudit(
-      db,
-      { userId: actor, tableId, source: "web" },
-      (tx) =>
-        tx
-          .insertInto("automations")
-          .values({
-            tableId,
-            createdBy: actor,
-            name: "Close",
-            enabled: false,
-            trigger: { type: "row_created" },
-            actions: JSON.stringify(actions),
-          })
-          .returningAll()
-          .executeTakeFirstOrThrow(),
-    );
-    const { rows } = await readPage(
-      db,
-      source.scope.engine,
-      { limit: 1 },
-      { total: false },
-    );
-    posted.length = 0;
-    const end = await runAutomation(
-      {
-        ...source.services(),
-        smtp: {},
-        files: {} as never,
-        webOrigin: "https://grid.example.org",
-      },
-      automation,
-      { rowId: rows[0]?.id, trigger: "manual", depth: 0, triggeredBy: actor },
-    );
-    expect(end).toEqual({ status: "success" });
-    expect(posted.map(({ to, body }) => `${to}: ${body}`)).toEqual([
+    const { rowId, steps } = await source.db
+      .selectFrom("automationRuns")
+      .select(["rowId", "steps"])
+      .where("automationId", "=", automation.id)
+      .executeTakeFirstOrThrow();
+    return { ...end, rowId, steps };
+  };
+
+  it("is told as it is now, from where it is written", async () => {
+    const message = text(["label", "price", "total"]);
+    const end = await run([
+      call("before", message),
+      update({ label: "Closed", price: "25" }),
+      call("after", message),
+    ]);
+    expect(end).toMatchObject({ status: "success", rowId: "1" });
+    expect(said()).toEqual([
       "before: Open 10.00 20.00",
       "after: Closed 25.00 50.00",
     ]);
+  });
+
+  it("is followed to the key that its run gave it, by an action or a script", async () => {
+    const id = source.field("id");
+    const end = await run([
+      update({ id: "7" }),
+      call("named", named),
+      // Found there by a condition, and written again.
+      {
+        type: "branch",
+        when: {
+          conjunction: "and",
+          conditions: [{ column: id, op: "is", value: 7 }],
+        },
+        then: [update({ label: "Found" })],
+      },
+      {
+        type: "run_script",
+        code: `return records.update(${JSON.stringify(source.tableId)}, input.record.id, { ${id}: 9 });`,
+      },
+      call("again", `${text(["id", "label"])} ${named} {{script_id}}`),
+    ]);
+    expect(said()).toEqual(["named: 7 row=7", "again: 9 Found 9 row=9 9"]);
+    // Where its history leads, and what would be taken up again.
+    expect(end).toMatchObject({ status: "success", rowId: "9" });
+  });
+
+  it("is followed in a loop, and by the run that began about it", async () => {
+    await source.client.query(
+      "insert into entries (id, label, price) values (2, 'Other', 5)",
+    );
+    refusing.add("refused");
+    const { tableId } = source;
+    const end = await run([
+      {
+        type: "for_each",
+        tableId,
+        limit: 10,
+        actions: [
+          update({ id: `${text(["id"])}0` }),
+          call("loop", `${text(["id", "label"])} {{record_id}}`),
+          call("refused", "no"),
+        ],
+        goOn: true,
+      },
+      call("top", `${text(["id", "label"])} {{record_id}}`),
+    ]);
+    expect(said()).toEqual([
+      "loop: 10 Open 10",
+      "refused: no",
+      "loop: 20 Other 20",
+      "refused: no",
+    ]);
+    expect(end).toMatchObject({ status: "failed", rowId: "10" });
+    expect(
+      (end.steps as Array<{ ok: boolean; row?: object }>)
+        .filter(({ ok }) => !ok)
+        .map(({ row }) => row),
+    ).toEqual([
+      { tableId, id: "10" },
+      { tableId, id: "20" },
+    ]);
+    const { place } = await source.db
+      .selectFrom("automationRests")
+      .select("place")
+      .orderBy("keptAt", "desc")
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(place).toMatchObject({ rows: [{ id: "10" }, { id: "20" }] });
+  });
+
+  it("is found by its key once what was left of its run goes on", async () => {
+    refusing.add("refused");
+    const end = await run([
+      update({ id: "7" }),
+      call("refused", "{{record_id}}"),
+      update({ id: "8", label: "Closed" }),
+      call("after", `${text(["label"])} {{record_id}}`),
+    ]);
+    expect(end).toMatchObject({ status: "failed", rowId: "7" });
+    refusing.clear();
+    const { db, actor: by } = source;
+    const automation = await db
+      .selectFrom("automations")
+      .selectAll()
+      .orderBy("createdAt", "desc")
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    const { id: automationId } = automation;
+    const line = db
+      .selectFrom("automationRuns")
+      .select(["id", "status", "rowId"])
+      .where("automationId", "=", automationId);
+    const { id: resumed } = await line.executeTakeFirstOrThrow();
+    await takeUpRuns(db, automation, [resumed], {
+      by,
+      at: await askedNow(db, automationId),
+    });
+    await runQueuedAutomation(deps(), { automationId, resumed });
+    expect(said()).toEqual(["refused: 7", "refused: 7", "after: Closed 8"]);
+    expect(await line.execute()).toEqual([
+      { id: resumed, status: "success", rowId: "8" },
+    ]);
+  });
+
+  it("tells by its key, in a trial, what its database would compute, and where it would be", async () => {
+    const message = `${text(["id", "label", "price", "total"])} ${named}`;
+    const automation = await save(source, [
+      update({ price: "25" }),
+      call("priced", message),
+      update({ id: "7" }),
+      call("named", message),
+    ]);
+    const trial = await tryAutomation(deps(), automation, {
+      depth: 0,
+      triggeredBy: source.actor,
+    });
+    const total = `{{${source.field("total")}}}`;
+    expect(trial.steps.flatMap(({ would }) => would?.text ?? [])).toEqual([
+      expect.stringMatching(
+        new RegExp(`^1 Open 25 ${total.replace(/[{}]/g, "\\$&")} 1 https:`),
+      ),
+      `7 Open 25 ${total} {{record_id}} {{record_url}}`,
+    ]);
+    expect(posted).toEqual([]);
   });
 });

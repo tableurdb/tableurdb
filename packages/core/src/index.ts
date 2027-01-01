@@ -910,8 +910,6 @@ export {
 
 export { type CheckedField, checkReads, rowChecks } from "./row-check";
 
-export { changedWith } from "./changed-with";
-
 export {
   BASE_TEMPLATES,
   findTemplate,

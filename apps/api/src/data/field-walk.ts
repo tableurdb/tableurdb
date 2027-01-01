@@ -5,6 +5,9 @@
 import {
   fieldStampOf,
   filterColumnNames,
+  followsFields,
+  formulaChildren,
+  type FormulaExpr,
   formulaReferences,
   isRelationType,
 } from "@tableurdb/core";
@@ -87,6 +90,110 @@ function choosingBy(rows: CatalogRows, field: ColumnRow): ColumnRow[] {
       )
     );
   });
+}
+
+/** What a write of a row may change besides what it writes. */
+export type FieldsChanged = {
+  /** Fields of that row, by name: those written, and those that follow them. */
+  own: ReadonlySet<string>;
+  /** Fields that read it through a link, by identifier: on any row, its own too. */
+  linked: ReadonlySet<string>;
+};
+
+/** What may no longer hold what it did once these fields of a row are written. */
+export function changedWith(
+  rows: CatalogRows,
+  tableId: string,
+  written: readonly string[],
+): FieldsChanged {
+  const table = rows.tables.find(({ id }) => id === tableId);
+  const fields = rows.columns.filter((field) => field.tableId === tableId);
+  const names = new Set(written);
+  const wrote = fields.filter(({ name }) => names.has(name));
+  const byClient = wrote.some(isClients);
+  const own = new Set([
+    ...wrote,
+    ...fields.filter(
+      (field) =>
+        saysLastChange(field) ||
+        (byClient &&
+          isFilledByClient(field) &&
+          table?.externalKey?.includes(field.physicalName) !== true),
+    ),
+  ]);
+  const through = wrote.flatMap((link) => otherSides(rows, link));
+  // A set gives what is added to it on the way too.
+  for (const from of own) {
+    for (const field of [
+      ...dependents(rows, tableId, from),
+      ...choosingBy(rows, from),
+    ]) {
+      if (onSameRow(field, from)) own.add(field);
+      else through.push(field);
+    }
+  }
+  const named = [...own].some(({ isPrimary }) => isPrimary)
+    ? linksTo(rows, tableId)
+    : [];
+  return {
+    own: new Set([...own].map(({ name }) => name)),
+    linked: idsOf(workedOutFrom(rows, through, { names: true, named })),
+  };
+}
+
+/** The fields that may no longer hold what they did once a row of a table is deleted, by identifier. */
+export function changedWithout(
+  rows: CatalogRows,
+  tableId: string,
+): FieldsChanged["linked"] {
+  return idsOf(workedOutFrom(rows, linksTo(rows, tableId), { names: true }));
+}
+
+const idsOf = (fields: readonly ColumnRow[]) =>
+  new Set(fields.map(({ id }) => id));
+
+/** Whether a field that reads another reads it on its own row, and not on those its link leads to. */
+function onSameRow(field: ColumnRow, read: ColumnRow): boolean {
+  if (field.tableId !== read.tableId) return false;
+  const { relation } = columnConfig(field);
+  return relation === undefined || relation === read.name;
+}
+
+/** The field that shows a link from the rows it leads to, if it has one. */
+function otherSides(rows: CatalogRows, link: ColumnRow): ColumnRow[] {
+  const { inverseOf } = columnConfig(link);
+  return rows.columns.filter(
+    (field) =>
+      field.id === inverseOf || columnConfig(field).inverseOf === link.id,
+  );
+}
+
+/** Whether a field says when, or by whom, its row last changed, whatever did. */
+function saysLastChange(field: ColumnRow): boolean {
+  const { expr, watch = [] } = columnConfig(field);
+  const says = (part: FormulaExpr): boolean =>
+    (part.op === "call" && part.fn === "last_modified_time") ||
+    formulaChildren(part).some(says);
+  return (
+    (followsFields(field.fieldType) && watch.length === 0) ||
+    (expr !== undefined && says(expr))
+  );
+}
+
+/** Whether a field is a column of a client's own table. */
+function isClients(field: ColumnRow): boolean {
+  return (
+    field.externalType !== null &&
+    !field.externalSide &&
+    !field.externalControlPlane
+  );
+}
+
+/** Whether a client's database fills a column by itself: one it computes takes no value of ours. */
+function isFilledByClient(field: ColumnRow): boolean {
+  return (
+    isClients(field) && !field.externalWritable && !field.externalInsertable
+  );
 }
 
 /** A field a value is drawn from, by the table that holds it. */
