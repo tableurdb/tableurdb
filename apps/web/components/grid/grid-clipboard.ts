@@ -21,7 +21,7 @@ import {
 } from "../fields/new-options";
 import type { HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
-import type { CopiedCell, CopyBuffer } from "./copy-buffer";
+import type { CopiedCell } from "./copy-buffer";
 import { linkedRows, pastedLinks, type LinkRefusal } from "./grid-links";
 import type { People } from "../../lib/people";
 
@@ -145,10 +145,15 @@ function asTable(lines: readonly (readonly string[])[], named: boolean) {
   return `<table>${rows.join("")}</table>`;
 }
 
+/** A table that holds nothing, as `asTable` writes it or a browser gives it. */
+const EMPTY_TABLE =
+  /^(?=.*<td\b)(?:\s|<!--[^<>]*-->|<\/?(?:html|head|meta|body|table|tbody|tr|td)\b[^<>]*>)+$/is;
+
 /**
  * What a copy of these cells writes: their text and, for two or more, the
  * table they make, under the names of their fields when they are asked for;
- * and the stored cells kept beside the text, line for line.
+ * and the stored cells kept beside the text, line for line. An empty cell alone
+ * is a table too: an empty text leaves nothing on the clipboard.
  */
 export function copiedCells(
   rows: readonly RowItem[],
@@ -169,12 +174,11 @@ export function copiedCells(
       ),
     ].map((line) => line.map(guarded));
   const lines = linesOf(cellText);
+  const text = tabbed(lines);
+  const asOne = lines.length * columns.length > 1 || text === "";
   return {
-    text: tabbed(lines),
-    html:
-      lines.length * columns.length > 1
-        ? asTable(linesOf(tableText), named)
-        : undefined,
+    text,
+    html: asOne ? asTable(linesOf(tableText), named) : undefined,
     cells: [
       ...names.map((line) =>
         line.map((value) => ({ fieldType: "text", value })),
@@ -237,18 +241,17 @@ function exactValue(
 /**
  * The text a paste gives the cells; null when what was copied has none, or is
  * files (`filesPasted`), which empties nothing. The empty text of an empty cell
- * is one, and empties those it is pasted on: a browser may say of it that
- * the clipboard holds nothing at all, which only the cells `copied` in this
- * tab tell from a clipboard the page cannot read.
+ * is one, and empties those it is pasted on: where a browser does not name it,
+ * the empty table copied beside it does (`copiedCells`).
  */
-export function textPasted(
-  held: PastedData,
-  copied: Pick<CopyBuffer, "recall">,
-): string | null {
+export function textPasted(held: PastedData): string | null {
   if (filesPasted(held).length > 0) return null;
   const text = held.getData("text/plain");
-  if (text !== "" || held.types.includes("text/plain")) return text;
-  return held.types.length === 0 && copied.recall("") !== null ? "" : null;
+  return text !== "" ||
+    held.types.includes("text/plain") ||
+    EMPTY_TABLE.test(held.getData("text/html"))
+    ? text
+    : null;
 }
 
 /**

@@ -9,7 +9,6 @@ import {
   textPasted,
 } from "./grid-clipboard";
 import { NO_PEOPLE } from "../../lib/people";
-import { CopyBuffer } from "./copy-buffer";
 
 const columns = [
   {
@@ -210,8 +209,17 @@ describe("grid clipboard", () => {
       expect(copy(rows, 1).html).toBeDefined();
     });
 
-    it("leaves a lone cell a text", () => {
+    it("leaves a lone cell a text, unless it is empty", () => {
       expect(copy(rows.slice(0, 1), 1).html).toBeUndefined();
+      // An empty text leaves nothing for another tab to read.
+      const empty = copiedCells(
+        rows.slice(1),
+        columns.slice(1, 2),
+        "en",
+        NO_PEOPLE,
+      );
+      expect(empty.text).toBe("");
+      expect(empty.html).toBe("<table><tr><td></td></tr></table>");
     });
 
     it("writes a date for a person to read, and no spreadsheet to misread", () => {
@@ -558,45 +566,57 @@ describe("grid clipboard", () => {
 });
 
 describe("the text a paste gives", () => {
-  const held = (types: string[], text = "", files: File[] = []) => ({
+  const held = (types: string[], text = "", files: File[] = [], html = "") => ({
     types,
     files,
-    getData: (type: string) => (type === "text/plain" ? text : ""),
+    getData: (type: string) =>
+      type === "text/plain" ? text : type === "text/html" ? html : "",
   });
   const shot = new File(["made up"], "image.png", { type: "image/png" });
-  const none = new CopyBuffer();
-  const emptyCell = new CopyBuffer();
-  emptyCell.keep("", [[{ fieldType: "text", value: null }]]);
 
   it("is none for a picture, a file, or a page's picture", () => {
-    for (const copied of [none, emptyCell]) {
-      expect(textPasted(held(["Files"], "", [shot]), copied)).toBeNull();
-      expect(
-        textPasted(held(["text/html", "Files"], "", [shot]), copied),
-      ).toBeNull();
-      expect(
-        textPasted(held(["text/plain", "Files"], "", [shot]), copied),
-      ).toBeNull();
-      expect(textPasted(held(["text/html"]), copied)).toBeNull();
-    }
+    expect(textPasted(held(["Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held(["text/html", "Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held(["text/plain", "Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held([]))).toBeNull();
   });
 
   it("is none for a file of a folder, whose name comes with it", () => {
     expect(
-      textPasted(held(["text/plain", "Files"], "image.png", [shot]), none),
+      textPasted(held(["text/plain", "Files"], "image.png", [shot])),
     ).toBeNull();
   });
 
-  it("is a spreadsheet's words, though it comes with their picture", () => {
-    expect(
-      textPasted(held(["text/plain", "Files"], "a\tb", [shot]), none),
-    ).toBe("a\tb");
+  it("is a spreadsheet's words, though their table and picture come too", () => {
+    const types = ["text/plain", "text/html", "Files"];
+    const table = "<table><tr><td>a</td><td>b</td></tr></table>";
+    expect(textPasted(held(types, "a\tb", [shot], table))).toBe("a\tb");
+    expect(textPasted(held(types.slice(0, 2), "a\tb", [], table))).toBe("a\tb");
   });
 
   it("is the empty text of an empty cell, which a browser may not name", () => {
-    expect(textPasted(held(["text/plain"]), none)).toBe("");
-    expect(textPasted(held([]), emptyCell)).toBe("");
-    expect(textPasted(held([]), none)).toBeNull();
+    expect(textPasted(held(["text/plain"]))).toBe("");
+    const empty = "<table><tr><td></td></tr></table>";
+    for (const html of [
+      empty,
+      `<meta charset='utf-8'>${empty}`,
+      `<html>\r\n<body>\r\n<!--StartFragment-->${empty.replace(
+        "<tr>",
+        '<tbody style="color: black"><tr>',
+      )}<!--EndFragment-->\r\n</body>\r\n</html>`,
+    ])
+      expect(textPasted(held(["text/html"], "", [], html)), html).toBe("");
+  });
+
+  it("is none for a page's table that holds more, or for no table", () => {
+    for (const html of [
+      "<hr>",
+      "<html><body><!--StartFragment--></body></html>",
+      "<table><tr><td><img src='a.png'></td></tr></table>",
+      "<table><tr><td>a</td></tr></table>",
+      `${"<!-- a -->".repeat(5_000)}a`,
+    ])
+      expect(textPasted(held(["text/html"], "", [], html)), html).toBeNull();
   });
 });
 

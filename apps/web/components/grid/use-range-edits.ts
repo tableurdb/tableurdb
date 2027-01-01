@@ -414,7 +414,7 @@ export function useRangeEdits(input: {
       await giveFiles(active, files);
       return;
     }
-    const pasted = textPasted(event.clipboardData, copyBuffer);
+    const pasted = textPasted(event.clipboardData);
     if (pasted === null) {
       toast.info(t`Nothing was pasted: what was copied holds no text`);
       return;

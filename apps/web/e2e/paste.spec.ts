@@ -183,6 +183,14 @@ test("a picture pasted over cells leaves them as they are", async ({
   await expect
     .poll(async () => (await held(page, "name")).slice(0, 2))
     .toEqual(["Alpha", null]);
+  // And in another tab, which knows of the copy by the clipboard alone.
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await cell(other, 0, "name").click();
+  await other.keyboard.press("ControlOrMeta+v");
+  await expect
+    .poll(async () => (await held(page, "name")).slice(0, 2))
+    .toEqual([null, null]);
 });
 
 test("files pasted or dropped on a cell join those it holds", async ({
