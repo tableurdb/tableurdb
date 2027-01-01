@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { claimValues, signOnClaimSchema } from "./sign-on-claims";
+import {
+  claimValues,
+  providedAddress,
+  signOnClaimSchema,
+} from "./sign-on-claims";
+
+describe("providedAddress", () => {
+  it("reads an address in lower case, the spaces around it left out", () => {
+    expect(providedAddress(" Kate@Example.org ")).toBe("kate@example.org");
+    const long = `${"k".repeat(64)}@${"a".repeat(176)}.example.org`;
+    expect(long).toHaveLength(253);
+    expect(providedAddress(long)).toBe(long);
+  });
+
+  it("is none for a text a sign-up would refuse, read as it came", () => {
+    for (const raw of [
+      "",
+      "kate",
+      "kate x@example.org",
+      "kate@example",
+      `${"k".repeat(64)}@${"a".repeat(178)}.example.org`,
+      // U+212A, whose lower case is a k.
+      "\u212aate@example.org",
+    ]) {
+      expect(providedAddress(raw), raw).toBeNull();
+    }
+  });
+});
 
 describe("signOnClaimSchema", () => {
   it("takes a short name and a provider's URI", () => {

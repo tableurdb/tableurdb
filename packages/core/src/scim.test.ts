@@ -178,6 +178,43 @@ describe("parseScimUser", () => {
     );
   });
 
+  it("refuses an address that is none as it came, whatever its lower case", () => {
+    // U+212A, whose lower case is a k.
+    const folded = "\u212aate@corp.example";
+    for (const value of [folded, "kate", "kate x@corp.example"]) {
+      const emails = [{ value, primary: true }];
+      expect(
+        scimType(() => parseScimUser({ userName: "kate", emails })),
+        value,
+      ).toBe("400 invalidValue");
+      expect(
+        scimType(() => parseScimUser({ userName: value })),
+        value,
+      ).toBe("400 invalidValue");
+      for (const path of ["emails", 'emails[type eq "work"].value']) {
+        expect(
+          scimType(() =>
+            patchScimUser(
+              ada,
+              patch({
+                op: "replace",
+                path,
+                value: path === "emails" ? emails : value,
+              }),
+            ),
+          ),
+          `${path} ${value}`,
+        ).toBe("400 invalidValue");
+      }
+    }
+    expect(
+      parseScimUser({
+        userName: "kate",
+        emails: [{ value: " Kate@Corp.Example " }],
+      }).email,
+    ).toBe("kate@corp.example");
+  });
+
   it("makes a display name TableurDB accepts", () => {
     // A name keeps its own signs, the apostrophe people type among them.
     expect(scimDisplayName("José O’Neil", "j@x.y")).toBe("José O’Neil");

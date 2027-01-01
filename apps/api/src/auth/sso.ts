@@ -5,6 +5,7 @@ import {
   assertPersonAddress,
   labelSchema,
   madeNames,
+  providedAddress,
 } from "@tableurdb/core";
 import type { Database, Tx } from "@tableurdb/db";
 import { signupDecision } from "../admin.js";
@@ -105,8 +106,8 @@ export type SignOnAccount = {
 /**
  * The account for a sign-on identity. The subject comes first: it finds the
  * account bound to it, whatever its address is now, or whether the provider
- * sends one. Only a first binding reads the address, which has to be
- * proved, and it never reaches an account that another subject holds. An
+ * sends one. Only a first binding reads the address, which has to be one,
+ * and proved, and it never reaches an account that another subject holds. An
  * account with a factor of its own is bound only once that factor is
  * proved (`bindAfterProof`): until then nothing is written. A new account
  * is made when the instance's sign-up policy allows it.
@@ -139,10 +140,10 @@ export async function userForIdentity(
         };
       }
     }
-    if (email === null || !options.proved) {
+    const normalized = email === null ? null : providedAddress(email);
+    if (normalized === null || !options.proved) {
       throw new AppError("sso_address_unproved");
     }
-    const normalized = email.toLowerCase();
     // No provider's word makes a person of a program (ADR 0269).
     assertPersonAddress(normalized);
     // Locked: two subjects bringing one address bind it one at a time.

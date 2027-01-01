@@ -5,10 +5,9 @@
  */
 import { ceilingOf } from "./limits";
 import { z } from "zod";
-import { isEmail } from "./cell-values";
 import { madeNames } from "./made-names";
 import { labelSchema, onOneLine, tidyLabel } from "./names";
-import { attributeValueSchema } from "./sign-on-claims";
+import { attributeValueSchema, providedAddress } from "./sign-on-claims";
 
 const SCIM_USER = "urn:ietf:params:scim:schemas:core:2.0:User";
 const SCIM_GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group";
@@ -323,8 +322,8 @@ function emailOf(body: z.infer<typeof userBodySchema>): string {
   const emails = body.emails ?? [];
   const chosen = mainEmail(emails) ?? emails[0];
   for (const candidate of [chosen?.value, body.userName]) {
-    const email = candidate?.trim().toLowerCase();
-    if (email && isEmail(email)) return email;
+    const email = providedAddress(candidate ?? "");
+    if (email) return email;
   }
   throw invalid(
     "The user needs an email address: a primary email or an email as userName",
@@ -480,8 +479,8 @@ export function patchScimUser(
       if (op === "add" && !chosen && !main && emails[0]?.type !== undefined) {
         return;
       }
-      const email = (main ?? emails[0])?.value.trim().toLowerCase();
-      if (!email || !isEmail(email)) throw invalid("Invalid email");
+      const email = providedAddress((main ?? emails[0])?.value ?? "");
+      if (!email) throw invalid("Invalid email");
       next.email = email;
       return;
     }

@@ -293,6 +293,65 @@ describe("OIDC sign-in through openid-client", () => {
     expect(session(response)).toBe("");
   });
 
+  describe("with an address that is none", () => {
+    const signOn = async (claims: Claims) => {
+      const { state, nonce, browser } = await start();
+      provider.state.nonce = nonce;
+      provider.state.claims = { email_verified: true, name: "Kate", ...claims };
+      return callback({ state, browser });
+    };
+    const people = async () =>
+      (
+        await database
+          .selectFrom("users")
+          .leftJoin("ssoIdentities as s", "s.userId", "users.id")
+          .select(["users.email", "s.subject"])
+          .where("users.email", "like", `%-${suffix}%`)
+          .orderBy("users.email")
+          .execute()
+      ).map(({ email, subject }) => `${email} ${subject ?? "unbound"}`);
+
+    it("makes no account and reaches none, though the provider verified it", async () => {
+      await database
+        .insertInto("users")
+        .values({ email: `kate-${suffix}@example.com`, displayName: "Kate" })
+        .execute();
+      const before = await people();
+      for (const email of [
+        `kate-${suffix}`,
+        `kate x-${suffix}@example.com`,
+        // U+212A, whose lower case is a k.
+        `\u212aate-${suffix}@example.com`,
+      ]) {
+        const response = await signOn({ email, sub: `none-${suffix}` });
+        expect(response.headers.location, email).toBe(
+          "/login?refused=sso_address_unproved",
+        );
+        expect(session(response), email).toBe("");
+      }
+      expect(await people()).toEqual(before);
+    });
+
+    it("reaches the account of an address sent with a space at its end", async () => {
+      const sub = `kate-${suffix}`;
+      const response = await signOn({
+        email: `Kate-${suffix}@example.com `,
+        sub,
+      });
+      expect(response.headers.location).toBe("/");
+      const email = `kate-${suffix}@example.com`;
+      expect(
+        (await people()).filter((person) => person.startsWith("kate")),
+      ).toEqual([`${email} ${sub}`]);
+    });
+
+    it("signs in an account bound to its subject, whatever it sends", async () => {
+      const response = await signOn({ email: "kate", sub: `kate-${suffix}` });
+      expect(response.headers.location).toBe("/");
+      expect(session(response)).toMatch(/=/);
+    });
+  });
+
   it("says on the sign-in page why it refused", async () => {
     const email = `told-${suffix}@example.com`;
     const first = await start();

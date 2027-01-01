@@ -5,6 +5,7 @@
  * catalogue is bound to. No database here.
  */
 import { z } from "zod";
+import { isEmail } from "./cell-values";
 import { ceilingOf } from "./limits";
 
 /**
@@ -12,6 +13,17 @@ import { ceilingOf } from "./limits";
  * URI as some providers write theirs. Printable ASCII, no space.
  */
 export const signOnClaimSchema = z.string().regex(/^[\x21-\x7e]{1,200}$/);
+
+/**
+ * The address a provider, a directory or a file gives a person, as an
+ * account holds it: in lower case, the spaces around it left out. Null for
+ * a text a sign-up would refuse, which is asked of the text as it came:
+ * lower case makes an address of some that are none.
+ */
+export function providedAddress(raw: string): string | null {
+  const address = raw.trim();
+  return isEmail(address) ? address.toLowerCase() : null;
+}
 
 /** The most values an account holds of one attribute. */
 const MAX_VALUES = ceilingOf("account.attribute_values");

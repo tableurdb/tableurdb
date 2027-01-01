@@ -156,6 +156,21 @@ describe("a SAML provider's addresses", () => {
     expect((await second).userId).toBe(first);
   });
 
+  it("finds an account by its address, and by no text that is none", async () => {
+    const person = await account("kim");
+    const signOn = (email: string) =>
+      userForIdentity(db, identity(null), email, "Kim", undefined, {
+        proved: true,
+      });
+    expect((await signOn(` K${person.email.slice(1)} `)).userId).toBe(
+      person.id,
+    );
+    // U+212A, whose lower case is a k.
+    await expect(
+      signOn(`\u212a${person.email.slice(1)}`),
+    ).rejects.toMatchObject({ code: "sso_address_unproved" });
+  });
+
   it("makes no account for a new address it does not verify, and one once trusted", async () => {
     const email = `new-${suffix}@example.org`;
     const signOn = (proved: boolean) =>
