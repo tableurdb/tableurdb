@@ -186,9 +186,8 @@ export async function runDelivery(
     .selectAll()
     .where("id", "=", deliveryId)
     .where("status", "=", "pending")
-    .where("inLine", "=", false)
     .executeTakeFirst();
-  if (!delivery) return;
+  if (!delivery || delivery.inLine) return;
   if (attempts !== undefined && attempts !== delivery.attempts) return;
   const destination = destinations[delivery.origin];
   if (!destination) return;
@@ -243,7 +242,11 @@ async function recordOutcome(
   ): Promise<unknown> =>
     executor
       .updateTable("deliveries")
-      .set({ inLine: false, nextAttemptAt: null, ...patch })
+      .set({
+        ...(delivery.inLine ? { inLine: false } : {}),
+        nextAttemptAt: null,
+        ...patch,
+      })
       .where("id", "=", delivery.id)
       .where("status", "=", "pending")
       .execute();

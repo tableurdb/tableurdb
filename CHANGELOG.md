@@ -169,6 +169,9 @@ first.
   lines of a list no longer lie over one another once a row is folded. A field chosen for
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
   written on each card as well. On a phone, a card's name takes two lines.
+- **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
+  database, the instance's channels could hear that a migration failed only once a later
+  start had gone well.
 
 ## 0.43.0 - 2026-12-31
 

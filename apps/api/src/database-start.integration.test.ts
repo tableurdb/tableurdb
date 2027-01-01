@@ -4,12 +4,19 @@ import {
   DatabaseNewer,
   DatabaseUnreachable,
   grantRuntimeRole,
+  MigrationFailed,
   migrateDb,
+  migrationNames,
 } from "@tableurdb/db";
 import { sql } from "kysely";
 import pg from "pg";
 import { randomBytes } from "node:crypto";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { encryptSecret } from "./auth/crypto.js";
 import { keyRing } from "./auth/key-ring.js";
 import {
   assertPrepared,
@@ -20,6 +27,7 @@ import {
 } from "./database-start.js";
 import type { Env } from "./env.js";
 import { notifyMigrationFailure } from "./notify/migrate.js";
+import { migrateQueue } from "./queue/worker.js";
 import { createTestDatabase } from "./test-database.js";
 
 describe("what a process checks of its database at the start", () => {
@@ -147,6 +155,90 @@ describe("what a process checks of its database at the start", () => {
       said.mockRestore();
       await pool.end();
       await leave();
+    }
+  });
+
+  // What tells the failure reads the tables as the migrations before left
+  // them: one that failed may come before the column a later one adds.
+  it("tells the channels at once, whichever migration failed", async () => {
+    const name = `told_${randomBytes(6).toString("hex")}`;
+    await owner.query(`create database "${name}"`);
+    const own = new URL(ownerUrl);
+    own.pathname = `/${name}`;
+    const { db, pool, close: leave } = createDb(own.toString());
+    const applied = await mkdtemp(join(tmpdir(), "tableurdb-migrations-"));
+    const shipped = fileURLToPath(
+      new URL("../../../packages/db/migrations", import.meta.url),
+    );
+    const key = keyRing(randomBytes(32));
+    const said = vi.spyOn(console, "error").mockReturnValue();
+    const logged: unknown[] = [];
+    const told: string[] = [];
+    try {
+      const names = await migrationNames();
+      for (const [at, migration] of names.entries()) {
+        if (at === 1) {
+          const quiet = () => undefined;
+          await migrateQueue(own.toString(), {
+            error: quiet,
+            warn: quiet,
+            info: quiet,
+            debug: quiet,
+          });
+          const secrets = encryptSecret(
+            JSON.stringify({ secret: "a-long-enough-secret" }),
+            key,
+            "notify",
+          );
+          await db
+            .insertInto("instanceIntegrations")
+            .values({
+              provider: "webhook",
+              name: "Starts",
+              config: JSON.stringify({
+                url: "https://hooks.example.org/start",
+              }),
+              events: JSON.stringify(["migration.failed"]),
+              secretsCiphertext: secrets.ciphertext,
+              secretsNonce: secrets.nonce,
+            })
+            .execute();
+        }
+        if (at > 0) {
+          // A channel is told so much in a while: each failure is its first.
+          await db.deleteFrom("deliveries").execute();
+          await db
+            .updateTable("instanceIntegrations")
+            .set({ rateSent: 0 })
+            .execute();
+          await notifyMigrationFailure(
+            db,
+            new MigrationFailed(migration, [], new Error("refused")),
+            {
+              key,
+              env: { PUBLIC_URL: "https://grid.example.org" } as Env,
+              log: (error) => logged.push([migration, error]),
+              send: ({ body }) => {
+                const event = JSON.parse(body ?? "{}") as {
+                  fields: { migration: string };
+                };
+                told.push(event.fields.migration);
+                return Promise.resolve({ status: 204, body: "" });
+              },
+            },
+          );
+        }
+        const file = `${migration}.sql`;
+        await copyFile(join(shipped, file), join(applied, file));
+        await migrateDb(pool, applied);
+      }
+      expect(logged).toEqual([]);
+      expect(told).toEqual(names.slice(1));
+    } finally {
+      said.mockRestore();
+      await leave();
+      await owner.query(`drop database "${name}"`);
+      await rm(applied, { recursive: true });
     }
   });
 
