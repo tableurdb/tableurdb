@@ -4,7 +4,6 @@ import { useLingui } from "@lingui/react/macro";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -22,6 +21,7 @@ import type { RowItem } from "../../lib/types";
 import { cardColumns } from "./card-fields";
 import { groupLevels } from "../grid/group-layout";
 import { valuesForGroup } from "../grid/group-values";
+import { rowKeys } from "../grid/row-keys";
 import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import { useKeyboardLeft } from "./keyboard-left";
@@ -148,15 +148,19 @@ export function ListView(props: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // A line keeps its height with its row: by its place, the lines under one
   // folded took the heights of those gone, and lay over one another.
-  const lineKey = useCallback(
-    (at: number) => {
+  const lineKey = useMemo(() => {
+    const rowKey = rowKeys(
+      lines.map(({ row }) => row),
+      (rowId) => lines.findIndex(({ row }) => row.id === rowId),
+    );
+    return (at: number) => {
       const item = drawn[at];
       if (!item) return at;
       if ("added" in item) return `added ${String(item.added.key)}`;
-      return lines[item.line]?.row.id ?? at;
-    },
-    [lines, drawn],
-  );
+      const row = lines[item.line]?.row;
+      return row ? rowKey(row, item.line) : at;
+    };
+  }, [lines, drawn]);
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library

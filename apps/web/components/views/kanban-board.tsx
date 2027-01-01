@@ -2,7 +2,6 @@ import { type FilterGroup, filterKeepsOut, MAX_GROUPS } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -12,6 +11,7 @@ import { useSteadyScroll } from "../../lib/steady-scroll";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { useGroupWords } from "../grid/group-words";
+import { rowKeys } from "../grid/row-keys";
 import { TellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import {
@@ -21,7 +21,7 @@ import {
   useStackLeft,
 } from "./awaited-stack";
 import { cardColumns } from "./card-fields";
-import { CardHeights } from "./card-heights";
+import { useCardHeight } from "./card-heights";
 import { KanbanBar } from "./kanban-bar";
 import { KanbanLane } from "./kanban-lane";
 import {
@@ -44,7 +44,7 @@ import {
   stateStacks,
 } from "./kanban-stacks";
 import { namedRow } from "./named-row";
-import { atGesture, atOthersScroll, useOpenRowInView } from "./open-row";
+import { atGesture, useOpenRowInView } from "./open-row";
 import { StackFigures } from "./stack-figures";
 import {
   filterToOnly,
@@ -113,11 +113,19 @@ export function KanbanBoard({
     element?.getBoundingClientRect().top ?? 0;
   const laneAround = (element: Element | null | undefined) =>
     element?.closest("[data-lane]");
-  const [scrolls] = useState(() => new OwnScrolls());
-  const holdLane = useSteadyScroll(scroller, "[data-lane]", () =>
-    scrolls.note(scroller.current),
-  );
-  const [heights] = useState(() => new CardHeights());
+  // The card of the row open in the panel, kept in sight by the board, and not
+  // by its stacks: one drawn later, or that takes a card sent there, would take
+  // the board away from what one is looking at.
+  const [sought, setSought] = useState<{
+    rowId: string;
+    place: number;
+    stack: string;
+    scrolls: OwnScrolls;
+  }>();
+  const holdLane = useSteadyScroll(scroller, "[data-lane]", (move) => {
+    if (sought && scroller.current) sought.scrolls.move(scroller.current, move);
+    else move();
+  });
   useKeptPlace({
     at: props.placeOf,
     scroller,
@@ -157,18 +165,11 @@ export function KanbanBoard({
     : [];
   const moves = useCardMoves(props, { ...board, stacks, lanes, places: read });
   const { placed, rowAt, indexOfRow } = moves;
-  // The board brings it, and not its stacks: one drawn later, or that takes a
-  // card sent there, would take the board away from what one is looking at.
-  const [sought, setSought] = useState<{
-    rowId: string;
-    place: number;
-    stack: string;
-  }>();
   useOpenRowInView(props.indexOfRow && indexOfRow, (place, rowId) => {
     const at = [...placed].find(
       ([, { start, count }]) => place >= start && place < start + count,
     );
-    setSought(at && { rowId, place, stack: at[0] });
+    setSought(at && { rowId, place, stack: at[0], scrolls: new OwnScrolls() });
   });
   // Put elsewhere since, it is not followed there.
   if (
@@ -177,51 +178,29 @@ export function KanbanBoard({
       (indexOfRow(sought.rowId) ?? sought.place) !== sought.place)
   )
     setSought(undefined);
-  const bringing = useRef(0);
-  // Nor is it gone to once the person has gone on in the view.
+  // Nor is it kept in sight once the person has gone on in the view.
+  const letGo = () => setSought(undefined);
   useEffect(() => {
-    if (!sought) return;
-    const letGo = () => {
-      cancelAnimationFrame(bringing.current);
-      setSought(undefined);
-    };
-    const stops = [
-      atGesture(letGo),
-      atOthersScroll(scroller.current, scrolls, () => flushSync(letGo)),
-    ];
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [sought, scrolls]);
+    if (sought) return atGesture(() => setSought(undefined));
+  }, [sought]);
   const bringStack = (section: HTMLElement) => {
     // A board is wider than its screen: its column too comes into view.
     section.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const note = () => {
-      scrolls.note(scroller.current);
-      scrolls.note(section.querySelector("[data-list]"));
-    };
-    note();
     if (!laned) return;
-    // A stack may be taller than the board: the card too comes into view, once
-    // its stack has gone to it.
-    const bring = () => {
-      const card = section
-        .querySelector("[data-opens-card][aria-current]")
-        ?.closest("[data-card]");
-      card?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      holdLane(laneAround(section));
-      note();
-    };
-    bring();
-    cancelAnimationFrame(bringing.current);
-    bringing.current = requestAnimationFrame(bring);
+    // A stack may be taller than the board: the card too comes into view.
+    const card = section
+      .querySelector("[data-opens-card][aria-current]")
+      ?.closest("[data-card]");
+    card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    holdLane(laneAround(section));
   };
   const soughtIn = (id: string): SoughtCard | undefined =>
     sought?.stack === id
       ? {
           place: sought.place,
+          scrolls: sought.scrolls,
           bring: bringStack,
-          settled: () => setSought(undefined),
+          letGo,
         }
       : undefined;
 
@@ -234,6 +213,14 @@ export function KanbanBoard({
     } satisfies Cover,
   };
   const title = titleField(table.table.columns, props.config.titleColumn);
+  const cardHeight = useCardHeight(
+    JSON.stringify([
+      title?.name,
+      cards.cover.column,
+      ...cards.fields.map(({ name }) => name),
+    ]),
+  );
+  const keyOf = rowKeys(props.rows, indexOfRow);
   // A field the view hides tells no figure either, as in a grid.
   const measured = props.columns.filter(({ name }) => !exclude.includes(name));
   const asked = new Map(
@@ -369,6 +356,7 @@ export function KanbanBoard({
           start={run?.start ?? 0}
           count={run?.count ?? 0}
           rowAt={rowAt}
+          keyOf={keyOf}
           indexOfRow={props.indexOfRow && indexOfRow}
           ensure={props.ensure}
           fields={cards.fields}
@@ -428,8 +416,7 @@ export function KanbanBoard({
           board={scroller}
           wanted={wanted.has(id)}
           sought={soughtIn(id)}
-          scrolls={scrolls}
-          heights={heights}
+          cardHeight={cardHeight}
           onLeaving={() => leaves(id, near(id))}
           onPlace={
             moves.placesIn(id)

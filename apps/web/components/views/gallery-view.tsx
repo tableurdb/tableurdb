@@ -8,6 +8,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
+import { rowKeys } from "../grid/row-keys";
 import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
@@ -263,6 +264,8 @@ export function GalleryView(props: ViewProps) {
     gap: CARD_GAP,
   });
   const lines = virtualizer.getVirtualItems();
+  const { rows, indexOfRow } = props;
+  const rowKey = useMemo(() => rowKeys(rows, indexOfRow), [rows, indexOfRow]);
   // The rows of the cards drawn are read as they come into view.
   const drawn = lines.flatMap((virtual) => {
     const line = layout.at(virtual.index);
@@ -410,7 +413,7 @@ export function GalleryView(props: ViewProps) {
                 }
                 const locked = !rowLets(row, table.states, { fields: [] });
                 return (
-                  <div key={row.id} {...cell}>
+                  <div key={rowKey(row, index)} {...cell}>
                     <MovableCard
                       rowId={row.id}
                       index={index}

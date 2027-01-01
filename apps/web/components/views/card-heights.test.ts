@@ -1,31 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
-import { CardHeights } from "./card-heights";
+import { meanOfAll } from "./card-heights";
 
-describe("CardHeights", () => {
-  it("is the mean of the cards measured, each by its last height", () => {
-    const heights = new CardHeights();
-    expect(heights.mean()).toBeUndefined();
-    heights.note("a", 100);
-    heights.note("b", 201);
-    expect(heights.mean()).toBe(151);
-    heights.note("a", 139);
-    expect(heights.mean()).toBe(170);
+describe("meanOfAll", () => {
+  it("tells once, when those drawn together are all measured", async () => {
+    const together = meanOfAll();
+    const tell = vi.fn();
+    together([100, 200], tell);
+    together([301], tell);
+    expect(tell).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(tell.mock.calls).toEqual([[200]]);
   });
 
-  it("tells once, when those drawn together are all measured", async () => {
-    const heights = new CardHeights();
-    const told = vi.fn(() => heights.mean());
-    const left = vi.fn();
-    heights.onceKnown(told);
-    heights.onceKnown(left)();
-    heights.note("a", 100);
-    heights.note("b", 200);
-    expect(told).not.toHaveBeenCalled();
+  it("forgets them for the next ones", async () => {
+    const together = meanOfAll();
+    const tell = vi.fn();
+    together([100], tell);
     await Promise.resolve();
-    expect(told).toHaveReturnedWith(150);
-    heights.note("c", 900);
+    together([40, 60], tell);
     await Promise.resolve();
-    expect(told).toHaveBeenCalledTimes(1);
-    expect(left).not.toHaveBeenCalled();
+    expect(tell.mock.calls).toEqual([[100], [50]]);
+  });
+
+  it("waits for a card, when none is drawn", async () => {
+    const tell = vi.fn();
+    meanOfAll()([], tell);
+    await Promise.resolve();
+    expect(tell).not.toHaveBeenCalled();
   });
 });

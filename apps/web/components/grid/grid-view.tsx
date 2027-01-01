@@ -76,6 +76,7 @@ import {
 } from "./group-layout";
 import { useRegroup } from "./use-regroup";
 import { useGroupWords } from "./group-words";
+import { rowKeys } from "./row-keys";
 import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
@@ -723,6 +724,10 @@ export function GridView(props: GridProps) {
     },
   };
 
+  const rowKey = useMemo(
+    () => rowKeys(rows.loadedRows(), rows.indexOfRow),
+    [rows],
+  );
   /** One row of the table, at its place in the view. */
   function drawRow(
     index: number,
@@ -738,7 +743,7 @@ export function GridView(props: GridProps) {
         : -1;
     return (
       <GridDataRow
-        key={row?.id ?? `r-${index}`}
+        key={row ? rowKey(row, index) : `r-${index}`}
         selection={selection}
         row={row}
         index={index}

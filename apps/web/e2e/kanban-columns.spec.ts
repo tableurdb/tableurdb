@@ -866,32 +866,53 @@ test("the card opened by its address stays in sight while those over it are read
     stages: 3,
     each: 300,
   });
-  // The cards are read a hundred at a time: this one is among the first of a
-  // hundred, and those over it are of the one before.
-  const held = (asked: string) =>
-    [...asked.matchAll(/"offset":(\d+)/g)].some(([, from]) => from === "400");
-  let letGo = () => {};
-  let waited = new Promise<void>((go) => {
-    letGo = go;
-  });
-  let asked = false;
+  let late = { from: "", asked: new Set(), waited: Promise.resolve() };
+  /** Keeps the hundred cards read from one on waiting, until they are let go. */
+  const hold = (from: number) => {
+    let letGo = () => {};
+    const waited = new Promise<void>((go) => {
+      letGo = go;
+    });
+    late = { from: String(from), asked: new Set(), waited };
+    return letGo;
+  };
   await page.route("**/trpc/*rows.read*", async (route) => {
     const request = route.request();
-    if (held(decodeURIComponent(request.url()) + (request.postData() ?? ""))) {
-      asked = true;
-      await waited;
-    }
+    const said = decodeURIComponent(request.url()) + (request.postData() ?? "");
+    const offsets = [...said.matchAll(/"offset":(\d+)/g)].map(([, at]) => at);
+    const { asked, from, waited } = late;
+    for (const at of offsets) asked.add(at);
+    if (offsets.includes(from)) await waited;
+    await route.continue();
+  });
+  // Found once the first cards are asked for, its own are not asked for with them.
+  await page.route("**/trpc/*rows.place*", async (route) => {
+    await expect.poll(() => late.asked.has("300")).toBe(true);
     await route.continue();
   });
   const main = page.getByRole("main");
-  await open("Stage 2, 202");
   const marked = main.locator("[aria-current=true]");
-  await expect(marked).toHaveText("Stage 2, 202");
-  await expect(marked).toBeInViewport({ ratio: 1 });
-  expect(asked).toBe(true);
-  letGo();
-  await expect(card(main, "Stage 2, 199")).toBeVisible();
-  await expect(marked).toBeInViewport({ ratio: 1 });
+  const frames = () =>
+    page.evaluate(async () => {
+      for (let frame = 0; frame < 20; frame += 1)
+        await new Promise((next) => requestAnimationFrame(next));
+    });
+  // The card is the two hundredth of its column. The first ones are drawn before
+  // it is gone to, and those of the hundred before its own are just over it.
+  for (const from of [300, 400]) {
+    const letGo = hold(from);
+    await open("Stage 2, 202");
+    await expect(marked).toHaveText("Stage 2, 202");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    expect(late.asked).toContain(String(from));
+    await frames();
+    const read = page.waitForResponse("**/trpc/*rows.read*");
+    letGo();
+    await read;
+    await frames();
+    await expect(card(main, "Stage 2, 199")).toBeVisible();
+    await expect(marked).toBeInViewport({ ratio: 1 });
+  }
 
   // Nor is one brought back to it: what scrolls a list may press nothing in the
   // page, as the browser's own search.
@@ -907,13 +928,10 @@ test("the card opened by its address stays in sight while those over it are read
   await expect(marked).toHaveCount(0);
 
   // While those over it are being read too.
-  waited = new Promise<void>((go) => {
-    letGo = go;
-  });
-  asked = false;
+  const letGo = hold(400);
   await open("Stage 2, 202");
   await expect(marked).toBeInViewport({ ratio: 1 });
-  expect(asked).toBe(true);
+  expect(late.asked).toContain("400");
   const elsewhere = (await list.evaluate((it) => it.scrollTop)) + 2000;
   expect(await scroll(elsewhere)).toBe(elsewhere);
   letGo();

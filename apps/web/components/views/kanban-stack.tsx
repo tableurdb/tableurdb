@@ -3,10 +3,16 @@ import { useLingui } from "@lingui/react/macro";
 import {
   defaultRangeExtractor,
   elementScroll,
-  measureElement,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type ListSlot,
   type OnPlace,
@@ -16,13 +22,13 @@ import {
 } from "../../lib/drag";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useNear } from "../../lib/near";
-import type { OwnScrolls } from "../../lib/own-scrolls";
+import { type OwnScrolls, topToShow } from "../../lib/own-scrolls";
 import { placeAmong, type RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
 import { useCardChanges } from "./card-changes";
 import { coverFiles, CoverImage, coverOf } from "./card-cover";
-import { type CardHeights, useCardEstimate } from "./card-heights";
+import type { CardHeight } from "./card-heights";
 import {
   CardMenu,
   type CardMoves,
@@ -55,13 +61,15 @@ export type Sending = {
   ) => Promise<boolean>;
 };
 
-/** A card to keep in view in its stack, by its place in the view's order. */
+/** A card kept in sight, by its place in the view's order. */
 export type SoughtCard = {
   place: number;
+  /** Where it has put what shows the card. */
+  scrolls: OwnScrolls;
   /** Brings its stack into view on the board. */
   bring: (stack: HTMLElement) => void;
-  /** Nothing is left to read or to measure that would move it. */
-  settled: () => void;
+  /** Someone has scrolled what shows it: it is kept there no more. */
+  letGo: () => void;
 };
 
 /** What a stack far from the screen draws of its cards. */
@@ -224,6 +232,7 @@ export function Stack({
   start,
   count,
   rowAt,
+  keyOf,
   indexOfRow,
   ensure,
   fields,
@@ -249,8 +258,7 @@ export function Stack({
   board,
   wanted,
   sought,
-  scrolls,
-  heights,
+  cardHeight,
   onLeaving,
 }: {
   id: string;
@@ -263,6 +271,8 @@ export function Stack({
   /** The stack's rows, as the database counts them. */
   count: number;
   rowAt: (index: number) => RowItem | undefined;
+  /** What tells a row's card from the others (`rowKeys`). */
+  keyOf: (row: RowItem, index: number) => string;
   indexOfRow: ((rowId: string) => number | undefined) | undefined;
   ensure: (start: number, end: number) => void;
   fields: readonly CatalogColumn[];
@@ -305,10 +315,7 @@ export function Stack({
   /** Draws them wherever it is, for the one to be found there. */
   wanted: boolean;
   sought: SoughtCard | undefined;
-  /** Where the board has put its scrollers, this one's included. */
-  scrolls: OwnScrolls;
-  /** How tall the board's cards are. */
-  heights: CardHeights;
+  cardHeight: CardHeight;
   /** A card is about to be sent away from it, or changed. */
   onLeaving: () => void;
 }) {
@@ -335,7 +342,7 @@ export function Stack({
   // Its lane, where it is in one, is near or not by its height. Folded, it is
   // drawn by another element.
   const { near } = useNear(ref, board, { across: true, drawnAs: collapsed });
-  const estimate = useCardEstimate(heights);
+  const [estimate, setEstimate] = useState(cardHeight.height);
   // Every card of the stack has its place, read as it comes into view, and
   // is measured once drawn: its height follows its fields. Far from the
   // screen it draws none, and keeps the height and the place it was left at.
@@ -346,43 +353,50 @@ export function Stack({
     count: collapsed ? 0 : count,
     getScrollElement: () => listRef.current,
     estimateSize: () => estimate,
-    measureElement: (card, entry, instance) => {
-      const height = measureElement(card, entry, instance);
-      const row = rowAt(start + instance.indexFromElement(card));
-      if (row) heights.note(row.id, height);
-      return height;
-    },
     scrollToFn: (...to) => {
-      elementScroll(...to);
-      if (sought) scrolls.note(listRef.current);
+      const list = listRef.current;
+      const scroll = () => elementScroll(...to);
+      if (!sought || !list) scroll();
+      // It makes up for a height from where it last knew the list to be: it is
+      // not told yet of someone who has just scrolled it.
+      else if (!sought.scrolls.left(list)) sought.scrolls.move(list, scroll);
     },
     overscan: 8,
     gap: 8,
-    getItemKey: (index) => rowAt(start + index)?.id ?? `waiting-${index}`,
+    getItemKey: (index) => {
+      const row = rowAt(start + index);
+      return row ? keyOf(row, start + index) : `waiting-${String(index)}`;
+    },
     rangeExtractor: near || wanted ? defaultRangeExtractor : NO_CARDS,
   });
   const cards = virtualizer.getVirtualItems();
-  // Brought by the place its stack keeps for it, a card is pushed out of view
-  // by those above, which take their own height as they are read and drawn, or
-  // as the stack takes its own: it is brought again each time, until those
-  // drawn around it are all read and measured, and two frames draw nothing.
-  useEffect(() => {
-    if (!sought || !ref.current) return;
-    const at = sought.place - start;
-    const to = virtualizer.getOffsetForIndex(at, "auto")?.[0];
-    const there =
-      to === undefined || Math.abs(to - (virtualizer.scrollOffset ?? 0)) < 1;
-    if (!there) virtualizer.scrollToIndex(at, { align: "auto" });
-    sought.bring(ref.current);
-    const known = cards.every(
-      ({ index, key }) =>
-        rowAt(start + index) && virtualizer.itemSizeCache.has(key),
-    );
-    if (!there || !known || cards.length === 0) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(sought.settled);
+  const { height, learn } = cardHeight;
+  useLayoutEffect(() => {
+    const drawn = listRef.current?.querySelectorAll<HTMLElement>("[data-card]");
+    learn?.([...(drawn ?? [])].map((card) => card.offsetHeight));
+  });
+  // A stack that draws no card takes them all to be that tall again. One that
+  // is scrolled keeps to what it was drawn with: what is in sight would move.
+  const empty = cards.length === 0;
+  useLayoutEffect(() => {
+    if (estimate === height || listRef.current?.scrollTop) return;
+    if (empty) virtualizer.measure();
+    setEstimate(height);
+  }, [height, estimate, empty, virtualizer]);
+  // The card sought is pushed away by those above it, which take their own
+  // height as they are read and drawn: it is brought back at each drawing.
+  useLayoutEffect(() => {
+    const [section, list] = [ref.current, listRef.current];
+    if (!sought || !section) return;
+    if (sought.scrolls.left(list ?? section)) {
+      sought.letGo();
+      return;
+    }
+    sought.scrolls.move(list ?? section, () => {
+      const card = virtualizer.measurementsCache[sought.place - start];
+      if (list && card) list.scrollTop = topToShow(list, card);
+      sought.bring(section);
     });
-    return () => cancelAnimationFrame(frame);
   });
   // A card sent away, or changed so that the view has it no more, takes the
   // keyboard with it: the one that comes in its place has it next, so that a

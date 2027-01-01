@@ -2,9 +2,10 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
+import { rowKeys } from "../grid/row-keys";
 import { useTable } from "../table/table-context";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useCardChanges } from "./card-changes";
@@ -60,16 +61,17 @@ export function RowCards(
   // A line is its row's, and its height with it, wherever the row goes: what is
   // being changed on a card stays when another leaves. `rowAt` reads what
   // `rows` tells of.
-  const { rows } = props;
+  const { rows, indexOfRow } = props;
+  const rowKey = useMemo(() => rowKeys(rows, indexOfRow), [rows, indexOfRow]);
   const keyOf = useCallback(
     (index: number) => {
       const item = items[index];
       if (item?.type === "group") return `group-${item.key}`;
       if (item?.type !== "row") return item?.type ?? index;
       const row = rows.length > 0 ? rowAt(item.index) : undefined;
-      return row?.id ?? `waiting-${String(item.index)}`;
+      return row ? rowKey(row, item.index) : `waiting-${String(item.index)}`;
     },
-    [items, rows, rowAt],
+    [items, rows, rowAt, rowKey],
   );
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.

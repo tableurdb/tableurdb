@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { GESTURES } from "../../lib/gestures";
-import type { OwnScrolls } from "../../lib/own-scrolls";
 import type { RowsState } from "../grid/use-rows";
 import type { RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -62,30 +61,6 @@ export function atGesture(act: () => void): () => void {
       { capture: true, passive: true, signal: waiting.signal },
     );
   }
-  return () => waiting.abort();
-}
-
-/**
- * Acts once something in a view is scrolled elsewhere than where the view has
- * put it, unless told not to any more: what scrolls a page may make no gesture
- * in it. Heard before what is scrolled, which would draw itself first.
- */
-export function atOthersScroll(
-  view: HTMLElement | null,
-  scrolls: OwnScrolls,
-  act: () => void,
-): () => void {
-  const waiting = new AbortController();
-  window.addEventListener(
-    "scroll",
-    ({ target }) => {
-      if (!(target instanceof Element) || !view?.contains(target)) return;
-      if (!scrolls.left(target)) return;
-      waiting.abort();
-      act();
-    },
-    { capture: true, passive: true, signal: waiting.signal },
-  );
   return () => waiting.abort();
 }
 

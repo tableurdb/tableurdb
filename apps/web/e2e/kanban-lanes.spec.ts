@@ -827,13 +827,34 @@ test("the lanes of a board keep their height as one goes across it", async ({
   await expect(card("South Stage 0 0")).toBeVisible();
   const before = await heights();
   const board = page.locator('[data-lane="North"]').locator("xpath=../..");
-  await expect(async () => {
-    await board.evaluate((it) => {
-      it.scrollLeft += 600;
-    });
-    await expect(card("South Stage 19 1")).toBeInViewport({ timeout: 50 });
-  }).toPass({ intervals: [50] });
+  const goAcross = () =>
+    expect(async () => {
+      await board.evaluate((it) => {
+        it.scrollLeft += 600;
+      });
+      await expect(card("South Stage 19 1")).toBeInViewport({ timeout: 50 });
+    }).toPass({ intervals: [50] });
+  await goAcross();
   expect(await heights()).toEqual(before);
+
+  // Once its cards show less, they are shorter, those across it too.
+  await board.evaluate((it) => {
+    it.scrollLeft = 0;
+  });
+  await expect(card("South Stage 0 0")).toBeVisible();
+  await send(page, "catalog.updateView", {
+    viewId: id,
+    config: {
+      stackColumn: "stage",
+      laneColumn: "team",
+      cardFields: ["status"],
+    },
+  });
+  await expect(page.getByText("What is left to do").first()).toBeHidden();
+  const shorter = await heights();
+  expect(shorter.at(-1)).toBeLessThan(before.at(-1) ?? 0);
+  await goAcross();
+  expect(await heights()).toEqual(shorter);
 });
 
 /** The rows of twelve phases, wider and longer than the window. */

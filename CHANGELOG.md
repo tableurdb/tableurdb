@@ -126,6 +126,9 @@ first.
   until a reload once that other row had changed.
 - **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
   when the rows were being read again for a change someone else had made.
+- **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
+  a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
+  the other rows until one left the view.
 - **A view no longer counts a level whose field someone else has deleted:** an open page said
   "Grouped by 1 field" or "Sorted by 1 field", and offered "Collapse all", until it was
   loaded again.
