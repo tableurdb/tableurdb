@@ -296,7 +296,7 @@ describe("an answer corrected by whoever sent it", () => {
     expect(await reopened(token, randomUUID())).toBe("locked");
     expect(
       await errorCode(correct(token, key, { phone: "9" }, { phone: "0102" })),
-    ).toBe("unknown_share");
+    ).toBe("share_password_asked");
     expect(await reopened(token, key, { page, access })).toMatchObject({
       phone: "0102",
     });

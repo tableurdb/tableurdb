@@ -374,7 +374,9 @@ describe("a dashboard's public link", () => {
       copiedAt: null,
       partial: false,
     });
-    expect(await errorCode(figure(token, ids.total))).toBe("unknown_share");
+    expect(await errorCode(figure(token, ids.total))).toBe(
+      "share_password_asked",
+    );
     expect(
       await visit().share.unlockDashboard({
         token,

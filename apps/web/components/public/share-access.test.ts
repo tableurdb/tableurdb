@@ -5,6 +5,7 @@ import {
   openingOf,
   readProof,
   shareProofKey,
+  shutSince,
   tryPassword,
 } from "./share-access";
 
@@ -171,5 +172,20 @@ describe("a link opened", () => {
       // An answer is being written on it.
       expect(again(at("success"))).toBe(false);
     }
+  });
+});
+
+describe("a link left open", () => {
+  it("is asked for again once it wants a password or a session, and for nothing else", () => {
+    expect(
+      shutSince({ data: { reason: { code: "share_password_asked" } } }),
+    ).toBe(true);
+    expect(shutSince({ data: { reason: { code: "share_signed_out" } } })).toBe(
+      true,
+    );
+    expect(shutSince({ data: { reason: { code: "unknown_share" } } })).toBe(
+      false,
+    );
+    expect(shutSince(new Error("the network is gone"))).toBe(false);
   });
 });

@@ -727,8 +727,8 @@ describe("which files a write may name", () => {
           uploads: uploadSlots(2),
         });
         const { token } = await createApiToken(db, editor, "files");
-        const send = async (field: string | null, file: Buffer) => {
-          const response = await app.inject({
+        const sent = (field: string | null, file: Buffer, before = "") =>
+          app.inject({
             method: "POST",
             url: `/api/attachments?tableId=${cases}${field === null ? "" : `&field=${field}`}`,
             headers: {
@@ -737,18 +737,31 @@ describe("which files a write may name", () => {
             },
             payload: Buffer.concat([
               Buffer.from(
-                '--b\r\nContent-Disposition: form-data; name="file"; filename="scan.png"\r\n\r\n',
+                `${before}--b\r\nContent-Disposition: form-data; name="file"; filename="a %22scan%22.png"\r\n\r\n`,
               ),
               file,
               Buffer.from("\r\n--b--\r\n"),
             ]),
           });
+        const send = async (field: string | null, file: Buffer) => {
+          const response = await sent(field, file);
           return response.statusCode === 200
             ? "ok"
             : response.json<{ code?: string }>().code;
         };
         const text = Buffer.from("only words");
         expect(await send("doc", PNG)).toBe("ok");
+        // A browser writes a quote as `%22`: a page says the name apart, and
+        // it is kept without the signs a folder refuses.
+        const named = async (before?: string) =>
+          (await sent("doc", PNG, before)).json<{ filename: string }>()
+            .filename;
+        expect(await named()).toBe("a %22scan%22.png");
+        expect(
+          await named(
+            '--b\r\nContent-Disposition: form-data; name="filename"\r\n\r\n../a "scan".png\r\n',
+          ),
+        ).toBe("a scan.png");
         expect(await send("doc", text)).toBe("file_not_taken");
         // Sent for no field in particular: the write that names one asks.
         expect(await send(null, text)).toBe("ok");
