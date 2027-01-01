@@ -107,7 +107,11 @@ overrides:
 # whoever reads it, who waited for it without end (import-file.test.ts).
 # mysql2 gives TLS no host for a server reached by address, and its
 # certificate was then checked against "localhost" (mysql.integration.test.ts).
+# graphile-worker said how a job ended without waiting for the answer: with the
+# connection lost at that moment, the process stopped for a refusal nobody took,
+# and the job was done again (queue/worker.integration.test.ts).
 patchedDependencies:
   exceljs@4.4.0: patches/exceljs@4.4.0.patch
+  graphile-worker@0.18.1: patches/graphile-worker@0.18.1.patch
   mysql2@3.25.0: patches/mysql2@3.25.0.patch
   unzipper@0.12.5: patches/unzipper@0.12.5.patch
