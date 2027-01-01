@@ -16,6 +16,10 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+# Built with the Node.js that will run it: the units look there first, where
+# root's own PATH may find the distribution's, or leave that place out (after
+# `sudo` on Red Hat's family).
+PATH="/usr/local/bin:$PATH"
 
 warn() { printf 'warning: %s\n' "$1" >&2; }
 die() {
@@ -39,7 +43,7 @@ case "$major" in
 esac
 # Both are digits alone, read above: nothing else is compared as a number.
 if [[ "$major" -lt "$wanted" ]]; then
-  die "Node.js $wanted or later is needed, and node is $found."
+  die "Node.js $wanted or later is needed, and $(command -v node) is $found."
 fi
 command -v pnpm >/dev/null || die "pnpm is needed, and is not on the PATH (npm install --global pnpm)."
 

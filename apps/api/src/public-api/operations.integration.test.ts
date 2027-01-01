@@ -8,8 +8,8 @@
 import { randomBytes } from "node:crypto";
 import { keyRing } from "../auth/key-ring.js";
 import type { Database } from "@tableurdb/db";
-import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { statementsOf } from "../sent-statements.test-helpers.js";
 import { loadBindings } from "../auth/access.js";
 import { readerEngine } from "../data/acl.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
@@ -87,13 +87,7 @@ describe("a base's tables, as the public API describes them", () => {
 
   /** How many statements a call sends. */
   async function statements(call: () => Promise<unknown>): Promise<number> {
-    const sent = vi.spyOn(pg.Client.prototype, "query");
-    try {
-      await call();
-      return sent.mock.calls.length;
-    } finally {
-      sent.mockRestore();
-    }
+    return (await statementsOf(call)).length;
   }
 
   async function table(name: string): Promise<string> {

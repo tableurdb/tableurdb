@@ -18,4 +18,6 @@ export const OUTBOUND_FAILURES = {
   sealed: "Sealed with a lost key",
   notTold: "Not told any more",
   unprepared: "Could not be prepared",
+  webhookOff: "Webhook disabled",
+  channelOff: "Channel disabled",
 } as const;

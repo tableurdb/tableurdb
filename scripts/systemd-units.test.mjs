@@ -264,14 +264,20 @@ describe("the units of an install without a container", async () => {
     for (const file of named) await access(join(root, file));
     // The accounts and the address the units expect are the ones it makes.
     for (const line of [
-      "sudo -u postgres createuser tableurdb\n",
-      "sudo -u postgres createuser tableurdb_app\n",
-      "sudo -u postgres createuser tableurdb_backup\n",
-      "sudo -u postgres createdb --owner tableurdb tableurdb\n",
+      "runuser -u postgres -- createuser tableurdb\n",
+      "runuser -u postgres -- createuser tableurdb_app\n",
+      "runuser -u postgres -- createuser tableurdb_backup\n",
+      "runuser -u postgres -- createdb --owner tableurdb tableurdb\n",
       "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb\n",
     ]) {
       assert.ok(section.includes(line), line);
     }
+    // `sudo` is not on every machine, and finds no command of /usr/local/bin
+    // on Red Hat's family: root changes account without it, and names the
+    // command by its whole path.
+    assert.doesNotMatch(section, /\bsudo\b/);
+    assert.ok(section.includes("/usr/local/bin/tableurdb install-token\n"));
+    assert.doesNotMatch(section, /-u tableurdb\w* -- tableurdb /);
     // A file is given to a group the guide makes, and no account joins the
     // group of another, whose settings it would read.
     const made = new Set(

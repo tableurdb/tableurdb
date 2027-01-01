@@ -124,6 +124,8 @@ first.
   fewer rows before it is stopped, and a class may still answer together. Set it in
   Administration, "Limits and usage", "Answers to public forms": raise it when more
   people than that answer at once behind one address.
+- The guide says where a modified build gives the address of its own source,
+  `apps/web/lib/source-address.ts`: it named a setting, `SOURCE_URL`, that nothing read.
 
 ### Fixed
 
@@ -362,6 +364,44 @@ first.
   set left no line. It now names the setting, once.
 - **The guide to moving files to an object store writes `STORAGE_DRIVER=disk`:** it said to
   leave it, where no line held it, and the files could not be opened until the copy ended.
+- **Without a container, the guide's commands work on Red Hat's family too.** `sudo` looks
+  in no `/usr/local/bin` there: the first account could not be made, and the update left
+  the services stopped. Root now changes account with `runuser`, which every distribution
+  has, and names the command by its whole path. Written the old way in a script of yours,
+  they go on working where they did. The command and the build look for Node.js in
+  `/usr/local/bin` first, as the services do: a distribution's older one, in `/usr/bin`,
+  was found in its place.
+- **Going back from an upgrade that stopped, without a container, starts from the backup:**
+  once some of its migrations were kept, the version before no longer opens the database,
+  and the guide said to start it. It now says to restore the backup taken before the update.
+- **A pooler in session mode takes TableurDB, as the guide says.** PgBouncer refused its
+  connections ("unsupported startup parameter", `08P01`) and the instance did not start.
+  A connection now asks for its settings and its limits once it is open, and is given to
+  nothing before. Let the pooler lend as many connections as a process may hold, 25 by
+  default, where PgBouncer's own default is 20. One that lends a server for each
+  transaction is refused as before, with its reason.
+- **A certificate that `DATABASE_URL` names and that cannot be read is said by the check of
+  the settings:** a mistyped `sslrootcert`, `sslcert` or `sslkey` passed
+  `tableurdb settings check`, then stopped the start on lines that named neither the
+  setting nor the file. The check, the start, `database prepare` and the backup service
+  name both.
+- **An authority of your own that is not read is said to be so.** Without a container,
+  `NODE_EXTRA_CA_CERTS` does nothing in `/etc/tableurdb/env`, and nothing said it: a
+  channel answered "TLS error". The check of the settings and the start say it, and the
+  guide says where it goes, in the service's unit.
+- **The mail that gathers notifications leads to the choices it speaks of:** "Your
+  preferences", at its end, opened "Page not found". It opens one's settings at
+  "Notifications".
+- **A notification channel switched off is called no more,** by the tries that were waiting
+  either: they went out for as long as a failed call is tried again. Its delivery log says
+  "Not sent: the channel was switched off before its turn came", and "Try again" asks to
+  switch it on first (`channel_switched_off`). A webhook switched off by hand no longer says
+  that it was after too many failures.
+- **What a webhook's address takes is said under it,** before it is sent: HTTPS only, with an
+  example, then what is wrong with the one given. An `http://` address answered "Invalid
+  input" at the form's foot.
+- **The event "Import" of a webhook is named as a thing** in French, Spanish and Portuguese,
+  where it read as an order to import.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.

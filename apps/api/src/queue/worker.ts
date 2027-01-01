@@ -17,7 +17,9 @@ import {
   ANSWER_MS,
   KEEP_ALIVE,
   POOL_WAIT_MS,
-  SESSION_OPTIONS,
+  REQUEST_SESSION,
+  type SessionLimits,
+  sessionPool,
 } from "@tableurdb/db";
 import pg from "pg";
 
@@ -120,23 +122,24 @@ function giveUpUnanswered(client: pg.PoolClient): void {
 }
 
 /**
- * The pool the queue signs in with. A server that accepts the connection
- * and never finishes signing in is given up, after the same wait as a
- * request: the start waits for this pool, and would otherwise wait for as
- * long as the server said nothing. The wait is set after the caller's
+ * The pool the queue signs in with, its sessions as the application's own
+ * (`sessionPool`), under the limits it is given. A server that accepts the
+ * connection and never finishes signing in is given up, after the same wait
+ * as a request: the start waits for this pool, and would otherwise wait for
+ * as long as the server said nothing. The wait is set after the caller's
  * fields, so one of them cannot turn it off. A statement the server then
  * leaves unanswered is given up the same way a request's is.
  */
 export function openQueuePool(
   connectionString: string,
   fields: pg.PoolConfig,
+  limits?: SessionLimits,
   waitMs = POOL_WAIT_MS,
 ): pg.Pool {
-  const pool = new pg.Pool({
-    ...fields,
-    connectionString,
-    connectionTimeoutMillis: waitMs,
-  });
+  const pool = sessionPool(
+    { ...fields, connectionString, connectionTimeoutMillis: waitMs },
+    limits,
+  );
   // Said of each connection once, before the pool gives it to anyone.
   pool.on("connect", giveUpUnanswered);
   return pool;
@@ -172,10 +175,7 @@ export async function migrateQueue(
   connectionString: string,
   log: QueueLog,
 ): Promise<void> {
-  const pool = openQueuePool(connectionString, {
-    max: 1,
-    options: SESSION_OPTIONS,
-  });
+  const pool = openQueuePool(connectionString, { max: 1 });
   const failed = (error: Error) => {
     log.error({ err: error }, "queue migration connection failed");
   };
@@ -231,18 +231,18 @@ export async function startQueue(options: {
     (sum, group) => sum + group.concurrency,
     0,
   );
-  // One connection per job, plus one to listen per runner. The same
-  // statement and lock ceilings as the request pool (packages/db client).
-  const pool = openQueuePool(options.connectionString, {
-    max: total + options.groups.length + 2,
-    application_name: "tableurdb-worker",
-    options: `${SESSION_OPTIONS} -c idle_in_transaction_session_timeout=60s`,
-    statement_timeout: 60_000,
-    lock_timeout: 15_000,
-    // Idle, a server gone without a word is found by the system. A
-    // statement already sent is given up by the pool's own wait.
-    ...KEEP_ALIVE,
-  });
+  // One connection per job, plus one to listen per runner.
+  const pool = openQueuePool(
+    options.connectionString,
+    {
+      max: total + options.groups.length + 2,
+      application_name: "tableurdb-worker",
+      // Idle, a server gone without a word is found by the system. A
+      // statement already sent is given up by the pool's own wait.
+      ...KEEP_ALIVE,
+    },
+    REQUEST_SESSION,
+  );
   const failed = (error: Error) => {
     options.log.error({ err: error }, "queue connection failed");
   };

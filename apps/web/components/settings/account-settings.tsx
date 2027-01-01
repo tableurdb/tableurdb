@@ -98,7 +98,11 @@ export function AccountSettings() {
             }
           />
         </RuledSection>
-        {reads ? <NotificationPreferences /> : null}
+        {reads ? (
+          <Arrival id="notifications">
+            <NotificationPreferences />
+          </Arrival>
+        ) : null}
         {user.hasPassword ? (
           <RuledSection
             title={t`Password`}

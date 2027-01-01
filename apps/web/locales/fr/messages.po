@@ -10041,6 +10041,10 @@ msgstr "Donnez un statut de 200 à 299 ou de 400 à 599, sauf 204 et 205."
 msgid "Give a subject."
 msgstr "Indiquez un objet."
 
+#: components/settings/webhooks-panel.tsx
+msgid "Give a whole address that starts with https://, without a user name or a password in it."
+msgstr "Indiquez une adresse entière qui commence par https://, sans nom d’utilisateur ni mot de passe."
+
 #: components/table/automation-part.tsx
 #: components/views/form-ending-setting.tsx
 msgid "Give an address that starts with https://."
@@ -10725,6 +10729,7 @@ msgid "HTTP method"
 msgstr "Méthode HTTP"
 
 #: components/admin/notify-common.tsx
+#: components/settings/webhooks-panel.tsx
 msgid "HTTPS only. Example: https://hooks.example.com/tableurdb"
 msgstr "HTTPS seulement. Exemple : https://hooks.example.com/tableurdb"
 
@@ -10812,10 +10817,14 @@ msgstr "Images"
 #: components/admin/permission-labels.ts
 #: components/admin/support-tab.tsx
 #: components/history/setting-words.ts
-#: components/settings/webhook-event-label.ts
 #: components/shell/new-base-page.tsx
 msgid "Import"
 msgstr "Importer"
+
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
+msgid "Import"
+msgstr "Import"
 
 #. placeholder {0}: preview.total
 #: components/table/import-page.tsx
@@ -14414,12 +14423,20 @@ msgid "Not sent (set here)"
 msgstr "Non envoyé (réglé ici)"
 
 #: lib/known-text.ts
+msgid "Not sent: the channel was switched off before its turn came"
+msgstr "Non envoyé : le canal a été désactivé avant que son tour vienne"
+
+#: lib/known-text.ts
 msgid "Not sent: the instance could not prepare it. Its log says why"
 msgstr "Non envoyé : l’instance n’a pas pu le préparer. Son journal dit pourquoi"
 
 #: lib/known-text.ts
 msgid "Not sent: the person this webhook sends as may no longer read or export this"
 msgstr "Non envoyé : la personne au nom de qui ce webhook envoie ne peut plus lire ou exporter ceci"
+
+#: lib/known-text.ts
+msgid "Not sent: the webhook was switched off before its turn came"
+msgstr "Non envoyé : le webhook a été désactivé avant que son tour vienne"
 
 #: components/admin/sources-tab.tsx
 msgid "Not set"
@@ -20057,6 +20074,10 @@ msgstr "Toucher une carte pour ouvrir la ligne."
 msgid "Target"
 msgstr "Cible"
 
+#: lib/errors.ts
+msgid "Target: a whole address, of 500 characters at most"
+msgstr "Cible : une adresse entière, de 500 caractères au plus"
+
 #: components/shell/jobs-menu.tsx
 msgid "Tasks"
 msgstr "Tâches"
@@ -22277,6 +22298,10 @@ msgid "This changed since you opened it. The history has been read again."
 msgstr "Ceci a changé depuis l’ouverture. L’historique a été relu."
 
 #: lib/errors.ts
+msgid "This channel is turned off: turn it on, then send again"
+msgstr "Ce canal est désactivé : activez-le, puis renvoyez"
+
+#: lib/errors.ts
 msgid "This channel's address changed: enter its secret again, so that it is not sent to the new host unasked"
 msgstr "L’adresse de ce canal a changé : saisissez de nouveau son secret, pour qu’il ne soit pas envoyé au nouvel hôte sans votre accord"
 
@@ -24317,10 +24342,6 @@ msgstr "Le webhook {name} de {table} a été désactivé : son adresse dit ne p
 #: components/table/automations-page.tsx
 msgid "Webhook address"
 msgstr "Adresse du webhook"
-
-#: lib/known-text.ts
-msgid "Webhook disabled after too many failures"
-msgstr "Webhook désactivé après trop d’échecs"
 
 #: components/settings/person-event-labels.ts
 msgid "Webhook you created was disabled"

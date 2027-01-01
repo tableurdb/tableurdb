@@ -11,10 +11,10 @@ import {
   type EngineCatalog,
 } from "@tableurdb/core";
 import {
+  connectSession,
   type Database,
   KEEP_ALIVE,
   runStatement,
-  SESSION_OPTIONS,
 } from "@tableurdb/db";
 import pg from "pg";
 
@@ -101,9 +101,7 @@ export async function buildFileIndexes(
   const client = new pg.Client({
     connectionString,
     application_name: "tableurdb-file-indexes",
-    options: SESSION_OPTIONS,
     connectionTimeoutMillis: CONNECT_MS,
-    statement_timeout: BUILD_MS,
     // A build says nothing until it ends: the system checks meanwhile
     // that its server is still there.
     ...KEEP_ALIVE,
@@ -111,7 +109,7 @@ export async function buildFileIndexes(
   client.on("error", (error: Error) => {
     log.error({ err: error }, "file index connection failed");
   });
-  await client.connect();
+  await connectSession(client, { statementMs: BUILD_MS });
   try {
     const { rows } = await client.query<{ got: boolean }>(
       `select pg_try_advisory_lock(hashtext($1)) as got`,

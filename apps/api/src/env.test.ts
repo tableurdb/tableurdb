@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ATTACHMENT_MAX_BYTES_CEILING } from "@tableurdb/core";
 import {
+  authorityNotRead,
   databaseAddress,
   databasePasswordHint,
   isLoopback,
@@ -20,6 +21,13 @@ const base = {
   DATABASE_URL: "postgres://tableurdb:secret@localhost:5432/tableurdb",
   AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
 };
+
+/** A file that holds this, and its path. */
+function held(text: string): string {
+  const path = join(mkdtempSync(join(tmpdir(), "settings-")), "held");
+  writeFileSync(path, text);
+  return path;
+}
 
 describe("a setting the start cannot run with", () => {
   /** What `readEnv` threw, or null. */
@@ -362,7 +370,7 @@ describe("connections TableurDB opens", () => {
       );
     }
     for (const DATABASE_URL of [
-      `${remote}?sslmode=verify-full&sslrootcert=/certs/internal-authority.crt`,
+      `${remote}?sslmode=verify-full&sslrootcert=${held("PEM")}`,
       `${remote}?sslmode=require`,
       // The driver checks the name under this one too, read its own way.
       `${remote}?sslmode=verify-ca`,
@@ -375,9 +383,55 @@ describe("connections TableurDB opens", () => {
     }
   });
 
+  it("names the file of its PostgreSQL's address it cannot read, and nothing of the address", () => {
+    const address = (files: string) =>
+      `postgres://tableurdb:made-up@pg.example.net/tableurdb?sslmode=verify-full&${files}`;
+    const there = held("PEM");
+    for (const name of ["sslrootcert", "sslcert", "sslkey"]) {
+      expect(() =>
+        readEnv({
+          ...base,
+          DATABASE_URL: address(`${name}=/a%20folder/ca.pem`),
+        }),
+      ).toThrow(
+        new SettingRefused(
+          `DATABASE_URL: the file ${name} names, /a folder/ca.pem, could not be read (ENOENT)`,
+        ),
+      );
+      const DATABASE_URL = address(`${name}=${there}`);
+      expect(readEnv({ ...base, DATABASE_URL }).DATABASE_URL).toBe(
+        DATABASE_URL,
+      );
+    }
+    // A mount whose file was not there is a folder; the last one named is read.
+    expect(() =>
+      readEnv({
+        ...base,
+        DATABASE_URL: address(`sslrootcert=${there}&sslrootcert=${tmpdir()}`),
+      }),
+    ).toThrow(/^DATABASE_URL: the file sslrootcert names, .+ \(EISDIR\)$/);
+  });
+
+  it("says that an authority named in a file of settings is not read", () => {
+    const NODE_EXTRA_CA_CERTS = "/etc/tableurdb/own-ca.pem";
+    const without = held("PATH=/usr/bin\0NODE_ENV=production\0");
+    expect(authorityNotRead({ NODE_EXTRA_CA_CERTS }, without)).toMatch(
+      /^NODE_EXTRA_CA_CERTS does nothing in a file of settings/,
+    );
+    // Given to the process, whatever the file says; named nowhere; or on a
+    // system that does not say what a process was given.
+    const given = held(`PATH=/usr/bin\0NODE_EXTRA_CA_CERTS=/own.pem\0`);
+    expect(authorityNotRead({ NODE_EXTRA_CA_CERTS }, given)).toBeUndefined();
+    expect(authorityNotRead({}, without)).toBeUndefined();
+    expect(
+      authorityNotRead({ NODE_EXTRA_CA_CERTS }, `${without}-absent`),
+    ).toBeUndefined();
+  });
+
   it("says so when a password cuts its PostgreSQL's address short", () => {
+    const authority = held("PEM");
     const address = (password: string) =>
-      `postgres://tableurdb:${password}@db:5432/tableurdb?sslmode=verify-full&sslrootcert=/certs/internal-authority.crt`;
+      `postgres://tableurdb:${password}@db:5432/tableurdb?sslmode=verify-full&sslrootcert=${authority}`;
     // As typed in `.env`: a `/` (every other password in base64), a `?`
     // or a `#`, wherever it stands, digits before it or nothing at all.
     for (const password of [

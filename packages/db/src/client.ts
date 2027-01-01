@@ -72,12 +72,25 @@ export const KEEP_ALIVE = {
   keepAliveInitialDelayMillis: 30_000,
 } as const;
 
+/** The server's own limits on what a session does, in milliseconds. */
+export type SessionLimits = {
+  statementMs?: number;
+  lockMs?: number;
+  idleInTransactionMs?: number;
+};
+
 /**
- * A transaction that has stopped running statements gives its locks back.
- * Set on this pool only: a session opened beside the application, with
- * its own connection, is not cut off.
+ * The limits of the pools the requests and the queue's jobs share: a
+ * backstop for work that does not set its own (reads use `readWithin`,
+ * 15 s). A lock wait gives the connection back sooner, and a transaction
+ * that has stopped running statements gives its locks back. A connection
+ * opened beside the pools, for a work of its own, is not cut off.
  */
-const IDLE_IN_TRANSACTION_TIMEOUT = "60s";
+export const REQUEST_SESSION: SessionLimits = {
+  statementMs: STATEMENT_MS,
+  lockMs: 15_000,
+  idleInTransactionMs: 60_000,
+};
 
 /**
  * What every session on TableurDB's own database reads and writes with,
@@ -91,18 +104,74 @@ const IDLE_IN_TRANSACTION_TIMEOUT = "60s";
  * is compiled to machine code (`jit`): a page of lookups, rollups and
  * formulas over them is one wide statement of many small subqueries,
  * and compiling it took seconds where reading it took milliseconds,
- * past the read's time limit. Sent at sign-in, where no setting of the
- * server's or the role's takes their place, by every connection to the
- * database beside its own.
+ * past the read's time limit.
  */
-export const SESSION_OPTIONS = [
-  "-c TimeZone=UTC",
-  "-c DateStyle=ISO,MDY",
-  "-c standard_conforming_strings=on",
-  "-c default_transaction_isolation=read\\ committed",
-  "-c search_path=public,pg_temp",
-  "-c jit=off",
-].join(" ");
+const SESSION = [
+  "set timezone = 'UTC'",
+  "set datestyle = 'ISO, MDY'",
+  "set standard_conforming_strings = on",
+  "set default_transaction_isolation = 'read committed'",
+  "set search_path = public, pg_temp",
+  "set jit = off",
+];
+
+/**
+ * Gives a connection just signed in what every session has, and its limits,
+ * before anything else is asked of it. A session's own settings win over the
+ * server's and the role's. They are not asked as the connection opens: a
+ * pooler in session mode refuses there a setting it does not know.
+ */
+async function openSession(
+  client: pg.ClientBase,
+  limits: SessionLimits = {},
+  waitMs = POOL_WAIT_MS,
+): Promise<void> {
+  const limit = (name: string, ms: number | undefined) =>
+    ms === undefined ? [] : [`set ${name} = ${String(ms)}`];
+  const opening: pg.QueryConfig & { query_timeout: number } = {
+    text: [
+      ...SESSION,
+      ...limit("statement_timeout", limits.statementMs),
+      ...limit("lock_timeout", limits.lockMs),
+      ...limit(
+        "idle_in_transaction_session_timeout",
+        limits.idleInTransactionMs,
+      ),
+    ].join("; "),
+    // A pooler that has no server to lend takes the connection and answers
+    // nothing: waited for no longer than a connection is.
+    query_timeout: waitMs,
+  };
+  await client.query(opening);
+}
+
+/**
+ * A pool on TableurDB's own database: nobody is given one of its connections
+ * before its session is opened, and one whose session cannot be is none.
+ */
+export function sessionPool(
+  config: pg.PoolConfig,
+  limits?: SessionLimits,
+): pg.Pool {
+  // The pool waits for what this answers, which its type does not say.
+  const onConnect = (client: pg.ClientBase): unknown =>
+    openSession(client, limits, config.connectionTimeoutMillis);
+  return new pg.Pool({ ...config, onConnect });
+}
+
+/** Signs in a connection of its own, beside the pools, as theirs are. */
+export async function connectSession(
+  client: pg.Client,
+  limits?: SessionLimits,
+): Promise<void> {
+  await client.connect();
+  try {
+    await openSession(client, limits);
+  } catch (error) {
+    await client.end().catch(() => undefined);
+    throw error;
+  }
+}
 
 /** What pg_stat_activity and a slow-statement log call this process. */
 const APPLICATION_NAME = "tableurdb-api";
@@ -541,18 +610,16 @@ export function createDb(
     waitMs?: number;
   } = {},
 ) {
-  const pool = new pg.Pool({
-    connectionString,
-    max: options.max ?? 10,
-    connectionTimeoutMillis: options.waitMs ?? POOL_WAIT_MS,
-    application_name: APPLICATION_NAME,
-    options: `${SESSION_OPTIONS} -c idle_in_transaction_session_timeout=${IDLE_IN_TRANSACTION_TIMEOUT}`,
-    // A backstop for work that does not set its own limit. Reads use
-    // `readWithin` (15s). A lock wait gives the connection back sooner.
-    statement_timeout: STATEMENT_MS,
-    lock_timeout: 15_000,
-    ...KEEP_ALIVE,
-  });
+  const pool = sessionPool(
+    {
+      connectionString,
+      max: options.max ?? 10,
+      connectionTimeoutMillis: options.waitMs ?? POOL_WAIT_MS,
+      application_name: APPLICATION_NAME,
+      ...KEEP_ALIVE,
+    },
+    REQUEST_SESSION,
+  );
   // Without a listener, a connection's error would end the process: the
   // pool listens to idle ones and replaces them, but a connection in use
   // has no listener between two queries (a transaction waiting on the
@@ -772,7 +839,7 @@ export async function readWithin<T>(
     if (!session) throw new Error("The server did not name its session");
     return stoppable.run({ left, session }, reading);
   };
-  // The session is in UTC (SESSION_OPTIONS): the reader's zone applies
+  // The session is in UTC (`openSession`): the reader's zone applies
   // where a formula asks for it.
   const limit = `set local statement_timeout = '${timeout}'`;
   wanted();

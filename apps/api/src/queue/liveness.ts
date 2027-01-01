@@ -1,4 +1,4 @@
-import { KEEP_ALIVE, POOL_WAIT_MS, SESSION_OPTIONS } from "@tableurdb/db";
+import { connectSession, KEEP_ALIVE, POOL_WAIT_MS } from "@tableurdb/db";
 import pg from "pg";
 import type { QueueLog } from "./worker.js";
 
@@ -67,7 +67,6 @@ export async function holdLiveness(
     const opened = new pg.Client({
       connectionString,
       application_name: "tableurdb-worker-liveness",
-      options: SESSION_OPTIONS,
       connectionTimeoutMillis: POOL_WAIT_MS,
       // It only holds its locks: the system checks that the server still
       // holds them too. One gone without a word has let them go, and the
@@ -83,7 +82,7 @@ export async function holdLiveness(
       opened.end().catch(() => undefined);
       reconnectSoon();
     });
-    await opened.connect();
+    await connectSession(opened);
     const taken = new Set<string>();
     for (const id of held) {
       await take(opened, id);

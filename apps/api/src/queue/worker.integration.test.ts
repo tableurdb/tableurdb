@@ -116,6 +116,47 @@ describe("the queue's schema in a new database", () => {
     expect(await installed(shared.url)).toEqual(await installed(alone.url));
   }, 60_000);
 
+  it("runs a job under the limits of a request", async () => {
+    const { url } = await empty();
+    await migrateQueue(url, quiet);
+    const maker = new pg.Client({ connectionString: url });
+    await maker.connect();
+    await maker.query("select graphile_worker.add_job('limits')");
+    await maker.end();
+    const limits: unknown[] = [];
+    const queue = await startQueue({
+      connectionString: url,
+      groups: [
+        {
+          concurrency: 1,
+          tasks: {
+            limits: async (_payload, helpers) => {
+              const { rows } = await helpers.query(
+                "select current_setting('statement_timeout') as statement, current_setting('lock_timeout') as lock, current_setting('idle_in_transaction_session_timeout') as idle, current_setting('search_path') as path",
+              );
+              limits.push(...rows);
+            },
+          },
+        },
+      ],
+      log: quiet,
+    });
+    try {
+      await expect
+        .poll(() => limits, { timeout: 20_000 })
+        .toEqual([
+          {
+            statement: "1min",
+            lock: "15s",
+            idle: "1min",
+            path: "public, pg_temp",
+          },
+        ]);
+    } finally {
+      await queue.stop();
+    }
+  }, 60_000);
+
   it("says how a job ended once its database is back, and never does it again", async () => {
     const { url } = await empty();
     await migrateQueue(url, quiet);

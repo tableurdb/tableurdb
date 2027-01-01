@@ -116,6 +116,14 @@ describe("the backup service's environment", () => {
   it("does not start without its database or its stack's name", async () => {
     await expect(serveBackups({})).rejects.toThrow("DATABASE_URL");
     await expect(
+      serveBackups({
+        DATABASE_URL: "postgres://u@db/grid?sslrootcert=/certs/absent.crt",
+        BACKUP_STACK: "trial",
+      }),
+    ).rejects.toThrow(
+      /^DATABASE_URL: the file sslrootcert names, \/certs\/absent\.crt,/,
+    );
+    await expect(
       serveBackups({ DATABASE_URL: "postgres://u@db/grid" }),
     ).rejects.toThrow("BACKUP_STACK");
   });

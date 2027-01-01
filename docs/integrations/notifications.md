@@ -43,7 +43,9 @@ seconds. It is tried again after one minute, five minutes, and thirty
 minutes. The same subject is not sent twice inside five minutes, and a
 channel starts at most twenty deliveries an hour. After five exhausted
 deliveries the channel pauses, and the other channels may hear
-`integration.failing`.
+`integration.failing`. A channel switched off is called no more: a try that
+comes due meanwhile is given up, and its delivery log says so. Once the
+channel is on again, **Try again** sends it, under Administration › Support.
 
 **Send a test**, on the channel's line, shows under it the status and a
 short excerpt of the answer. A secret that the answer echoes is replaced.

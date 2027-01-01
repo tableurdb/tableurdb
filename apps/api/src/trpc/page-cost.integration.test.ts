@@ -8,6 +8,7 @@
 import { CompiledQuery } from "kysely";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { opensSession } from "../sent-statements.test-helpers.js";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 
 type Sent = { text: string; values: unknown[] };
@@ -30,7 +31,10 @@ async function sentBy(call: () => Promise<unknown>): Promise<Sent[]> {
       const asked = first as { text?: string; values?: unknown[] };
       return { text: asked.text ?? "", values: asked.values ?? [] };
     });
-    return sent.filter(({ text }) => !text.includes('"instance_settings"'));
+    return sent.filter(
+      ({ text }) =>
+        !text.includes('"instance_settings"') && !opensSession(text),
+    );
   } finally {
     spy.mockRestore();
   }

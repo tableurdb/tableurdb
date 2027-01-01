@@ -24,6 +24,7 @@ import {
   signsInAsOwner,
 } from "./database-start.js";
 import {
+  authorityNotRead,
   databasePasswordHint,
   isLoopback,
   readEnv,
@@ -82,6 +83,8 @@ const env = (() => {
     throw error;
   }
 })();
+const ignored = authorityNotRead(process.env);
+if (ignored) console.warn(ignored);
 useOutboundProxy(env.OUTBOUND_PROXY);
 // HTTPS only (ADR 0029): the operator's certificate, or one from the
 // instance's own authority, made at the first start. First of all: a key

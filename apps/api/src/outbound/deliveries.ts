@@ -337,9 +337,10 @@ export async function retryDelivery(
 ): Promise<void> {
   await db.transaction().execute(async (tx) => {
     const found = await tx
-      .selectFrom("deliveries")
-      .select("webhookId")
-      .where("id", "=", deliveryId)
+      .selectFrom("deliveries as d")
+      .leftJoin("instanceIntegrations as i", "i.id", "d.integrationId")
+      .select(["d.webhookId", "i.enabled as channelOn"])
+      .where("d.id", "=", deliveryId)
       .executeTakeFirst();
     if (
       !found ||
@@ -348,6 +349,7 @@ export async function retryDelivery(
       throw new AppError("invalid_delivery");
     }
     if (found.webhookId !== null) await takenAsBack(tx, found.webhookId);
+    if (found.channelOn === false) throw new AppError("channel_switched_off");
     const updated = await tx
       .updateTable("deliveries")
       .set({

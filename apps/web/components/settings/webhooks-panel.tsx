@@ -19,6 +19,7 @@ import {
   type SecretKeptHours,
   SENT_AGAIN_DAYS,
   WEBHOOK_EVENTS,
+  webhookTargetFits,
 } from "@tableurdb/core";
 import {
   keepPreviousData,
@@ -490,6 +491,12 @@ function WebhookForm(props: {
   const refusedHeader = draftHeaderRefusal(draft);
   const id = (part: string) => `hook-${part}-${hook?.id ?? props.tableId}`;
   const headerId = (line: number) => id(`header-${String(line)}`);
+  // What is wrong with the address is said under it, not at the form's end.
+  const targetSaid = needs.invalid(id("target")) ? needs.said : null;
+  const targetMeans =
+    draft.kind === "http" || targetSaid !== null
+      ? id("target-means")
+      : undefined;
 
   async function save() {
     refusal.clear();
@@ -500,6 +507,13 @@ function WebhookForm(props: {
           draft.kind === "http"
             ? t`Give the HTTPS address it calls.`
             : t`Give the address it writes to.`,
+        field: id("target"),
+      },
+      {
+        missing:
+          draft.kind === "http" &&
+          !webhookTargetFits("http", draft.target.trim()),
+        say: t`Give a whole address that starts with https://, without a user name or a password in it.`,
         field: id("target"),
       },
       {
@@ -545,7 +559,7 @@ function WebhookForm(props: {
       }}
     >
       {leave.guard}
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <div className="flex flex-col gap-1">
           <Label htmlFor={id("name")}>{t`Name`}</Label>
           <Input
@@ -563,11 +577,14 @@ function WebhookForm(props: {
               id={id("kind")}
               className="w-28"
               value={draft.kind}
-              onChange={(event) =>
+              onChange={(event) => {
                 change({
                   kind: event.target.value === "smtp" ? "smtp" : "http",
-                })
-              }
+                });
+                // What was said was of the other channel's address.
+                needs.clear();
+                refusal.clear();
+              }}
             >
               <option value="http">HTTPS</option>
               <option value="smtp" disabled={mailMissing}>
@@ -584,6 +601,7 @@ function WebhookForm(props: {
           <Input
             id={id("target")}
             aria-invalid={needs.invalid(id("target"))}
+            aria-describedby={targetMeans}
             placeholder={
               draft.kind === "http"
                 ? "https://example.com/hook"
@@ -592,6 +610,17 @@ function WebhookForm(props: {
             value={draft.target}
             onChange={(event) => change({ target: event.target.value })}
           />
+          {targetMeans ? (
+            <div id={targetMeans} className="text-xs">
+              {targetSaid === null ? (
+                <p className="text-muted-foreground">
+                  {t`HTTPS only. Example: https://hooks.example.com/tableurdb`}
+                </p>
+              ) : (
+                <Refusal text={targetSaid} className="mt-0 text-xs" />
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
       <fieldset className="flex flex-wrap gap-3 text-xs">
@@ -700,7 +729,10 @@ function WebhookForm(props: {
           </Button>
         </div>
       ) : null}
-      <Refusal text={needs.said ?? refusal.text} className="mt-0" />
+      <Refusal
+        text={targetSaid === null ? (needs.said ?? refusal.text) : null}
+        className="mt-0"
+      />
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={busy}>
           {hook ? null : <Plus className="h-4 w-4" aria-hidden />}

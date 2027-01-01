@@ -157,7 +157,7 @@ describe("a digest's lines", () => {
 
 describe("a digest's text", () => {
   const item = { event: "reply", payload: { table: "Orders" }, createdAt: AT };
-  const settings = "https://grid.example.org/settings/account";
+  const settings = "https://grid.example.org/settings#notifications";
   const stop = "https://grid.example.org/notify/unsubscribe/x.y";
 
   it("lists everything that waited when it fits, and the way to stop", () => {

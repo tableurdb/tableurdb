@@ -17,9 +17,9 @@
  */
 import {
   ANSWER_MS,
+  connectSession,
   KEEP_ALIVE,
   POOL_WAIT_MS,
-  SESSION_OPTIONS,
 } from "@tableurdb/db";
 import pg from "pg";
 
@@ -68,7 +68,6 @@ export class PgBus implements Bus {
   private async listen(reconnecting: boolean): Promise<void> {
     const client = new pg.Client({
       connectionString: this.connectionString,
-      options: SESSION_OPTIONS,
       // A server that takes the connection and says nothing more would
       // otherwise hold the next attempt back for as long as it says nothing.
       connectionTimeoutMillis: POOL_WAIT_MS,
@@ -89,7 +88,7 @@ export class PgBus implements Bus {
     };
     client.on("error", lost);
     client.on("end", () => lost());
-    await client.connect();
+    await connectSession(client);
     try {
       await client.query(`LISTEN ${CHANNEL}`);
     } catch (error) {

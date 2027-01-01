@@ -33,7 +33,7 @@ const fake = (lines = "") =>
 const FAKES = {
   systemctl: fake(),
   chown: fake(),
-  sudo: fake('case "$*" in *"$FAKE_FAILS"*) exit 1 ;; esac'),
+  runuser: fake('case "$*" in *"$FAKE_FAILS"*) exit 1 ;; esac'),
   // The dump is told from anything else by its first bytes, as the real one.
   pg_restore: fake('grep -q "^PGDMP" "$2"'),
   // Its owner and its group are not accounts of this machine.
@@ -119,7 +119,8 @@ async function played({ damage, fails = "nothing fails" } = {}) {
 
 const UNTOUCHED = { files: ["current"], tls: ["current"] };
 /** What cannot be taken back: the service stopped, the database dropped. */
-const acts = (calls) => calls.filter((call) => /^(systemctl|sudo) /.test(call));
+const acts = (calls) =>
+  calls.filter((call) => /^(systemctl|runuser) /.test(call));
 
 /** Leaves the backup as an encrypted one is, its sums those of what it holds. */
 async function seal(backup) {

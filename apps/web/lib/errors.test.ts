@@ -1,4 +1,9 @@
-import { labelSchema, REMOVED_FIELD, sourceInputSchema } from "@tableurdb/core";
+import {
+  labelSchema,
+  REMOVED_FIELD,
+  sourceInputSchema,
+  updateWebhookInputSchema,
+} from "@tableurdb/core";
 import { msg } from "@lingui/core/macro";
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, it } from "vitest";
@@ -290,6 +295,22 @@ describe("what a failure says", () => {
     expect(labelSchema.safeParse("x".repeat(80)).success).toBe(true);
     expect(labelSchema.safeParse("x".repeat(81)).success).toBe(false);
     expect(labelSchema.safeParse("!!!").success).toBe(false);
+  });
+
+  it("says what a webhook's address takes, as its schema holds it", () => {
+    expect(
+      said({ data: { reason: { code: "invalid_input", detail: "target" } } }),
+    ).toEqual([
+      "Target: a whole address, of 500 characters at most",
+      undefined,
+    ]);
+    const hook = (length: number) =>
+      updateWebhookInputSchema.safeParse({
+        webhookId: "01234567-89ab-4cde-8f01-23456789abcd",
+        target: "https://example.org/".padEnd(length, "x"),
+      }).success;
+    expect(hook(500)).toBe(true);
+    expect(hook(501)).toBe(false);
   });
 
   it("says what stopped with nothing refused, in its own words", () => {

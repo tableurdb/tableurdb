@@ -6,23 +6,9 @@
  * read's transaction opens with its time limit. Each statement is a
  * round trip, which a database across a network pays for.
  */
-import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { statementsOf } from "../sent-statements.test-helpers.js";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
-
-async function statementsOf(call: () => Promise<unknown>): Promise<string[]> {
-  const sent = vi.spyOn(pg.Client.prototype, "query");
-  try {
-    await call();
-    return sent.mock.calls.map(([first]) =>
-      typeof first === "string"
-        ? first
-        : ((first as { text?: string }).text ?? ""),
-    );
-  } finally {
-    sent.mockRestore();
-  }
-}
 
 const reading = (table: string) => (text: string) =>
   new RegExp(`from "${table}"`).test(text);

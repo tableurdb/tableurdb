@@ -42,7 +42,7 @@ export default async function setup(
   // past the hour, day-first dates, intervals and bytes written
   // otherwise, backslashes as escapes, short floats, serializable
   // transactions, a schema before public. Every test runs on it: what a
-  // connection reads and writes must not depend on them (SESSION_OPTIONS).
+  // connection reads and writes must not depend on them (`sessionPool`).
   const server = new pg.Client({
     connectionString: container.getConnectionUri(),
   });

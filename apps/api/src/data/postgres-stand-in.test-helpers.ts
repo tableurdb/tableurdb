@@ -1,13 +1,16 @@
 /**
  * A PostgreSQL server of a few lines, for unit tests of how the pool takes
  * a connection that ends, or a server that says nothing more: it signs
- * anyone in, and answers each statement as the test says. Simple queries
+ * anyone in, and answers each statement as the test says. As a pooler
+ * before a server does, it refuses a setting asked as the connection opens
+ * and that it does not know. Simple queries
  * only, and the start of an extended one (a cursor's), which it can only
  * end or leave unanswered.
  */
 import { createServer, type Socket } from "node:net";
 import { createDb, type Database } from "@tableurdb/db";
 import { vi } from "vitest";
+import { opensSession } from "../sent-statements.test-helpers.js";
 
 /** What the server does with a statement. */
 export type StandInAnswer =
@@ -18,6 +21,22 @@ export type StandInAnswer =
   | { silent: true };
 
 const SSL_REQUEST = 80_877_103;
+
+/** What a pooler takes at the start, whatever the way it lends its servers. */
+const TAKEN = new Set([
+  "user",
+  "database",
+  "application_name",
+  "client_encoding",
+]);
+
+/** The settings a start asks and a pooler does not know. */
+function unknownSettings(start: Buffer): string[] {
+  const words = start.subarray(8).toString("utf8").split("\0");
+  return words.filter(
+    (word, at) => at % 2 === 0 && word !== "" && !TAKEN.has(word),
+  );
+}
 
 function int32(value: number): Buffer {
   const bytes = Buffer.alloc(4);
@@ -89,12 +108,13 @@ function answer(socket: Socket, statement: string, said: StandInAnswer): void {
 /**
  * Starts the server on the loopback. `script` says what each statement
  * meets; what it does not name goes through. `statements` lists what was
- * asked, in order.
+ * asked, in order, and `openings` what each session was given first.
  */
 export async function postgresStandIn(
   script: (statement: string) => StandInAnswer | undefined,
 ) {
   const statements: string[] = [];
+  const openings: string[] = [];
   const sockets = new Set<Socket>();
   let opened = 0;
   const server = createServer((socket) => {
@@ -112,10 +132,15 @@ export async function postgresStandIn(
           const length = pending.readInt32BE(0);
           if (pending.length < length) return;
           const asked = pending.readInt32BE(4);
+          const unknown = unknownSettings(pending.subarray(0, length));
           pending = pending.subarray(length);
           if (asked === SSL_REQUEST) {
             socket.write("N");
             continue;
+          }
+          if (unknown.length > 0) {
+            socket.end(errorResponse("FATAL", "08P01"));
+            return;
           }
           started = true;
           socket.write(SIGNED_IN);
@@ -135,7 +160,7 @@ export async function postgresStandIn(
         if (type !== "Q" && type !== "P") continue;
         const parts = body.toString("utf8").split("\0");
         const statement = (type === "Q" ? parts[0] : parts[1]) ?? "";
-        statements.push(statement);
+        (opensSession(statement) ? openings : statements).push(statement);
         const said = script(statement) ?? { done: true };
         // A cursor's statement can only be ended here, or left unanswered.
         if (type === "P" && !("end" in said) && !("silent" in said)) {
@@ -157,6 +182,7 @@ export async function postgresStandIn(
   return {
     url: `postgres://stand:in@127.0.0.1:${String(address.port)}/stand_in`,
     statements,
+    openings,
     /** How many connections it took, and how many are still open. */
     opened: () => opened,
     open: () => sockets.size,

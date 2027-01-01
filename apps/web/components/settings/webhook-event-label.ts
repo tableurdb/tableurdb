@@ -13,7 +13,7 @@ export function useEventLabel() {
           : event === "status"
             ? t`Status change`
             : event === "import"
-              ? t`Import`
+              ? t({ message: "Import", context: "webhook event" })
               : event === "comment"
                 ? t({ message: "Comment", context: "webhook event" })
                 : event === "comment_resolved"

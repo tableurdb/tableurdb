@@ -414,6 +414,15 @@ test("a person chooses where each notice goes, and mutes a base", async ({
   await expect(
     page.getByLabel("Mention in a comment — Daily digest"),
   ).toBeChecked();
+  // Where a digest's mail leads, read on a phone: to these choices.
+  await page.goto("/");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings#notifications");
+  await expect(
+    page.getByRole("heading", { name: "Notifications", exact: true }),
+  ).toBeInViewport();
+  await expect(page.locator("#notifications")).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await openBaseSettings(page, `/b/${baseId}`);
   await page.getByRole("button", { name: "Mute this base" }).click();

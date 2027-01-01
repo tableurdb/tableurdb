@@ -299,10 +299,9 @@ export async function migrateDb(
     await client
       .query(`select pg_advisory_unlock(hashtext($1))`, [LOCK])
       .catch(() => undefined);
-    // The connection goes back to the pool with the pool's limits.
-    await client.query(`reset statement_timeout`).catch(() => undefined);
-    await client.query(`reset lock_timeout`).catch(() => undefined);
-    client.release();
+    // Closed rather than given back to the pool: it no longer has the limits
+    // of the pool's others.
+    client.release(true);
   }
   return ran;
 }

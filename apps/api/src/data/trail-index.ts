@@ -5,7 +5,7 @@
  * migration runs in a transaction, where an index cannot be built that way,
  * and built otherwise it would hold every write until it ends.
  */
-import { type Database, KEEP_ALIVE, SESSION_OPTIONS } from "@tableurdb/db";
+import { connectSession, type Database, KEEP_ALIVE } from "@tableurdb/db";
 import pg from "pg";
 import { SIGN_IN_INDEXES } from "../integrations/sign-in-feed.js";
 import { indexesValid, TRAIL_INDEXES } from "../integrations/trail-shipping.js";
@@ -43,9 +43,7 @@ export async function buildTrailIndex(
   const client = new pg.Client({
     connectionString,
     application_name: "tableurdb-trail-index",
-    options: SESSION_OPTIONS,
     connectionTimeoutMillis: CONNECT_MS,
-    statement_timeout: BUILD_MS,
     // A build says nothing until it ends: the system checks meanwhile
     // that its server is still there.
     ...KEEP_ALIVE,
@@ -53,7 +51,7 @@ export async function buildTrailIndex(
   client.on("error", (error: Error) => {
     log.error({ err: error }, "trail index connection failed");
   });
-  await client.connect();
+  await connectSession(client, { statementMs: BUILD_MS });
   try {
     const { rows } = await client.query<{ got: boolean }>(
       "select pg_try_advisory_lock(hashtext($1)) as got",
