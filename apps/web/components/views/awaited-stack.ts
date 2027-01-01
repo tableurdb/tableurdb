@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect } from "react";
+import { useKeyboardLeft } from "./keyboard-left";
 
 /** A board read more slowly leaves the keyboard where it then is. */
 const GIVE_UP_MS = 10_000;
@@ -18,8 +19,6 @@ export function awaitStack(stacks: readonly string[]): void {
 export function awaitedStacks(): readonly string[] {
   return awaited?.stacks ?? [];
 }
-
-const OPENED = "[role=menu], [role=dialog], [role=alertdialog]";
 
 /** The first of some stacks that is drawn on a board. */
 export function firstDrawn(
@@ -67,36 +66,11 @@ export function useStackLeft(
   /** Whether the board has a stack, drawn or not. */
   has: (stack: string) => boolean,
 ): (stack: string, near: readonly string[]) => void {
-  const left = useRef<{ stack: string; near: readonly string[] } | null>(null);
-  useEffect(() => {
-    const leaving = left.current;
-    const holds = document.activeElement;
-    if (!leaving || !board.current || holds?.closest(OPENED)) return;
-    const nowhere = !holds || holds === document.body;
-    if (has(leaving.stack)) {
-      // It may go a moment later, once the rows are read again.
-      const own = firstDrawn(board.current, [leaving.stack]);
-      if (!nowhere && !own?.contains(holds)) left.current = null;
-      return;
-    }
-    left.current = null;
-    if (nowhere) firstDrawn(board.current, leaving.near)?.focus();
+  const leaves = useKeyboardLeft<{ stack: string; near: readonly string[] }>({
+    has: ({ stack }) => has(stack),
+    own: ({ stack }) => board.current && firstDrawn(board.current, [stack]),
+    next: ({ near }) =>
+      board.current && firstDrawn(board.current, near)?.focus(),
   });
-  // Gone on by the pointer, one has left it.
-  useEffect(() => {
-    const forget = ({ target }: Event) => {
-      if (!(target instanceof Element && target.closest(OPENED)))
-        left.current = null;
-    };
-    const every = { capture: true, passive: true };
-    window.addEventListener("pointerdown", forget, every);
-    window.addEventListener("wheel", forget, every);
-    return () => {
-      window.removeEventListener("pointerdown", forget, every);
-      window.removeEventListener("wheel", forget, every);
-    };
-  }, []);
-  return (stack, near) => {
-    left.current = { stack, near };
-  };
+  return (stack, near) => leaves({ stack, near });
 }

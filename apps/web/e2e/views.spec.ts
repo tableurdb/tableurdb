@@ -9,6 +9,7 @@ import {
 } from "./journey";
 import {
   accessibilityViolations,
+  allSent,
   refuseUntilPressed,
   signUp,
   signUpWithTable,
@@ -192,14 +193,7 @@ test.describe("a kanban by the row's state", () => {
       await new Promise<void>((go) => held.push(go));
       await route.continue();
     });
-    const asks = () =>
-      page.evaluate(
-        () =>
-          !window.dispatchEvent(
-            new Event("beforeunload", { cancelable: true }),
-          ),
-      );
-    expect(await asks()).toBe(false);
+    expect(await allSent(page)).toBe(true);
     const saved = placedThere();
     await carry(
       page,
@@ -210,10 +204,10 @@ test.describe("a kanban by the row's state", () => {
     const placed = ["Alpha", "Charlie", "Bravo"];
     await expect.poll(() => cardsOf("Submitted")).toEqual(placed);
     await expect.poll(() => held.length).toBe(1);
-    expect(await asks()).toBe(true);
+    expect(await allSent(page)).toBe(false);
     held[0]?.();
     await saved;
-    await expect.poll(asks).toBe(false);
+    await expect.poll(() => allSent(page)).toBe(true);
     await page.unroute("**/trpc/rows.move**");
     await page.reload();
     await expect.poll(() => cardsOf("Submitted")).toEqual(placed);

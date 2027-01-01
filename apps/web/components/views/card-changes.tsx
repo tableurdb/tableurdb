@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { EditorPopover } from "../fields/editor-popover";
@@ -7,7 +7,7 @@ import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import { pickedOnCard } from "./card-fields";
 
-/** What a card lets its reader change without opening its row. */
+/** What a card, or a line, lets its reader change without opening its row. */
 export type CardChanges = {
   /** The fields it shows that may be changed on it, empty ones included. */
   columns: readonly CatalogColumn[];
@@ -51,20 +51,25 @@ export function useCardChanges(
     ]);
     return true;
   }
-  function close() {
-    setAsked(null);
+  // The popover gives the keyboard back to the value it opened beside. That
+  // has gone where the field was emptied, or taken from its reader: the card's
+  // name takes it, or the line itself.
+  const changing = column?.name;
+  useEffect(() => {
+    if (changing === undefined) return;
     const beside = anchor.current;
-    const card = beside?.closest("[data-card]");
-    // The popover gives the keyboard back to the value it opened beside. That
-    // has gone where the field was emptied: the card's name takes it.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (beside?.isConnected || document.activeElement !== document.body)
-          return;
-        card?.querySelector<HTMLElement>("[data-opens-card]")?.focus();
-      }),
-    );
-  }
+    const card = beside?.closest<HTMLElement>("[data-card], [data-line]");
+    return () => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (beside?.isConnected || document.activeElement !== document.body)
+            return;
+          const opener = card?.querySelector<HTMLElement>("[data-opens-card]");
+          (opener ?? card)?.focus();
+        }),
+      );
+    };
+  }, [changing]);
   return {
     columns,
     onValue: (column, value) => {
@@ -79,7 +84,12 @@ export function useCardChanges(
     },
     held: asked?.held ? asked.name : null,
     editor: column ? (
-      <EditorPopover anchor={anchor} column={column} row={row} onDone={close} />
+      <EditorPopover
+        anchor={anchor}
+        column={column}
+        row={row}
+        onDone={() => setAsked(null)}
+      />
     ) : null,
   };
 }

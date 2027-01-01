@@ -24,6 +24,7 @@ import { groupLevels } from "../grid/group-layout";
 import { valuesForGroup } from "../grid/group-values";
 import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
+import { useKeyboardLeft } from "./keyboard-left";
 import { ListLineView, nameAt } from "./list-line";
 import { useOpenRowInView } from "./open-row";
 import {
@@ -119,12 +120,24 @@ export function ListView(props: ViewProps) {
     (item) => "added" in item && item.added.key === ASKED.key,
   );
   const asked = askedAt < 0 ? null : askedAt;
+  // One line takes the Tab key; the arrows move from it, as in a tree. It is
+  // held by its row, which may take another place, and by its place once that
+  // row is drawn no more.
+  const [active, setActive] = useState<{ rowId?: string; at: number }>({
+    at: 0,
+  });
+  const heldAt = lines.findIndex(({ row }) => row.id === active.rowId);
+  const at =
+    heldAt >= 0 ? heldAt : Math.min(active.at, Math.max(0, lines.length - 1));
   // A row held by the pointer: its drag ends with the line it was taken from.
   const [carried, setCarried] = useState<string>();
   const carriedAt = lines.findIndex(({ row }) => row.id === carried);
-  const kept = [asked, carriedAt < 0 ? null : placeOf(carriedAt)].filter(
-    (at) => at !== null,
-  );
+  // The line the keyboard is on stays drawn too, wherever its row goes.
+  const kept = [
+    asked,
+    carriedAt < 0 ? null : placeOf(carriedAt),
+    lines.length > 0 ? placeOf(at) : null,
+  ].filter((place) => place !== null);
   // Its row folded away or gone, the title is asked for no more: it would
   // take the keyboard as that row comes back.
   if (adding.open && asked === null) setAdding({ open: false });
@@ -193,15 +206,6 @@ export function ListView(props: ViewProps) {
     if (line >= 0) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
   });
 
-  // One line takes the Tab key; the arrows move from it, as in a tree. It is
-  // held by its row, which may take another place, and by its place once that
-  // row is drawn no more.
-  const [active, setActive] = useState<{ rowId?: string; at: number }>({
-    at: 0,
-  });
-  const heldAt = lines.findIndex(({ row }) => row.id === active.rowId);
-  const at =
-    heldAt >= 0 ? heldAt : Math.min(active.at, Math.max(0, lines.length - 1));
   // The row moved from the keyboard, until its move is saved and drawn, and
   // the line it was last followed to.
   const moving = useRef<string>(undefined);
@@ -214,12 +218,15 @@ export function ListView(props: ViewProps) {
       setActive({ ...(rowId ? { rowId } : {}), at: index });
     }
   };
+  const addButton = useRef<HTMLButtonElement>(null);
+  const lineAt = (index: number) =>
+    scrollRef.current?.querySelector<HTMLElement>(
+      `[data-line="${String(index)}"]`,
+    );
   const focusNext = useRef(false);
   useEffect(() => {
     if (!focusNext.current) return;
-    const line = scrollRef.current?.querySelector<HTMLElement>(
-      `[data-line="${String(at)}"]`,
-    );
+    const line = lineAt(at);
     // A line far from here is drawn once the scroll has reached it.
     if (!line) return;
     focusNext.current = false;
@@ -227,10 +234,29 @@ export function ListView(props: ViewProps) {
   });
   const go = (index: number) => {
     const next = Math.max(0, Math.min(lines.length - 1, index));
-    focusNext.current = true;
     virtualizer.scrollToIndex(placeOf(next));
+    // On the line held already, nothing is drawn again to wait for.
+    const held = next === heldAt && lineAt(next);
+    if (held) held.focus();
+    else focusNext.current = true;
     hold(next);
   };
+
+  // A row changed on its line so that the view has it no more takes the
+  // keyboard with it: the line that comes in its place has it next.
+  const lineOf = (rowId: string) =>
+    lines.findIndex(({ row }) => row.id === rowId);
+  const leaves = useKeyboardLeft<{ rowId: string; near: readonly string[] }>({
+    // Moved, it is followed: read again page by page, it may be in none.
+    has: ({ rowId }) => rowId === moving.current || lineOf(rowId) >= 0,
+    own: () => scrollRef.current,
+    // Others may have left with it, or come before it.
+    next: ({ near }) => {
+      const beside = near.map(lineOf).find((line) => line >= 0);
+      if (lines.length > 0) go(beside ?? at);
+      else addButton.current?.focus();
+    },
+  });
 
   // It keeps the keyboard: its line is drawn elsewhere at once, and again
   // where the server has it.
@@ -337,7 +363,6 @@ export function ListView(props: ViewProps) {
     parent !== undefined &&
     valuesForGroup([[]], levels, props.allColumns) !== null;
   const titleOf = titleField(table.table.columns, titleName);
-  const addButton = useRef<HTMLButtonElement>(null);
   const known = (row: RowItem | undefined) => (row && valuesUnder(row)) ?? {};
   function addEmpty(row: RowItem | undefined) {
     void props.onCreate(known(row)).then((id) => id && table.openRecord(id));
@@ -359,7 +384,12 @@ export function ListView(props: ViewProps) {
 
   function onKeyDown(event: KeyboardEvent, index: number) {
     const line = lines[index];
-    if (!line || event.target !== event.currentTarget) return;
+    const own = event.target === event.currentTarget;
+    // A value keeps the keyboard once it is pressed: the line's keys go on
+    // from there, but for those that press it.
+    const onValue =
+      event.target instanceof Element && event.target.closest("[data-value]");
+    if (!line || (!own && !onValue)) return;
     const way = wayOfKeys(event);
     if (way) {
       event.preventDefault();
@@ -401,6 +431,7 @@ export function ListView(props: ViewProps) {
       }
       case "Enter":
       case " ":
+        if (!own) return;
         table.openRecord(line.row.id);
         break;
       default:
@@ -517,6 +548,7 @@ export function ListView(props: ViewProps) {
                     name={title(line.row)}
                     nameClass={titleFormat(line.row)}
                     fields={fields}
+                    mayChange={props.canEdit}
                     tint={tint}
                     moves={{
                       draggable: moves.movable(line.row),
@@ -534,6 +566,18 @@ export function ListView(props: ViewProps) {
                     }}
                     onOpen={() => table.openRecord(line.row.id)}
                     onHold={() => hold(index)}
+                    onChanging={() => {
+                      hold(index);
+                      const ids = lines.map(({ row }) => row.id);
+                      leaves({
+                        rowId: line.row.id,
+                        // Those after it, then those it comes after.
+                        near: [
+                          ...ids.slice(index + 1),
+                          ...ids.slice(0, index).toReversed(),
+                        ],
+                      });
+                    }}
                     onToggle={() => folded.toggle(line.row.id)}
                     onAddUnder={
                       takesUnder ? () => addUnder(line.row) : undefined

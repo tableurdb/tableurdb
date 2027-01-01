@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "./journey";
 import { openPlan, send } from "./list-plan.ts";
-import { accessibilityViolations } from "./setup.ts";
+import { accessibilityViolations, allSent } from "./setup.ts";
 
 /** Where on a line a row is held: on its edges, or on its middle. */
 const AT = { before: 0.1, under: 0.5, after: 0.9 };
@@ -35,12 +35,6 @@ async function holdMoves(page: Page) {
   });
   return letGo;
 }
-
-/** Whether the page may be left: it asks while something is being saved. */
-const allSent = (page: Page) =>
-  page.evaluate(() =>
-    window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-  );
 
 // A plan is put in order where it is read: a row carried between two others,
 // or under one.
@@ -152,18 +146,15 @@ test("a row of a list is moved from its menu and the keyboard", async ({
   const actions = page.getByRole("button", { name: "Actions for Roof" });
   await line("Roof").hover();
   await actions.click();
-  await expect(menu.getByRole("menuitem")).toHaveText(["Move out of “House”"]);
+  const ways = menu.getByRole("menuitem", { name: /^Move / });
+  await expect(ways).toHaveText(["Move out of “House”"]);
   expect(await accessibilityViolations(page)).toEqual([]);
-  await menu.getByRole("menuitem").click();
+  await ways.click();
   await expect
     .poll(plan)
     .toEqual(["Fence", "House", "Roof", "-Tiles", "Garden"]);
   await actions.click();
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Move up",
-    "Move down",
-    "Move under “House”",
-  ]);
+  await expect(ways).toHaveText(["Move up", "Move down", "Move under “House”"]);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
@@ -180,7 +171,7 @@ test("a row of a list is moved from its menu and the keyboard", async ({
     .toEqual(["Fence", "Garden", "House", "Roof", "-Tiles"]);
   await line("House").hover();
   await page.getByRole("button", { name: "Actions for House" }).click();
-  await expect(menu.getByRole("menuitem")).toHaveText(["Move under “Garden”"]);
+  await expect(ways).toHaveText(["Move under “Garden”"]);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await hold(page, line("House"), line("Fence"), "before");

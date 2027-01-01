@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./journey";
 import {
   accessibilityViolations,
+  allSent,
   signUp,
   signUpWithTable,
   uniqueStamp,
@@ -889,13 +890,7 @@ test("a card is drawn where it is dropped while it is saved, and goes back when 
     .poll(() => cards("In progress"))
     .toEqual(["Elm", "Ash", "Birch"]);
 
-  /** Whether the browser asks before it leaves the page. */
-  const asks = () =>
-    page.evaluate(
-      () =>
-        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-    );
-  expect(await asks()).toBe(false);
+  expect(await allSent(page)).toBe(true);
   // Never saved, it goes back where it was.
   await carry(page, card(column("To do"), "Cedar"), column("In progress"));
   await expect
@@ -903,7 +898,7 @@ test("a card is drawn where it is dropped while it is saved, and goes back when 
     .toEqual(["Elm", "Ash", "Birch", "Cedar"]);
   await expect.poll(() => waiting.length).toBe(3);
   // Its place is written after its values: a page left now would lose it.
-  expect(await asks()).toBe(true);
+  expect(await allSent(page)).toBe(false);
   waiting[2]?.("lost");
   await expect.poll(() => cards("To do")).toEqual(["Cedar"]);
   await expect

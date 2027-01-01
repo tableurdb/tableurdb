@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import { accessibilityViolations, allSent, signUpWithTable } from "./setup.ts";
 
 // Every lane is on the screen: a card is carried from one to another.
 test.use({ viewport: { width: 1740, height: 1000 } });
@@ -282,11 +282,14 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   const asked = page.getByRole("dialog");
   await expect(asked).toBeVisible();
   await asked.getByRole("button", { name: "Cancel" }).click();
+  // Closing, it still takes the press meant for a card.
+  await expect(asked).toHaveCount(0);
   await expect.poll(() => cards("Draft", "Red")).toEqual(["Ash", "Birch"]);
 
   await carry(page, card("Ash"), place("In review, Blue"), 90);
   await asked.getByRole("textbox").fill("Ready");
   await asked.getByRole("button", { name: "Confirm" }).click();
+  await expect(asked).toHaveCount(0);
   await expect.poll(() => cards("In review", "Blue")).toEqual(["Ash"]);
 
   // A state that lets nothing change would leave it in its lane: said, and
@@ -313,8 +316,7 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   await carry(page, card("Birch"), place("Draft, Red"), 90);
   await expect.poll(() => cards("Draft", "Red")).toEqual(["Birch"]);
   release();
-  await expect(undo).toBeEnabled();
-  await page.waitForLoadState("networkidle");
+  await expect.poll(() => allSent(page)).toBe(true);
   await page.unroute(/rows\.transition/);
   await page.reload();
   await expect.poll(() => cards("Draft", "Red")).toEqual(["Birch"]);
@@ -336,7 +338,7 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   await expect.poll(() => cards("Kept", "Blue")).toEqual(["Birch"]);
   release();
   await expect(page.getByText("Saved at")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect.poll(() => allSent(page)).toBe(true);
   await page.unroute(/rows\.update/);
   await page.reload();
   await expect.poll(() => cards("Kept", "Blue")).toEqual(["Birch"]);
