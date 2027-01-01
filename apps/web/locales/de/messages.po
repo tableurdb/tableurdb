@@ -20986,8 +20986,8 @@ msgid "The job was interrupted by a restart. Start it again."
 msgstr "Die Aufgabe wurde durch einen Neustart unterbrochen. Starten Sie sie erneut."
 
 #: components/admin/limits-tab.tsx
-msgid "The key of a creation sent through the API"
-msgstr "Der Schlüssel eines über die API gesendeten Anlegens"
+msgid "The key of a creation, so that it is made once"
+msgstr "Der Schlüssel eines Anlegens, damit es nur einmal geschieht"
 
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."

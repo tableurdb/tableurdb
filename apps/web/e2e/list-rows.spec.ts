@@ -271,3 +271,29 @@ test("a title typed in a list is not lost, nor put under another row", async ({
   await expect(why).toBeHidden();
   await expect(title).toHaveValue("Loft");
 });
+
+// The network goes between the server's write and its answer.
+test("a title whose answer was lost is added once, asked for again", async ({
+  page,
+}) => {
+  const { line, under, title, plan } = await openPlan(page, "Plan Repeater");
+  await page.route(
+    "**/trpc/rows.insertMany**",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await line("House").hover();
+  await under("House").click();
+  await page.keyboard.type("Walls");
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveValue("Walls");
+  await title.press("Enter");
+  await expect(title).toHaveValue("");
+  await page.reload();
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "-Walls", "Garden", "Fence"]);
+});

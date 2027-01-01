@@ -507,6 +507,11 @@ export const insertRowsInputSchema = z.object({
   reason: reasonSchema.optional(),
   place: rowPlaceSchema.optional(),
   timeZone: timeZoneInputSchema.optional(),
+  /**
+   * Names the addition: asked again because its answer was lost, it gives
+   * the rows already added (ADR 0247).
+   */
+  attempt: z.uuid().optional(),
 });
 
 /** Rows put beside another, keeping the order they had among themselves. */

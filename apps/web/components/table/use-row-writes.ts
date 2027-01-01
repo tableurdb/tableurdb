@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Additions } from "../../lib/additions";
 import { useCopy } from "../../lib/clipboard";
 import { refusedAs, unreached, useErrorText } from "../../lib/errors";
 import type { CarriedPlace, RowPlace } from "../../lib/row-place";
@@ -156,6 +157,7 @@ export function useRowWrites(input: {
   const api = useTRPC();
   // The saves of cells in flight: what a failed one puts back.
   const [cellSaves] = useState(() => new CellSaves());
+  const [additions] = useState(() => new Additions());
   // A row's saves reach the server in the order they were made.
   const [rowsInOrder] = useState(() => new RowsInOrder());
   // When the last write reached the database: the toolbar says so.
@@ -617,14 +619,17 @@ export function useRowWrites(input: {
       const ids: string[] = [];
       const outcome = await inParts(list, async (part) => {
         const last = ids.at(-1);
-        const created = await trpc.rows.insertMany.mutate({
-          tableId,
-          rows: part,
-          reason,
-          timeZone: getLocalTimeZone(),
-          // Beside a row, the next ones follow those just added.
-          place: place && last !== undefined ? { after: last } : place,
-        });
+        const created = await additions.add(part, (attempt) =>
+          trpc.rows.insertMany.mutate({
+            tableId,
+            rows: part,
+            reason,
+            timeZone: getLocalTimeZone(),
+            // Beside a row, the next ones follow those just added.
+            place: place && last !== undefined ? { after: last } : place,
+            attempt,
+          }),
+        );
         ids.push(...created.ids);
       });
       if (outcome.refused) {
@@ -637,7 +642,7 @@ export function useRowWrites(input: {
       }
       return ids;
     },
-    [tableId, inParts, sayRefused],
+    [tableId, inParts, sayRefused, additions],
   );
 
   /** Adds rows as one step to undo, and gives the ids of those added. */
