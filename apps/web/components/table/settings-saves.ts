@@ -121,11 +121,9 @@ async function sendEach(
       around.saved(change.drawn);
     } catch (cause) {
       if (worthAsking(cause)) {
-        const left = changes.slice(at);
-        return {
-          change: left.reduce((one, next) => joined(one, next)),
-          cause,
-        };
+        let left = change;
+        for (const next of changes.slice(at + 1)) left = joined(left, next);
+        return { change: left, cause };
       }
       around.refused(change.drawn, cause);
     }
