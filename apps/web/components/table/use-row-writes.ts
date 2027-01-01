@@ -116,7 +116,11 @@ export function useRowWrites(input: {
   >(() => Promise.resolve());
   // Asks again for the reason of a change given up without one.
   const again = useRef<
-    (given: CellUpdate[], how?: { carries?: boolean }) => Promise<boolean>
+    (
+      given: CellUpdate[],
+      how?: { carries?: boolean },
+      part?: Keep,
+    ) => Promise<boolean>
   >(() => Promise.resolve(false));
   // The notices of those changes, with what was typed: past this table
   // nothing asks for the reason any more, and they give the text to copy.
@@ -164,11 +168,17 @@ export function useRowWrites(input: {
   const [additions] = useState(() => new Additions());
   // A row's saves reach the server in the order they were made.
   const [rowsInOrder] = useState(() => new RowsInOrder());
-  // When the last write reached the database: the toolbar says so.
+  // When the last write reached the database: the toolbar says so, once
+  // nothing else is on its way there.
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveStatus, setSaveStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
+    "idle",
+  );
+  const [onTheirWay, setOnTheirWay] = useState(0);
+  const leaves = useCallback(() => {
+    setOnTheirWay((count) => count + 1);
+    return () => setOnTheirWay((count) => count - 1);
+  }, []);
 
   /**
    * Shows a change of cells at once and saves it behind. Refused, the rows
@@ -205,7 +215,7 @@ export function useRowWrites(input: {
       // Until the save answers, a read made elsewhere may still hold the
       // rows as they were: it must not put that back under an open editor.
       const release = rows.holdRows(rowIds);
-      setSaveStatus("saving");
+      const back = leaves();
       // The server compares what the person saw with what the row holds
       // now, and refuses the change if a value moved (ADR 0028, ADR 0103):
       // told when it is sent, after the saves before it of its rows.
@@ -228,6 +238,7 @@ export function useRowWrites(input: {
       const outcome = await (updates.length > WRITE_BATCH
         ? whileUnsent(writeAll)
         : writeAll());
+      back();
       if (!outcome.refused) {
         save.settle(updates.length);
         release();
@@ -312,6 +323,7 @@ export function useRowWrites(input: {
       errorText,
       cellSaves,
       rowsInOrder,
+      leaves,
       t,
       copy,
       queryClient,
@@ -424,12 +436,14 @@ export function useRowWrites(input: {
    * A change of cells, kept as one step to undo, however many requests it
    * takes. Says whether every cell was saved: not when the person did not
    * give the reason asked, nor when the server refused. `carries` says that
-   * the rows may go elsewhere in the view, undone and redone too.
+   * the rows may go elsewhere in the view, undone and redone too; `part` is
+   * the gesture it ends.
    */
   const updateCells = useCallback(
     async (
       given: CellUpdate[],
       how: { carries?: boolean } = {},
+      part?: Keep,
     ): Promise<boolean> => {
       if (given.length === 0) return true;
       const updates = writeValues(given, columns);
@@ -455,7 +469,7 @@ export function useRowWrites(input: {
         }
         return false;
       }
-      return keepCells(updates, given, reason, how);
+      return keepCells(updates, given, reason, how, part);
     },
     [ask, columns, keepCells, shown, t],
   );
@@ -464,14 +478,17 @@ export function useRowWrites(input: {
   }, [updateCells]);
   // Written once they are sent, over what the cell holds by then.
   const writeFiles = useCallback(
-    (given: CellUpdate[]) => again.current(given),
+    (given: CellUpdate[], keep: Keep) => again.current(given, {}, keep),
     [],
   );
+  const failed = useCallback(() => setSaveStatus("error"), []);
   const addFiles = useCellFiles({
     tableId,
     rowNow,
+    gesture,
     write: writeFiles,
-    onStatus: setSaveStatus,
+    leaves,
+    failed,
   });
 
   /** Changes the rows of a link cell; says whether the server took them. */
@@ -1050,6 +1067,6 @@ export function useRowWrites(input: {
     canUndo,
     canRedo,
     savedAt,
-    saveStatus,
+    saveStatus: onTheirWay > 0 ? ("saving" as const) : saveStatus,
   };
 }

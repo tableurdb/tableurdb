@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import { accessibilityViolations, answered, signUpWithTable } from "./setup.ts";
 
 const tableOf = (page: Page) =>
   /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
@@ -37,6 +37,46 @@ async function readRows(page: Page): Promise<Row[]> {
 /** What a field holds, row by row, as the server has it. */
 const held = async (page: Page, field: string) =>
   (await readRows(page)).map((row) => row[field] ?? null);
+
+/** The names of the files a field holds, row by row. */
+const filesIn = async (page: Page, field: string) =>
+  (await held(page, field)).map((files) =>
+    ((files ?? []) as Array<{ filename: string }>).map(
+      ({ filename }) => filename,
+    ),
+  );
+
+/** Sends a file ahead of the row that will hold it, and gives its key. */
+async function upload(
+  page: Page,
+  field: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<string> {
+  const sent = await page.request.post(
+    `/api/attachments?tableId=${tableOf(page)}&field=${field}`,
+    { multipart: { file } },
+  );
+  expect(sent.ok(), await sent.text()).toBe(true);
+  return ((await sent.json()) as { key: string }).key;
+}
+
+/**
+ * Holds back the files of this name until the answer is called: what the page
+ * does while one is long to send.
+ */
+async function holdFile(page: Page, name: string): Promise<() => void> {
+  let send = () => {};
+  const slow = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  await page.route("**/api/attachments?**", async (route) => {
+    if (route.request().postDataBuffer()?.includes(name)) await slow;
+    await route.fallback();
+  });
+  return () => {
+    send();
+  };
+}
 
 const cell = (page: Page, row: number, field: string) =>
   page.locator(`[role="gridcell"][data-column="${field}"]`).nth(row);
@@ -146,24 +186,12 @@ test("files pasted or dropped on a cell join those it holds", async ({
     rows: [{ name: "Alpha" }, { name: "Bravo" }],
   });
   await page.reload();
-  const names = async () =>
-    (await held(page, "papers")).map((files) =>
-      ((files ?? []) as Array<{ filename: string }>).map(
-        ({ filename }) => filename,
-      ),
-    );
+  const names = () => filesIn(page, "papers");
   const papers = cell(page, 0, "papers");
 
   // Two pasted one after the other: the second waits for the first, which is
   // long to send, and each is a step of its own to undo.
-  let send = () => {};
-  const slow = new Promise<void>((resolve) => {
-    send = resolve;
-  });
-  await page.route("**/api/attachments?**", async (route) => {
-    if (route.request().postDataBuffer()?.includes("north.txt")) await slow;
-    await route.continue();
-  });
+  const send = await holdFile(page, "north.txt");
   await papers.click();
   await paste(page, { files: ["north.txt"] });
   // A folder gives its files with their names beside them.
@@ -271,6 +299,89 @@ test("files pasted or dropped on a cell join those it holds", async ({
   await expect(panel.getByText("phone.txt").first()).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
   expect(page.context().pages()).toHaveLength(1);
+});
+
+test("a file on its way is undone as any change, and said until it is there", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Una Undo");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "papers",
+    label: "Papers",
+    fieldType: "attachment",
+  });
+  // One more, and the cell is full.
+  const papers: string[] = [];
+  for (let at = 1; at < 20; at += 1)
+    papers.push(
+      await upload(page, "papers", {
+        name: `${at}.txt`,
+        mimeType: "text/plain",
+        buffer: Buffer.from(`In ${at}`),
+      }),
+    );
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Alpha", papers }, { name: "Bravo" }],
+  });
+  await page.reload();
+  const added = async () => (await filesIn(page, "papers"))[0]?.slice(19);
+  const saving = page.getByRole("status").filter({ hasText: "Saving…" });
+
+  await cell(page, 0, "name").click();
+  await page.keyboard.type("Typed");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => held(page, "name")).toEqual(["Typed", "Bravo"]);
+  const send = await holdFile(page, "wrong.txt");
+  await cell(page, 0, "papers").click();
+  await paste(page, { files: ["wrong.txt"] });
+  await expect(saving).toBeVisible();
+
+  // Something else saved meanwhile does not say that the file is.
+  await cell(page, 1, "name").click();
+  await page.keyboard.type("Meanwhile");
+  const read = answered(page, "rows.get");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => held(page, "name")).toEqual(["Typed", "Meanwhile"]);
+  await read;
+  await expect(saving).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => held(page, "name")).toEqual(["Typed", "Bravo"]);
+
+  // The next undo is the file's, and waits for it: not the name typed before.
+  await page.keyboard.press("ControlOrMeta+z");
+  send();
+  await expect(saving).toHaveCount(0);
+  await expect.poll(added).toEqual([]);
+  expect(await held(page, "name")).toEqual(["Typed", "Bravo"]);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(added).toEqual(["wrong.txt"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(added).toEqual([]);
+
+  // One pasted after such an undo has the room it gives back, and its place
+  // before what is done while it waits for its turn.
+  const sendLate = await holdFile(page, "late.txt");
+  await cell(page, 0, "papers").click();
+  await paste(page, { files: ["late.txt"] });
+  await page.keyboard.press("ControlOrMeta+z");
+  await paste(page, { files: ["right.txt"] });
+  await cell(page, 1, "name").click();
+  await page.keyboard.type("After");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => held(page, "name")).toEqual(["Typed", "After"]);
+  sendLate();
+  await expect.poll(added).toEqual(["right.txt"]);
+  await expect(page.getByText(/was not added/)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => held(page, "name")).toEqual(["Typed", "Bravo"]);
+  expect(await added()).toEqual(["right.txt"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(added).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => held(page, "name")).toEqual(["Alpha", "Bravo"]);
 });
 
 test("rows pasted past the last one are of the view, or said not to be", async ({

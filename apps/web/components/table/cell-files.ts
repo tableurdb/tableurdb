@@ -16,6 +16,7 @@ import {
   tableFileUrl,
 } from "../../lib/send-file";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { Keep, UndoStack } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import type { CellUpdate } from "./row-writes";
 
@@ -60,15 +61,20 @@ export async function addToCell(
 /**
  * What gives files to a cell of this table, chosen in its editor, pasted or
  * dropped: one gesture after the other, since the room left is counted from
- * the files the cell holds.
+ * the files the cell holds. Each has its place among the changes as it is
+ * made: an undo asked while its files are sent waits for them, and takes them
+ * back rather than what was done before.
  */
 export function useCellFiles(input: {
   tableId: string;
   rowNow: (rowId: string) => RowItem | undefined;
-  write: (given: CellUpdate[]) => Promise<boolean>;
-  onStatus: (status: "saving" | "error") => void;
+  gesture: UndoStack["gesture"];
+  write: (given: CellUpdate[], keep: Keep) => Promise<boolean>;
+  /** Counts a change that leaves, until the answer is called. */
+  leaves: () => () => void;
+  failed: () => void;
 }): AddFiles {
-  const { tableId, rowNow, write, onStatus } = input;
+  const { tableId, rowNow, gesture, write, leaves, failed } = input;
   const refusal = useFileRefusal("cell");
   const errorText = useErrorText();
   const most = useLargestFile();
@@ -76,16 +82,16 @@ export function useCellFiles(input: {
   return useCallback(
     (row, column, files) => {
       const field = column.name as keyof RowItem;
-      return inTurn(() => {
-        onStatus("saving");
-        const adding = addToCell(files, {
+      const back = leaves();
+      const add = (keep: Keep) =>
+        addToCell(files, {
           held: () =>
             attachmentList((rowNow(row.id) ?? row)[field]).map(
               ({ key }) => key,
             ),
           send: (file) => sendFile(tableFileUrl(tableId, column.name), file),
           write: (keys) =>
-            write([{ rowId: row.id, values: { [column.name]: keys } }]),
+            write([{ rowId: row.id, values: { [column.name]: keys } }], keep),
           left: (left) =>
             toast.warning(
               plural(left, {
@@ -97,17 +103,36 @@ export function useCellFiles(input: {
             sayAndReport(cause, () => refusal(cause, name)),
           most,
         });
-        return whileUnsent(() => adding);
-      }).then(
-        (given) => {
-          if (!given) onStatus("error");
-        },
-        (cause: unknown) => {
-          onStatus("error");
-          sayAndReport(cause, errorText);
-        },
-      );
+      return gesture((keep, undoing) =>
+        inTurn(() =>
+          whileUnsent(async () => {
+            await undoing;
+            return add(keep);
+          }),
+        ),
+      )
+        .then(
+          (given) => {
+            if (!given) failed();
+          },
+          (cause: unknown) => {
+            failed();
+            sayAndReport(cause, errorText);
+          },
+        )
+        .finally(back);
     },
-    [tableId, rowNow, write, onStatus, refusal, errorText, most, inTurn],
+    [
+      tableId,
+      rowNow,
+      gesture,
+      write,
+      leaves,
+      failed,
+      refusal,
+      errorText,
+      most,
+      inTurn,
+    ],
   );
 }
