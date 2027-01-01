@@ -110,8 +110,15 @@ export type SubjectKind = Exclude<NotificationKind, OwnMailKind>;
 /** Those one line says; rows assigned are counted (`rowsAssigned`). */
 type OneLineKind = Exclude<SubjectKind, "assigned">;
 
-/** What a subject names beside its table or base. */
-type SubjectNames = { instance: string; automation: string };
+/**
+ * What a subject says beside its table or base: the name of its automation or
+ * its webhook, and why the webhook was turned off.
+ */
+type SubjectNames = {
+  instance: string;
+  name: string;
+  reason: string | undefined;
+};
 
 const NOTIFICATION_SUBJECTS: Record<
   MailLocale,
@@ -120,14 +127,16 @@ const NOTIFICATION_SUBJECTS: Record<
   en: {
     mention: (table) => `You were mentioned in ${tableQuoted("en", table)}`,
     reply: (table) => `New reply in ${tableQuoted("en", table)}`,
-    automation: (table, { automation }) =>
-      `Automation ${tableQuoted("en", automation)} in ${tableQuoted("en", table)}`,
-    automation_failed: (table, { automation }) =>
-      `Automation ${tableQuoted("en", automation)} failed in ${tableQuoted("en", table)}`,
-    webhook_disabled: (table) =>
-      `Webhook disabled on ${tableQuoted("en", table)}`,
-    webhook_failing: (table) =>
-      `Webhook in ${tableQuoted("en", table)} is not getting through`,
+    automation: (table, { name }) =>
+      `Automation ${tableQuoted("en", name)} in ${tableQuoted("en", table)}`,
+    automation_failed: (table, { name }) =>
+      `Automation ${tableQuoted("en", name)} failed in ${tableQuoted("en", table)}`,
+    webhook_disabled: (table, { name, reason }) =>
+      reason === "gone"
+        ? `Webhook ${tableQuoted("en", name)} on ${tableQuoted("en", table)} was turned off: its address says it is gone`
+        : `Webhook ${tableQuoted("en", name)} on ${tableQuoted("en", table)} was turned off after repeated failures`,
+    webhook_failing: (table, { name }) =>
+      `Webhook ${tableQuoted("en", name)} on ${tableQuoted("en", table)} is not getting through`,
     author_gone: (base) =>
       `Automations or webhooks of ${tableQuoted("en", base)} have stopped: their author no longer has the rights they need`,
     restore_point_failed: (base) =>
@@ -147,14 +156,16 @@ const NOTIFICATION_SUBJECTS: Record<
   de: {
     mention: (table) => `Sie wurden in ${tableQuoted("de", table)} erwähnt`,
     reply: (table) => `Neue Antwort in ${tableQuoted("de", table)}`,
-    automation: (table, { automation }) =>
-      `Automatisierung ${tableQuoted("de", automation)} in ${tableQuoted("de", table)}`,
-    automation_failed: (table, { automation }) =>
-      `Automatisierung ${tableQuoted("de", automation)} in ${tableQuoted("de", table)} fehlgeschlagen`,
-    webhook_disabled: (table) =>
-      `Webhook in ${tableQuoted("de", table)} deaktiviert`,
-    webhook_failing: (table) =>
-      `Webhook in ${tableQuoted("de", table)} kommt nicht durch`,
+    automation: (table, { name }) =>
+      `Automatisierung ${tableQuoted("de", name)} in ${tableQuoted("de", table)}`,
+    automation_failed: (table, { name }) =>
+      `Automatisierung ${tableQuoted("de", name)} in ${tableQuoted("de", table)} fehlgeschlagen`,
+    webhook_disabled: (table, { name, reason }) =>
+      reason === "gone"
+        ? `Webhook ${tableQuoted("de", name)} in ${tableQuoted("de", table)} wurde abgeschaltet: Die Adresse meldet, dass es sie nicht mehr gibt`
+        : `Webhook ${tableQuoted("de", name)} in ${tableQuoted("de", table)} wurde nach wiederholten Fehlschlägen abgeschaltet`,
+    webhook_failing: (table, { name }) =>
+      `Webhook ${tableQuoted("de", name)} in ${tableQuoted("de", table)} kommt nicht durch`,
     author_gone: (base) =>
       `Automatisierungen oder Webhooks in ${tableQuoted("de", base)} laufen nicht mehr: Wer sie erstellt hat, hat die nötigen Rechte nicht mehr`,
     restore_point_failed: (base) =>
@@ -177,14 +188,16 @@ const NOTIFICATION_SUBJECTS: Record<
   es: {
     mention: (table) => `Le han mencionado en ${tableQuoted("es", table)}`,
     reply: (table) => `Nueva respuesta en ${tableQuoted("es", table)}`,
-    automation: (table, { automation }) =>
-      `Automatización ${tableQuoted("es", automation)} en ${tableQuoted("es", table)}`,
-    automation_failed: (table, { automation }) =>
-      `La automatización ${tableQuoted("es", automation)} ha fallado en ${tableQuoted("es", table)}`,
-    webhook_disabled: (table) =>
-      `Webhook desactivado en ${tableQuoted("es", table)}`,
-    webhook_failing: (table) =>
-      `El webhook de ${tableQuoted("es", table)} no llega a su destino`,
+    automation: (table, { name }) =>
+      `Automatización ${tableQuoted("es", name)} en ${tableQuoted("es", table)}`,
+    automation_failed: (table, { name }) =>
+      `La automatización ${tableQuoted("es", name)} ha fallado en ${tableQuoted("es", table)}`,
+    webhook_disabled: (table, { name, reason }) =>
+      reason === "gone"
+        ? `El webhook ${tableQuoted("es", name)} de ${tableQuoted("es", table)} se ha desactivado: su dirección indica que ya no existe`
+        : `El webhook ${tableQuoted("es", name)} de ${tableQuoted("es", table)} se ha desactivado tras varios fallos seguidos`,
+    webhook_failing: (table, { name }) =>
+      `El webhook ${tableQuoted("es", name)} de ${tableQuoted("es", table)} no llega a su destino`,
     author_gone: (base) =>
       `Hay automatizaciones o webhooks detenidos en ${tableQuoted("es", base)}: quien los creó ya no tiene los permisos necesarios`,
     restore_point_failed: (base) =>
@@ -204,14 +217,16 @@ const NOTIFICATION_SUBJECTS: Record<
   pt: {
     mention: (table) => `Foi mencionado em ${tableQuoted("pt", table)}`,
     reply: (table) => `Nova resposta em ${tableQuoted("pt", table)}`,
-    automation: (table, { automation }) =>
-      `Automatização ${tableQuoted("pt", automation)} em ${tableQuoted("pt", table)}`,
-    automation_failed: (table, { automation }) =>
-      `A automatização ${tableQuoted("pt", automation)} falhou em ${tableQuoted("pt", table)}`,
-    webhook_disabled: (table) =>
-      `Webhook desativado em ${tableQuoted("pt", table)}`,
-    webhook_failing: (table) =>
-      `O webhook de ${tableQuoted("pt", table)} não chega ao destino`,
+    automation: (table, { name }) =>
+      `Automatização ${tableQuoted("pt", name)} em ${tableQuoted("pt", table)}`,
+    automation_failed: (table, { name }) =>
+      `A automatização ${tableQuoted("pt", name)} falhou em ${tableQuoted("pt", table)}`,
+    webhook_disabled: (table, { name, reason }) =>
+      reason === "gone"
+        ? `O webhook ${tableQuoted("pt", name)} em ${tableQuoted("pt", table)} foi desativado: o seu endereço indica que já não existe`
+        : `O webhook ${tableQuoted("pt", name)} em ${tableQuoted("pt", table)} foi desativado após falhas repetidas`,
+    webhook_failing: (table, { name }) =>
+      `O webhook ${tableQuoted("pt", name)} em ${tableQuoted("pt", table)} não chega ao destino`,
     author_gone: (base) =>
       `Há automatizações ou webhooks parados em ${tableQuoted("pt", base)}: quem os criou já não tem as permissões necessárias`,
     restore_point_failed: (base) =>
@@ -233,14 +248,16 @@ const NOTIFICATION_SUBJECTS: Record<
     mention: (table) =>
       `Vous avez été mentionné dans ${tableQuoted("fr", table)}`,
     reply: (table) => `Nouvelle réponse dans ${tableQuoted("fr", table)}`,
-    automation: (table, { automation }) =>
-      `Automatisation ${tableQuoted("fr", automation)} dans ${tableQuoted("fr", table)}`,
-    automation_failed: (table, { automation }) =>
-      `L’automatisation ${tableQuoted("fr", automation)} a échoué dans ${tableQuoted("fr", table)}`,
-    webhook_disabled: (table) =>
-      `Webhook désactivé sur ${tableQuoted("fr", table)}`,
-    webhook_failing: (table) =>
-      `Le webhook de ${tableQuoted("fr", table)} n’aboutit pas`,
+    automation: (table, { name }) =>
+      `Automatisation ${tableQuoted("fr", name)} dans ${tableQuoted("fr", table)}`,
+    automation_failed: (table, { name }) =>
+      `L’automatisation ${tableQuoted("fr", name)} a échoué dans ${tableQuoted("fr", table)}`,
+    webhook_disabled: (table, { name, reason }) =>
+      reason === "gone"
+        ? `Le webhook ${tableQuoted("fr", name)} de ${tableQuoted("fr", table)} a été désactivé\u00a0: son adresse dit ne plus exister`
+        : `Le webhook ${tableQuoted("fr", name)} de ${tableQuoted("fr", table)} a été désactivé après des échecs répétés`,
+    webhook_failing: (table, { name }) =>
+      `Le webhook ${tableQuoted("fr", name)} de ${tableQuoted("fr", table)} n’aboutit pas`,
     author_gone: (base) =>
       `Des automatisations ou des webhooks de ${tableQuoted("fr", base)} se sont arrêtés\u00a0: leur auteur n’a plus les droits nécessaires`,
     restore_point_failed: (base) =>
@@ -436,8 +453,8 @@ function rowsAssigned(
  * its `table` or its `base`; who did it, their `actor`, when it is someone
  * who still has an account; of a comment, the `thread` when its reader did not
  * begin it, or follows its row; of rows assigned, their `count` past one; of an
- * automation, its `name` and the `message` it sends; of a proposal, its
- * `state`: accepted or declined for its proposer, anything else for one just
+ * automation, its `name` and the `message` it sends; of a webhook, its `name`
+ * and the `reason` it was turned off for; of a proposal, its `state`: accepted or declined for its proposer, anything else for one just
  * made.
  */
 export type NoticeData = Readonly<Record<string, string | undefined>>;
@@ -475,7 +492,8 @@ export function notificationSubject(
   return hasOneLine(kind)
     ? NOTIFICATION_SUBJECTS[locale][kind](tableName, {
         instance: voice.name,
-        automation: data.name ?? "—",
+        name: data.name ?? "—",
+        reason: data.reason,
       })
     : tableName;
 }

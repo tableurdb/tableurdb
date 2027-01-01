@@ -133,6 +133,14 @@ describe("where a notice's mail leads", () => {
       `${origin}/b/b1/t/t1`,
     );
   });
+
+  it("is a webhook's place in its base's settings", () => {
+    for (const kind of ["webhook_disabled", "webhook_failing"] as const) {
+      expect(noticeLink(origin, table, { kind })).toBe(
+        `${origin}/b/b1/settings#webhooks-t1`,
+      );
+    }
+  });
 });
 
 describe("the rows one gesture gave someone", () => {

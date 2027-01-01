@@ -46,14 +46,22 @@ export function capitalised(text: string, language: string): string {
 
 type Instant = string | number | Date;
 
+/** A day, as a cell writes it: some languages leave out the zeros unasked. */
+const DAY = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
+
 /** An instant where the reader is: its day and its time, to the second. */
 export function formatInstant(value: Instant, language: string): string {
-  return new Date(value).toLocaleString(intlLocale(language));
+  return new Date(value).toLocaleString(intlLocale(language), {
+    ...DAY,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
 /** The day of an instant, where the reader is. */
 export function formatDay(value: Instant, language: string): string {
-  return new Date(value).toLocaleDateString(intlLocale(language));
+  return new Date(value).toLocaleDateString(intlLocale(language), DAY);
 }
 
 /** The time of an instant where the reader is, to the minute. */

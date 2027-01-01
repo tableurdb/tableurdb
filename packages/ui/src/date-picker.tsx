@@ -11,6 +11,7 @@ import {
   Calendar,
   CalendarCell,
   CalendarGrid,
+  DateFieldStateContext,
   DateInput,
   DatePicker as AriaDatePicker,
   DateSegment,
@@ -19,12 +20,14 @@ import {
   Heading,
   I18nProvider,
   Popover as AriaPopover,
+  type DateSegmentProps,
   type DateValue,
 } from "react-aria-components";
 import { cn } from "./cn";
+import { type DateOrder, inOrder } from "./date-order";
 import { readSeparators } from "./date-separators";
 
-export type { DateValue };
+export type { DateOrder, DateValue };
 export {
   CalendarDate,
   CalendarDateTime,
@@ -51,11 +54,8 @@ type DatePickerProps = {
   hideTimeZone?: boolean;
   /** What an empty field starts from, such as today in its time zone. */
   placeholderValue?: DateValue;
-  /**
-   * The language and order of the segments, when the field's format
-   * differs from the reader's (`en-US` puts the month first).
-   */
-  locale?: string;
+  /** The order of its parts, when its field writes dates in another. */
+  order?: DateOrder | undefined;
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
   autoFocus?: boolean;
@@ -87,7 +87,7 @@ const dayClass =
 export function DatePicker(props: DatePickerProps) {
   const cell = props.variant === "cell";
   const firstDay = use(FirstDayContext);
-  const picker = (
+  return (
     <AriaDatePicker
       value={props.value}
       onChange={props.onChange}
@@ -124,9 +124,7 @@ export function DatePicker(props: DatePickerProps) {
             !cell && "min-w-0 flex-1 overflow-hidden",
           )}
         >
-          {(segment) => (
-            <DateSegment segment={segment} className={segmentClass} />
-          )}
+          {(segment) => <PartInPlace segment={segment} order={props.order} />}
         </DateInput>
         <AriaButton className={cn(navButton, "h-6 w-6 shrink-0")}>
           <CalendarDays className="h-4 w-4" aria-hidden />
@@ -156,10 +154,21 @@ export function DatePicker(props: DatePickerProps) {
       </AriaPopover>
     </AriaDatePicker>
   );
-  return props.locale ? (
-    <I18nProvider locale={props.locale}>{picker}</I18nProvider>
-  ) : (
-    picker
+}
+
+/**
+ * The part drawn where the reader's language writes `segment`. The parts
+ * follow one another in the page in their field's order, which is how the
+ * keyboard and a screen reader go through them.
+ */
+function PartInPlace(props: {
+  segment: DateSegmentProps["segment"];
+  order: DateOrder | undefined;
+}) {
+  const written = use(DateFieldStateContext)?.segments ?? [];
+  const part = inOrder(written, props.order)[written.indexOf(props.segment)];
+  return (
+    <DateSegment segment={part ?? props.segment} className={segmentClass} />
   );
 }
 

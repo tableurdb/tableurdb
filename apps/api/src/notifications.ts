@@ -191,7 +191,8 @@ export function givenAtOnce(
 /**
  * Where a notice's mail leads: its row, opened on its proposals for a
  * proposal made or answered (the panel showed its comments, and the change
- * under every field); a failed automation's own page; the table otherwise.
+ * under every field); a failed automation's own page; a webhook's place in
+ * its base's settings; the table otherwise.
  */
 export function noticeLink(
   origin: string,
@@ -207,6 +208,9 @@ export function noticeLink(
       item.rowId,
       item.kind === "proposal" ? "proposals" : undefined,
     );
+  }
+  if (item.kind === "webhook_disabled" || item.kind === "webhook_failing") {
+    return `${origin}/b/${table.baseId}/settings#webhooks-${table.id}`;
   }
   return `${origin}/b/${table.baseId}/t/${table.id}${
     automation ? `/automations/${automation}` : ""

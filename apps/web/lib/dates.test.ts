@@ -1,8 +1,8 @@
 import { CalendarDate, getLocalTimeZone } from "@tableurdb/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  dateFieldLocale,
   dateFormatOf,
+  dateOrderOf,
   editZone,
   formInstant,
   fromDateValue,
@@ -21,18 +21,13 @@ describe("a date field's settings", () => {
     expect(dateFormatOf(column({}))).toEqual({});
   });
 
-  it("orders a date's parts as its field writes them, in the reader's language", () => {
-    expect(dateFieldLocale("fr", "us")).toBe("en-US");
-    expect(dateFieldLocale("en", "us")).toBe("en-US");
-    expect(dateFieldLocale("fr", "iso")).toBe("fr-CA");
-    expect(dateFieldLocale("en", "iso")).toBe("en-CA");
-    expect(dateFieldLocale("fr", "eu")).toBe("fr-FR");
-    expect(dateFieldLocale("en")).toBe("en-GB");
-    expect(dateFieldLocale("de")).toBe("de-DE");
-    expect(dateFieldLocale("es")).toBe("es-ES");
-    expect(dateFieldLocale("pt")).toBe("pt-PT");
-    expect(dateFieldLocale("de", "iso")).toBe("en-CA");
-    expect(dateFieldLocale("es", "us")).toBe("en-US");
+  it("types a date in its field's order, or the reader's own", () => {
+    expect(dateOrderOf({ format: "us" })).toBe("month-first");
+    expect(dateOrderOf({ format: "iso" })).toBe("year-first");
+    for (const format of ["eu", "long", "relative"] as const) {
+      expect(dateOrderOf({ format })).toBeUndefined();
+    }
+    expect(dateOrderOf({})).toBeUndefined();
   });
 
   it("edits an instant in its field's zone, else the reader's", () => {

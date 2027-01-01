@@ -32,7 +32,8 @@ type InstanceHook = {
   failures: number;
 };
 
-function hostOf(target: string): string | null {
+/** Where a webhook sends, its host alone; nothing for a mail address. */
+export function hostOf(target: string): string | null {
   if (target.startsWith("mailto:") || target.includes("@")) return null;
   try {
     return new URL(target).host;

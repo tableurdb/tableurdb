@@ -24,7 +24,7 @@ import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { BackupsSection } from "./backups-section";
 import { NotificationDefaultsSection } from "./notification-defaults-section";
-import { intlLocale } from "../../lib/format";
+import { useWhen } from "../../lib/i18n";
 import { sayAndReport } from "../../lib/act";
 
 type Alert = RouterOutputs["admin"]["alerts"]["alerts"][number];
@@ -33,14 +33,10 @@ type Alert = RouterOutputs["admin"]["alerts"]["alerts"][number];
 export function useAlertText(): (
   alert: Pick<Alert, "kind" | "detail">,
 ) => string {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const { instant } = useWhen();
   const when = (value: string | number | null | undefined) =>
-    typeof value === "string"
-      ? new Date(value).toLocaleString(intlLocale(i18n.locale), {
-          dateStyle: "long",
-          timeStyle: "short",
-        })
-      : null;
+    typeof value === "string" ? instant(value) : null;
   return ({ kind, detail }) => {
     switch (kind) {
       case "backup_late": {
@@ -79,7 +75,7 @@ export function useAlertText(): (
  * this page reads them.
  */
 export function AlertsSection() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const errorText = useErrorText();
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -91,11 +87,7 @@ export function AlertsSection() {
   const settings = useQuery(api.admin.settings.queryOptions());
   const choices = useQuery(api.admin.alertChoices.get.queryOptions());
   const spared = new Set<AlertChoice>(choices.data?.spared ?? []);
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(intlLocale(i18n.locale), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+  const when = useWhen().instant;
   const saving = useSaving();
   const save = (patch: InstanceSettingsPatch) =>
     saving.save("alerts", async () => {

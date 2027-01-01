@@ -3798,9 +3798,13 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(reason).toHaveValue("Read twice");
-  await expect(
-    page.locator("[data-sonner-toast][data-type=error]"),
-  ).toHaveCount(1);
+  const refusal = page.locator("[data-sonner-toast][data-type=error]");
+  await expect(refusal).toHaveCount(1);
+  // In the product's own letters, not those of the library that draws it.
+  const letters = (element: Element) => getComputedStyle(element).fontFamily;
+  expect(await refusal.evaluate(letters)).toBe(
+    await page.locator("body").evaluate(letters),
+  );
   expect(await accessibilityViolations(page)).toEqual([]);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();

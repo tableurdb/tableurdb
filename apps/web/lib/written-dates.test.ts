@@ -107,6 +107,32 @@ it("no screen leaves the format of a date or a number to the browser", () => {
   expect(found).toEqual([]);
 });
 
+/**
+ * A date said in full: the name of a calendar's day, and what a form or its
+ * draft tells a visitor, whose own habits are not known.
+ */
+const IN_FULL = new Set([
+  "components/public/draft-note.tsx",
+  "components/public/public-calendar.tsx",
+  "components/public/public-form.tsx",
+  "components/views/calendar-hours.ts",
+  "components/views/calendar-view.tsx",
+]);
+
+it("no other screen chooses a style of its own for a date", () => {
+  const found = FOLDERS.flatMap((folder) =>
+    sources(join(WEB, folder))
+      .map((file) => [relative(WEB, file), file] as const)
+      .filter(
+        ([name, file]) =>
+          !IN_FULL.has(name) &&
+          readFileSync(file, "utf8").includes("dateStyle:"),
+      )
+      .map(([name]) => name),
+  );
+  expect(found).toEqual([]);
+});
+
 it("no message is handed a date cut out of an instant", () => {
   const found = FOLDERS.flatMap((folder) =>
     sources(join(WEB, folder)).flatMap((file) =>

@@ -132,6 +132,23 @@ describe("a notice of what someone did", () => {
     );
   });
 
+  it("says which webhook, and why it was turned off", () => {
+    const shipping = { ...ON_TABLE, name: "Shipping" };
+    expect(notificationSubject(EN, "webhook_failing", shipping)).toBe(
+      `Webhook "Shipping" on "${TABLE}" is not getting through`,
+    );
+    for (const locale of ["en", "fr", "de", "es", "pt"] as const) {
+      const said = (reason: string) =>
+        notificationSubject({ ...EN, locale }, "webhook_disabled", {
+          ...shipping,
+          reason,
+        });
+      expect(said("gone")).toContain("Shipping");
+      expect(said("failing")).toContain("Shipping");
+      expect(said("gone")).not.toBe(said("failing"));
+    }
+  });
+
   it("counts the rows one gesture gave", () => {
     const many = { ...by, count: "1200" };
     expect(notificationSubject(EN, "assigned", many)).toBe(

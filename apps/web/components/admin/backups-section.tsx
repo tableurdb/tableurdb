@@ -9,7 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useState } from "react";
-import { intlLocale } from "../../lib/format";
+import { useWhen } from "../../lib/i18n";
 import { useFormatBytes } from "../../lib/format-bytes";
 import { useLastChoice } from "../../lib/use-last-choice";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
@@ -21,15 +21,6 @@ import { Choice, ScheduleChoices } from "../shell/schedule-choices";
 
 type Service = RouterOutputs["admin"]["backups"]["service"];
 type Run = RouterOutputs["admin"]["backups"]["runs"][number];
-
-function useWhen(): (iso: string) => string {
-  const { i18n } = useLingui();
-  return (iso) =>
-    new Date(iso).toLocaleString(intlLocale(i18n.locale), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-}
 
 /**
  * The instance's backups: the ones it makes by itself through the backup
@@ -109,7 +100,7 @@ export function BackupsSection() {
 /** Whether backups are being made, and what keeps them from it. */
 function ServiceLine({ service }: { service: Service }) {
   const { t } = useLingui();
-  const when = useWhen();
+  const when = useWhen().instant;
   const formatBytes = useFormatBytes();
   if (!service.known) {
     return (
@@ -292,7 +283,7 @@ function RecipientChoice({
 
 function BackupRuns({ runs }: { runs: readonly Run[] }) {
   const { t } = useLingui();
-  const when = useWhen();
+  const when = useWhen().instant;
   const formatBytes = useFormatBytes();
   const failures: Record<BackupFailure, string> = {
     folder: t`The folder backups go to could not be written.`,

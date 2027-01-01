@@ -46,14 +46,12 @@ import { keysOffered, numbersNamed, replyFor } from "./form-reply";
 import { TemplateKeys } from "./template-keys";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
-  dateFieldLocale,
   editZone,
   fromDateValue,
   startingPoint,
   toDateValue,
 } from "../../lib/dates";
 import { intlLocale } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { toast } from "sonner";
@@ -668,7 +666,6 @@ function FormWindowSetting({
   onPatch: (next: Partial<FormConfig>) => void;
 }) {
   const { t } = useLingui();
-  const { locale } = useLocale();
   const zone = editZone({});
   const field = (key: "openFrom" | "openUntil", label: string) => (
     <div className="flex flex-col gap-1">
@@ -683,7 +680,6 @@ function FormWindowSetting({
           granularity="minute"
           hideTimeZone
           placeholderValue={startingPoint(zone)}
-          locale={dateFieldLocale(locale)}
         />
         {form[key] ? (
           <Button

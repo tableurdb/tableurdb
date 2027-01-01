@@ -91,7 +91,7 @@ export function BaseLinks({ baseId }: { baseId: string }) {
             <Label htmlFor="base-link-days">{t`Expiry`}</Label>
             <Select
               id="base-link-days"
-              className="w-56"
+              className="w-auto max-w-full min-w-56"
               value={days}
               onChange={(event) => setDays(event.target.value)}
             >

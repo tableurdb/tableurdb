@@ -42,8 +42,8 @@ import {
   type RefObject,
 } from "react";
 import {
-  dateFieldLocale,
   dateFormatOf,
+  dateOrderOf,
   editZone,
   fromDateValue,
   sameDate,
@@ -425,7 +425,7 @@ function DateEditor({
 }: EditorProps & { withTime: boolean }) {
   const { t } = useLingui();
   const refusedText = useRefusedText();
-  const { updateCells, locale } = useTable();
+  const { updateCells } = useTable();
   const seen = useSeenAtOpen(row, column);
   const format = dateFormatOf(column);
   const zone = editZone(format);
@@ -606,7 +606,7 @@ function DateEditor({
           }
           hideTimeZone={!format.timeZone}
           placeholderValue={withTime ? startingPoint(zone) : undefined}
-          locale={dateFieldLocale(locale, format.format)}
+          order={dateOrderOf(format)}
           isOpen={isOpen}
           onOpenChange={(value) => {
             open.current = value;

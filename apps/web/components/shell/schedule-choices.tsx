@@ -68,7 +68,7 @@ export function ScheduleChoices({
       <Choice label={label} htmlFor={id}>
         <Select
           id={id}
-          className="w-44"
+          className="w-auto max-w-full min-w-44"
           value={schedule?.every ?? "never"}
           onChange={(event) => {
             const every = event.target.value;
@@ -85,7 +85,7 @@ export function ScheduleChoices({
         <Choice label={t`Day`} htmlFor={`${id}-weekday`}>
           <Select
             id={`${id}-weekday`}
-            className="w-44"
+            className="w-auto max-w-full min-w-44"
             value={schedule.weekday}
             onChange={(event) =>
               change({ weekday: Number(event.target.value) })

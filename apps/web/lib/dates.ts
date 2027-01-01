@@ -11,25 +11,25 @@ import {
   parseDateTime,
   toCalendarDate,
   toZoned,
+  type DateOrder,
   type DateValue,
 } from "@tableurdb/ui";
-import type { DateFormat, Locale } from "@tableurdb/core";
+import type { DateFormat } from "@tableurdb/core";
 import type { CatalogColumn } from "./types";
-import { intlLocale } from "./format";
 
 /** A field's date settings, from its configuration. */
 export function dateFormatOf(column: CatalogColumn): DateFormat {
   return (column.config as { date?: DateFormat }).date ?? {};
 }
 
-/**
- * The locale a date field's segments follow: the field's order (month
- * first, or year first) in the reader's language where one has it.
- */
-export function dateFieldLocale(locale: Locale, format?: string): string {
-  if (format === "us") return "en-US";
-  if (format === "iso") return locale === "fr" ? "fr-CA" : "en-CA";
-  return intlLocale(locale);
+const ORDERS: Partial<Record<NonNullable<DateFormat["format"]>, DateOrder>> = {
+  us: "month-first",
+  iso: "year-first",
+};
+
+/** The order a date is typed in: its field's, or none for the reader's. */
+export function dateOrderOf({ format }: DateFormat): DateOrder | undefined {
+  return format && ORDERS[format];
 }
 
 /** The zone a date and time is edited in: the field's, else the reader's. */

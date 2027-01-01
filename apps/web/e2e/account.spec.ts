@@ -222,13 +222,21 @@ test("a member chooses a code by email, and signs in with one", async ({
     .innerText();
   await page.getByRole("button", { name: "I saved the codes" }).click();
 
-  // Another browser session: the password, then the second step. No code
-  // leaves, and no field asks for one, until the person asks.
+  // Another browser session, led back here by a second step that ended: the
+  // password, then the second step, which the old refusal is not said over.
+  // No code leaves, and no field asks for one, until the person asks.
   await page.context().clearCookies();
-  await signIn(page, email, password);
+  await page.goto("/login?mfa=1");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Too much time, or too many tries: start again",
+  );
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Second factor" }),
   ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Code received by email")).toHaveCount(0);
   await page.getByRole("button", { name: "Send a code to my address" }).click();
   await expect(page.getByLabel("Code received by email")).toBeVisible();
@@ -543,6 +551,25 @@ test("a sign-in past its address's rate is told to wait, not to check its connec
   await page.goto("/login?refused=rate_limited");
   await expect(page.getByRole("alert")).toHaveText(limited);
   expect(blocked).toEqual([]);
+});
+
+// One form takes another's place on the same page: the button pressed goes
+// with the first, and the keyboard is put in the next one's field.
+test("a forgotten password is asked for, and left, from the keyboard alone", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Forgot your password?" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Email")).toBeFocused();
+  await page.keyboard.type("ada@example.org");
+  await page.getByRole("button", { name: "Back to sign-in" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeFocused();
+  await expect(page.getByLabel("Email")).toHaveValue("ada@example.org");
 });
 
 // The first screen is drawn as a shape. One that lasts says what it waits

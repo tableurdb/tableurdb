@@ -117,10 +117,10 @@ export function NotificationBell() {
             unread !== undefined && unread > 0
               ? many
                 ? t`Notifications, ${{ count: shown }} unread`
-                : plural(unread, {
-                    one: "Notifications, # unread",
-                    other: "Notifications, # unread",
-                  })
+                : t`Notifications, ${plural(unread, {
+                    one: "# unread",
+                    other: "# unread",
+                  })}`
               : t`Notifications`
           }
         >

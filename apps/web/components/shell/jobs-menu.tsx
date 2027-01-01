@@ -225,6 +225,7 @@ export function JobsMenu() {
       const percent = jobPercent(job);
       return percent === null ? t`In progress` : t`In progress (${percent}%)`;
     }
+    const until = when.instant(job.fileUntil);
     switch (job.kind) {
       case "import": {
         const report = importReport(job.result);
@@ -235,15 +236,15 @@ export function JobsMenu() {
       case "export":
         if (job.download && job.result?.format === "zip") {
           const held = plural(resultNumber(job, "files"), {
-            one: "# file, available for 24 h",
-            other: "# files, available for 24 h",
+            one: `# file, available until ${until}`,
+            other: `# files, available until ${until}`,
           });
           return [held, filesMissing(job)].filter(Boolean).join(". ");
         }
         return job.download
           ? plural(resultNumber(job, "rows"), {
-              one: "# row, file available for 24 h",
-              other: "# rows, file available for 24 h",
+              one: `# row, file available until ${until}`,
+              other: `# rows, file available until ${until}`,
             })
           : t`File expired`;
       case "duplicate_table":
@@ -256,7 +257,9 @@ export function JobsMenu() {
           other: "# items deleted",
         });
       case "export_snapshot":
-        return job.download ? t`File available for 24 h` : t`File expired`;
+        return job.download
+          ? t`File available until ${until}`
+          : t`File expired`;
       case "import_snapshot":
         return snapshotGaps(job.result).length > 0
           ? t`Base created, with gaps`
@@ -286,7 +289,9 @@ export function JobsMenu() {
           other: "Restore point made: # rows",
         });
       case "account_export":
-        return job.download ? t`File available for 24 h` : t`File expired`;
+        return job.download
+          ? t`File available until ${until}`
+          : t`File expired`;
       case "convert_column": {
         const lost = resultNumber(job, "lost");
         return plural(resultNumber(job, "converted"), {

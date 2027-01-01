@@ -803,6 +803,7 @@ export function publicJob(
   job: JobRow & { tableName?: string | null },
   options?: { fileReadable?: boolean },
 ) {
+  const download = fileInDate(job) && Boolean(options?.fileReadable);
   return {
     id: job.id,
     kind: job.kind,
@@ -818,7 +819,9 @@ export function publicJob(
     baseId: job.baseId,
     tableId: job.tableId,
     tableName: job.tableName ?? null,
-    download: fileInDate(job) && Boolean(options?.fileReadable),
+    download,
+    /** When its file goes, while it can be had. */
+    fileUntil: download ? (job.fileExpiresAt?.toISOString() ?? null) : null,
     retryable: jobCanRetry(job),
     createdAt: job.createdAt.toISOString(),
     finishedAt: job.finishedAt?.toISOString() ?? null,

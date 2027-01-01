@@ -516,8 +516,8 @@ msgstr "{0, plural, one {# archivo de un tipo que esta instancia rechaza, no inc
 
 #. placeholder {0}: resultNumber(job, "files")
 #: components/shell/jobs-menu.tsx
-msgid "{0, plural, one {# file, available for 24 h} other {# files, available for 24 h}}"
-msgstr "{0, plural, one {# archivo, disponible 24 h} other {# archivos, disponibles 24 h}}"
+msgid "{0, plural, one {# file, available until {until}} other {# files, available until {until}}}"
+msgstr "{0, plural, one {# archivo, disponible hasta el {until}} other {# archivos, disponibles hasta el {until}}}"
 
 #. placeholder {0}: staged.files
 #: components/shell/new-base-page.tsx
@@ -744,8 +744,8 @@ msgstr "{0, plural, one {# fila subordinada} other {# filas subordinadas}}"
 
 #. placeholder {0}: resultNumber(job, "rows")
 #: components/shell/jobs-menu.tsx
-msgid "{0, plural, one {# row, file available for 24 h} other {# rows, file available for 24 h}}"
-msgstr "{0, plural, one {# fila, archivo disponible durante 24 h} other {# filas, archivo disponible durante 24 h}}"
+msgid "{0, plural, one {# row, file available until {until}} other {# rows, file available until {until}}}"
+msgstr "{0, plural, one {# fila, archivo disponible hasta el {until}} other {# filas, archivo disponible hasta el {until}}}"
 
 #. placeholder {0}: Number(detail)
 #. placeholder {0}: counted.data.total
@@ -2061,10 +2061,6 @@ msgstr "{unmet, plural, one {# fila no cumple la condición del botón: se queda
 #: components/admin/admin-overview.tsx
 msgid "{unprotectedCount, plural, one {administrator without a second factor} other {administrators without a second factor}}"
 msgstr "{unprotectedCount, plural, one {administrador sin segundo factor} other {administradores sin segundo factor}}"
-
-#: components/shell/notification-bell.tsx
-msgid "{unread, plural, one {Notifications, # unread} other {Notifications, # unread}}"
-msgstr "{unread, plural, one {Notificaciones, # sin leer} other {Notificaciones, # sin leer}}"
 
 #: components/admin/health-tab.tsx
 msgid "{usedPercent}% used, {freeSpace} free"
@@ -4673,6 +4669,10 @@ msgstr "Hay una aplicación de autenticación configurada."
 #: components/settings/account-settings.tsx
 msgid "An authenticator app, a passkey, or a code by email, asked at each sign-in after your password."
 msgstr "Una aplicación de autenticación, una llave de acceso o un código por correo, pedidos en cada inicio de sesión después de su contraseña."
+
+#: components/settings/account-settings.tsx
+msgid "An authenticator app, or a passkey, asked at each sign-in after your password."
+msgstr "Una aplicación de autenticación o una llave de acceso, pedida en cada inicio de sesión después de su contraseña."
 
 #: components/admin/limits-tab.tsx
 msgid "An authenticator's code"
@@ -9494,8 +9494,8 @@ msgid "File"
 msgstr "Archivo"
 
 #: components/shell/jobs-menu.tsx
-msgid "File available for 24 h"
-msgstr "Archivo disponible durante 24 h"
+msgid "File available until {until}"
+msgstr "Archivo disponible hasta el {until}"
 
 #: components/table/import-page.tsx
 msgid "File column"
@@ -14868,6 +14868,10 @@ msgstr "Notificaciones"
 #: components/shell/notification-bell.tsx
 msgid "Notifications, {count} unread"
 msgstr "Notificaciones, {count} sin leer"
+
+#: components/shell/notification-bell.tsx
+msgid "Notifications, {unread, plural, one {# unread} other {# unread}}"
+msgstr "Notificaciones, {unread, plural, one {# sin leer} other {# sin leer}}"
 
 #: components/table/automation-labels.ts
 msgid "Notify collaborators"

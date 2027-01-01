@@ -39,7 +39,7 @@ import {
   type LogsSearch,
   type LogsSort,
 } from "./logs-search";
-import { intlLocale } from "../../lib/format";
+import { useWhen } from "../../lib/i18n";
 
 const LEVELS = ["info", "warn", "error"] as const;
 type Level = (typeof LEVELS)[number];
@@ -55,7 +55,7 @@ export function LogsTab({
   search: LogsSearch;
   onSearch: (update: (current: LogsSearch) => LogsSearch) => void;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const api = useTRPC();
   const invalid = logsRangeInvalid(search);
   const [pageSize, setPageSize] = useAdminPageSize();
@@ -91,11 +91,7 @@ export function LogsTab({
     refetchInterval: invalid ? false : 5_000,
     placeholderData: invalid ? undefined : (previous) => previous,
   });
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(intlLocale(i18n.locale), {
-      dateStyle: "medium",
-      timeStyle: "medium",
-    });
+  const when = useWhen().instant;
   const levelLabel = (value: string) => {
     if (value === "fatal") return t`Fatal`;
     if (value === "error") return t`Error`;

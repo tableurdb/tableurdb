@@ -203,7 +203,7 @@ export function ChangesTrail({
           <Select
             reads
             id="audit-source"
-            className="w-56"
+            className="w-auto max-w-full min-w-44"
             value={search.source ?? ""}
             onChange={(event) => {
               const value = event.target.value;

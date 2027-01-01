@@ -117,6 +117,8 @@ function ThemedToaster() {
       closeButton
       position="bottom-right"
       theme={theme}
+      // The library writes its own font on its list.
+      style={{ fontFamily: "inherit" }}
       containerAriaLabel={t`Notifications`}
       toastOptions={{ closeButtonAriaLabel: t`Close the notice` }}
     />
