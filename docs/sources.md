@@ -320,8 +320,8 @@ alter user tableurdb quota 100m on users;
 
 **Without such a schema**, the fields are kept in TableurDB, by the row's key
 (ADR 0046). They filter a view (conditions joined by AND, up to 1,000 rows
-found), and cannot sort or group it; formulas, automations and rules do not
-read them. A field stays where it was made. A row deleted in TableurDB takes
+found), and cannot sort or group it; formulas and rules do not read them, nor
+an automation's conditions; its texts do. A field stays where it was made. A row deleted in TableurDB takes
 its values with it, and finds them again if it is put back from the trash; a
 new row of the same key starts with none of them.
 
@@ -417,8 +417,8 @@ A base may keep the tables people make in it in a client's PostgreSQL, MySQL,
 MariaDB or SQL Server database rather than in TableurDB's (ADR 0090): an
 administrator chooses it when the base is made, **Where the tables live**.
 Not on Oracle, nor in a store read from a copy. TableurDB makes a schema (a
-database on MySQL and MariaDB) named `ag` and 26 characters, and needs the
-right to:
+database on MySQL and MariaDB) named `tableurdb_` and 26 characters, and needs
+the right to:
 
 ```sql
 -- PostgreSQL
@@ -437,8 +437,7 @@ grant create table to tableurdb;
 ```
 
 On MySQL and MariaDB each `_` stands for one character: the grant reaches the
-names TableurDB gives and none of the server's that only starts with `ag`
-(`ag%` would give `agenda` too).
+names TableurDB gives, and no longer or shorter one.
 
 - A failure makes neither the base nor the schema.
 - A stored field is a column; a formula or a button stays in TableurDB.

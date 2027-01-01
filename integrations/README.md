@@ -53,7 +53,8 @@ The nodes then appear as **TableurDB** and **TableurDB Trigger**.
    once.
 3. In the credential, type the instance URL (`https://grid.example.org`),
    the client ID and the secret, then **Connect my account**. TableurDB asks
-   which bases n8n may reach, and whether it may write.
+   which bases n8n may reach, whether it may write and, if so, whether it may
+   delete rows: the node's **Delete** needs it.
 
 The instance must be reachable from n8n, and n8n's address from the
 browser that connects.
