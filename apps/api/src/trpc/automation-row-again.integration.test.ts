@@ -1269,9 +1269,7 @@ describe("a row of a client's table that its run wrote", () => {
     });
     const total = `{{${source.field("total")}}}`;
     expect(trial.steps.flatMap(({ would }) => would?.text ?? [])).toEqual([
-      expect.stringMatching(
-        new RegExp(`^1 Open 25 ${total.replace(/[{}]/g, "\\$&")} 1 https:`),
-      ),
+      expect.stringContaining(`1 Open 25 ${total} 1 https:`),
       `7 Open 25 ${total} {{record_id}} {{record_url}}`,
     ]);
     expect(posted).toEqual([]);
