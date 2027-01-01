@@ -110,10 +110,11 @@ export function useGridKeys(input: {
     // Keys pressed on a control the grid holds (a field's menu, the line
     // that adds a row) are that control's: only the grid's own drive it.
     if (event.target !== event.currentTarget) return;
-    const { active, editing } = selection.getState();
+    const { active, editing, lost } = selection.getState();
     if (editing) return;
     const action = gridKeyAction(event, {
       active,
+      left: lost?.at,
       rows: rowCount,
       columns: columns.length,
       adds: input.goToAddLine !== undefined,

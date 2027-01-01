@@ -16,6 +16,9 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+A click chooses a cell, which stays on its row and its field while others add,
+delete or move some.
+
 Lines copied and pasted on more cells than they fill are repeated, as long as
 they fit them whole; otherwise they are pasted once, which the page says. Lines
 pasted past the last row add rows, which take what the view's filter asks for

@@ -1,0 +1,400 @@
+import type { Browser, BrowserContext } from "@playwright/test";
+import { expect, test, type Page } from "./journey";
+import { accessibilityViolations, answered, signUpWithTable } from "./setup.ts";
+
+/** Sends a change to the API with the page's session, as the app does. */
+async function send<Answer = unknown>(
+  page: Pick<Page, "request">,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
+}
+
+const tableOf = (page: Page) =>
+  /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+
+const cells = (page: Page, column: string) =>
+  page.locator(`[role="gridcell"][data-column="${column}"]`);
+
+const chosen = (page: Page) =>
+  page.locator('[role="gridcell"][aria-selected="true"]');
+
+/** What each row holds in a field, by the row's name. */
+async function held(page: Page, tableId: string, field: string) {
+  const input = encodeURIComponent(
+    JSON.stringify({ tableId, offset: 0, limit: 100, timeZone: "UTC" }),
+  );
+  const response = await page.request.get(`/trpc/rows.read?input=${input}`);
+  expect(response.ok(), await response.text()).toBe(true);
+  const body = (await response.json()) as {
+    result: { data: { rows: Array<Record<string, unknown>> } };
+  };
+  return Object.fromEntries(
+    body.result.data.rows.map((row) => [String(row.name), row[field] ?? null]),
+  );
+}
+
+/** The same account at work elsewhere, in a browser of its own. */
+async function elsewhere(
+  page: Page,
+  browser: Browser,
+  baseURL: string | undefined,
+): Promise<BrowserContext> {
+  return browser.newContext({
+    baseURL: baseURL ?? "",
+    ignoreHTTPSErrors: true,
+    storageState: await page.context().storageState(),
+  });
+}
+
+/** A table whose rows bear these names, each with its own in its notes. */
+async function openRows(
+  page: Page,
+  person: string,
+  names: readonly string[],
+  fields: ReadonlyArray<Record<string, unknown>> = [],
+  values: (name: string) => Record<string, unknown> = () => ({}),
+) {
+  await signUpWithTable(page, person);
+  const tableId = tableOf(page);
+  for (const field of fields)
+    await send(page, "catalog.addColumn", { tableId, ...field });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: names.map((name) => ({ name, notes: name, ...values(name) })),
+  });
+  await page.reload();
+  await expect(cells(page, "name")).toHaveText([...names]);
+  const idOf = (name: string) => ids[names.indexOf(name)] ?? "";
+  return { tableId, idOf };
+}
+
+const NAMES = ["Ash", "Birch", "Cedar", "Dogwood", "Elm", "Fir"];
+
+// What one types, empties or pastes goes to the row one chose, whoever adds
+// or removes rows meanwhile.
+test("a cell chosen stays on its row as another person changes the rows", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(page, "Row Chooser", NAMES);
+  const other = await elsewhere(page, browser, baseURL);
+  const names = cells(page, "name");
+  const notes = cells(page, "notes");
+  const grid = page.getByRole("grid");
+
+  // Chosen, not opened: a row above goes, and the frame goes with its row.
+  await notes.nth(3).click();
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Dogwood");
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Ash")] });
+  await expect(names).toHaveCount(5);
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Dogwood");
+  const typed = answered(page, "rows.updateMany");
+  await page.keyboard.type("typed");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await typed;
+  expect(await held(page, tableId, "notes")).toEqual({
+    Birch: "Birch",
+    Cedar: "Cedar",
+    Dogwood: "typed",
+    Elm: "Elm",
+    Fir: "Fir",
+  });
+
+  // One comes above: what is emptied, then opened, is the row chosen.
+  await notes.nth(3).click();
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Elm");
+  await send(other, "rows.insert", {
+    tableId,
+    values: { name: "Alder", notes: "Alder" },
+    place: { before: idOf("Birch") },
+  });
+  await expect(names.first()).toHaveText("Alder");
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Elm");
+  const emptied = answered(page, "rows.updateMany");
+  await page.keyboard.press("Delete");
+  await emptied;
+  expect(await held(page, tableId, "notes")).toEqual({
+    Alder: "Alder",
+    Birch: "Birch",
+    Cedar: "Cedar",
+    Dogwood: "typed",
+    Elm: null,
+    Fir: "Fir",
+  });
+  await page.keyboard.press("Space");
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(panel.getByRole("heading", { name: "Elm" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(grid).toBeFocused();
+
+  // Copied from one row, and pasted on another that moves in between.
+  await notes.nth(1).click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByText("1 cell copied")).toBeVisible();
+  await notes.nth(4).click();
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Birch")] });
+  await expect(names).toHaveCount(5);
+  await expect(chosen(page)).toHaveAccessibleName("Notes: ");
+  const pasted = answered(page, "rows.updateMany");
+  await page.keyboard.press("ControlOrMeta+v");
+  await pasted;
+  expect(await held(page, tableId, "notes")).toEqual({
+    Alder: "Alder",
+    Cedar: "Cedar",
+    Dogwood: "typed",
+    Elm: "Birch",
+    Fir: "Fir",
+  });
+
+  // The row itself goes: nothing is chosen, a screen reader is told, and no
+  // key writes to the row that came in its place.
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("rows.updateMany")) writes.push(request.url());
+  });
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Elm")] });
+  await expect(names).toHaveCount(4);
+  await expect(chosen(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: "no cell is selected" }),
+  ).toHaveCount(1);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.type("lost");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveCount(0);
+  // The arrows go on from where it was, not from the first row.
+  await page.keyboard.press("ArrowDown");
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Fir");
+  expect(writes).toEqual([]);
+  // Brought back, it is not chosen in the place of another.
+  await send(other, "rows.restore", { tableId, rowIds: [idOf("Elm")] });
+  await expect(names).toHaveCount(5);
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Fir");
+  await other.close();
+});
+
+test("a range goes with its rows, and never takes one that comes among them", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(page, "Range Keeper", NAMES);
+  const other = await elsewhere(page, browser, baseURL);
+  const names = cells(page, "name");
+  const notes = cells(page, "notes");
+
+  await notes.nth(2).click();
+  await notes.nth(4).click({ modifiers: ["Shift"] });
+  await expect(chosen(page)).toHaveText(["Cedar", "Dogwood", "Elm"]);
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Ash")] });
+  await expect(names).toHaveCount(5);
+  await expect(chosen(page)).toHaveText(["Cedar", "Dogwood", "Elm"]);
+  // One of them goes, as the menu is open on them: the others are still the
+  // range, and the menu says how many it acts on.
+  await notes.nth(2).click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Delete 3 rows" }),
+  ).toBeVisible();
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Dogwood")] });
+  await expect(
+    page.getByRole("menuitem", { name: "Delete 2 rows" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(names).toHaveCount(4);
+  await expect(chosen(page)).toHaveText(["Cedar", "Elm"]);
+
+  // One comes between two: the cell one was on is all that is left.
+  await send(other, "rows.insert", {
+    tableId,
+    values: { name: "Yew", notes: "Yew" },
+    place: { after: idOf("Cedar") },
+  });
+  await expect(names).toHaveText(["Birch", "Cedar", "Yew", "Elm", "Fir"]);
+  await expect(chosen(page)).toHaveText(["Elm"]);
+  await expect(
+    page.getByRole("status").filter({ hasText: "one cell is left selected" }),
+  ).toHaveCount(1);
+  const emptied = answered(page, "rows.updateMany");
+  await page.keyboard.press("Delete");
+  await emptied;
+  expect(await held(page, tableId, "notes")).toEqual({
+    Birch: "Birch",
+    Cedar: "Cedar",
+    Yew: "Yew",
+    Elm: null,
+    Fir: "Fir",
+  });
+
+  // Every cell taken, then a row added at the end: it is not one of them.
+  await page.keyboard.press("ControlOrMeta+a");
+  await send(other, "rows.insert", {
+    tableId,
+    values: { name: "Zelkova", notes: "Zelkova" },
+  });
+  await expect(names).toHaveCount(6);
+  await expect(cells(page, "name").nth(4)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(cells(page, "name").nth(5)).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
+
+  // A fill under way as the rows move writes nothing.
+  await notes.nth(1).click();
+  const corner = await notes.nth(1).locator(".cursor-ns-resize").boundingBox();
+  const under = await notes.nth(3).boundingBox();
+  if (!corner || !under) throw new Error("no corner to drag");
+  await page.mouse.move(corner.x + 4, corner.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(under.x + 20, under.y + 10, { steps: 6 });
+  await expect(notes.nth(3)).toHaveClass(/bg-selection/);
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Birch")] });
+  await expect(names).toHaveCount(5);
+  const before = await held(page, tableId, "notes");
+  await page.mouse.up();
+  await expect(chosen(page)).toHaveText(["Cedar"]);
+  // Another write, sent after: it is the only one.
+  const last = answered(page, "rows.updateMany");
+  await notes.nth(4).click();
+  await page.keyboard.press("Delete");
+  await last;
+  expect(await held(page, tableId, "notes")).toEqual({
+    ...before,
+    Zelkova: null,
+  });
+  await other.close();
+});
+
+// The rows not read yet are known by their places alone.
+test("every cell of a long table is let go of once a row comes among them", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await signUpWithTable(page, "Long Chooser");
+  const tableId = tableOf(page);
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 350 }, (_, index) => ({
+      name: `Row ${String(index + 1)}`,
+      notes: "kept",
+    })),
+  });
+  await page.reload();
+  const names = cells(page, "name");
+  await expect(names.first()).toHaveText("Row 1");
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("rows.updateMany")) writes.push(request.url());
+  });
+  await cells(page, "notes").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(
+    page.getByRole("status", { name: "Selection statistics" }),
+  ).toContainText("rows read of 350");
+  const other = await elsewhere(page, browser, baseURL);
+  await send(other, "rows.insert", {
+    tableId,
+    values: { name: "First", notes: "kept" },
+    place: { before: ids[0] },
+  });
+  await expect(chosen(page)).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await expect(
+    page.getByRole("status").filter({ hasText: "no cell is selected" }),
+  ).toHaveCount(1);
+  expect(writes).toEqual([]);
+
+  // Chosen again, and emptied as another row comes while they are read:
+  // those now at their places are not all of them, and none is emptied.
+  await page.reload();
+  await cells(page, "notes").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(
+    page.getByRole("status", { name: "Selection statistics" }),
+  ).toContainText("rows read of 351");
+  let letThrough: () => void = () => undefined;
+  const added = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  await page.route(/\/trpc\/[^?]*rows\.read/, async (route) => {
+    await added;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(/\/trpc\/[^?]*rows\.read/);
+  await page.keyboard.press("Delete");
+  await asked;
+  await send(other, "rows.insert", {
+    tableId,
+    values: { name: "Before the first", notes: "kept" },
+    place: { before: ids[0] },
+  });
+  letThrough();
+  await expect(
+    page.getByText("Could not load the rows selected"),
+  ).toBeVisible();
+  expect(writes).toEqual([]);
+  await other.close();
+});
+
+test("a cell chosen goes with its row through a sort and the groups, and with its field", async ({
+  page,
+}) => {
+  await openRows(page, "Order Follower", ["Cedar", "Ash", "Birch"]);
+  const grid = page.getByRole("grid");
+  const names = cells(page, "name");
+  const notes = cells(page, "notes");
+  const pick = async (field: string, entry: string) => {
+    await page.getByRole("button", { name: `${field} field menu` }).click();
+    await page.getByRole("menuitem", { name: entry, exact: true }).click();
+  };
+  await notes.first().click();
+  await pick("Name", "Sort A → Z");
+  await expect(names).toHaveText(["Ash", "Birch", "Cedar"]);
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Cedar");
+  await pick("Notes", "Move right");
+  await expect(
+    page.getByRole("columnheader", { name: /^Notes/ }),
+  ).toHaveAttribute("aria-colindex", "4");
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Cedar");
+
+  // Two rows, then the other way round: they are the same two.
+  await notes.first().click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(chosen(page)).toHaveText(["Ash", "Birch"]);
+  await pick("Name", "Sort Z → A");
+  await expect(names).toHaveText(["Cedar", "Birch", "Ash"]);
+  await expect(chosen(page)).toHaveText(["Birch", "Ash"]);
+
+  // A cell of the field that is hidden, then the fold of a group.
+  await cells(page, "status").first().click();
+  await expect(chosen(page)).toHaveAttribute("data-column", "status");
+  await pick("Status", "Hide");
+  await expect(page.getByRole("columnheader", { name: /^Status/ })).toHaveCount(
+    0,
+  );
+  await expect(chosen(page)).toHaveCount(0);
+  await pick("Name", "Group by this field");
+  const fold = (group: string) =>
+    grid.getByRole("button", { name: new RegExp(`^${group}`) });
+  await notes.filter({ hasText: "Birch" }).click();
+  await fold("Ash").click();
+  await expect(names).toHaveCount(2);
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Birch");
+  await fold("Birch").click();
+  await expect(names).toHaveCount(1);
+  await expect(chosen(page)).toHaveCount(0);
+  await fold("Birch").click();
+  await expect(chosen(page)).toHaveAccessibleName("Notes: Birch");
+});

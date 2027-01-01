@@ -31,6 +31,21 @@ describe("gridKeyAction", () => {
     });
   });
 
+  it("goes on from the cell that went with its row, else from the first", () => {
+    const nowhere = { ...sheet, active: null };
+    const down = press("ArrowDown");
+    expect(gridKeyAction(down, nowhere)).toEqual({
+      kind: "move",
+      cell: { r: 0, c: 0 },
+      extend: false,
+    });
+    expect(gridKeyAction(down, { ...nowhere, left: { r: 4, c: 2 } })).toEqual({
+      kind: "move",
+      cell: { r: 4, c: 2 },
+      extend: false,
+    });
+  });
+
   it("opens the field's menu with Alt Down, and moves down without Alt", () => {
     expect(gridKeyAction(press("ArrowDown", { altKey: true }), sheet)).toEqual({
       kind: "fieldMenu",

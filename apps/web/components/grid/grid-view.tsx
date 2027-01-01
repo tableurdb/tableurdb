@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -81,6 +82,7 @@ import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
 import { cellId, GridSelection, useEditedRowId, type Cell } from "./selection";
+import { SelectionLost } from "./selection-lost";
 import { SelectionSummaryBar } from "./selection-summary";
 import { useAddedRow } from "./use-added-row";
 import { useCellMenus } from "./use-cell-menus";
@@ -398,16 +400,39 @@ export function GridView(props: GridProps) {
     return index === undefined ? undefined : rows.rowAt(index);
   };
   const positionOfRow = (index: number) => positionOf(visibleRowIndexes, index);
+  // Before any key or press, the selection is on the rows it was made on.
+  useLayoutEffect(() => {
+    selection.follow({
+      count: rows.totalEstimated ? undefined : visibleRowIndexes.length,
+      rowIdAt: (position) => {
+        const index = visibleRowIndexes[position];
+        return index === undefined ? undefined : rows.rowAt(index)?.id;
+      },
+      placesOf: (rowIds) => {
+        const places = rows.indexesOf(rowIds);
+        for (const [rowId, index] of places) {
+          const place = positionOf(visibleRowIndexes, index);
+          if (place < 0) places.delete(rowId);
+          else places.set(rowId, place);
+        }
+        return places;
+      },
+      columns: columns.map(({ name }) => name),
+    });
+  }, [selection, rows, visibleRowIndexes, columns]);
   const moveRow = onMoveRows
     ? (rowId: string, place: RowPlace) => void onMoveRows([rowId], place)
     : undefined;
-  /** Reads the rows shown from one place to another, folded ones aside. */
-  const waitForPositions = (from: number, to: number) => {
+  /**
+   * Reads the rows shown from one place to another, folded ones aside; says
+   * no where others came to these places meanwhile.
+   */
+  const waitForPositions = async (from: number, to: number) => {
     const first = visibleRowIndexes[from];
     const last = visibleRowIndexes[Math.min(to, visibleRowIndexes.length - 1)];
-    return first === undefined || last === undefined
-      ? Promise.resolve(true)
-      : rows.waitFor(first, last);
+    if (first === undefined || last === undefined) return true;
+    const asked = selection.rowsAt(from, to);
+    return (await rows.waitFor(first, last)) && selection.stillAt(asked);
   };
   const ticks = useTickedRows({
     rows,
@@ -456,13 +481,13 @@ export function GridView(props: GridProps) {
     },
     onBack: (place, sameView, found) => {
       const cell = place?.cell;
-      // A cell stays at its place as the rows change under it. Among the rows
-      // a search finds, or after them, it would be on one nobody chose.
+      // A cell stays on its row as the view reads others. Among the rows a
+      // search finds, and after them, one starts anew.
       const course = props.searchCourse;
       const searched =
         course !== undefined &&
         (course.searched.length > 0 || course.cleared !== undefined);
-      if (selection.getState().active && (cell || !sameView || searched)) {
+      if (cell || !sameView || searched) {
         selection.update({ active: null, anchor: null });
       }
       const chooseBefore = () => {
@@ -525,7 +550,14 @@ export function GridView(props: GridProps) {
       }
     };
     sync();
-    return selection.subscribe(sync);
+    // A cell that goes with its row is told of above, once the grid is drawn
+    // with its rows: until then its place is among those it drew before.
+    let choice = selection.getChoice();
+    return selection.subscribe(() => {
+      if (selection.getChoice() === choice) return;
+      choice = selection.getChoice();
+      sync();
+    });
   });
 
   const editedRow = useHeldEdit({
@@ -533,7 +565,7 @@ export function GridView(props: GridProps) {
     columns,
     rows,
     items,
-    visibleRowIndexes,
+    positionOfRow,
     rowVirtualizer,
     scroller,
   });
@@ -541,7 +573,6 @@ export function GridView(props: GridProps) {
     columns,
     frozenCount,
     columnVirtualizer,
-    selection,
     onReorder: props.onReorder,
   });
   const {
@@ -1201,6 +1232,7 @@ export function GridView(props: GridProps) {
           {props.emptyHint}
         </div>
       ) : null}
+      <SelectionLost selection={selection} />
       <SelectionSummaryBar
         selection={selection}
         columns={columns}

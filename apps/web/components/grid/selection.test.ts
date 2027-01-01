@@ -8,7 +8,34 @@ import {
   SELECTED,
   cellId,
   holdsCell,
+  type Sheet,
 } from "./selection";
+
+/** A grid that shows these rows, those not read being undefined. */
+function sheet(
+  ids: ReadonlyArray<string | undefined>,
+  columns: readonly string[] = ["a", "b", "c", "d"],
+  count: number | undefined = ids.length,
+): Sheet {
+  return {
+    count,
+    rowIdAt: (r) => ids[r],
+    placesOf: (rowIds) =>
+      new Map(
+        ids.flatMap((id, place) =>
+          id !== undefined && rowIds.has(id) ? [[id, place] as const] : [],
+        ),
+      ),
+    columns,
+  };
+}
+
+/** A selection over a grid that shows these rows. */
+function over(...shown: Parameters<typeof sheet>) {
+  const selection = new GridSelection();
+  selection.follow(sheet(...shown));
+  return selection;
+}
 
 describe("grid selection", () => {
   it("flags the range, the active cell, and the fill handle's corner", () => {
@@ -52,27 +79,24 @@ describe("grid selection", () => {
   });
 
   it("keeps the edit on its row when the rows shift under it", () => {
-    const selection = new GridSelection();
+    const selection = over(["r0", "r1", "r2", "r3"]);
     const cell = { r: 3, c: 2 };
     selection.update({
       active: cell,
-      editing: { rowId: "r3", column: "b", cell },
+      editing: { rowId: "r3", column: "c", cell },
     });
     // Another row came to that place: it is not the one edited.
-    expect(selection.flags(3, 2, "r9", "b") & EDITING).toBe(0);
+    expect(selection.flags(3, 2, "r9", "c") & EDITING).toBe(0);
     // The edited row, wherever it now stands, still is.
-    expect(selection.flags(2, 2, "r3", "b") & EDITING).toBe(EDITING);
-    selection.followEdit({ r: 2, c: 2 });
+    expect(selection.flags(2, 2, "r3", "c") & EDITING).toBe(EDITING);
+    selection.follow(sheet(["r0", "r2", "r3"]));
     expect(selection.getState().active).toEqual({ r: 2, c: 2 });
     expect(selection.getState().editing?.cell).toEqual({ r: 2, c: 2 });
     expect(selection.getState().editing?.rowId).toBe("r3");
   });
 
-  it("does not move anything when no edit is open, or it has not moved", () => {
-    const selection = new GridSelection();
-    selection.update({ active: { r: 1, c: 1 } });
-    selection.followEdit({ r: 5, c: 5 });
-    expect(selection.getState().active).toEqual({ r: 1, c: 1 });
+  it("tells nobody of rows read anew that stand where they stood", () => {
+    const selection = over(["r0", "r1", "r2"]);
     const cell = { r: 2, c: 0 };
     selection.update({
       active: cell,
@@ -80,8 +104,11 @@ describe("grid selection", () => {
     });
     const listener = vi.fn();
     selection.subscribe(listener);
-    selection.followEdit({ r: 2, c: 0 });
+    const before = selection.getState();
+    selection.follow(sheet(["r0", "r1", "r2"]));
+    selection.follow(sheet(["r9", "r1", "r2", "r3"]));
     expect(listener).not.toHaveBeenCalled();
+    expect(selection.getState()).toBe(before);
   });
 
   it("gives back what an editor held, once, even after it is gone", () => {
@@ -93,12 +120,16 @@ describe("grid selection", () => {
   });
 
   it("does not hand one editor's text to the next", () => {
-    const selection = new GridSelection();
+    const selection = over(["r1", "r2"]);
     const cell = { r: 0, c: 0 };
-    selection.update({ editing: { rowId: "r1", column: "a", cell } });
+    selection.update({
+      active: cell,
+      editing: { rowId: "r1", column: "a", cell },
+    });
     selection.holdDraft(() => "for r1");
     // Moved with its row, it is the same edit.
-    selection.followEdit({ r: 1, c: 0 });
+    selection.follow(sheet(["r0", "r1", "r2"]));
+    expect(selection.getState().editing?.cell).toEqual({ r: 1, c: 0 });
     selection.update({ editing: { rowId: "r2", column: "a", cell } });
     expect(selection.takeDraft()).toBe("");
   });
@@ -131,11 +162,12 @@ describe("grid selection", () => {
   });
 
   it("leaves alone what was chosen while a save lasted", () => {
-    const selection = new GridSelection();
+    const selection = over(["r0", "r1", "r2", "r3", "r4", "r5"]);
     selection.update({ active: { r: 0, c: 0 } });
     // Nothing moved since the save began: what it selects is taken.
     const untouched = selection.getState();
-    selection.updateIfStill(untouched, {
+    const written = selection.rowsAt(0, 2);
+    selection.updateIfStill(untouched, written, {
       anchor: { r: 0, c: 0 },
       active: { r: 2, c: 0 },
     });
@@ -143,9 +175,19 @@ describe("grid selection", () => {
     // Another cell was chosen meanwhile: it stays.
     const before = selection.getState();
     selection.update({ anchor: null, active: { r: 5, c: 1 } });
-    selection.updateIfStill(before, { active: { r: 9, c: 9 } });
+    selection.updateIfStill(before, written, { active: { r: 9, c: 9 } });
     expect(selection.getState().active).toEqual({ r: 5, c: 1 });
+    // The rows it wrote moved meanwhile: those now there are not chosen.
+    const still = selection.getState();
+    selection.follow(sheet(["r0", "r9", "r1", "r3", "r4", "r5"]));
+    expect(selection.getState()).toBe(still);
+    selection.updateIfStill(still, written, {
+      anchor: { r: 0, c: 0 },
+      active: { r: 2, c: 0 },
+    });
+    expect(selection.getState()).toBe(still);
   });
+
   it("flags each edge of a range and nothing one cell past it", () => {
     const selection = new GridSelection();
     selection.update({ anchor: { r: 1, c: 1 }, active: { r: 3, c: 2 } });
@@ -216,18 +258,195 @@ describe("grid selection", () => {
     expect(selection.takeDraft()).toBe("");
   });
 
-  it("follows an edit moved to another column of the same row", () => {
-    const selection = new GridSelection();
+  it("follows an edit whose field moves", () => {
+    const selection = over(["r0", "r1", "r2"]);
     const cell = { r: 2, c: 0 };
     selection.update({
       active: cell,
       editing: { rowId: "r2", column: "a", cell },
     });
-    selection.followEdit({ r: 2, c: 3 });
+    selection.follow(sheet(["r0", "r1", "r2"], ["b", "c", "d", "a"]));
     expect(selection.getState().active).toEqual({ r: 2, c: 3 });
+    expect(selection.getState().editing?.cell).toEqual({ r: 2, c: 3 });
   });
 
   it("names a cell's element by its grid, row and column", () => {
     expect(cellId("grid-1", 2, 13)).toBe("grid-1-r2-c13");
+  });
+});
+
+describe("what is chosen, as the rows and the fields change", () => {
+  const ROWS = ["r0", "r1", "r2", "r3", "r4"];
+  /** From r1 to r3, in a and b. */
+  const ranged = () => {
+    const selection = over(ROWS);
+    selection.update({ anchor: { r: 1, c: 0 }, active: { r: 3, c: 1 } });
+    return selection;
+  };
+
+  it("goes with its row and its field", () => {
+    const selection = over(ROWS);
+    selection.update({ active: { r: 3, c: 1 } });
+    selection.follow(sheet(["r1", "r2", "r3", "r4"]));
+    expect(selection.getState().active).toEqual({ r: 2, c: 1 });
+    selection.follow(sheet(["r9", "r8", "r1", "r2", "r3"], ["b", "a"]));
+    expect(selection.getState().active).toEqual({ r: 4, c: 0 });
+    expect(selection.getState().lost).toBeNull();
+  });
+
+  it("is nothing once its row or its field is no longer shown", () => {
+    for (const gone of [sheet(["r0", "r1", "r2", "r4"]), sheet(ROWS, ["a"])]) {
+      const selection = over(ROWS);
+      const listener = vi.fn();
+      selection.update({ active: { r: 3, c: 1 } });
+      selection.subscribe(listener);
+      selection.follow(gone);
+      const { active, lost } = selection.getState();
+      expect(active).toBeNull();
+      expect(selection.getRange()).toBeNull();
+      expect(selection.flags(3, 1, "r4", "b")).toBe(0);
+      expect(lost).toEqual({ what: "cell", at: { r: 3, c: 1 } });
+      expect(listener).toHaveBeenCalledOnce();
+      // Back, it is chosen again: a page may have come after another.
+      selection.follow(sheet(["r3", "r0", "r1"]));
+      expect(selection.getState().active).toEqual({ r: 0, c: 1 });
+      expect(selection.getState().lost).toBeNull();
+    }
+  });
+
+  it("is what was chosen since, and not the row that comes back", () => {
+    const selection = over(ROWS);
+    selection.update({ active: { r: 3, c: 1 } });
+    selection.follow(sheet(["r0", "r1", "r2", "r4"]));
+    selection.update({ active: { r: 0, c: 0 } });
+    expect(selection.getState().lost).toBeNull();
+    selection.follow(sheet(ROWS));
+    expect(selection.getState().active).toEqual({ r: 0, c: 0 });
+  });
+
+  it("is a range still, moved, sorted the other way, or short of a row", () => {
+    for (const [ids, r1, r2] of [
+      [["r1", "r2", "r3"], 0, 2],
+      [["r4", "r3", "r2", "r1", "r0"], 1, 3],
+      [["r0", "r1", "r3", "r4"], 1, 2],
+      // Its first row gone, and its rows in another order but the last.
+      [["r0", "r2", "r3"], 1, 2],
+      [["r2", "r1", "r3", "r0"], 0, 2],
+    ] as const) {
+      const selection = ranged();
+      selection.follow(sheet(ids));
+      expect(selection.getRange()).toEqual({ r1, c1: 0, r2, c2: 1 });
+      expect(selection.getState().lost).toBeNull();
+    }
+  });
+
+  it("is a range of the fields left of it", () => {
+    for (const [columns, c1, c2] of [
+      [["b", "a", "c"], 0, 1],
+      [["c", "b", "d"], 1, 1],
+    ] as const) {
+      const selection = ranged();
+      selection.follow(sheet(ROWS, columns));
+      expect(selection.getRange()).toEqual({ r1: 1, c1, r2: 3, c2 });
+      expect(selection.getState().lost).toBeNull();
+    }
+  });
+
+  it("is the active cell alone where a row or a field nobody chose comes in", () => {
+    for (const other of [
+      sheet(["r0", "r1", "r9", "r2", "r3", "r4"]),
+      // One of them took its place: as many rows, and not the same.
+      sheet(["r0", "r1", "r9", "r3", "r4"]),
+      sheet(["r0", "r1", undefined, "r3", "r4"]),
+      sheet(ROWS, ["a", "c", "b"]),
+      // Its active cell, in the middle of it, is no end of a range.
+      sheet(["r0", "r1", "r3", "r2"]),
+    ]) {
+      const selection = ranged();
+      selection.follow(other);
+      const { active, anchor, lost } = selection.getState();
+      expect(anchor).toBeNull();
+      expect(active).toEqual({
+        r: other.placesOf(new Set(["r3"])).get("r3"),
+        c: other.columns.indexOf("b"),
+      });
+      expect(lost).toEqual({ what: "range", at: { r: 3, c: 1 } });
+      // And all of it again when they are side by side.
+      selection.follow(sheet(ROWS));
+      expect(selection.getRange()).toEqual({ r1: 1, c1: 0, r2: 3, c2: 1 });
+    }
+  });
+
+  it("holds the rows not read by their places, until rows move", () => {
+    const rows = [...ROWS.slice(0, 2), undefined, undefined, undefined];
+    const selection = over(rows);
+    selection.update({ anchor: { r: 0, c: 0 }, active: { r: 4, c: 3 } });
+    // Read since, at the same places: they are known from now on.
+    selection.follow(sheet(["r0", "r1", "r2", undefined, "r4"]));
+    expect(selection.getRange()).toEqual({ r1: 0, c1: 0, r2: 4, c2: 3 });
+    // One row fewer, and nobody knows which: the active cell alone is left.
+    selection.follow(sheet(["r0", "r1", undefined, "r4"]));
+    expect(selection.getRange()).toEqual({ r1: 3, c1: 3, r2: 3, c2: 3 });
+    // For good: the same number of rows is not the same rows.
+    selection.follow(sheet(["r0", "r1", "r2", "r3", "r4"]));
+    expect(selection.getRange()).toEqual({ r1: 4, c1: 3, r2: 4, c2: 3 });
+  });
+
+  it("is not cut to the rows read, which are not all it held", () => {
+    const selection = over(["r0", "r1", undefined, undefined]);
+    selection.update({ anchor: { r: 3, c: 0 }, active: { r: 0, c: 0 } });
+    selection.follow(sheet(["r9", "r0", "r1", undefined, undefined]));
+    expect(selection.getRange()).toEqual({ r1: 1, c1: 0, r2: 1, c2: 0 });
+  });
+
+  it("is nothing where its one row was not read and rows moved", () => {
+    const selection = over(["r0", undefined, undefined]);
+    selection.update({ active: { r: 2, c: 0 } });
+    selection.follow(sheet(["r0", undefined, undefined], undefined, undefined));
+    expect(selection.getState().active).toEqual({ r: 2, c: 0 });
+    const counted = over(["r0", undefined, undefined]);
+    counted.update({ active: { r: 2, c: 0 } });
+    counted.follow(sheet(["r0", undefined, undefined, undefined]));
+    expect(counted.getState().active).toBeNull();
+    // Nor is the row that later comes to its place.
+    counted.follow(sheet(["r0", "r1", "r2"]));
+    expect(counted.getState().active).toBeNull();
+  });
+
+  it("gives a fill up when its rows move, and goes on when others do", () => {
+    const selection = over(ROWS);
+    selection.update({ active: { r: 1, c: 0 } });
+    selection.update({ fillTo: 3 });
+    selection.follow(sheet(["r0", "r1", "r2", "r3", "r9"]));
+    expect(selection.getState().fillTo).toBe(3);
+    // The range stands still, and a row it would write is another.
+    selection.follow(sheet(["r0", "r1", "r2", "r8", "r9"]));
+    expect(selection.getState().fillTo).toBeNull();
+    expect(selection.getState().active).toEqual({ r: 1, c: 0 });
+    selection.update({ fillTo: 3 });
+    selection.follow(sheet(["r1", "r2", "r8", "r9"]));
+    expect(selection.getState().fillTo).toBeNull();
+    expect(selection.getState().active).toEqual({ r: 0, c: 0 });
+  });
+
+  it("says whether rows read meanwhile are those asked for", () => {
+    const selection = over(["r0", undefined, undefined]);
+    const asked = selection.rowsAt(0, 2);
+    selection.follow(sheet(["r0", "r1", "r2"]));
+    expect(selection.stillAt(asked)).toBe(true);
+    selection.follow(sheet(["r1", "r2", "r3"]));
+    expect(selection.stillAt(asked)).toBe(false);
+    selection.follow(sheet(["r0", "r1", "r2", "r3"]));
+    expect(selection.stillAt(asked)).toBe(false);
+  });
+
+  it("knows a choice of the person's from a row that moved", () => {
+    const selection = over(ROWS);
+    selection.update({ active: { r: 3, c: 1 } });
+    const choice = selection.getChoice();
+    selection.follow(sheet(["r1", "r2", "r3", "r4"]));
+    expect(selection.getChoice()).toBe(choice);
+    selection.update({ active: { r: 3, c: 1 } });
+    expect(selection.getChoice()).not.toBe(choice);
   });
 });

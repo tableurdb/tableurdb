@@ -17865,6 +17865,10 @@ msgstr "Linhas que uma alteração escreve"
 msgid "Rows one request presses a button on"
 msgstr "Linhas em que um pedido prime um botão"
 
+#: components/grid/selection-lost.tsx
+msgid "Rows or fields moved within the selection: one cell is left selected."
+msgstr "Linhas ou campos mudaram de lugar na seleção: só uma célula continua selecionada."
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 msgid "Rows ordered by"
@@ -21814,6 +21818,10 @@ msgstr "a linha correspondeu"
 #: lib/errors.ts
 msgid "The row names more people than one action notifies"
 msgstr "A linha nomeia mais pessoas do que uma ação notifica"
+
+#: components/grid/selection-lost.tsx
+msgid "The row or the field selected is no longer shown: no cell is selected."
+msgstr "A linha ou o campo selecionado já não é mostrado: nenhuma célula está selecionada."
 
 #: components/table/automations-page.tsx
 msgid "The row the run is about, with its id and its fields; none when the trigger has no row."

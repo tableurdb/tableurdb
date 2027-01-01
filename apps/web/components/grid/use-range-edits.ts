@@ -155,7 +155,11 @@ export function useRangeEdits(input: {
       );
       return null;
     }
-    if (!(await readInSteps(range.r1, range.r2, waitFor))) {
+    const asked = selection.rowsAt(range.r1, range.r2);
+    if (
+      !(await readInSteps(range.r1, range.r2, waitFor)) ||
+      !selection.stillAt(asked)
+    ) {
       toast.error(t`Could not load the rows selected`);
       return null;
     }
@@ -175,7 +179,11 @@ export function useRangeEdits(input: {
     }
     const first = selected ? (range?.r1 ?? 0) : 0;
     const last = first + count - 1;
-    if (!(await readInSteps(first, last, selected ? waitFor : rows.waitFor))) {
+    const asked = selection.rowsAt(first, selected ? last : first - 1);
+    if (
+      !(await readInSteps(first, last, selected ? waitFor : rows.waitFor)) ||
+      !selection.stillAt(asked)
+    ) {
       return "unread";
     }
     return Array.from({ length: count }, (_, offset) =>
@@ -272,9 +280,10 @@ export function useRangeEdits(input: {
       toast.error(t`Could not load the rows to fill`);
       return;
     }
+    const written = selection.rowsAt(range.r1, range.r2 + count);
     await writeEdit(
       fillSeriesUpdates(
-        selectedRows(),
+        rowsBetween(range.r1, range.r2).filter((row) => row !== undefined),
         rowsBetween(range.r2 + 1, range.r2 + count),
         columnsOf(range),
         getLocalTimeZone(),
@@ -282,7 +291,7 @@ export function useRangeEdits(input: {
       ),
     );
     // The range grows over what it filled.
-    selection.updateIfStill(held, {
+    selection.updateIfStill(held, written, {
       anchor: { r: range.r1, c: range.c1 },
       active: { r: range.r2 + count, c: range.c2 },
     });
@@ -507,13 +516,20 @@ export function useRangeEdits(input: {
     if (area.rows === chosen.rows && area.columns === chosen.columns) return;
     const below = start.r + loadedRows.length;
     const c = Math.min(columns.length - 1, start.c + area.columns - 1);
+    const written = {
+      from: start.r,
+      ids: loadedRows.map(({ id }) => id),
+      count: undefined,
+    };
     const choose = (before: typeof held, last: number) => {
       const r = Math.max(last, start.r);
-      selection.updateIfStill(before, { anchor: start, active: { r, c } });
-      return selection.getState();
+      const patch = { anchor: start, active: { r, c } };
+      return selection.updateIfStill(before, written, patch)
+        ? selection.getState()
+        : null;
     };
     const over = choose(held, below - 1);
-    if (added.length > 0 && (await standFrom(below, added)))
+    if (over && added.length > 0 && (await standFrom(below, added)))
       choose(over, below + added.length - 1);
   }
 

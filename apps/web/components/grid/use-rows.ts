@@ -188,6 +188,8 @@ export type RowsState = Snapshot & {
   keep: (rowId: string | null) => void;
   /** Where a loaded row stands in the view; undefined if none is loaded. */
   indexOfRow: (rowId: string) => number | undefined;
+  /** Where those of these rows stand that are loaded, all found at once. */
+  indexesOf: (rowIds: ReadonlySet<string>) => Map<string, number>;
   /**
    * Where a row stands in the view, asked of the server when no page holds
    * it; null when the view leaves it out, undefined when it reads something
@@ -1280,6 +1282,17 @@ export class RowPages {
     return undefined;
   };
 
+  readonly indexesOf = (rowIds: ReadonlySet<string>): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const [page, rows] of this.pages) {
+      for (const [place, { id }] of rows.entries()) {
+        if (rowIds.has(id) && !found.has(id))
+          found.set(id, page * this.pageSize + place);
+      }
+    }
+    return found;
+  };
+
   readonly placeOf = async (
     rowId: string,
   ): Promise<number | null | undefined> => {
@@ -1443,6 +1456,7 @@ export function useRows(
       holdPlaces: store.holdPlaces,
       keep: store.keep,
       indexOfRow: store.indexOfRow,
+      indexesOf: store.indexesOf,
       placeOf: store.placeOf,
       shownAmong: store.shownAmong,
       rowExists: store.rowExists,

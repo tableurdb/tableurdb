@@ -72,6 +72,9 @@ describe("rows store", () => {
     const store = await loaded();
     expect(store.indexOfRow("r1")).toBe(0);
     expect(store.indexOfRow("gone")).toBeUndefined();
+    expect(store.indexesOf(new Set(["gone", "r1"]))).toEqual(
+      new Map([["r1", 0]]),
+    );
   });
 
   it("asks where a row it does not hold stands, and tells one left out from one not known", async () => {
