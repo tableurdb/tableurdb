@@ -934,7 +934,8 @@ test.describe("the place kept in a view", () => {
     ).toBeVisible();
     await search.fill("");
     await expect(named(205)).toBeInViewport();
-    await expect(named(204)).toBeInViewport();
+    await expect(named(199)).toBeInViewport();
+    await expect(named(210)).toBeInViewport();
   });
 
   test("is found again, whichever way one comes back", async ({ page }) => {
