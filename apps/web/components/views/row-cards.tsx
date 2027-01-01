@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
+import { observeDown } from "../../lib/scrolled-down";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { rowKeys } from "../grid/row-keys";
@@ -82,6 +83,7 @@ export function RowCards(
     estimateSize: (index) =>
       items[index]?.type === "group" ? HEADER_ESTIMATE : CARD_ESTIMATE,
     getItemKey: keyOf,
+    observeElementOffset: observeDown,
     overscan: 6,
   });
   const lines = virtualizer.getVirtualItems();

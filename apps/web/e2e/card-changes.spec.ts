@@ -229,6 +229,71 @@ test("a card tells what it adds up once a card it counts is changed", async ({
   await expect(house).toContainText("Partitions");
 });
 
+// A grid and a list keep each row in its place, and say as much.
+test("a grid and a list tell what a row adds up once another is changed", async ({
+  page,
+}) => {
+  const { tableId, main } = await openCards(page, "Sum Reader", [
+    { name: "hours", label: "Hours", fieldType: "number" },
+  ]);
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parts",
+    label: "Parts",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  await send(page, "catalog.addRollup", {
+    tableId,
+    name: "total",
+    label: "Total",
+    relation: "parts",
+    target: "hours",
+    fn: "sum",
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Walls", hours: 41 },
+      { name: "House" },
+      { name: "Roof", hours: 30 },
+    ],
+  });
+  await send(page, "rows.setLinks", {
+    tableId,
+    rowId: ids[1],
+    column: "parts",
+    targetIds: [ids[0], ids[2]],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Lines",
+    viewType: "list",
+    config: { cardFields: ["hours", "total"] },
+  });
+  const write = (hours: number) =>
+    send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: ids[0], values: { hours } }],
+    });
+  await page.reload();
+  const total = main.getByRole("row").filter({ hasText: "House" });
+  await expect(total).toContainText("71");
+  // Someone else's change, then one's own, typed in its cell.
+  await write(5);
+  await expect(total).toContainText("35");
+  await main.getByRole("gridcell", { name: "Hours: 5", exact: true }).click();
+  await page.keyboard.type("8");
+  await page.keyboard.press("Enter");
+  await expect(total).toContainText("38");
+
+  await page.getByRole("link", { name: "Lines", exact: true }).click();
+  const house = main.getByRole("treeitem").filter({ hasText: "House" });
+  await expect(house).toContainText("38");
+  await write(6);
+  await expect(house).toContainText("36");
+});
+
 // The rows are read with the first change in them, and answer after the
 // second: the card stays where the value put back places it.
 test("a card ticked, then unticked while it is read, is under its own header", async ({

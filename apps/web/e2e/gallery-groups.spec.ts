@@ -588,3 +588,71 @@ test("what is folded is found again, until one signs out", async ({
   await expect(page.getByLabel("Email")).toBeVisible();
   expect(await kept()).toBeNull();
 });
+
+// The panel that opens beside the cards takes some of their width, and each
+// line then holds fewer of them.
+test("a row opened by its address has its card brought into view in a gallery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signUpWithTable(page, "Card Finder");
+  const tableId = tableIdOf(page);
+  // Cards taller than the place kept for one that is not read yet.
+  const fields = ["points", "weight", "length", "width"];
+  for (const name of fields) {
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      label: name,
+      fieldType: "number",
+    });
+  }
+  const added = await page.request.post("/trpc/rows.insertMany", {
+    data: {
+      tableId,
+      rows: Array.from({ length: 240 }, (_, at) => ({
+        name: `Row ${String(at + 1)}`,
+        status: at % 2 ? "Done" : "To do",
+        ...Object.fromEntries(fields.map((name) => [name, at])),
+      })),
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  const { ids } = (
+    (await added.json()) as { result: { data: { ids: string[] } } }
+  ).result.data;
+  for (const [name, config] of [
+    ["Cards", {}],
+    ["Grouped", { groupBy: [{ column: "status", direction: "asc" }] }],
+  ] as const) {
+    await send(page, "catalog.createView", {
+      tableId,
+      name,
+      viewType: "gallery",
+      config,
+    });
+  }
+  await page.reload();
+  const main = page.getByRole("main");
+  for (const name of ["Cards", "Grouped"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(/\/t\/[^/?]+\/[^/?]+$/);
+    const address = new URL(page.url()).pathname;
+    for (const at of [31, 91, 201]) {
+      await page.goto(`${address}?row=${ids[at - 1] ?? ""}`);
+      await expect(
+        page.getByRole("complementary", { name: "Row details" }),
+      ).toBeVisible();
+      // Whole, its last field included.
+      await expect(
+        main.locator("[data-card]").filter({
+          has: page.getByRole("button", {
+            name: `Row ${String(at)}`,
+            exact: true,
+          }),
+        }),
+      ).toBeInViewport({ ratio: 1 });
+    }
+    await page.getByRole("button", { name: "Close" }).click();
+  }
+});

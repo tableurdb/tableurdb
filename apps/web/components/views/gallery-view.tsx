@@ -1,6 +1,7 @@
 import { Paperclip, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { observeDown } from "../../lib/scrolled-down";
 import { type OnPlace, useRowDrag, useRowPlaceDrop } from "../../lib/drag";
 import type { RowPlace } from "../../lib/row-place";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -223,7 +224,9 @@ export function GalleryView(props: ViewProps) {
   const fields = cardColumns(props.config, props.columns, exclude);
   const cardFields = props.config.cardFields;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [lanes, setLanes] = useState(1);
+  // How many cards a line takes, known once the view is drawn.
+  const [measured, setLanes] = useState<number | null>(null);
+  const lanes = measured ?? 1;
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -261,8 +264,11 @@ export function GalleryView(props: ViewProps) {
     estimateSize: (line) =>
       layout.at(line)?.type === "group" ? 32 : cover ? 280 : 140,
     getItemKey: layout.keyOf,
+    observeElementOffset: observeDown,
     overscan: 4,
     gap: CARD_GAP,
+    // The list is set in from its edges: a card gone to clears both.
+    scrollPaddingEnd: 2 * CARD_GAP,
   });
   const lines = virtualizer.getVirtualItems();
   const { rows, indexOfRow } = props;
@@ -284,19 +290,23 @@ export function GalleryView(props: ViewProps) {
           ?.index ?? 0,
       ),
     goTo: (card) => {
-      // The first drawing has not measured how many cards a row takes.
-      if (scrollRef.current && lanesIn(scrollRef.current) !== lanes) {
-        return false;
-      }
+      if (measured === null) return false;
       const line = card > 0 ? layout.lineOf(card) : 0;
       if (line > 0) virtualizer.scrollToIndex(line, { align: "start" });
       else virtualizer.scrollToOffset(0);
       return true;
     },
   });
-  useOpenRowInView(props.indexOfRow, (place) => {
-    virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
-  });
+  useOpenRowInView(
+    props.indexOfRow,
+    (place) => {
+      virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
+    },
+    // The cards above it are as tall as what they show once they are read.
+    measured && drawn.some((place) => !props.rowAt(place))
+      ? -measured
+      : measured,
+  );
   const leaves = useCardLeft(
     scrollRef,
     (rowId) => props.indexOfRow?.(rowId),

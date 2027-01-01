@@ -335,6 +335,7 @@ export {
   canStackBy,
   linksOneRow,
   laneField,
+  linksAbove,
   stackField,
 } from "./field-roles";
 export { MCP_TOOLS } from "./mcp-tools";

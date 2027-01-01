@@ -1,3 +1,4 @@
+import { linksAbove } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -12,6 +13,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { observeDown } from "../../lib/scrolled-down";
 import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -31,7 +33,6 @@ import {
   LIST_CEILING,
   listLines,
   parentColumn,
-  parentColumns,
   placeInList,
   withAdded,
 } from "./list-lines";
@@ -75,7 +76,7 @@ export function ListView(props: ViewProps) {
   const titleName = props.config.titleColumn;
   const title = useRowTitle(titleName);
   const titleFormat = useTitleFormat(titleName);
-  const parents = parentColumns(props.allColumns, table.table.id);
+  const parents = linksAbove(props.allColumns, table.table.id);
   const parent = parentColumn(props.config, parents);
   // What a row is under shows by where it is drawn.
   const exclude = parent ? [parent] : [];
@@ -169,6 +170,7 @@ export function ListView(props: ViewProps) {
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LINE_ESTIMATE,
     getItemKey: lineKey,
+    observeElementOffset: observeDown,
     overscan: 12,
     // What is being typed, or carried, stays there however far the list is
     // scrolled.

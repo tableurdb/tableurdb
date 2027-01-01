@@ -7,23 +7,6 @@ import { ceilingOf } from "@tableurdb/core";
 export const LIST_CEILING = ceilingOf("display.list_rows");
 
 /**
- * The fields a list can nest its rows by: a link to one row of the same
- * table, which each row holds itself. The other side of such a link, the
- * rows under a row, is the same nesting read backwards, and is left out.
- */
-export function parentColumns(
-  columns: readonly CatalogColumn[],
-  tableId: string,
-): CatalogColumn[] {
-  return columns.filter(
-    (column) =>
-      column.fieldType === "relation_one_to_many" &&
-      column.relation?.targetTableId === tableId &&
-      column.relation.direction === "forward",
-  );
-}
-
-/**
  * The link a list nests by: the one its view chose, or the table's first
  * where it never chose. Empty, or gone since, it nests by none.
  */

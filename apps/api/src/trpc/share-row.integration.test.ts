@@ -781,10 +781,32 @@ describe("a link that completes a row", () => {
       );
     const values = async () =>
       (await visitor().open({ token: own.token })).row?.values;
+    // Each link of the row says what it leaves out, and who may show it.
+    const said = async (by: TestBrowser) => {
+      const { shares, mayShowFields } = await by
+        .call()
+        .catalog.rowShares({ tableId, rowId });
+      const link = shares.find(({ id }) => id === own.id);
+      return { waiting: link?.waiting.map(({ id }) => id), mayShowFields };
+    };
+    expect(await said(world.owner)).toEqual({
+      waiting: [fieldId],
+      mayShowFields: true,
+    });
+    expect(await said(keeper)).toMatchObject({ mayShowFields: false });
     expect(await show(keeper, own.id)).toBe("view_linked");
     expect(await values()).not.toHaveProperty("margin");
     expect(await show(keeper, blank.id)).toBe("ok");
     expect(await show(world.owner, own.id)).toBe("ok");
     expect(await values()).toMatchObject({ margin: "40%" });
+    expect(await said(world.owner)).toMatchObject({ waiting: [] });
+    // What no link of a row asks is not said to be missing from it.
+    await catalog().addColumn({
+      tableId,
+      name: "minder",
+      label: "Minder",
+      fieldType: "user",
+    });
+    expect(await said(world.owner)).toMatchObject({ waiting: [] });
   });
 });

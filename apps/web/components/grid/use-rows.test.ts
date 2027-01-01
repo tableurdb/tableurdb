@@ -507,6 +507,70 @@ describe("rows store", () => {
     });
   });
 
+  describe("a grid whose rows are worked out from one another", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** Two rows, the second adding up the first. */
+    async function opened() {
+      const told = (score: number) => [
+        { ...row(score), id: "r1" },
+        { ...row(null), id: "r2", total: score },
+      ];
+      read.mockResolvedValue({
+        rows: told(1),
+        total: 2,
+        totalEstimated: false,
+        groups: [],
+      });
+      let stored = 1;
+      get.mockImplementation(({ rowIds }: { rowIds: string[] }) =>
+        Promise.resolve({
+          rows: told(stored).filter(({ id }) => rowIds.includes(id)),
+        }),
+      );
+      const store = new RowPages("key", "table", {}, 100);
+      store.stand({ by: [], how: "stays", across: ["score"] });
+      store.start();
+      await vi.advanceTimersByTimeAsync(0);
+      return { store, write: (score: number) => (stored = score) };
+    }
+
+    it("reads them again, each in its place, once one that others say has changed", async () => {
+      const { store, write } = await opened();
+      write(5);
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.rowAt(1)).toMatchObject({ total: 5 });
+      // One's own change, at once.
+      write(7);
+      store.patchLocal("r1", { score: 7 });
+      await store.readEdited(["r1"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.rowAt(1)).toMatchObject({ total: 7 });
+      // One the pages do not hold may be said by those they do.
+      write(9);
+      store.refetchIdsSoon(["elsewhere"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.rowAt(1)).toMatchObject({ total: 9 });
+      expect(read).toHaveBeenCalledTimes(1);
+      store.close();
+    });
+
+    it("reads the row alone where nothing that others say has changed", async () => {
+      const { store } = await opened();
+      store.patchLocal("r2", { name: "Pruning" });
+      await store.readEdited(["r2"]);
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get.mock.calls.map(([asked]) => asked.rowIds)).toEqual([
+        ["r2"],
+        ["r1"],
+      ]);
+      store.close();
+    });
+  });
+
   it("keeps the answer of the last read of a page, whenever an older one arrives", async () => {
     const store = await loaded();
     const older = pendingRead();

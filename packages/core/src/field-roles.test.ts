@@ -5,6 +5,7 @@ import {
   canSortBy,
   canStackBy,
   laneField,
+  linksAbove,
   linksOneRow,
   stackField,
 } from "./field-roles";
@@ -55,6 +56,29 @@ describe("what a field can do for a view", () => {
     expect(canStackBy(tags)).toBe(false);
     expect(canStackBy(name)).toBe(false);
     expect(canStackBy(keptStage)).toBe(false);
+  });
+});
+
+describe("linksAbove", () => {
+  const to = (
+    targetTableId: string,
+    { relation, ...column }: ReturnType<typeof link>,
+  ) => ({ ...column, relation: { ...relation, targetTableId } });
+  const columns = [
+    { ...name, relation: null },
+    to("parts", link("parent", "one_to_many", "forward")),
+    to("parts", link("children", "one_to_many", "inverse")),
+    to("clients", client),
+    to("parts", link("related", "many_to_many", "forward")),
+    to("parts", link("manager", "one_to_many", "forward")),
+  ];
+
+  it("keeps the links to one row of the same table that a row holds itself", () => {
+    const named = (tableId: string) =>
+      linksAbove(columns, tableId).map((column) => column.name);
+    expect(named("parts")).toEqual(["parent", "manager"]);
+    expect(named("clients")).toEqual(["client"]);
+    expect(named("others")).toEqual([]);
   });
 });
 

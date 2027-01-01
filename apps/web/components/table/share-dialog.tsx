@@ -1,18 +1,11 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  Loading,
-  SkeletonRows,
-} from "@tableurdb/ui";
+import { Dialog, DialogContent, Loading, SkeletonRows } from "@tableurdb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useErrorText } from "../../lib/errors";
-import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { ViewItem } from "../../lib/types";
 import { LoadFailed } from "../shell/load-failed";
+import { FieldsWaiting } from "./fields-waiting";
 import { LinkList } from "./link-list";
 import { NewLinkForm } from "./new-link";
 
@@ -24,11 +17,9 @@ export function ShareDialog({
   onClose: () => void;
 }) {
   const { t } = useLingui();
-  const errorText = useErrorText();
   const api = useTRPC();
   const queryClient = useQueryClient();
   const shares = useQuery(api.catalog.shares.queryOptions({ viewId: view.id }));
-  const showing = useSubmitGuard();
   const form = view.viewType === "form";
   const oncePerPerson = form && view.config.form?.oncePerPerson === true;
   const refresh = () =>
@@ -90,41 +81,14 @@ export function ShareDialog({
             oncePerPerson={oncePerPerson}
             onChanged={refresh}
           >
-            {({ id, createdBy, waiting }, say) =>
-              waiting.length > 0 ? (
-                <>
-                  <span className="mt-1 block break-words text-xs">
-                    {t`Added to the table since, and not on this link: ${{ fields: waiting.map((field) => field.label).join(", ") }}`}
-                  </span>
-                  {shares.data.mayShowFields ? (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      className="mt-1"
-                      aria-label={t`Show them on the link created by ${{ name: createdBy }}`}
-                      aria-disabled={showing.busy || undefined}
-                      onClick={() =>
-                        void showing.guard(async () => {
-                          say("");
-                          try {
-                            await trpc.catalog.showFieldsOnShare.mutate({
-                              shareId: id,
-                              fields: waiting.map((field) => field.id),
-                            });
-                            await refresh();
-                            say(t`The link now shows them.`);
-                          } catch (cause) {
-                            say(errorText(cause));
-                          }
-                        })
-                      }
-                    >
-                      {t`Show them`}
-                    </Button>
-                  ) : null}
-                </>
-              ) : null
-            }
+            {(link, say) => (
+              <FieldsWaiting
+                link={link}
+                mayShow={shares.data.mayShowFields}
+                say={say}
+                onShown={refresh}
+              />
+            )}
           </LinkList>
         ) : null}
         {shares.data && shares.data.rowLinks > 0 ? (

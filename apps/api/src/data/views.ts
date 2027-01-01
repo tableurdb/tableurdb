@@ -32,6 +32,7 @@ import {
   type ViewType,
   viewAllowance,
   ownZone,
+  linksAbove,
   stackField,
 } from "@tableurdb/core";
 import { granted } from "../access/declaration.js";
@@ -394,6 +395,29 @@ export async function viewAuthor(
   };
 }
 
+/**
+ * A kanban keeps the field its columns are the values of from the start, and a
+ * list the link it nests its rows by: by the first of the table alone, a field
+ * moved before it or deleted would have them drawn by another, which nobody
+ * chose, and a link to the view would not follow.
+ */
+function withFirstField(
+  config: ViewConfig,
+  viewType: ViewType,
+  columns: () => ReturnType<typeof drawnColumns>,
+  tableId: string,
+): ViewConfig {
+  if (viewType === "kanban" && config.stackColumn === undefined) {
+    const stack = stackField(config, columns());
+    return stack ? { ...config, stackColumn: stack.name } : config;
+  }
+  if (viewType === "list" && config.parentColumn === undefined) {
+    const [above] = linksAbove(columns(), tableId);
+    return above ? { ...config, parentColumn: above.name } : config;
+  }
+  return config;
+}
+
 export async function createView(
   db: Database,
   engine: EngineCatalog,
@@ -414,17 +438,12 @@ export async function createView(
     normalizeViewConfig(input.config ?? {}, input.viewType),
     hidden,
   );
-  // A kanban keeps the field its columns are the values of from the start: by
-  // the first of the table alone, a field moved before it would change them,
-  // and a link to the view would not follow.
-  const stack =
-    input.viewType === "kanban" && asked.stackColumn === undefined
-      ? stackField(
-          asked,
-          drawnColumns(engine, (name) => !hidden.has(name)),
-        )
-      : undefined;
-  const config = stack ? { ...asked, stackColumn: stack.name } : asked;
+  const config = withFirstField(
+    asked,
+    input.viewType,
+    () => drawnColumns(engine, (name) => !hidden.has(name)),
+    engine.table.id,
+  );
   // A copy keeps what its filter says of a field deleted for good: it
   // shows no row until that is saved again.
   assertViewConfig(engine, config, new Set([REMOVED_FIELD]));

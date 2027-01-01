@@ -70,26 +70,37 @@ export function atGesture(act: () => void): () => void {
  * once the view has read it. Changed or moved meanwhile, it is not followed,
  * nor is it gone to once the person has gone on in the view: the page would
  * leave what they are looking at.
+ *
+ * `laidOut` says how the view places its rows, where that changes: the panel
+ * takes some of its width, and the card goes to another line; the cards over
+ * it are read, and push it down. It is gone to again then, and not at all
+ * while `laidOut` is null, before the view is measured.
  */
 export function useOpenRowInView<Found>(
   find: ((rowId: string) => Found | undefined) | undefined,
   goTo: (found: Found, rowId: string) => void,
+  laidOut: number | null = 0,
 ): void {
   const { openRowId } = useTable();
-  const brought = useRef<string>(undefined);
+  /** The last one gone to, and how the rows were; left, it is not any more. */
+  const brought = useRef<{ rowId: string; at: number | "left" }>(undefined);
   // Asked at each drawing until it is known: `find` may stay the same function
   // while the rows it looks among are read.
   useEffect(() => {
     if (!openRowId) brought.current = undefined;
-    if (!openRowId || brought.current === openRowId) return;
-    const found = find?.(openRowId);
-    if (found !== undefined) {
-      brought.current = openRowId;
-      goTo(found, openRowId);
-      return;
+    if (!openRowId) return;
+    const last = brought.current;
+    const at = last?.rowId === openRowId ? last.at : undefined;
+    if (at === "left") return;
+    if (laidOut !== null && at !== laidOut) {
+      const found = find?.(openRowId);
+      if (found !== undefined) {
+        brought.current = { rowId: openRowId, at: laidOut };
+        goTo(found, openRowId);
+      }
     }
     return atGesture(() => {
-      brought.current = openRowId;
+      brought.current = { rowId: openRowId, at: "left" };
     });
   });
 }

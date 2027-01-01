@@ -748,6 +748,49 @@ describe("a member limited to some views", () => {
     expect(await made(ninaToken)).toEqual({ stackColumn: "state" });
   });
 
+  it("keeps, on a list made by its name alone, the first link its maker reads", async () => {
+    const parts = await as(ownerToken).catalog.createTable({
+      baseId,
+      name: "Steps",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    const made = async (token: string) =>
+      (
+        await as(token).catalog.createView({
+          tableId: parts.id,
+          name: "Plan",
+          viewType: "list",
+          personal: true,
+        })
+      ).config;
+    // None yet: it nests by the first one the table gets.
+    expect(await made(ownerToken)).toEqual({});
+    for (const [name, label] of [
+      ["part_of", "Part of"],
+      ["follows", "Comes after"],
+    ] as const) {
+      await as(ownerToken).catalog.addRelation({
+        tableId: parts.id,
+        targetTableId: parts.id,
+        name,
+        label,
+        kind: "one_to_many",
+      });
+    }
+    await giveOnTableOnly(db, owner, parts.id, nina, "editor");
+    await setTableAcl(db, owner, {
+      tableId: parts.id,
+      userId: nina,
+      rowFilter: null,
+      columns: [
+        { column: "part_of", access: "hide" },
+        { column: "follows", access: "write" },
+      ],
+    });
+    expect(await made(ownerToken)).toEqual({ parentColumn: "part_of" });
+    expect(await made(ninaToken)).toEqual({ parentColumn: "follows" });
+  });
+
   it("is said where an administrator reads what someone reaches", async () => {
     await limitNina([northId]);
     const access = await effectiveAccess(db, { userId: nina, baseId });

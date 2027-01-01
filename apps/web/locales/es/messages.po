@@ -4141,7 +4141,7 @@ msgstr "Añadir el webhook"
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
 msgstr "Se añade a la invitación a una base, entre el nombre de quien invita y el enlace. El enlace y el día en que caduca figuran siempre."
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Added to the table since, and not on this link: {fields}"
 msgstr "Añadidos a la tabla desde entonces y ausentes de este enlace: {fields}"
 
@@ -18955,11 +18955,11 @@ msgstr "Mostrar la lista"
 msgid "Show the table of values"
 msgstr "Mostrar la tabla de valores"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Show them"
 msgstr "Mostrarlos"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Show them on the link created by {name}"
 msgstr "Mostrarlos en el enlace creado por {name}"
 
@@ -21401,7 +21401,7 @@ msgstr "El enlace ha cambiado. Su dirección es la misma."
 msgid "The link is shown only once. Existing links:"
 msgstr "El enlace se muestra una sola vez. Enlaces existentes:"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "The link now shows them."
 msgstr "El enlace ya los muestra."
 
