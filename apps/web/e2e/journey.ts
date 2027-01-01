@@ -5,6 +5,7 @@
 import { mergeProcessCovs, type ProcessCov } from "@bcoe/v8-coverage";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import {
+  expect,
   test as playwrightTest,
   type BrowserContext,
   type CDPSession,
@@ -14,6 +15,24 @@ import { journeyAddress } from "../lib/journey-address";
 import { appScriptPath, pagePath } from "../lib/journey-coverage";
 
 export * from "@playwright/test";
+
+/**
+ * Waits until a page would be left without a question. The app holds one whose
+ * changes have not gone yet (`lib/unsent-changes.ts`), and the browser then
+ * asks. A person reads it and waits; Playwright says yes at once, and what was
+ * waiting for its turn is lost: on a slow machine, two cards out of four.
+ */
+async function letsGo(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+        ),
+      { message: "the page still holds changes that have not been sent" },
+    )
+    .toBe(true);
+}
 
 /**
  * The e2e server takes this header for the client's address
@@ -32,6 +51,14 @@ const base = playwrightTest.extend({
         testInfo.repeatEachIndex,
       ),
     });
+  },
+  page: async ({ page }, use) => {
+    const reload = page.reload.bind(page);
+    page.reload = async (options) => {
+      await letsGo(page);
+      return reload(options);
+    };
+    await use(page);
   },
 });
 
