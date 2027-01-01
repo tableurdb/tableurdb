@@ -610,6 +610,32 @@ describe("what an open socket hears", () => {
     expect(reader.sent).toHaveLength(before);
   });
 
+  it("has the bell of whoever a role is given to or taken from read again, and no other", async () => {
+    const member = await person("rung");
+    const other = await person("quiet");
+    const bell = await following(member.id, member.id);
+    const quiet = await following(other.id, other.id);
+    const stale = (sent: ReadonlyArray<Record<string, unknown>>) =>
+      sent.filter((message) => message.type === "stale");
+    const held = { userId: member.id, baseId };
+    const { setBaseRole, removeBaseRole } = admin.call().admin;
+    for (const [what, change] of [
+      ["given", () => setBaseRole({ ...held, role: "viewer" })],
+      ["taken", () => removeBaseRole(held)],
+    ] as const) {
+      const before = stale(bell.sent).length;
+      await change();
+      await until(() => stale(bell.sent).length > before, `the role ${what}`);
+      await hubThere.recheck();
+      // Once, and it names nothing.
+      expect(stale(bell.sent).slice(before)).toEqual([
+        { type: "stale", channel: member.id },
+      ]);
+    }
+    expect(bell.closed).toEqual([]);
+    expect(stale(quiet.sent)).toEqual([]);
+  });
+
   it("does the same for a field hidden from the reader", async () => {
     const member = await person("masked");
     await admin

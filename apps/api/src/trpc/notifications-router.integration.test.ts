@@ -7,6 +7,7 @@
 import { type Database, readingUntil } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listNotifications } from "../notifications.js";
+import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -14,6 +15,7 @@ import {
   plainBrowsers,
   type TestBrowser,
 } from "./caller.test-helpers.js";
+import { appRouter } from "./router.js";
 
 describe("a mute lifted", () => {
   let world: BaseWorld;
@@ -255,6 +257,29 @@ describe("the bell", () => {
     expect(
       await viewer.call().notifications.list({ limit: 1, unreadOnly: true }),
     ).toEqual({ notifications: [], unread: 0, next: null });
+  });
+
+  it("is read again by every page of whom reads a notice, and by no one else's", async () => {
+    const { id } = await world.db
+      .insertInto("notifications")
+      .values({ userId: world.viewerId, kind: "mention", data: null })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const { bus, published } = recordingBus();
+    const reads = () =>
+      appRouter
+        .createCaller({ ...viewer.context(), bus })
+        .notifications.markRead({});
+    await reads();
+    const told = {
+      channel: `grid:${world.viewerId}`,
+      message: { type: "notification", channel: world.viewerId },
+    };
+    expect(published).toEqual([told]);
+    // Nothing was left to read: nothing changed for the other pages.
+    await reads();
+    expect(published).toEqual([told]);
+    await world.db.deleteFrom("notifications").where("id", "=", id).execute();
   });
 
   it("reads back to its first notification, page after page, those written together included", async () => {

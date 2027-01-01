@@ -3934,6 +3934,29 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
       name: /^Olive Owner accepted the change you proposed in Samples/,
     }),
   ).toBeVisible();
+
+  // Read in one tab, a notice is read in the others; and the table taken
+  // away, what an open page says of it goes, with no one loading it again.
+  const elsewhere = await own.newPage();
+  await elsewhere.goto("/");
+  await expect(
+    elsewhere.getByRole("button", { name: /^Notifications, \d+ unread$/ }),
+  ).toBeVisible();
+  await guest.getByRole("button", { name: "Mark all as read" }).click();
+  await elsewhere
+    .getByRole("button", { name: "Notifications", exact: true })
+    .click();
+  const notice = elsewhere.getByRole("button", {
+    name: /^Olive Owner accepted the change you proposed in Samples/,
+  });
+  await expect(notice).toBeVisible();
+  await openBaseSettings(page, base);
+  await page.getByRole("button", { name: `Remove Guest ${stamp}` }).click();
+  await page
+    .getByRole("dialog", { name: `Remove Guest ${stamp} from Lab?` })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(notice).toHaveCount(0);
   await own.close();
 });
 
