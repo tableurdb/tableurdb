@@ -102,6 +102,8 @@ import {
   rowHidden,
   placeAfterWait,
   rowEventSchema,
+  rowPutBack,
+  writableText,
   type WaitAction,
   waitOver,
   waitsIn,
@@ -3027,13 +3029,13 @@ async function rowToTry(
 }
 
 /**
- * `value` with no NUL character in its texts: PostgreSQL keeps none, and an
- * error's message may hold one that a script or another host wrote.
+ * `value` with its texts as PostgreSQL can keep them: an error's message may
+ * hold a NUL that a script or another host wrote, or a character cut in two.
  */
-function withoutNul<Value>(value: Value): Value {
+function storable<Value>(value: Value): Value {
   return JSON.parse(
     JSON.stringify(value, (_key, item: unknown) =>
-      typeof item === "string" ? item.replaceAll("\u0000", "\uFFFD") : item,
+      typeof item === "string" ? writableText(item) : item,
     ),
   ) as Value;
 }
@@ -3060,7 +3062,7 @@ async function logRun(
   },
 ): Promise<void> {
   const { status, wait, rest, startedAt } = end;
-  const { error, steps } = withoutNul({ error: end.error, steps: end.steps });
+  const { error, steps } = storable({ error: end.error, steps: end.steps });
   const reached = lastDone(steps);
   const told = {
     status,
@@ -6493,6 +6495,8 @@ async function matchAutomations(
   event: RowEvent & { rowId: string },
 ): Promise<string[]> {
   const fired: string[] = [];
+  const putBack = rowPutBack(event);
+  const created = event.event === "insert" && !putBack;
   for (const { automation, parsed } of listening) {
     // An automation never reacts to its own writes.
     if (event.source === `automation:${automation.id}`) continue;
@@ -6500,11 +6504,11 @@ async function matchAutomations(
     let fire = false;
     switch (trigger.type) {
       case "row_created":
-        fire = event.event === "insert";
+        fire = created;
         break;
       case "row_updated":
         fire =
-          (event.event === "insert" && trigger.created === true) ||
+          (created && trigger.created === true) ||
           (event.event === "update" &&
             touchesWatched(trigger.columns, event.columns));
         break;
@@ -6576,7 +6580,7 @@ async function matchAutomations(
           .onConflict((conflict) => conflict.doNothing())
           .returning("rowId")
           .execute();
-        fire = added.length > 0;
+        fire = added.length > 0 && !putBack;
         break;
       }
       case "row_deleted":

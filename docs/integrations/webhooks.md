@@ -50,19 +50,19 @@ A POST, its body in JSON:
 }
 ```
 
-| Key          | Holds                                                                                                           |
-| ------------ | --------------------------------------------------------------------------------------------------------------- |
-| `id`         | This delivery, the same at each attempt                                                                         |
-| `event`      | `insert`, `update`, `delete`, `status` (a step of the circuit), `import`, `comment`, `comment_resolved`, `test` |
-| `occurredAt` | When the change was made, in UTC                                                                                |
-| `table`      | The table's id and name                                                                                         |
-| `rowId`      | The record's id, or a client table's key; null for an import                                                    |
-| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                             |
-| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…; `test` for a test                             |
-| `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete   |
-| `count`      | For an import: how many records it brought                                                                      |
-| `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there             |
-| `comment`    | For a comment added, a reply included, or a thread resolved: see below                                          |
+| Key          | Holds                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `id`         | This delivery, the same at each attempt                                                                                   |
+| `event`      | `insert`, `update`, `delete`, `status` (a step of the circuit), `import`, `comment`, `comment_resolved`, `test`           |
+| `occurredAt` | When the change was made, in UTC                                                                                          |
+| `table`      | The table's id and name                                                                                                   |
+| `rowId`      | The record's id, or a client table's key; null for an import                                                              |
+| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                                       |
+| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`, `restore` for a deleted row put back…; `test` for a test |
+| `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete             |
+| `count`      | For an import: how many records it brought                                                                                |
+| `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there                       |
+| `comment`    | For a comment added, a reply included, or a thread resolved: see below                                                    |
 
 A `comment` says its `id`, the `id` of the thread it answers (`replyTo`, null for
 the first one) and the `field` it is about (null when it is on the whole row).

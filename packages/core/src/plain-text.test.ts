@@ -10,6 +10,7 @@ import {
   trimRuns,
   withoutGroups,
   withoutOuterGroup,
+  writableText,
 } from "./plain-text";
 
 const TYPES = [
@@ -143,6 +144,15 @@ describe("holdsUnwritableText", () => {
   it("does not read into a buffer or a stream", () => {
     expect(holdsUnwritableText(Buffer.from([0, 0, 0]))).toBe(false);
     expect(holdsUnwritableText(new Date())).toBe(false);
+  });
+});
+
+describe("writableText", () => {
+  it("marks a NUL and half a character as lost, and keeps the rest", () => {
+    expect(writableText("a\u0000b \u{1F600}")).toBe("a\uFFFDb \u{1F600}");
+    expect(writableText("cut \uD83D")).toBe("cut \uFFFD");
+    expect(writableText("\uDE00 cut")).toBe("\uFFFD cut");
+    expect(holdsUnwritableText(writableText("\uD83D\u0000"))).toBe(false);
   });
 });
 

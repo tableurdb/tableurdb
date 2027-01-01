@@ -33,6 +33,38 @@ describe("earlierChanges", () => {
     expect(listed.changes[0]).not.toHaveProperty("partsLeft");
   });
 
+  it("says which table what differs is about, where its settings name one", () => {
+    const actions = (owner: string, days: number) => [
+      { type: "update_record", values: { owner } },
+      { type: "create_record", tableId: "journal", values: { owner } },
+      {
+        type: "for_each",
+        tableId: "lines",
+        actions: [{ type: "create_form_link", viewId: "asked", days }],
+      },
+    ];
+    const listed = earlierChanges({
+      kind: "automation",
+      oldValue: { name: "Log", actions: actions("Ada", 1) },
+      newValue: { name: "Log", actions: actions("Bea", 2) },
+    });
+    expect(listed.changes[0]?.parts).toEqual([
+      { path: ["1", "values", "owner"], before: "Ada", after: "Bea" },
+      {
+        path: ["2", "values", "owner"],
+        before: "Ada",
+        after: "Bea",
+        table: "journal",
+      },
+      {
+        path: ["3", "actions", "1", "days"],
+        before: "1",
+        after: "2",
+        table: "lines",
+      },
+    ]);
+  });
+
   it("counts the differences it leaves out, and gives a plain value none", () => {
     const listed = earlierChanges({
       kind: "automation",

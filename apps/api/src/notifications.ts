@@ -1,4 +1,5 @@
 import {
+  AppError,
   type Binding,
   effectiveTableRole,
   type EngineCatalog,
@@ -7,6 +8,7 @@ import {
   type RowEvent,
   ceilingOf,
   ownValue,
+  rowPutBack,
   tableRules,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -450,6 +452,10 @@ async function titlesOf(
           if (title !== rowId) titles.set(`${tableId}:${rowId}`, title);
         }
       } catch (error) {
+        // Whoever asked has gone: the request ends as one that was left.
+        if (error instanceof AppError && error.code === "request_closed") {
+          throw error;
+        }
         log(error, "rows of notices not named");
       }
     }),
@@ -601,6 +607,8 @@ export async function handleAssignments(
   const written = events.flatMap((event) => {
     if (!event.rowId || event.tableId !== tableId) return [];
     if (event.event !== "insert" && event.event !== "update") return [];
+    // Whoever it is given to was told when it was.
+    if (rowPutBack(event)) return [];
     const columns = people.filter(
       (column) =>
         event.event === "insert" ||
