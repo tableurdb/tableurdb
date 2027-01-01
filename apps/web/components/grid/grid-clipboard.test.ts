@@ -38,6 +38,8 @@ const columns = [
   },
 ] as never[];
 
+const TOKYO = { format: "us", hour12: true, timeZone: "Asia/Tokyo" };
+
 /** The text a copy writes. */
 const toTsv = (...copied: Parameters<typeof copiedCells>) =>
   copiedCells(...copied).text;
@@ -210,6 +212,46 @@ describe("grid clipboard", () => {
 
     it("leaves a lone cell a text", () => {
       expect(copy(rows.slice(0, 1), 1).html).toBeUndefined();
+    });
+
+    it("writes a date for a person to read, and no spreadsheet to misread", () => {
+      const dated = (name: string, kind: string, timeZone?: string) => ({
+        name,
+        label: name,
+        fieldType: name,
+        config: {},
+        dateFormat: { format: "eu", timeZone },
+        kind,
+        error: null,
+      });
+      const { text, html } = copiedCells(
+        [
+          {
+            id: "r1",
+            date: "2026-03-04",
+            datetime: "2026-03-04T09:05:30+00:00",
+            created_time: "2026-03-04T23:05:30.123+00:00",
+            formula: "2026-03-04",
+          },
+        ] as never[],
+        [
+          dated("date", "date"),
+          { ...dated("datetime", "datetime"), config: { date: TOKYO } },
+          dated("created_time", "datetime", "Asia/Tokyo"),
+          dated("formula", "date"),
+        ] as never[],
+        "en",
+        NO_PEOPLE,
+      );
+      expect(html).toBe(
+        "<table><tr><td>2026-03-04</td><td>2026-03-04 18:05</td>" +
+          "<td>2026-03-05 08:05</td><td>2026-03-04</td></tr></table>",
+      );
+      // The text keeps the instant whole, to be pasted here.
+      expect(text.split("\t").slice(0, 2)).toEqual([
+        "2026-03-04",
+        "2026-03-04T09:05:30+00:00",
+      ]);
     });
 
     it("puts the names of the fields over the cells when asked", () => {

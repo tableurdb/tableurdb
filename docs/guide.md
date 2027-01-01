@@ -23,6 +23,11 @@ where you pasted nothing; the page says how many the view does not show all the
 same. **Copy with the field names**, in a cell's menu, puts the names of the
 fields over what it copies.
 
+Two cells or more make a table in a message or a document. Its dates are written
+year first, `2026-03-04 09:05`, whatever the field shows, so that no spreadsheet
+takes the day for the month. A text that a spreadsheet would run as a formula
+has an apostrophe in front, there as in an export.
+
 A file pasted or dropped on a cell of a field of files joins those the cell
 holds. What holds no text, such as a picture, changes nothing in the other
 fields.

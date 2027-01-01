@@ -10,7 +10,7 @@ import {
 } from "@tableurdb/core";
 import { plural, t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
-import { cellDisplay } from "../../lib/format";
+import { cellDisplay, formatDate } from "../../lib/format";
 import { filesPasted, type PastedData } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField, isLinkField } from "../fields/field-meta";
@@ -92,6 +92,21 @@ function cellText(
 }
 
 /**
+ * The same in a table, which a person reads in a message and a spreadsheet
+ * takes before the text: an instant has the time its cell shows. A day stays as
+ * ISO writes it, or a spreadsheet of another country would take it for the
+ * month.
+ */
+function tableText(...cell: Parameters<typeof cellText>): string {
+  const [value, column, locale] = cell;
+  const timed = column.kind === "datetime";
+  if (typeof value !== "string" || (!timed && column.kind !== "date"))
+    return cellText(...cell);
+  const { timeZone } = column.config.date ?? column.dateFormat ?? {};
+  return formatDate(value, locale, { format: "iso", timeZone }, timed);
+}
+
+/**
  * Cells as tab-separated text. In a block, one with a tab, a line, or a quote
  * is quoted; a lone cell, read back whole, only for a tab or a line.
  */
@@ -117,7 +132,7 @@ const ESCAPED: Readonly<Record<string, string>> = {
   "\n": "<br>",
 };
 
-/** The same cells as a table, for a message or a document to take as one. */
+/** Cells as a table, for a message or a document to take as one. */
 function asTable(lines: readonly (readonly string[])[], named: boolean) {
   const rows = lines.map((line, at) => {
     const tag = named && at === 0 ? "th" : "td";
@@ -144,17 +159,22 @@ export function copiedCells(
 ): { text: string; html: string | undefined; cells: CopiedCell[][] } {
   const named = how.named ?? false;
   const names = named ? [columns.map(({ label }) => label)] : [];
-  const lines = [
-    ...names,
-    ...rows.map((row) =>
-      columns.map((column) =>
-        cellText(row[column.name as keyof RowItem], column, locale, people),
+  const linesOf = (written: typeof cellText) =>
+    [
+      ...names,
+      ...rows.map((row) =>
+        columns.map((column) =>
+          written(row[column.name as keyof RowItem], column, locale, people),
+        ),
       ),
-    ),
-  ].map((line) => line.map(guarded));
+    ].map((line) => line.map(guarded));
+  const lines = linesOf(cellText);
   return {
     text: tabbed(lines),
-    html: lines.length * columns.length > 1 ? asTable(lines, named) : undefined,
+    html:
+      lines.length * columns.length > 1
+        ? asTable(linesOf(tableText), named)
+        : undefined,
     cells: [
       ...names.map((line) =>
         line.map((value) => ({ fieldType: "text", value })),

@@ -684,10 +684,13 @@ test("several cells are copied as a table too, named when asked", async ({
     html: "<table><tr><td>Ada &lt;b&gt;</td></tr><tr><td>Bob</td></tr></table>",
   });
   // Pasted here, it is read as the text it always was.
+  await cell(page, 0, "notes").click();
   await paste(page, both);
-  expect(await held(page, "name")).toEqual(["Ada <b>", "Bob"]);
+  await expect.poll(() => held(page, "notes")).toEqual(["Ada <b>", "Bob"]);
 
   // The cell's menu, from the keyboard: the names of the fields come first.
+  await cell(page, 0, "name").click();
+  await page.keyboard.press("Shift+ArrowDown");
   await page.evaluate(() => {
     const wrote: string[] = [];
     Object.assign(window, { wrote });
