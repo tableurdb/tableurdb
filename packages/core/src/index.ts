@@ -918,6 +918,7 @@ export {
 } from "./templates";
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
+export { partsChanged, partsJoined, partsLeft } from "./setting-parts";
 export {
   formConfigSchema,
   type FormFieldConfig,
@@ -933,8 +934,6 @@ export {
   MAX_FORM_SECTIONS,
   MAX_KANBAN_COLUMNS,
   applyViewConfigPatch,
-  isParted,
-  partsOf,
   filterNamesGone,
   filterWithin,
   forgetColumnInConfig,
@@ -968,6 +967,7 @@ export {
   viewConfigWithin,
   viewFilter,
   type ViewType,
+  VIEW_SETTINGS,
   VIEW_TYPES,
   withPageSettings,
   keptFormFields,

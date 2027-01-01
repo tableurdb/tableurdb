@@ -261,9 +261,10 @@ function assertViewConfig(
       throw new AppError("invalid_view");
     }
   }
-  // Sent name by name, a set may hold more than one is read back with.
-  const { hiddenFields, collapsedStacks } = stored;
-  if (!viewConfigSchema.safeParse({ hiddenFields, collapsedStacks }).success) {
+  // Sent part by part, these may hold more than one is read back with.
+  const { form, hiddenFields, collapsedStacks } = stored;
+  const parted = { form, hiddenFields, collapsedStacks };
+  if (!viewConfigSchema.safeParse(parted).success) {
     throw new AppError("invalid_view");
   }
   const config = pruneViewConfig(stored, known);

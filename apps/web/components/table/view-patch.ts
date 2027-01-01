@@ -1,7 +1,8 @@
 import {
-  isParted,
-  partsOf,
-  sameDocument,
+  partsChanged,
+  partsJoined,
+  partsLeft,
+  VIEW_SETTINGS,
   type ViewConfigPatch,
 } from "@tableurdb/core";
 import { holdUntilSent } from "../../lib/unsent-changes";
@@ -10,58 +11,32 @@ import type { ViewPatch } from "./view-toolbar";
 
 /**
  * What to keep and send of a change, given as the settings it leads to: of one
- * that holds several (a form, the widths by field, the fields hidden), the
- * parts that differ from those `shown` alone. What someone else sets of the
- * others meanwhile stays (ADR 0311).
+ * that holds several (a form and what it asks, the widths by field, the fields
+ * hidden), the parts that differ from those `shown` alone. What someone else
+ * sets of the others meanwhile stays (ADR 0311).
  */
 export function patchOf(change: ViewPatch, shown: ViewConfig): ViewConfigPatch {
   return Object.fromEntries(
     Object.entries(change).flatMap(([key, value]): [string, unknown][] => {
-      if (!isParted(key)) return [[key, value]];
-      const was = partsOf(shown[key]);
-      const now = partsOf(value);
-      const parts = Object.keys({ ...was, ...now })
-        .filter((name) => !sameDocument(was[name], now[name]))
-        .map((name) => [name, now[name] ?? null] as const);
-      return parts.length > 0 ? [[key, Object.fromEntries(parts)]] : [];
+      const parting = VIEW_SETTINGS.within(key);
+      if (!parting) return [[key, value]];
+      const was = shown[key as keyof ViewPatch];
+      const parts = partsChanged(parting, was, value);
+      return Object.keys(parts).length > 0 ? [[key, parts]] : [];
     }),
   );
 }
 
 /** One change after another, as one. */
-export function joined(
-  one: ViewConfigPatch,
-  next: ViewConfigPatch,
-): ViewConfigPatch {
-  const both: Record<string, unknown> = { ...one };
-  for (const [key, value] of Object.entries(next)) {
-    both[key] = isParted(key)
-      ? { ...partsOf(both[key]), ...partsOf(value) }
-      : value;
-  }
-  return both;
-}
+export const joined = (one: ViewConfigPatch, next: ViewConfigPatch) =>
+  partsJoined(VIEW_SETTINGS, one, next) as ViewConfigPatch;
 
 /**
  * The settings still waiting for their save once `saved` is stored: a
  * setting changed again meanwhile keeps its newer value.
  */
-export function withoutSaved(
-  local: ViewConfigPatch,
-  saved: ViewConfigPatch,
-): ViewConfigPatch {
-  const waiting = (
-    held: Record<string, unknown>,
-    stored: Record<string, unknown>,
-  ) => Object.entries(held).filter(([key, value]) => stored[key] !== value);
-  return Object.fromEntries(
-    waiting(local, saved).flatMap(([key, value]): [string, unknown][] => {
-      if (!isParted(key)) return [[key, value]];
-      const left = waiting(partsOf(value), partsOf(saved[key]));
-      return left.length > 0 ? [[key, Object.fromEntries(left)]] : [];
-    }),
-  );
-}
+export const withoutSaved = (local: ViewConfigPatch, saved: ViewConfigPatch) =>
+  (partsLeft(VIEW_SETTINGS, local, saved) ?? {}) as ViewConfigPatch;
 
 /**
  * Saves run one after another, in the order they were asked: two quick

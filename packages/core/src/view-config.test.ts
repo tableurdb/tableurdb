@@ -177,6 +177,76 @@ describe("normalizeViewConfig", () => {
       });
     });
 
+    describe("a list of a form, by its items", () => {
+      const asked = (fields: unknown, change: object) =>
+        applyViewConfigPatch(
+          { form: { title: "Cakes", fields } } as ViewConfig,
+          viewConfigPatchSchema.parse({ form: { fields: change } }),
+        ).form;
+      const list = [
+        { column: "name", label: "Name" },
+        { section: "s1", title: "Who" },
+        { column: "mail", label: "Mail", required: true },
+      ];
+
+      it("changes what it names of each, and leaves the others", () => {
+        expect(
+          asked(list, {
+            items: {
+              mail: { label: "Your mail", required: null },
+              "section:s1": { text: "You" },
+            },
+          }),
+        ).toEqual({
+          title: "Cakes",
+          fields: [
+            list[0],
+            { section: "s1", title: "Who", text: "You" },
+            { column: "mail", label: "Your mail" },
+          ],
+        });
+      });
+
+      it("adds one at the end, and puts them in the order asked, one it does not name kept where it followed", () => {
+        const added = { items: { age: { column: "age" } } };
+        expect(asked(list, added)?.fields?.at(-1)).toEqual({ column: "age" });
+        expect(
+          asked(list, { ...added, order: ["age", "mail", "name", "gone"] })
+            ?.fields,
+        ).toEqual([{ column: "age" }, list[2], list[0], list[1]]);
+      });
+
+      it("takes one out, and brings none back by a change of it", () => {
+        expect(
+          asked(list, {
+            items: {
+              "section:s1": null,
+              age: { label: "Age" },
+              // Nor does one pass for another.
+              note: { column: "secret" },
+            },
+          })?.fields,
+        ).toEqual([list[0], list[2]]);
+        expect(asked(list.slice(0, 1), { items: { name: null } })).toEqual({
+          title: "Cakes",
+        });
+      });
+
+      it("refuses what is no part of an item", () => {
+        for (const change of [
+          { items: { mail: { colour: "red" } } },
+          { items: { mail: { title: "Who", label: "Mail" } } },
+          { items: { mail: { label: 3 } } },
+          { items: {}, sort: [] },
+        ]) {
+          expect(
+            viewConfigPatchSchema.safeParse({ form: { fields: change } })
+              .success,
+          ).toBe(false);
+        }
+      });
+    });
+
     it("holds none once its last part is gone, or it is taken away whole", () => {
       const next = patch(`{
         "form": { "title": null, "submitLabel": null },

@@ -101,7 +101,7 @@ export function FormEndingsSetting({
   columns: readonly CatalogColumn[];
   people: People;
   keysId: string;
-  onEndings: (endings: FormEndingConfig[] | undefined) => void;
+  onEndings: (endings: FormEndingConfig[]) => void;
 }) {
   const { t } = useLingui();
   const words = useConditionWords(columns, people);
@@ -114,8 +114,6 @@ export function FormEndingsSetting({
     ),
   );
   const readable = asked.filter((column) => !isOwnLink(column));
-  const set = (next: FormEndingConfig[]) =>
-    onEndings(next.length > 0 ? next : undefined);
   const faults = {
     no_condition: t`Without a condition, it is never said.`,
     not_asked: t`Its condition reads a field this form does not ask: it is never said.`,
@@ -151,7 +149,7 @@ export function FormEndingsSetting({
                 name={name}
                 place={place}
                 items={endings}
-                onItems={set}
+                onItems={onEndings}
               />
               <Button
                 size="icon"
@@ -159,7 +157,9 @@ export function FormEndingsSetting({
                 className="h-6 w-6"
                 aria-label={t`Remove: ${{ name }}`}
                 onClick={() =>
-                  set(endings.filter((other) => other.ending !== ending.ending))
+                  onEndings(
+                    endings.filter((other) => other.ending !== ending.ending),
+                  )
                 }
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
@@ -171,7 +171,7 @@ export function FormEndingsSetting({
               columns={readable}
               people={people}
               onChange={(showIf) =>
-                set(
+                onEndings(
                   endings.map((other) =>
                     other.ending === ending.ending
                       ? { ...other, showIf }
@@ -198,7 +198,7 @@ export function FormEndingsSetting({
               texts={ending}
               keysId={keysId}
               onPatch={(next) =>
-                set(
+                onEndings(
                   endings.map((other) =>
                     other.ending === ending.ending
                       ? { ...other, ...next }
@@ -216,7 +216,7 @@ export function FormEndingsSetting({
         className="self-start"
         disabled={endings.length >= MAX_FORM_ENDINGS || readable.length === 0}
         aria-describedby={`${id}-hint`}
-        onClick={() => set([...endings, { ending: newPartName() }])}
+        onClick={() => onEndings([...endings, { ending: newPartName() }])}
       >
         <Plus className="h-4 w-4" aria-hidden />
         {t`Add an ending`}
