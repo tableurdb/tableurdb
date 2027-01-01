@@ -1,4 +1,4 @@
-import { MAX_LINKS_WRITTEN, peopleByName } from "@tableurdb/core";
+import { MAX_LINKS_WRITTEN, peopleByName, rowHidden } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -6,6 +6,7 @@ import { useRef, useState, type ClipboardEvent } from "react";
 import { toast } from "sonner";
 import { readingIn, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
+import { filesPasted } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField } from "../fields/field-meta";
 import type { NewOptions } from "../fields/new-options";
@@ -32,7 +33,7 @@ import {
 import { isReplaceable } from "./grid-replace";
 import { isSharedLink, type LinkRefusal } from "./grid-links";
 import type { NewOptionsAnswer } from "./new-options-dialog";
-import type { GridSelection, Range } from "./selection";
+import type { Cell, GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
 
@@ -357,12 +358,51 @@ export function useRangeEdits(input: {
       : t`“${field}” can only be read`;
   }
 
+  /** Adds files to those of a cell, or says why it takes none. */
+  async function giveFiles(cell: Cell, files: File[]) {
+    const column = columns[cell.c];
+    if (!column || cell.r < 0) return;
+    if (column.fieldType !== "attachment") {
+      toast.info(t`Nothing was added: a file goes into a field of files`);
+      return;
+    }
+    const readOnly = () => {
+      toast.warning(whyKept(column.label, "readOnly"));
+    };
+    if (!isEditableColumn(column)) {
+      readOnly();
+      return;
+    }
+    // The row under the cell as the files were given, whatever comes of it.
+    const row =
+      rowAt(cell.r) ??
+      ((await waitFor(cell.r, cell.r)) ? rowAt(cell.r) : undefined);
+    if (!row) {
+      toast.error(t`Could not load the rows to paste into`);
+      return;
+    }
+    if (rowHidden(row, column.name)) readOnly();
+    else await table.addFiles(row, column, files);
+  }
+
+  /** Files let go on a cell, which becomes the one chosen. */
+  function dropFiles(cell: Cell, files: File[]) {
+    if (!selection.getState().editing && cell.r >= 0)
+      selection.update({ anchor: null, active: cell });
+    void giveFiles(cell, files);
+  }
+
   async function onPaste(event: ClipboardEvent<HTMLDivElement>) {
     const held = selection.getState();
     const { active, editing } = held;
     const range = selection.getRange();
     if (editing || !active || !canEdit) return;
     event.preventDefault();
+    const files = filesPasted(event.clipboardData);
+    if (files.length > 0) {
+      await giveFiles(active, files);
+      return;
+    }
     const pasted = textPasted(event.clipboardData, copyBuffer);
     if (pasted === null) {
       toast.info(t`Nothing was pasted: what was copied holds no text`);
@@ -455,6 +495,7 @@ export function useRangeEdits(input: {
     copyRange,
     onCopy,
     onPaste,
+    dropFiles,
     newOptions: asked?.newOptions ?? null,
     answerNewOptions: (answer: NewOptionsAnswer) => {
       asked?.resolve(answer);

@@ -28,6 +28,7 @@ export type CellLayout = {
   commentsAt: (rowId: string, column: string) => number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (cell: Cell) => void;
+  onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell) => void;
   onEditDone: (cell: Cell, direction: EditDirection) => void;
   onFillStart: () => void;
@@ -77,6 +78,7 @@ export function GridRowCells(props: {
         comments={row ? layout.commentsAt(row.id, column.name) : 0}
         onPointerDown={layout.onPointerDown}
         onPointerEnter={layout.onPointerEnter}
+        onFiles={layout.onFiles}
         onEdit={layout.onEdit}
         onEditDone={layout.onEditDone}
         onFillStart={layout.onFillStart}

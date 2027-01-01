@@ -19,6 +19,7 @@ import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
 import { useUndo } from "../grid/use-undo";
+import { useCellFiles } from "./cell-files";
 import { CellSaves } from "./cell-saves";
 import { RowsInOrder } from "./rows-in-order";
 import {
@@ -441,6 +442,17 @@ export function useRowWrites(input: {
   useEffect(() => {
     again.current = updateCells;
   }, [updateCells]);
+  // Written once they are sent, over what the cell holds by then.
+  const writeFiles = useCallback(
+    (given: CellUpdate[]) => again.current(given),
+    [],
+  );
+  const addFiles = useCellFiles({
+    tableId,
+    rowNow,
+    write: writeFiles,
+    onStatus: setSaveStatus,
+  });
 
   /** Sets a link cell's rows; says whether the server took them. */
   const saveLinks = useCallback(
@@ -991,6 +1003,7 @@ export function useRowWrites(input: {
     carryRow,
     rowNow,
     updateCells,
+    addFiles,
     pasteCells,
     setLinks,
     deleteRows,

@@ -1473,7 +1473,7 @@ msgstr "{least} ou mais"
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
 msgstr "{left, plural, one {Resta # código de recuperação.} other {Restam # códigos de recuperação.}}"
 
-#: components/fields/cell-editor.tsx
+#: components/table/cell-files.ts
 #: components/views/form-files.tsx
 msgid "{left, plural, one {# file was not added: a cell holds {MAX_CELL_FILES} at most} other {# files were not added: a cell holds {MAX_CELL_FILES} at most}}"
 msgstr "{left, plural, one {# ficheiro não foi adicionado: uma célula contém no máximo {MAX_CELL_FILES}} other {# ficheiros não foram adicionados: uma célula contém no máximo {MAX_CELL_FILES}}}"
@@ -14550,6 +14550,10 @@ msgid "Nothing to replace"
 msgstr "Nada a substituir"
 
 #: components/grid/use-range-edits.ts
+msgid "Nothing was added: a file goes into a field of files"
+msgstr "Nada foi adicionado: um ficheiro vai para um campo de ficheiros"
+
+#: components/grid/use-range-edits.ts
 msgid "Nothing was pasted: what was copied holds no text"
 msgstr "Nada foi colado: o que foi copiado não contém texto"
 
@@ -23438,7 +23442,6 @@ msgstr "Demasiados inícios de sessão falhados. Esperam que o bloqueio termine 
 msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Estão a ser lidos demasiados ficheiros neste momento. Tente de novo dentro de instantes."
 
-#: components/fields/cell-editor.tsx
 #: lib/errors.ts
 #: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."

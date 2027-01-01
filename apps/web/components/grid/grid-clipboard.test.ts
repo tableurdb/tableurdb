@@ -393,6 +393,12 @@ describe("the text a paste gives", () => {
     }
   });
 
+  it("is none for a file of a folder, whose name comes with it", () => {
+    expect(
+      textPasted(held(["text/plain", "Files"], "image.png", [shot]), none),
+    ).toBeNull();
+  });
+
   it("is a spreadsheet's words, though it comes with their picture", () => {
     expect(
       textPasted(held(["text/plain", "Files"], "a\tb", [shot]), none),

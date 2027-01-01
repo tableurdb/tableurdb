@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useFileRefusal } from "../../lib/file-refusal";
 import { useLargestFile } from "../../lib/largest-file";
+import { filesPasted } from "../../lib/pasted-files";
 import type { People } from "../../lib/people";
 import {
   commentFileUrl,
@@ -20,11 +21,7 @@ import {
   type SentFile,
 } from "../../lib/send-file";
 import { FileToSend } from "../fields/file-to-send";
-import {
-  type FilesComing,
-  type FilesComingChange,
-  filesPasted,
-} from "./comment-files";
+import type { FilesComing, FilesComingChange } from "./comment-files";
 import { MentionTextarea } from "./mention-input";
 
 /**

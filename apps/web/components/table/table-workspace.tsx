@@ -637,6 +637,7 @@ function OpenTable({
     locale,
     search,
     updateCells: writes.updateCells,
+    addFiles: writes.addFiles,
     gesture: writes.gesture,
     carryRow: writes.carryRow,
     askReason: reason.ask,

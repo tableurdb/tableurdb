@@ -3,7 +3,6 @@ import {
   coerceCellValue,
   linksOneRow,
   readCellValue,
-  MAX_CELL_FILES,
   offeredFiles,
   parseColor,
 } from "@tableurdb/core";
@@ -24,7 +23,6 @@ import {
   Spinner,
   Tooltip,
 } from "@tableurdb/ui";
-import { plural } from "@lingui/core/macro";
 import {
   keepPreviousData,
   useQuery,
@@ -36,7 +34,6 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -44,7 +41,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { toast } from "sonner";
 import {
   dateFieldLocale,
   dateFormatOf,
@@ -62,17 +58,10 @@ import {
 import { composing } from "../../lib/composing";
 import { attachmentList, isLinkArray } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
+import { useFileDrop } from "../../lib/file-drop";
 import { useFilesTaken } from "../../lib/file-kinds";
-import { useFileRefusal } from "../../lib/file-refusal";
-import { useLargestFile } from "../../lib/largest-file";
 import { useFormatBytes } from "../../lib/format-bytes";
-import {
-  FileRefused,
-  assertWeighs,
-  filesThatFit,
-  sendFile,
-  tableFileUrl,
-} from "../../lib/send-file";
+import { filesPasted } from "../../lib/pasted-files";
 import { readTypedDate, shownDate } from "../../lib/typed-date";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { holdUntilSent } from "../../lib/unsent-changes";
@@ -701,17 +690,22 @@ function ListPanel({
   children,
   onClose,
   footer,
+  onFiles,
   paused = false,
   tabCloses = false,
 }: {
   children: ReactNode;
   onClose: (move?: Move) => void;
+  /** Takes the files dropped or pasted on it, where its field holds some. */
+  onFiles?: (files: File[]) => void;
   footer?: ReactNode;
   /** While a dialog opened from the panel is up, its clicks and its keys are its own. */
   paused?: boolean;
   tabCloses?: boolean;
 }) {
   const inPopover = use(InPopover);
+  const takesFiles = paused ? undefined : onFiles;
+  const { over, dropProps } = useFileDrop(takesFiles);
   const ref = useRef<HTMLDivElement>(null);
   // A panel with no search of its own takes the keyboard on its first
   // control, or on the one chosen: the keys went to the grid behind it.
@@ -768,7 +762,16 @@ function ListPanel({
               placement.x === "end" ? "right-0" : "left-0",
               placement.y === "above" ? "bottom-0" : "top-0",
             ),
+        over && "outline-2 outline-primary outline-dashed",
       )}
+      {...dropProps}
+      onPaste={(event) => {
+        const files = takesFiles ? filesPasted(event.clipboardData) : [];
+        if (files.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        takesFiles?.(files);
+      }}
       // Clicks in the panel stay in it: the grid keeps its editor open.
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDownCapture={(event) => {
@@ -1181,80 +1184,23 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
 function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const { t } = useLingui();
   const formatBytes = useFormatBytes();
-  const errorText = useErrorText();
-  const refusal = useFileRefusal("cell");
-  const largest = useLargestFile();
   const { accepts } = column.config;
   const taken = useFilesTaken(accepts);
-  const { updateCells, table, rowNow } = useTable();
-  const current = row[column.name as keyof RowItem];
-  const files = useMemo(() => attachmentList(current), [current]);
-  const drawn = useRef(files);
-  useEffect(() => {
-    drawn.current = files;
-  }, [files]);
-  // What the cell holds once a send ends: meanwhile someone else may have
-  // added a file, or this editor been closed.
-  const filesNow = () => {
-    const held = rowNow(row.id);
-    return held
-      ? attachmentList(held[column.name as keyof RowItem])
-      : drawn.current;
-  };
-  const [busy, setBusy] = useState(false);
+  const { updateCells, addFiles } = useTable();
+  const files = attachmentList(row[column.name as keyof RowItem]);
+  const [sending, setSending] = useState(0);
+  const busy = sending > 0;
   const [preview, setPreview] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  async function upload(list: FileList) {
-    // The room left is counted from the files held: not during a send.
-    if (busy) {
-      toast.warning(
-        t`Too many files are being sent right now. Try again in a moment.`,
-      );
-      return;
-    }
-    const { fit, left } = filesThatFit([...list], files.length, MAX_CELL_FILES);
-    if (left > 0) {
-      toast.warning(
-        plural(left, {
-          one: `# file was not added: a cell holds ${MAX_CELL_FILES} at most`,
-          other: `# files were not added: a cell holds ${MAX_CELL_FILES} at most`,
-        }),
-      );
-    }
-    if (fit.length === 0) return;
-    setBusy(true);
-    try {
-      const added: string[] = [];
-      for (const file of fit) {
-        try {
-          assertWeighs(file, largest);
-          added.push(
-            (await sendFile(tableFileUrl(table.id, column.name), file)).key,
-          );
-        } catch (cause) {
-          if (!(cause instanceof FileRefused)) throw cause;
-          toast.error(refusal(cause, file.name));
-        }
-      }
-      if (added.length > 0) {
-        await updateCells([
-          {
-            rowId: row.id,
-            values: {
-              [column.name]: [...filesNow().map((file) => file.key), ...added],
-            },
-          },
-        ]);
-      }
-    } catch (cause) {
-      sayAndReport(cause, errorText);
-    } finally {
-      setBusy(false);
-    }
+  async function add(chosen: readonly File[]) {
+    setSending((count) => count + 1);
+    await addFiles(row, column, chosen);
+    setSending((count) => count - 1);
   }
   return (
     <ListPanel
       onClose={() => onDone()}
+      onFiles={(given) => void add(given)}
       paused={preview !== null}
       footer={
         <>
@@ -1273,7 +1219,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
             accept={offeredFiles(accepts)}
             className="hidden"
             onChange={(event) => {
-              if (event.target.files?.length) void upload(event.target.files);
+              if (event.target.files?.length) void add([...event.target.files]);
               event.target.value = "";
             }}
           />
@@ -1292,15 +1238,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
         </>
       }
     >
-      <ul
-        className="overflow-y-auto p-2 text-sm"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (event.dataTransfer.files.length)
-            void upload(event.dataTransfer.files);
-        }}
-      >
+      <ul className="overflow-y-auto p-2 text-sm">
         {files.length === 0 ? (
           <li className="py-2 text-muted-foreground">{t`Drop files here`}</li>
         ) : null}

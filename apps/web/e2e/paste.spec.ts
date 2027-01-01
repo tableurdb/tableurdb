@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "./journey";
+import { writeFile } from "node:fs/promises";
+import { expect, test, type Locator, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 const tableOf = (page: Page) =>
@@ -43,24 +44,48 @@ const cell = (page: Page, row: number, field: string) =>
 type Carried = { text?: string; html?: string; files?: string[] };
 
 /**
- * Pastes on the sheet what a clipboard would hold. Only Chromium lets a page
- * write one: the event is the same in the three browsers, and Firefox takes
- * what it holds from its property alone.
+ * Pastes on the sheet, or on `where`, what a clipboard would hold. Only
+ * Chromium lets a page write one: the event is the same in the three browsers,
+ * and Firefox takes what it holds from its property alone.
  */
-async function paste(page: Page, carried: Carried) {
-  await page.getByRole("grid").evaluate((grid, { text, html, files }) => {
-    const data = new DataTransfer();
-    if (text !== undefined) data.setData("text/plain", text);
-    if (html !== undefined) data.setData("text/html", html);
-    for (const name of files ?? [])
-      data.items.add(new File([`In ${name}`], name, { type: "text/plain" }));
-    const event = new ClipboardEvent("paste", {
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(event, "clipboardData", { value: data });
-    grid.dispatchEvent(event);
-  }, carried);
+async function paste(page: Page, carried: Carried, where?: Locator) {
+  await (where ?? page.getByRole("grid")).evaluate(
+    (place, { text, html, files }) => {
+      const data = new DataTransfer();
+      if (text !== undefined) data.setData("text/plain", text);
+      if (html !== undefined) data.setData("text/html", html);
+      for (const name of files ?? [])
+        data.items.add(new File([`In ${name}`], name, { type: "text/plain" }));
+      const event = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, "clipboardData", { value: data });
+      place.dispatchEvent(event);
+    },
+    carried,
+  );
+}
+
+/**
+ * Drags files from outside the page over `where` and lets them go there. Says
+ * whether the page answered for them: left to itself, the browser opens one
+ * in its place.
+ */
+async function drop(where: Locator, files: string[]): Promise<boolean> {
+  return where.evaluate((place, names) => {
+    const dataTransfer = new DataTransfer();
+    for (const name of names)
+      dataTransfer.items.add(
+        new File([`In ${name}`], name, { type: "text/plain" }),
+      );
+    const send = (type: string) =>
+      !place.dispatchEvent(
+        new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
+      );
+    send("dragenter");
+    return send("dragover") && send("drop");
+  }, files);
 }
 
 test("a picture pasted over cells leaves them as they are", async ({
@@ -76,14 +101,19 @@ test("a picture pasted over cells leaves them as they are", async ({
   await page.reload();
   await cell(page, 0, "name").click();
   await cell(page, 1, "name").click({ modifiers: ["Shift"] });
-  const said = page.getByText(
-    "Nothing was pasted: what was copied holds no text",
+  const where = page.getByText(
+    "Nothing was added: a file goes into a field of files",
   );
   await paste(page, { files: ["screen.png"] });
-  await expect(said).toBeVisible();
+  await expect(where).toBeVisible();
   // One copied from a page comes as its address too, and still no text.
   await paste(page, { html: "<img alt=''>", files: ["screen.png"] });
-  await expect(said).toHaveCount(2);
+  await expect(where).toHaveCount(2);
+  // Nor has what this page cannot read.
+  await paste(page, { html: "<hr>" });
+  await expect(
+    page.getByText("Nothing was pasted: what was copied holds no text"),
+  ).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
   expect((await held(page, "name")).slice(0, 2)).toEqual(["Alpha", "Bravo"]);
 
@@ -97,4 +127,150 @@ test("a picture pasted over cells leaves them as they are", async ({
   await expect
     .poll(async () => (await held(page, "name")).slice(0, 2))
     .toEqual(["Alpha", null]);
+});
+
+test("files pasted or dropped on a cell join those it holds", async ({
+  page,
+  browserName,
+}) => {
+  await signUpWithTable(page, "Fiona Files");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "papers",
+    label: "Papers",
+    fieldType: "attachment",
+  });
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Alpha" }, { name: "Bravo" }],
+  });
+  await page.reload();
+  const names = async () =>
+    (await held(page, "papers")).map((files) =>
+      ((files ?? []) as Array<{ filename: string }>).map(
+        ({ filename }) => filename,
+      ),
+    );
+  const papers = cell(page, 0, "papers");
+
+  // Two pasted one after the other: the second waits for the first, which is
+  // long to send, and each is a step of its own to undo.
+  let send = () => {};
+  const slow = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  await page.route("**/api/attachments?**", async (route) => {
+    if (route.request().postDataBuffer()?.includes("north.txt")) await slow;
+    await route.continue();
+  });
+  await papers.click();
+  await paste(page, { files: ["north.txt"] });
+  // A folder gives its files with their names beside them.
+  await paste(page, {
+    text: "east.txt\nwest.txt",
+    files: ["east.txt", "west.txt"],
+  });
+  await expect(papers.getByRole("status", { name: "Saving…" })).toBeVisible();
+  expect(await names()).toEqual([[], []]);
+  send();
+  await expect.poll(names).toEqual([["north.txt", "east.txt", "west.txt"], []]);
+  await expect(papers).toContainText("west.txt");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual([["north.txt"], []]);
+  await expect(papers).not.toContainText("west.txt");
+
+  // Several cells chosen, they go to the active one alone.
+  await papers.click();
+  await cell(page, 1, "papers").click({ modifiers: ["Shift"] });
+  await paste(page, { files: ["south.txt"] });
+  await expect.poll(names).toEqual([["north.txt"], ["south.txt"]]);
+
+  // Dropped on a cell, which is then the one chosen; on its open editor,
+  // wherever in it.
+  await cell(page, 0, "name").click();
+  expect(await drop(cell(page, 1, "papers"), ["low.txt"])).toBe(true);
+  await expect.poll(names).toEqual([["north.txt"], ["south.txt", "low.txt"]]);
+  await expect(cell(page, 1, "papers")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await papers.dblclick();
+  const add = page.getByRole("button", { name: "Add a file" });
+  expect(await drop(add, ["high.txt"])).toBe(true);
+  await expect.poll(async () => (await names())[0]).toHaveLength(2);
+  await expect(add).toBeEnabled();
+  await paste(page, { files: ["higher.txt"] }, add);
+  await expect.poll(async () => (await names())[0]).toHaveLength(3);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  // Elsewhere, nothing is written, and the page stays where it is.
+  const where = page.getByText(
+    "Nothing was added: a file goes into a field of files",
+  );
+  expect(await drop(cell(page, 0, "name"), ["lost.txt"])).toBe(true);
+  await expect(where).toBeVisible();
+  for (const beside of [
+    page.getByRole("columnheader", { name: "Papers" }),
+    page.getByRole("button", { name: "Add a row", exact: true }),
+    page.getByRole("navigation", { name: "Views" }),
+  ])
+    expect(await drop(beside, ["lost.txt"])).toBe(true);
+  expect((await held(page, "name")).slice(0, 2)).toEqual(["Alpha", "Bravo"]);
+
+  // Let go for real, which Chromium alone lets a journey do: beside the sheet
+  // the browser stays on the page, on a cell the file is sent.
+  if (browserName === "chromium") {
+    const file = test.info().outputPath("real.txt");
+    await writeFile(file, "In real.txt");
+    const browser = await page.context().newCDPSession(page);
+    const address = page.url();
+    for (const place of [
+      page.getByRole("navigation", { name: "Views" }),
+      cell(page, 0, "papers"),
+    ]) {
+      const box = await place.boundingBox();
+      for (const type of ["dragEnter", "dragOver", "drop"] as const)
+        await browser.send("Input.dispatchDragEvent", {
+          type,
+          x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+          y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+          data: { items: [], files: [file], dragOperationsMask: 1 },
+        });
+    }
+    await expect.poll(async () => (await names())[0]).toContain("real.txt");
+    expect(page.url()).toBe(address);
+  }
+
+  // One the instance does not take is named, and stops none of the others.
+  await page.route("**/api/attachments?**", async (route) => {
+    if (!route.request().postDataBuffer()?.includes("tool.bin")) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 400,
+      json: { code: "attachment_type_refused", error: "Not allowed" },
+    });
+  });
+  await cell(page, 1, "papers").click();
+  await paste(page, { files: ["tool.bin", "last.txt"] });
+  await expect(page.getByText(/“tool.bin” was not kept/)).toBeVisible();
+  await expect
+    .poll(async () => (await names())[1])
+    .toEqual(["south.txt", "low.txt", "last.txt"]);
+
+  // On a phone, in the editor of the row's panel, and by its keyboard alone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Bravo", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await panel.getByRole("button", { name: "Edit Papers" }).focus();
+  await page.keyboard.press("Enter");
+  const first = panel.getByRole("button", { name: "south.txt", exact: true });
+  await expect(first).toBeFocused();
+  await paste(page, { files: ["phone.txt"] }, first);
+  await expect.poll(async () => (await names())[1]).toContain("phone.txt");
+  await expect(panel.getByText("phone.txt").first()).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

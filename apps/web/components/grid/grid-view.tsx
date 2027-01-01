@@ -558,6 +558,7 @@ export function GridView(props: GridProps) {
     copyRange,
     onCopy,
     onPaste,
+    dropFiles,
     newOptions,
     answerNewOptions,
   } = useRangeEdits({
@@ -716,6 +717,7 @@ export function GridView(props: GridProps) {
     commentsAt,
     onPointerDown: pointer.onPointerDown,
     onPointerEnter: pointer.onPointerEnter,
+    onFiles: props.canEdit ? dropFiles : undefined,
     onEdit: startEdit,
     onEditDone: endEdit,
     onFillStart: () => {

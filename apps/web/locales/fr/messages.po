@@ -1473,7 +1473,7 @@ msgstr "{least} ou plus"
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
 msgstr "{left, plural, one {Il reste # code de secours.} other {Il reste # codes de secours.}}"
 
-#: components/fields/cell-editor.tsx
+#: components/table/cell-files.ts
 #: components/views/form-files.tsx
 msgid "{left, plural, one {# file was not added: a cell holds {MAX_CELL_FILES} at most} other {# files were not added: a cell holds {MAX_CELL_FILES} at most}}"
 msgstr "{left, plural, one {# fichier n’a pas été ajouté : une cellule en contient {MAX_CELL_FILES} au plus} other {# fichiers n’ont pas été ajoutés : une cellule en contient {MAX_CELL_FILES} au plus}}"
@@ -14550,6 +14550,10 @@ msgid "Nothing to replace"
 msgstr "Rien à remplacer"
 
 #: components/grid/use-range-edits.ts
+msgid "Nothing was added: a file goes into a field of files"
+msgstr "Rien n’a été ajouté : un fichier va dans un champ de fichiers"
+
+#: components/grid/use-range-edits.ts
 msgid "Nothing was pasted: what was copied holds no text"
 msgstr "Rien n’a été collé : ce qui a été copié ne contient aucun texte"
 
@@ -23438,7 +23442,6 @@ msgstr "Trop de connexions manquées. Ils attendent la fin du verrouillage, ou q
 msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Trop de fichiers sont en cours de lecture. Réessayez dans un instant."
 
-#: components/fields/cell-editor.tsx
 #: lib/errors.ts
 #: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."

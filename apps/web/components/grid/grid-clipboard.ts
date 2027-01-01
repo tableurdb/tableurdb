@@ -11,6 +11,7 @@ import {
 import { plural, t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
+import { filesPasted, type PastedData } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField, isLinkField } from "../fields/field-meta";
 import {
@@ -169,30 +170,21 @@ function exactValue(
     : undefined;
 }
 
-/** What a paste event holds (`DataTransfer`), as far as its text goes. */
-type Held = {
-  types: readonly string[];
-  files: ArrayLike<File>;
-  getData: (type: string) => string;
-};
-
 /**
- * The text a paste gives the cells; null when what was copied has none, a
- * picture or a file, which empties nothing. The empty text of an empty cell
+ * The text a paste gives the cells; null when what was copied has none, or is
+ * files (`filesPasted`), which empties nothing. The empty text of an empty cell
  * is one, and empties those it is pasted on: a browser may say of it that
  * the clipboard holds nothing at all, which only the cells `copied` in this
  * tab tell from a clipboard the page cannot read.
  */
 export function textPasted(
-  held: Held,
+  held: PastedData,
   copied: Pick<CopyBuffer, "recall">,
 ): string | null {
+  if (filesPasted(held).length > 0) return null;
   const text = held.getData("text/plain");
-  if (text !== "") return text;
-  const said = held.types.includes("text/plain")
-    ? held.files.length === 0
-    : held.types.length === 0 && copied.recall("") !== null;
-  return said ? "" : null;
+  if (text !== "" || held.types.includes("text/plain")) return text;
+  return held.types.length === 0 && copied.recall("") !== null ? "" : null;
 }
 
 /**
