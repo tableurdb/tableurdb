@@ -30,7 +30,6 @@ import {
   duplicateView,
   listBaseViews,
   listViews,
-  loadView,
   reorderViews,
   trashView,
   updateView,
@@ -44,12 +43,11 @@ import { logFault } from "../http.js";
 import { linkColumns, logPublish } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 import {
-  authorize,
   grantedToPerson,
   guardBase,
   guardTable,
+  guardView,
   handle,
-  tableAccess,
 } from "./guard.js";
 import { asking, requestNames } from "./init.js";
 import { publicConfig, ROWS_OFFERED } from "./share-config.js";
@@ -87,16 +85,11 @@ async function formSet(
   viewId: string,
   permission: "rows.read" | "rows.write",
 ) {
-  const actor = await authorize(ctx);
-  const view = await loadView(ctx.db, viewId);
-  const { user, role, table } = await tableAccess(
+  const { user, bindings, role, table, view } = await guardView(
     ctx,
-    actor,
-    view.tableId,
+    viewId,
     permission,
-    "unknown_view",
   );
-  const { bindings } = actor;
   if (view.viewType !== "form") throw new AppError("unknown_view");
   if (!canEditView(view, user.id, role, { bindings, table })) {
     throw new AppError("access_denied");
@@ -299,18 +292,14 @@ export const catalogViewProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, () =>
         overOthers(async () => {
-          const actor = await authorize(ctx);
-          const view = await loadView(ctx.db, input.viewId);
-          const { user, role, table } = await tableAccess(
+          const { user, bindings, role, table, view } = await guardView(
             ctx,
-            actor,
-            view.tableId,
+            input.viewId,
             "rows.read",
-            "unknown_view",
           );
           if (
             !canEditView(view, user.id, role, {
-              bindings: actor.bindings,
+              bindings,
               table,
             }) ||
             (input.locked !== undefined && !granted(role, "schema.manage"))
@@ -323,7 +312,7 @@ export const catalogViewProcedures = {
             engine,
             await viewAuthor(
               ctx.db,
-              { userId: user.id, bindings: actor.bindings },
+              { userId: user.id, bindings },
               table,
               view,
               role,
@@ -341,21 +330,14 @@ export const catalogViewProcedures = {
     .input(duplicateViewInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
+        const { user, bindings, role, table, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "rows.read",
-          "unknown_view",
         );
         const personal =
           !roleGrants(role, "views.manage") ||
-          viewAllowance(actor.bindings, table.id, table.baseId) !== null;
-        if (view.ownerId && view.ownerId !== user.id) {
-          throw new AppError("access_denied");
-        }
+          viewAllowance(bindings, table.id, table.baseId) !== null;
         const shared = !(personal || view.ownerId);
         const copy = await duplicateView(
           ctx.db,
@@ -363,11 +345,7 @@ export const catalogViewProcedures = {
           view,
           input.name ?? copyName(await requestNames(ctx), view.name),
           personal || view.ownerId ? user.id : null,
-          await hiddenColumnNames(
-            ctx.db,
-            { userId: user.id, bindings: actor.bindings },
-            table,
-          ),
+          await hiddenColumnNames(ctx.db, { userId: user.id, bindings }, table),
         );
         await tellViews(ctx, table, shared);
         return copy;
@@ -396,18 +374,12 @@ export const catalogViewProcedures = {
     .input(deleteViewInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
+        const { user, bindings, role, table, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "rows.read",
-          "unknown_view",
         );
-        if (
-          !canEditView(view, user.id, role, { bindings: actor.bindings, table })
-        ) {
+        if (!canEditView(view, user.id, role, { bindings, table })) {
           throw new AppError("access_denied");
         }
         await assertMayChangeLimit(
