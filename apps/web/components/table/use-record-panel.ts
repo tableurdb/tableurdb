@@ -55,8 +55,10 @@ export function useRecordPanel(input: {
   rows: RowsState;
   /** The order the view draws its rows in, where it is not the one read. */
   order: DrawnOrder | null;
+  /** The days the view shows, where it shows some. */
+  days: string | undefined;
 }) {
-  const { rowsById, rows, nameRow, order } = input;
+  const { rowsById, rows, nameRow, order, days } = input;
   const named = input.rowId ?? null;
   // The panel opens and closes at once, while what was clicked still has the
   // keyboard to give back; the address follows, a moment later. Wherever it
@@ -67,23 +69,52 @@ export function useRecordPanel(input: {
   } | null>(null);
   if (asked && asked.named !== named) setAsked(null);
   const recordId = asked?.named === named ? asked.rowId : named;
-  const shown = useRef(recordId);
+  // What is open now and how many rows were, for what an answer opens long
+  // after it was asked for: the page was drawn again since.
+  const now = useRef({ rowId: recordId, named, nameRow, days, opened: 0 });
   useEffect(() => {
-    shown.current = recordId;
-  }, [recordId]);
+    const { rowId, opened } = now.current;
+    const another = recordId !== null && recordId !== rowId;
+    now.current = {
+      rowId: recordId,
+      named,
+      nameRow,
+      days,
+      opened: another ? opened + 1 : opened,
+    };
+  });
   const show = (rowId: string | null) => {
-    if (rowId === recordId) return;
-    setAsked({ rowId, named });
-    nameRow(rowId, recordId);
+    const from = now.current;
+    if (rowId === from.rowId) return;
+    setAsked({ rowId, named: from.named });
+    from.nameRow(rowId, from.rowId);
   };
-  const open = (rowId: string) => show(rowId);
+  // The row that was added on days the person has gone on from since.
+  const [left, setLeft] = useState<string | null>(null);
+  const open = (rowId: string) => {
+    setLeft(null);
+    show(rowId);
+  };
   const close = () => show(null);
+  /**
+   * Asks for the panel of a row being added. What it gives opens that row once
+   * it is there, and says whether it did: not over another opened since.
+   */
+  const openLater = () => {
+    const asked = now.current;
+    return (rowId: string): boolean => {
+      if (now.current.opened !== asked.opened) return false;
+      setLeft(now.current.days === asked.days ? null : rowId);
+      show(rowId);
+      return true;
+    };
+  };
   /**
    * Shows `rowId` in the place of `from`, and says whether it did: not over
    * another row, or a panel, the person closed while it was being made.
    */
   const replace = (from: string, rowId: string): boolean => {
-    if (shown.current !== from) return false;
+    if (now.current.rowId !== from) return false;
     show(rowId);
     return true;
   };
@@ -93,25 +124,29 @@ export function useRecordPanel(input: {
   }, [keep, recordId]);
   const apart = rows.apart?.rowId === recordId ? rows.apart : undefined;
   const row = recordId ? (rowsById.get(recordId) ?? apart?.row) : undefined;
-  // The row beside is read when it is asked for, if the view has not read
-  // it: the rows read have gaps, and the next of them may be far below.
-  const beside = (step: -1 | 1) => {
+  // The row beside, or its place alone where the view has not read it: the
+  // rows read have gaps, and the next of them may be far below.
+  const beside = (step: -1 | 1): string | number | undefined => {
     if (!row) return undefined;
     const drawn = order
       ? drawnBeside(order, row.id, rows.indexOfRow(row.id), step)
       : undefined;
     if (drawn === null) return undefined;
-    if (typeof drawn === "string") return () => show(drawn);
+    if (typeof drawn === "string") return drawn;
     const place = drawn ?? neighbourPlace(rows, row.id, step);
-    if (place === undefined) return undefined;
-    const read = rows.rowAt(place);
-    if (read) return () => show(read.id);
-    return () =>
-      void rows.waitFor(place, place).then(() => {
-        const next = rows.rowAt(place)?.id;
-        // Not over another row, or a panel, the person closed meanwhile.
-        if (next && shown.current === recordId) show(next);
-      });
+    return place === undefined ? undefined : (rows.rowAt(place)?.id ?? place);
+  };
+  const [before, after] = [beside(-1), beside(1)];
+  const goBeside = (to: string | number) => {
+    if (typeof to === "string") {
+      show(to);
+      return;
+    }
+    void rows.waitFor(to, to).then(() => {
+      const next = rows.rowAt(to)?.id;
+      // Not over another row, or a panel, the person closed meanwhile.
+      if (next && now.current.rowId === recordId) show(next);
+    });
   };
   // What is being written on a row stays that row's, found again when the
   // panel comes back to it, and past the end of a session.
@@ -133,11 +168,14 @@ export function useRecordPanel(input: {
     /** The row the panel shows, read yet or not. */
     rowId: recordId ?? undefined,
     row,
+    /** Added on days the person has gone on from: the view stays on its own. */
+    daysLeft: left !== null && left === recordId,
     open,
+    openLater,
     close,
     replace,
-    previous: beside(-1),
-    next: beside(1),
+    previous: before === undefined ? undefined : () => goBeside(before),
+    next: after === undefined ? undefined : () => goBeside(after),
     commentDraft: comments[recordId ?? ""] ?? NO_COMMENT,
     onCommentDraft: (rowId: string, change: DraftChange) => {
       const draft =

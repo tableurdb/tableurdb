@@ -239,8 +239,6 @@ export function useTimelinePanes({
     bar: shown.bar,
     /** The axis has its width, and opened by it. */
     measured: shown.width > 0,
-    /** Goes back to where it opened. */
-    reopen: () => openOn(axis.current, opensOn, perDay),
     /** Brings a bar in sight across the axis, if none of it is. */
     bringBar: ({ left, width }: { left: number; width: number }) => {
       const pane = axis.current;

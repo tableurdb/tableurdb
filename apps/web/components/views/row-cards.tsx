@@ -37,7 +37,6 @@ export function RowCards(
   props: ViewProps & { groupBy: ReadonlyArray<{ column: string }> },
 ) {
   const { t } = useLingui();
-  const table = useTable();
   const title = useRowTitle();
   const titleFormat = useTitleFormat();
   const fields = cardColumns({}, props.columns, []);
@@ -55,10 +54,7 @@ export function RowCards(
     canEdit: props.canEdit,
     ordered: props.onMoveRows !== undefined,
   });
-  const add = (values: Record<string, unknown>) =>
-    void props.onCreate(values).then((id) => {
-      if (id) table.openRecord(id);
-    });
+  const add = (values: Record<string, unknown>) => void props.onCreate(values);
   const scrollRef = useRef<HTMLDivElement>(null);
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.

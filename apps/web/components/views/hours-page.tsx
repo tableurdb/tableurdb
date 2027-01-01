@@ -10,7 +10,12 @@ import {
 } from "react";
 import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import { HOUR_HEIGHT, openingHours, type PlacedRow } from "./calendar-hours";
+import {
+  HOUR_HEIGHT,
+  hoursShowing,
+  openingHours,
+  type PlacedRow,
+} from "./calendar-hours";
 import { dayMark, dayStop, WEEK_KEYS, type DayStop } from "./calendar-parts";
 import { useMinuteNow } from "./use-clock";
 import { VIEW_BODY } from "./view-common";
@@ -112,6 +117,18 @@ export function HoursPage({
       {children}
     </div>
   );
+}
+
+/** Scrolls the page to a row that starts at `minute`, if it starts out of sight. */
+export function bringMinute(page: HTMLElement | null, minute: number): void {
+  const hours = page?.querySelector("[data-hours]");
+  if (!page || !hours) return;
+  const down = page.scrollTop;
+  // What stands over the hours stays there, and leaves them the rest.
+  const over =
+    hours.getBoundingClientRect().top + down - page.getBoundingClientRect().top;
+  const room = page.clientHeight - over;
+  page.scrollTo({ top: hoursShowing(minute, { down, room }) });
 }
 
 /** What a part of a day takes to have rows dropped on it. */

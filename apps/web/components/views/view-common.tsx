@@ -68,11 +68,14 @@ export type ViewProps = {
   /** A form's fields, title and submit copy: only who may change the view. */
   canDesign?: boolean;
   onPatch: (patch: ViewPatch) => void;
+  /** Adds a row, and opens it but where the view is a form. */
   onCreate: (
     values: Record<string, unknown>,
-    /** Asks for it anew, offered when the server could not be reached. */
-    again?: () => void,
+    /** It was drawn over its days: it waits for those before it. */
+    drawn?: boolean,
   ) => Promise<string | undefined>;
+  /** What the rows on their way hold, until the view has read them. */
+  coming?: readonly Readonly<Record<string, unknown>>[];
   /**
    * Adds a row at once, with no dialog that has it filled first: for a view
    * that has asked for what the row needs (`needed`). Unset where a new row

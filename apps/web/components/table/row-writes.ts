@@ -1,7 +1,9 @@
 import { cellValueSchema, MAX_LINKS_WRITTEN } from "@tableurdb/core";
 import { reasonOf } from "../../lib/errors";
 import { isLinkArray, type LinkValue, toWriteValue } from "../../lib/format";
+import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import { editingOf } from "../fields/field-editing";
 import { isLinkField } from "../fields/field-meta";
 import { isEditableColumn } from "../grid/grid-clipboard";
@@ -39,6 +41,14 @@ export type Along = Partial<
    * are moved there, and nothing was typed.
    */
   carries?: boolean;
+};
+
+/** Where rows are added, and as part of what. */
+export type HowAdded = {
+  place?: RowPlace | undefined;
+  keep?: Keep | undefined;
+  /** Asks for them again, from the notice of a refusal. */
+  again?: (() => void) | undefined;
 };
 
 /**

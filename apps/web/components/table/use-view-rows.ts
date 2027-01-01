@@ -362,6 +362,8 @@ export function useViewRows(input: {
     setPickedDay,
     timelineFocus,
     setTimelineFocus: onFocus,
+    /** The days a calendar or a timeline shows. */
+    shownDays,
     newRowValues,
   };
 }

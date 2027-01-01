@@ -40,6 +40,7 @@ import {
   type Along,
   type CellUpdate,
   type HeldValue,
+  type HowAdded,
   type PartsWritten,
   WRITE_BATCH,
 } from "./row-writes";
@@ -676,13 +677,7 @@ export function useRowWrites(input: {
   const insertRows = useCallback(
     (
       list: Array<Record<string, CellValue>>,
-      how: {
-        place?: RowPlace | undefined;
-        firstNumber?: number;
-        keep?: Keep | undefined;
-        /** Asks for them again, from the notice of a refusal. */
-        again?: (() => void) | undefined;
-      } = {},
+      how: HowAdded & { firstNumber?: number } = {},
     ): Promise<string[]> =>
       within(how.keep, async (keep) => {
         const reason = await ask(fieldsIn(list)).catch((cause: unknown) => {
@@ -861,9 +856,7 @@ export function useRowWrites(input: {
   const addRow = useCallback(
     async (
       values: Record<string, unknown> = {},
-      place?: RowPlace,
-      keep?: Keep,
-      again?: () => void,
+      how: HowAdded = {},
     ): Promise<string | undefined> => {
       const ids = await insertRows(
         [
@@ -873,7 +866,7 @@ export function useRowWrites(input: {
             ...sentValues(values as Record<string, HeldValue>),
           },
         ],
-        { place, keep, again },
+        how,
       );
       return ids[0];
     },

@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { z } from "zod";
+import { GESTURES } from "./gestures";
 import { browserSession, type SearchMemory } from "./remembered-search";
 import { sumOf } from "./sum-of";
 
@@ -257,8 +258,13 @@ export function useKeptPlace(input: {
   topLine: () => number;
   /** Goes to a line; false while the view does not hold it yet. */
   goTo: (line: number) => boolean;
-  /** With no place kept it opens by itself, and elsewhere than at its top. */
+  /**
+   * With no place kept it opens by itself, and elsewhere than at its top: where
+   * that is, is no place of the person's until a gesture of theirs in it.
+   */
   opensItself?: boolean;
+  /** How far across it was is not kept: that is the view's to say. */
+  linesOnly?: boolean;
   /**
    * Told once the view is where it was, or at its top (null), and whether
    * it is the view shown before, which reads other rows. `found` is the row
@@ -272,8 +278,11 @@ export function useKeptPlace(input: {
 }): { noteCell: (cell: Place["cell"]) => void } {
   const { at, scroller, topLine, goTo, onBack } = input;
   const opensItself = input.opensItself === true;
+  const linesOnly = input.linesOnly === true;
   /** What has been given its place, and is followed since. */
   const followed = useRef<PlaceOf | null>(null);
+  /** Where one is there, is where the person went. */
+  const byHand = useRef(false);
   const isFollowed = () =>
     at !== undefined &&
     followed.current?.view === at.view &&
@@ -286,7 +295,8 @@ export function useKeptPlace(input: {
     if (!opened && !goTo(place?.line ?? 0)) return;
     const sameView = followed.current?.view === at.view;
     followed.current = at;
-    if (!opened && (place || !sameView)) {
+    byHand.current = !opensItself;
+    if (!opened && !linesOnly && (place || !sameView)) {
       node.scrollTo({ left: place?.left ?? 0 });
     }
     onBack?.(place, sameView, places.foundBy(at));
@@ -295,16 +305,27 @@ export function useKeptPlace(input: {
     const node = scroller.current;
     if (!at || !node) return;
     const note = () => {
-      if (isFollowed()) {
-        const seen = { line: topLine(), left: node.scrollLeft };
-        places.note(at, seen, opensItself);
+      if (isFollowed() && byHand.current) {
+        const left = linesOnly ? 0 : node.scrollLeft;
+        places.note(at, { line: topLine(), left }, opensItself);
       }
+    };
+    const moved = () => {
+      byHand.current = true;
     };
     // Before the lazy list's own listener: it draws the view again at once,
     // which puts this one away before its turn would come.
     const first = { capture: true, passive: true };
     node.addEventListener("scroll", note, first);
-    return () => node.removeEventListener("scroll", note, first);
+    for (const gesture of GESTURES) {
+      node.addEventListener(gesture, moved, first);
+    }
+    return () => {
+      node.removeEventListener("scroll", note, first);
+      for (const gesture of GESTURES) {
+        node.removeEventListener(gesture, moved, first);
+      }
+    };
   });
   return {
     noteCell: (cell) => {

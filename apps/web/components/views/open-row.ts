@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { GESTURES } from "../grid/found-row";
+import { GESTURES } from "../../lib/gestures";
 import type { RowsState } from "../grid/use-rows";
 import type { RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -90,19 +90,21 @@ export function useOpenRowInView<Found>(
 /**
  * Has a view of some days show those of the row open in the panel, where it is
  * opened on others: by its link, or from another view. `show` is given the day
- * it starts on.
+ * it starts on. One added while the person went on to other days leaves the view
+ * on those.
  */
 export function useOpenRowDays(
   days: { from: string; to: string },
   daysOfRow: (row: RowItem) => { from: string; to: string } | null,
   show: (day: string) => void,
 ): void {
-  const { rowsById } = useTable();
+  const { rowsById, openRowLeft } = useTable();
   useOpenRowInView(
     (rowId) => rowsById.get(rowId),
     (row) => {
       const own = daysOfRow(row);
-      if (own && (own.to < days.from || own.from > days.to)) show(own.from);
+      if (!own || openRowLeft) return;
+      if (own.to < days.from || own.from > days.to) show(own.from);
     },
   );
 }

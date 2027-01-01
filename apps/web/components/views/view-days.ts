@@ -1,6 +1,7 @@
 import {
   dayInZone,
   daysIntoWeek,
+  instantAtWall,
   MAX_GROUPS,
   type ShownDays,
   type WeekStart,
@@ -116,10 +117,10 @@ export function daysOf(
 
 /**
  * Whether a row ends at the midnight its last day ends with: an evening until
- * then takes nothing of the day that begins there. One that starts at midnight
- * too keeps its last day: a field that keeps a time may hold whole days, each
- * at midnight (`endLikeStart` says the same in a calendar's address). Asked of
- * a row whose two days differ.
+ * then takes nothing of the day that begins there. One that starts as its day
+ * begins keeps its last day: a field that keeps a time may hold whole days, each
+ * at its first instant (`endLikeStart` says the same in a calendar's address).
+ * Asked of a row whose two days differ.
  */
 function endsWithItsDay(row: DatedRow, start: DayField, end: DayField) {
   const [from, to] = [row[start.name], row[end.name]];
@@ -127,8 +128,8 @@ function endsWithItsDay(row: DatedRow, start: DayField, end: DayField) {
   if (typeof from !== "string" || typeof to !== "string") return false;
   return (
     Date.parse(to) > Date.parse(from) &&
-    minuteOf(to, end) === 0 &&
-    minuteOf(from, start) !== 0
+    minuteInDay(to, end) === 0 &&
+    minuteInDay(from, start) !== 0
   );
 }
 
@@ -140,7 +141,7 @@ export function minutesShown(
   end: DayKept,
 ): number {
   const days = daysBetween(dayOf(from, start) ?? "", dayOf(to, end) ?? "");
-  return days * 24 * 60 + minuteOf(to, end) - minuteOf(from, start);
+  return days * 24 * 60 + minuteInDay(to, end) - minuteInDay(from, start);
 }
 
 /**
@@ -157,6 +158,19 @@ export function lastDrawn({ from, to }: ShownDays, weekends: boolean): string {
 export function minuteOf(value: string, kept: DayKept): number {
   const at = parseAbsolute(value, kept.zone ?? getLocalTimeZone());
   return at.hour * 60 + at.minute;
+}
+
+/**
+ * The same counted from its day's first instant, which is no midnight where the
+ * clocks skip it: in Santiago a day a year begins at one.
+ */
+export function minuteInDay(value: string, kept: DayKept): number {
+  const minute = minuteOf(value, kept);
+  // They skip an hour at most: a later minute begins no day.
+  if (minute === 0 || minute > 60) return minute;
+  const midnight = Date.parse(`${dayOf(value, kept) ?? ""}T00:00:00Z`);
+  const begins = instantAtWall(midnight, kept.zone ?? getLocalTimeZone());
+  return Math.floor((Date.parse(value) - begins) / 60_000) === 0 ? 0 : minute;
 }
 
 /** Which of its days a row of several days is drawn on. */

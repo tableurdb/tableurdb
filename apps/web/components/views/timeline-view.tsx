@@ -147,9 +147,6 @@ export function TimelineView(
     view.filtersDisabled !== true && (view.filter?.conditions.length ?? 0) > 0;
   const scale = timelineScale(props.config.timelineScale);
   const period = timelinePeriod(props.focus, scale, useWeekStart());
-  // The moment "Today" asked for: its axis then opens on today, wherever one
-  // had left it.
-  const [todayAsked, setTodayAsked] = useState<Date>();
   useOpenRowDays(
     period,
     (row) =>
@@ -219,11 +216,7 @@ export function TimelineView(
           period={period}
           scale={scale}
           onStep={step}
-          onToday={() => {
-            const today = thisDay();
-            setTodayAsked(today);
-            props.onFocus(today);
-          }}
+          onToday={() => props.onFocus(thisDay())}
         />
         <ViewChoices>
           <ColumnPicker
@@ -297,7 +290,6 @@ export function TimelineView(
                 dependency={dependency}
                 scale={scale}
                 period={period}
-                toToday={props.focus === todayAsked}
                 onPlace={undated.open && written ? place : undefined}
                 moves={moves}
                 onLater={(rowId) => void offerFollowers(rowId)}
@@ -399,7 +391,7 @@ type Joins = (row: RowItem) => Record<string, HeldValue> | null;
 
 /**
  * The lines of a period, under the bar that chooses it. They are drawn anew
- * for each period, from the first, or from where one was in it.
+ * for each period, from the first, or from the line one was on in it.
  */
 function TimelineLines(
   props: ViewProps & {
@@ -411,8 +403,6 @@ function TimelineLines(
     period: ReturnType<typeof timelinePeriod>;
     /** The moment asked for: asked again, the axis goes back to today. */
     focus: Date;
-    /** It was asked for by "Today". */
-    toToday: boolean;
     /** The list of the rows without a date, a place to carry a bar to. */
     beside: Beside;
     /** A row of the list beside was dropped on a day, in a group or not. */
@@ -522,18 +512,16 @@ function TimelineLines(
     },
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
+  // Across, the axis opens on today, or on its period's first day.
   useKeptPlace({
     at: props.placeOf,
     scroller: panes.axis.ref,
+    linesOnly: true,
     topLine: top,
     goTo: (line) => {
       if (!panes.measured) return false;
       bring(line, "start");
       return true;
-    },
-    opensItself: true,
-    onBack: () => {
-      if (props.toToday) panes.reopen();
     },
   });
   useOpenRowInView(panes.measured ? props.indexOfRow : undefined, (place) => {
@@ -602,14 +590,7 @@ function TimelineLines(
         title={groupWords.title(group)}
         collapsed={collapsed.has(group.key)}
         onToggle={() => toggle(group.key)}
-        onAdd={
-          known
-            ? () =>
-                void props
-                  .onCreate(known)
-                  .then((id) => id && table.openRecord(id))
-            : undefined
-        }
+        onAdd={known ? () => void props.onCreate(known) : undefined}
       />
     );
   };

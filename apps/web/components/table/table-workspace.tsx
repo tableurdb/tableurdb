@@ -350,6 +350,7 @@ function OpenTable({
     rowsById: loadedById,
     rows,
     order,
+    days: read.shownDays && `${read.shownDays.from} ${read.shownDays.to}`,
   });
   useOpenRowRead(record.rowId, rows, read.layout !== "onePage");
   // A row asked for on one of its tabs: by a mark of the grid, or the list
@@ -444,6 +445,9 @@ function OpenTable({
     fillFirst,
     addRow,
     openRecord: record.open,
+    openLater: record.openLater,
+    gesture: writes.gesture,
+    readsEnd: rows.readsEnd,
     start: read.newRowValues,
   });
 
@@ -639,6 +643,7 @@ function OpenTable({
     askFirst: (press) => setDialog({ kind: "press", press }),
     openRecord,
     openRowId: record.rowId,
+    openRowLeft: record.daysLeft,
     rowsById,
     rowNow: writes.rowNow,
     choicesFolded: narrow && !settingsOpen,
@@ -675,9 +680,10 @@ function OpenTable({
       viewType === "form"
         ? (values: Record<string, unknown>) => addRow(values)
         : newRow.addOne,
+    coming: newRow.coming,
     ...(external === null
       ? {
-          onAddFilled: (values, keep) => addRow(values, undefined, keep),
+          onAddFilled: (values, keep) => addRow(values, { keep }),
           needed,
         }
       : {}),
@@ -1080,7 +1086,7 @@ function OpenTable({
             ...newRow.filling,
           }}
           onClose={newRow.stopFilling}
-          onCreate={(values) => addRow(values, newRow.place)}
+          onCreate={(values) => addRow(values, { place: newRow.place })}
         />
       ) : null}
     </TableContext.Provider>

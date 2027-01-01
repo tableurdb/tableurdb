@@ -140,6 +140,7 @@ export {
 export {
   type DayOrder,
   type DecimalMark,
+  instantAtWall,
   isAmbiguousDate,
   isAmbiguousNumber,
   isAmbiguousPoint,

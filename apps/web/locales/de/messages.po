@@ -15005,6 +15005,7 @@ msgstr "Nur Sie sehen sie. Die anderen behalten die geteilten Ansichten."
 #: components/shell/base-activity.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/sidebar.tsx
+#: components/table/use-new-row.ts
 #: components/views/title-form.tsx
 msgid "Open"
 msgstr "Öffnen"
@@ -17267,6 +17268,10 @@ msgstr "Zeile {row} von {total}"
 #: components/grid/grid-clipboard.ts
 msgid "Row {row}, “{value}”: {reason}"
 msgstr "Zeile {row}, „{value}“: {reason}"
+
+#: components/table/use-new-row.ts
+msgid "Row added"
+msgstr "Zeile hinzugefügt"
 
 #: components/admin/trails.tsx
 msgid "Row and field rules"

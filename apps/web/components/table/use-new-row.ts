@@ -1,6 +1,60 @@
-import { useCallback, useState } from "react";
+import { useLingui } from "@lingui/react/macro";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useState,
+} from "react";
+import { toast } from "sonner";
+import { type InOrder, useInOrder } from "../../lib/in-order";
 import type { RowPlace } from "../../lib/row-place";
 import { SubmitGuard } from "../../lib/submit-guard";
+import type { UndoStack } from "../../lib/undo-stack";
+import type { HowAdded } from "./row-writes";
+
+/** What a row being added is known to hold. */
+type NewValues = Record<string, unknown>;
+
+type AddRow = (
+  values?: NewValues,
+  how?: HowAdded,
+) => Promise<string | undefined>;
+
+/** What adding a row, then opening it, takes of the page. */
+type Adding = {
+  add: AddRow;
+  /** Undone in the order they are asked for, those that wait included. */
+  gesture: UndoStack["gesture"];
+  inTurn: InOrder["run"];
+  /** Opens the row once it is there, or says that it is. */
+  open: (rowId: string) => void;
+  /** Changes which rows are on their way. */
+  mark: Dispatch<SetStateAction<readonly NewValues[]>>;
+  readsEnd: () => Promise<void>;
+};
+
+/**
+ * Adds a row in its turn, and opens it. It is among those on their way until the
+ * view has read it; asked for again, it is the same one to open.
+ */
+export async function addInTurn(
+  values: NewValues,
+  adding: Adding,
+): Promise<string | undefined> {
+  const { add, gesture, inTurn, open, mark, readsEnd } = adding;
+  mark((rows) => [...rows, values]);
+  const arrived = () => mark((rows) => rows.filter((row) => row !== values));
+  const again = () => void addInTurn(values, adding);
+  const added = gesture((keep) =>
+    inTurn(async () => {
+      const id = await add(values, { keep, again });
+      if (id) open(id);
+      return id;
+    }),
+  );
+  void added.then((id) => (id ? readsEnd() : undefined)).then(arrived, arrived);
+  return added;
+}
 
 /**
  * How a new row starts. A client's table checks a new row as a whole, and
@@ -11,43 +65,82 @@ import { SubmitGuard } from "../../lib/submit-guard";
 export function useNewRow(input: {
   /** The row is filled before it is added. */
   fillFirst: boolean;
-  addRow: (
-    values?: Record<string, unknown>,
-    place?: RowPlace,
-    again?: () => void,
-  ) => Promise<string | undefined>;
+  addRow: AddRow;
+  gesture: UndoStack["gesture"];
   /** Opens a row's panel. */
   openRecord: (rowId: string) => void;
+  /**
+   * The same for a row asked for now and known later: what it gives opens it,
+   * and says whether it did, which it does not over a row opened since.
+   */
+  openLater: () => (rowId: string) => boolean;
+  /** Resolves once the rows read again have answered. */
+  readsEnd: () => Promise<void>;
   /** What the view gives a row added from its bar, so that it shows it. */
-  start: () => Record<string, unknown>;
+  start: () => NewValues;
 }) {
-  const { fillFirst, addRow, openRecord, start } = input;
+  const { fillFirst, addRow, gesture, openRecord, openLater, readsEnd, start } =
+    input;
+  const { t } = useLingui();
   // What the row being filled already holds; null while none is.
-  const [values, setValues] = useState<Record<string, unknown> | null>(null);
+  const [values, setValues] = useState<NewValues | null>(null);
   // Where it goes, when it was asked for above or below another.
   const [place, setPlace] = useState<RowPlace | undefined>();
-  // One row to open at a time: a second press, before the first row is
-  // there, asks for no other.
-  const [opening] = useState(() => new SubmitGuard());
+  // The rows to open, one after the other, until the view has read them.
+  const [coming, setComing] = useState<readonly NewValues[]>([]);
+  const inTurn = useInOrder();
+  // One at a time of the bar's, and of the view's: a second press, before the
+  // first row is there, asks for no other.
+  const [ofBar] = useState(() => new SubmitGuard());
+  const [ofView] = useState(() => new SubmitGuard());
+
+  const addToOpen = useCallback(
+    (known: NewValues): Promise<string | undefined> => {
+      const starting = { ...start(), ...known };
+      if (fillFirst) {
+        setPlace(undefined);
+        setValues(starting);
+        return Promise.resolve(undefined);
+      }
+      const opens = openLater();
+      const open = (rowId: string) => {
+        if (opens(rowId)) return;
+        toast.success(t`Row added`, {
+          action: { label: t`Open`, onClick: () => openRecord(rowId) },
+        });
+      };
+      const adding = {
+        add: addRow,
+        gesture,
+        inTurn,
+        open,
+        mark: setComing,
+        readsEnd,
+      };
+      return addInTurn(starting, adding);
+    },
+    [
+      fillFirst,
+      addRow,
+      gesture,
+      openRecord,
+      openLater,
+      readsEnd,
+      start,
+      inTurn,
+      t,
+    ],
+  );
 
   /**
    * A new row that starts from a template, opened in its panel. What the
    * template says goes before what the view would give the row.
    */
   const addFrom = useCallback(
-    (template: Readonly<Record<string, unknown>>) => {
-      const known = { ...start(), ...template };
-      if (fillFirst) {
-        setPlace(undefined);
-        setValues(known);
-        return;
-      }
-      void opening.run(async () => {
-        const id = await addRow(known);
-        if (id) openRecord(id);
-      });
+    (template: Readonly<NewValues>) => {
+      void ofBar.run(() => addToOpen(template));
     },
-    [fillFirst, addRow, openRecord, start, opening],
+    [addToOpen, ofBar],
   );
 
   /** A new row, opened in its panel: the toolbar's button. */
@@ -61,7 +154,7 @@ export function useNewRow(input: {
         setValues({});
         return Promise.resolve(undefined);
       }
-      return addRow({}, beside);
+      return addRow({}, { place: beside });
     },
     [fillFirst, addRow],
   );
@@ -72,37 +165,33 @@ export function useNewRow(input: {
    * a calendar.
    */
   const addWith = useCallback(
-    (
-      known: Record<string, unknown> = {},
-      again?: () => void,
-    ): Promise<string | undefined> => {
+    (known: NewValues = {}): Promise<string | undefined> => {
       if (fillFirst) {
         setPlace(undefined);
         setValues(known);
         return Promise.resolve(undefined);
       }
-      return addRow(known, undefined, undefined, again);
+      return addRow(known);
     },
     [fillFirst, addRow],
   );
 
   /**
-   * As `addWith`, for a view that opens the row it adds: one at a time, so
-   * that a double click makes one card and not two. What its place says goes
-   * before what the view gives any row: a group of a timeline, not its day.
+   * As `addWith`, for a view that has the row it adds opened: one at a time, so
+   * that a double click makes one card and not two, but for a row `drawn`, which
+   * always waits its turn. What its place says goes before what the view gives
+   * any row: a group of a timeline, not its day.
    */
   const addOne = useCallback(
-    async (
-      known: Record<string, unknown>,
-      again?: () => void,
-    ): Promise<string | undefined> => {
+    async (known: NewValues, drawn = false): Promise<string | undefined> => {
+      if (drawn) return addToOpen(known);
       let made: string | undefined;
-      await opening.run(async () => {
-        made = await addWith({ ...start(), ...known }, again);
+      await ofView.run(async () => {
+        made = await addToOpen(known);
       });
       return made;
     },
-    [addWith, start, opening],
+    [addToOpen, ofView],
   );
 
   const stopFilling = useCallback(() => {
@@ -114,6 +203,8 @@ export function useNewRow(input: {
     /** What the row being filled holds, while one is. */
     filling: values,
     place,
+    /** What the rows on their way hold, until the view has read them. */
+    coming,
     addAndOpen,
     addFrom,
     addBeside,

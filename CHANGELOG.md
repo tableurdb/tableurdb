@@ -49,7 +49,8 @@ first.
 - **A row is drawn on a calendar:** with an "End", drag over free days, or down free hours, and
   let go: the row takes them, from the first to the last, and its panel opens to fill in the
   rest. What was drawn stays marked until the row is there, and "Try again" asks for it once
-  more where the server could not be reached.
+  more where the server could not be reached. Drawn one after the other, each is added: a row
+  opened meanwhile stays open, and a notice offers to open the new one.
 - **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
   days, wider, and says how many rows are on a weekend alone, so that none is lost from
   sight. Its link does the same, and its visitor may show them.
@@ -73,7 +74,7 @@ first.
 - **The row open in the panel is marked in its view:** a kanban's or a gallery's card is
   outlined, a line of a grid, a list or a timeline carries a bar on the panel's side.
   Opened by its address or by "Next", it is brought into view, and a calendar or a timeline
-  goes to its days.
+  goes to its days, by the week and by the day to its hour.
 - **A calendar, a timeline and a map name their rows by the field you choose.** "Row
   title", in the bar of the view, as a list has it: until then they took the primary
   field, unless the setting was sent by the API. A calendar's address names its events
@@ -133,8 +134,8 @@ first.
   dropped on a day, it stayed in the list until the calendar was read again.
 - **A timeline says every row that starts too soon,** though the row it comes after is
   further down or in another period. Where both dates keep a time, two rows of one day are
-  told apart by their hours. An arrow that goes back passes between two lines, never through
-  the bar of a row that stands there.
+  told apart by their hours. An arrow that goes back does so between two lines, and no longer
+  along the bar of the row that stands there.
 - **A timeline's bar no longer ends before it starts** when its edge is dragged, **says its
   days** when pointed at and to a screen reader, and stays the row one holds while others
   come and go. "Today" goes back to today within the period too, another scale opens on the
@@ -142,15 +143,15 @@ first.
 - **The wheel goes down a timeline as far as it is turned** where scrolling is smooth, in
   Safari among others: it stopped after a line, the names at its left holding the bars back.
 - **A timeline and a calendar are found again where they were left,** as a grid is: on the
-  same days and the same lines, by their tab, by the browser's "Back" or after a reload,
-  which opened them on today.
+  same days and the same lines or hours, by their tab, by the browser's "Back" or after a
+  reload, which opened them on today. On a calendar too, "Today" brings today in sight.
 - **A row that ends at midnight does not take the day that begins there** on a month and a
-  timeline, as it was along the hours. One that starts at midnight too keeps its last day,
-  that of 23 hours included, the Sunday the clocks go forward: by the week, it was drawn
-  along its hours.
+  timeline, as it was along the hours. One that starts as a day begins keeps its last day,
+  that of 23 hours included, which begins at one where the clocks go forward at midnight: by
+  the week, it was drawn along its hours.
 - **A calendar's address ends a row on the day the calendar does** where one of its dates
   keeps a time and the other none: a phone showed the first day alone. So does it where both
-  keep one and each is at midnight: the last of these whole days was missing.
+  keep one and each is when a day begins: the last of these whole days was missing.
 - **A double click on a calendar's row opens it, and adds none.** Its panel made the days
   narrower under the pointer, and the second click added an empty row to another day.
 - **A calendar's link counts every row of its days.** In a month of more than a thousand

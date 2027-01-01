@@ -1124,6 +1124,8 @@ test.describe("the place kept in a view", () => {
     await tab("Hours");
     const midnight = main.locator("[data-hours]").first();
     await expect(midnight).toBeVisible();
+    // Once its rows are read, it opens on the first of them.
+    await expect(main.locator("[aria-busy=true]")).toHaveCount(0);
     await midnight.hover();
     await page.mouse.wheel(0, 2_000);
     const evening = async () =>
@@ -2180,14 +2182,27 @@ test.describe("a timeline", () => {
     await expect(page.getByText("2026", { exact: true })).toBeVisible();
     await expect(bar("Harvest")).toBeInViewport();
     expect(await nameWidth("Harvest")).toBeLessThanOrEqual(1);
-    // The page scrolled to January, "Today" goes back to November.
-    await bar("Harvest").evaluate((element) => {
-      let axis = element.parentElement;
-      while (axis && getComputedStyle(axis).overflowX !== "auto") {
-        axis = axis.parentElement;
-      }
-      axis?.scrollTo({ left: 0 });
-    });
+    // The page scrolled to January, another scale opens on November, and this
+    // one again after it.
+    const toJanuary = () =>
+      bar("Harvest").evaluate((element) => {
+        let axis = element.parentElement;
+        while (axis && getComputedStyle(axis).overflowX !== "auto") {
+          axis = axis.parentElement;
+        }
+        axis?.scrollTo({ left: 0 });
+      });
+    await toJanuary();
+    await expect(bar("Harvest")).not.toBeInViewport();
+    await scale.selectOption("day");
+    await expect(page.getByText("November 2026")).toBeVisible();
+    await expect(bar("Harvest")).toBeInViewport();
+    await scale.selectOption("month");
+    await expect(page.getByText("2026", { exact: true })).toBeVisible();
+    await expect.poll(() => allSent(page)).toBe(true);
+    await expect(bar("Harvest")).toBeInViewport();
+    // "Today" goes back there too.
+    await toJanuary();
     await expect(bar("Harvest")).not.toBeInViewport();
     await page.getByRole("button", { name: "Today", exact: true }).click();
     await expect(bar("Harvest")).toBeInViewport();
@@ -3100,6 +3115,69 @@ test.describe("a date and time field with a zone of its own", () => {
     expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
   });
+
+  // In Santiago the clocks skip the midnight of 5 September 2027: that day
+  // begins at one.
+  test("keeps the last of its whole days where one begins at one in the morning", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Santiago Keeper");
+    const tableId = tableIdOf(page);
+    for (const name of ["opens", "closes"]) {
+      await send(page, "catalog.addColumn", {
+        tableId,
+        name,
+        fieldType: "datetime",
+        config: { date: { timeZone: "America/Santiago" } },
+      });
+    }
+    const [fifth, sixth, seventh] = [
+      "2027-09-05T04:00:00Z",
+      "2027-09-06T03:00:00Z",
+      "2027-09-07T03:00:00Z",
+    ];
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Fair", opens: fifth, closes: seventh },
+        { name: "Visit", opens: fifth, closes: sixth },
+        { name: "Concert", opens: "2027-09-04T22:00:00Z", closes: fifth },
+      ],
+    });
+    await send(page, "catalog.createView", {
+      tableId,
+      name: "Agenda",
+      viewType: "calendar",
+      config: { startColumn: "opens", endColumn: "closes" },
+    });
+    await page.clock.setFixedTime(new Date("2027-09-08T10:00:00Z"));
+    await page.reload();
+    await page.getByRole("link", { name: "Agenda", exact: true }).click();
+    const day = (number: number) =>
+      page.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} September 2027$`),
+      });
+    const on = (number: number, name: string) =>
+      expect(day(number).getByRole("button", { name })).toBeVisible();
+    await on(5, "Fair, day 1 of 3");
+    await on(7, "Fair, day 3 of 3");
+    await on(6, "Visit, day 2 of 2");
+    // An evening until that hour takes nothing of the day it begins.
+    await on(4, "18:00 Concert");
+    await expect(page.getByRole("button", { name: /Concert/ })).toHaveCount(1);
+    // By the week they stand over the hours, as any other whole day.
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
+    await page.getByRole("button", { name: "Previous week" }).click();
+    await expect(
+      day(4)
+        .locator("[data-hours]")
+        .getByRole("button", { name: /Concert/ }),
+    ).toHaveCount(1);
+    await on(5, "Visit, day 1 of 2");
+    await expect(
+      day(5).locator("[data-hours]").getByRole("button"),
+    ).toHaveCount(0);
+  });
 });
 
 // A week and a day are drawn by their hours, where the field keeps some: a
@@ -3560,6 +3638,280 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(reader.locator("[data-new-row]")).toHaveCount(0);
     await reader.mouse.up();
     await own.close();
+  });
+
+  // Asked for while another is on its way, a row waits its turn; it opens over
+  // nothing opened since, and a calendar gone on to other days stays there.
+  test("rows asked for one after the other are all added, and cover nothing", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Quentin Queue");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId);
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Fair", opens: at(7, 8), closes: at(8, 18) }],
+    });
+    await calendarAt(page, at(3, 11, 20));
+    await endBy(page, "Closes");
+    const day = (number: number) =>
+      page.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} July 2026$`),
+      });
+    const rowsOn = (number: number) =>
+      day(number).getByRole("button", { name: /day \d of|^\d\d:\d\d/ });
+    await expect(rowsOn(7)).toHaveCount(1);
+    const free = async (number: number) => {
+      const box = await day(number).boundingBox();
+      if (!box) throw new Error("no such day");
+      return [box.x + 40, box.y + box.height - 20] as const;
+    };
+    const draw = async (from: number, to: number) => {
+      await page.mouse.move(...(await free(from)), { steps: 8 });
+      await page.mouse.down();
+      await page.mouse.move(...(await free(to)), { steps: 8 });
+      await page.mouse.up();
+    };
+    const marked = (number: number) =>
+      expect(day(number)).toHaveClass(/bg-selection(?!\/)/);
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const added = page.getByText("Row added", { exact: true });
+    const openRow = () => new URL(page.url()).searchParams.get("row");
+    /** One press closes the panel, and nothing opens in its place. */
+    const closes = async () => {
+      await expect.poll(openRow).not.toBeNull();
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect.poll(openRow).toBeNull();
+      await expect(panel).toHaveCount(0);
+    };
+    const held: Route[] = [];
+    await page.route(/\/trpc\/rows\.insert/, (route) => {
+      held.push(route);
+    });
+    /** What the page asks for next, once it has asked. */
+    const next = async () => {
+      await expect.poll(() => held.length).toBe(1);
+      const route = held.pop();
+      if (!route) throw new Error("nothing asked for");
+      return route;
+    };
+
+    // Two drawn: the first opens, and what is typed there stays typed.
+    await draw(14, 16);
+    await draw(21, 23);
+    await marked(15);
+    await marked(22);
+    await (await next()).continue();
+    await expect(panel.getByText("14/07/2026 09:00")).toBeVisible();
+    await panel.getByText("No value").first().click();
+    await page.keyboard.type("Set up ");
+    await (await next()).continue();
+    await expect(added).toBeVisible();
+    await expect(rowsOn(22)).toHaveCount(1);
+    await page.keyboard.type("the night before");
+    await page.keyboard.press("Tab");
+    await expect(panel.getByText("Set up the night before")).toBeVisible();
+    await expect(panel.getByText("14/07/2026 09:00")).toBeVisible();
+    await closes();
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(panel.getByText("21/07/2026 09:00")).toBeVisible();
+    await closes();
+
+    // The bar's, a day pressed twice and one drawn take their turn. Asked for
+    // once more while the first is on its way, the bar and a day add none.
+    const bar = page.getByRole("button", { name: "Add a row and open it" });
+    await page.mouse.click(...(await free(13)));
+    await bar.click();
+    await bar.click();
+    await page.mouse.dblclick(...(await free(9)));
+    await page.mouse.dblclick(...(await free(10)));
+    await draw(24, 25);
+    for (const number of [13, 9, 24]) await marked(number);
+    await (await next()).continue();
+    await expect(panel.getByText("13/07/2026 09:00")).toBeVisible();
+    await (await next()).continue();
+    await (await next()).continue();
+    for (const number of [13, 9, 24, 25]) {
+      await expect(rowsOn(number)).toHaveCount(1);
+    }
+    await expect(rowsOn(10)).toHaveCount(0);
+    await expect(panel.getByText("13/07/2026 09:00")).toBeVisible();
+    await closes();
+
+    // Cut off on the way, and asked for again once another row is open.
+    await draw(1, 2);
+    await (await next()).abort("internetdisconnected");
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    await day(7).getByRole("button", { name: /Fair/ }).click();
+    await expect(panel.getByRole("heading", { name: "Fair" })).toBeVisible();
+    await again.click();
+    await (await next()).continue();
+    await expect(rowsOn(2)).toHaveCount(1);
+    await expect(panel.getByRole("heading", { name: "Fair" })).toBeVisible();
+    await closes();
+
+    // Gone on to another month meanwhile, one stays there, whether the row
+    // was drawn or asked for from the bar.
+    const month = (name: string) => page.getByText(name, { exact: true });
+    await draw(17, 18);
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(month("August 2026")).toBeVisible();
+    await (await next()).continue();
+    await expect(panel.getByText("17/07/2026 09:00")).toBeVisible();
+    await expect(month("August 2026")).toBeVisible();
+    await closes();
+    await expect(month("August 2026")).toBeVisible();
+    await bar.click();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(month("September 2026")).toBeVisible();
+    await (await next()).continue();
+    await expect(panel.getByText("01/08/2026 09:00")).toBeVisible();
+    await expect(month("September 2026")).toBeVisible();
+    await closes();
+  });
+
+  // Its own opening is nobody's place: it opens on the first row again until
+  // one has scrolled. A row opened by its address is at an hour in sight.
+  test("the hours open on the first row until one scrolls them, and on a row's own", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await signUpWithTable(page, "Hanna Hours");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId);
+    const inserted = await page.request.post("/trpc/rows.insertMany", {
+      data: {
+        tableId,
+        rows: [
+          { name: "Review", opens: at(1, 9) },
+          { name: "Dawn", opens: at(15, 5), closes: at(15, 11) },
+        ],
+      },
+    });
+    const { ids } = (
+      (await inserted.json()) as { result: { data: { ids: string[] } } }
+    ).result.data;
+    await send(page, "catalog.createView", {
+      tableId,
+      name: "Hours",
+      viewType: "calendar",
+      config: {
+        startColumn: "opens",
+        endColumn: "closes",
+        calendarScale: "week",
+      },
+    });
+    const grid = page.url();
+    await page.clock.setFixedTime(new Date(at(1, 10)));
+    await page.reload();
+    const open = () =>
+      page.getByRole("link", { name: "Hours", exact: true }).click();
+    const event = (name: string) => page.getByRole("button", { name });
+    const midnight = page.locator("[data-hours]").first();
+    const far = async () => Math.round((await midnight.boundingBox())?.y ?? 0);
+
+    await open();
+    await expect(event("09:00 Review")).toBeInViewport({ ratio: 1 });
+    await page.goto(grid);
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Early", opens: at(2, 4, 30) }],
+    });
+    await open();
+    await expect(event("04:30 Early")).toBeInViewport({ ratio: 1 });
+    await page.reload();
+    await expect(event("04:30 Early")).toBeInViewport({ ratio: 1 });
+
+    // Scrolled by hand to the evening, which is kept.
+    await midnight.hover();
+    await page.mouse.wheel(0, 2_000);
+    await expect(event("04:30 Early")).not.toBeInViewport();
+    await expect(event("09:00 Review")).not.toBeInViewport();
+    let evening = 0;
+    await expect
+      .poll(async () => {
+        const before = evening;
+        evening = await far();
+        return evening === before;
+      })
+      .toBe(true);
+    await page.goto(grid);
+    await open();
+    await expect.poll(far).toBe(evening);
+
+    // The first line of the row is read, on a week then on a day.
+    const address = new URL(page.url());
+    address.searchParams.set("row", ids[1] ?? "");
+    /** Whether the top of the row is drawn, under nothing. */
+    const topOf = (name: string) =>
+      event(name).evaluate((it) => {
+        const { left, width, top } = it.getBoundingClientRect();
+        return it.contains(
+          document.elementFromPoint(left + width / 2, top + 4),
+        );
+      });
+    const scale = page.getByRole("combobox", { name: "Scale" });
+    await page.goto(address.href);
+    await expect(page.getByText(/^13\s?–\s?19 Jul 2026$/)).toBeVisible();
+    await expect.poll(() => topOf("05:00–11:00 Dawn")).toBe(true);
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    // Pressed on what shows of it, it stays there.
+    const down = () =>
+      midnight.evaluate((element) => {
+        let hours = element.parentElement;
+        while (hours && getComputedStyle(hours).overflowY !== "auto") {
+          hours = hours.parentElement;
+        }
+        return hours?.scrollTop;
+      });
+    const opening = (await down()) ?? 0;
+    await event("05:00–11:00 Dawn").hover();
+    await page.mouse.wheel(0, 200);
+    await expect.poll(down).toBe(opening + 200);
+    const dawn = await event("05:00–11:00 Dawn").boundingBox();
+    if (!dawn) throw new Error("no such event");
+    await page.mouse.click(dawn.x + 20, dawn.y + dawn.height - 20);
+    await expect(panel).toBeVisible();
+    expect(await down()).toBe(opening + 200);
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await scale.selectOption("day");
+    await expect.poll(() => allSent(page)).toBe(true);
+    await expect(page.getByText("Wed, 1 Jul 2026")).toBeVisible();
+    await page.goto(address.href);
+    await expect(page.getByText("Wed, 15 Jul 2026")).toBeVisible();
+    await expect.poll(() => topOf("05:00–11:00 Dawn")).toBe(true);
+  });
+
+  test("today's day is in sight once it is asked for", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await signUpWithTable(page, "Theo Today");
+    await opensAndCloses(page, tableIdOf(page));
+    await calendarAt(page, at(3, 11, 20));
+    const today = page.getByRole("group", { name: /\b3 July 2026$/ });
+    const last = page.getByRole("group", { name: /\b31 July 2026$/ });
+    const press = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await expect(today).toBeInViewport({ ratio: 1 });
+    await today.hover();
+    await page.mouse.wheel(0, 2_000);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(today).not.toBeInViewport({ ratio: 1 });
+    await press("Next month");
+    await expect(page.getByText("August 2026", { exact: true })).toBeVisible();
+    await press("Today");
+    await expect(page.getByText("July 2026", { exact: true })).toBeVisible();
+    await expect(today).toBeInViewport({ ratio: 1 });
+    // Asked for on its own month too.
+    await last.hover();
+    await page.mouse.wheel(0, 2_000);
+    await expect(today).not.toBeInViewport({ ratio: 1 });
+    await press("Today");
+    await expect(today).toBeInViewport({ ratio: 1 });
   });
 
   test("a row pointed at tells what the view chose of it", async ({ page }) => {

@@ -99,6 +99,8 @@ export type TableContextValue = {
   openRecord: (rowId: string, on?: PanelTab) => void;
   /** The row open in the panel, which the view marks among its own. */
   openRowId: string | undefined;
+  /** It was added on days the person has gone on from: the view stays. */
+  openRowLeft: boolean;
   rowsById: ReadonlyMap<string, RowItem>;
   /**
    * A row as the page holds it at the moment asked, for what ends long after

@@ -270,6 +270,35 @@ describe("daysOf", () => {
     });
   });
 
+  it("knows a day by its first instant, where the clocks skip its midnight", () => {
+    // In Santiago, 5 September 2027 begins at one.
+    const kept = { withTime: true, zone: "America/Santiago" };
+    const days = (start: string, due: string) =>
+      daysOf(
+        { start, due },
+        { ...kept, name: "start" },
+        { ...kept, name: "due" },
+      );
+    const fifth = "2027-09-05T04:00:00Z";
+    expect(days(fifth, "2027-09-07T03:00:00Z")).toEqual({
+      from: "2027-09-05",
+      to: "2027-09-07",
+    });
+    // An evening until then, and a morning that begins later than its day.
+    expect(days("2027-09-04T22:00:00Z", fifth)).toEqual({
+      from: "2027-09-04",
+      to: "2027-09-04",
+    });
+    for (const later of ["2027-09-05T04:30:00Z", "2027-09-14T04:00:00Z"]) {
+      const day = later.slice(0, 10);
+      const midnight = new Date(Date.parse(`${day}T03:00:00Z`) + 86_400_000);
+      expect(days(later, midnight.toISOString())).toEqual({
+        from: day,
+        to: day,
+      });
+    }
+  });
+
   it("puts a row that only ends on that day, and one without a date on none", () => {
     const due = event("due", null, "2026-03-06");
     expect(daysOf(due, starts, ends)).toEqual({

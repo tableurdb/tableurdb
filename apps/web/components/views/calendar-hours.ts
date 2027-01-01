@@ -5,6 +5,7 @@ import {
   dayOf,
   daysBetween,
   daysOf,
+  minuteInDay,
   minuteOf,
   minutesShown,
   onlyEnds,
@@ -139,7 +140,7 @@ function hoursOn(
   return {
     from: day === days.from ? minuteOf(value, start) : 0,
     until:
-      day === days.to && end ? minuteOf(ends, end) || WHOLE_DAY : WHOLE_DAY,
+      day === days.to && end ? minuteInDay(ends, end) || WHOLE_DAY : WHOLE_DAY,
   };
 }
 
@@ -391,6 +392,23 @@ export function droppedAtMinute(input: {
  * first row when one starts earlier, with a little of the hour before.
  */
 export function openingHours(firsts: readonly number[]): number {
-  const first = Math.min(8 * 60, ...firsts);
-  return Math.max(0, ((first - LEAST_DRAWN) / 60) * HOUR_HEIGHT);
+  return justAbove(Math.min(8 * 60, ...firsts));
+}
+
+/** Pixels down to a minute, with a little of the hour before it. */
+function justAbove(minute: number): number {
+  return Math.max(0, ((minute - LEAST_DRAWN) / 60) * HOUR_HEIGHT);
+}
+
+/**
+ * How far down the hours are for a row that starts at `minute` to be read: where
+ * they are, `down` with `room` pixels in sight, unless it starts out of sight.
+ */
+export function hoursShowing(
+  minute: number,
+  { down, room }: { down: number; room: number },
+): number {
+  const from = (minute / 60) * HOUR_HEIGHT;
+  const until = ((minute + LEAST_DRAWN) / 60) * HOUR_HEIGHT;
+  return from >= down && until <= down + room ? down : justAbove(minute);
 }
