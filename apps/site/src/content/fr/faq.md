@@ -39,6 +39,7 @@ en connectez une. Chaque table que vous créez est une vraie table SQL.
 Pour une table partagée, avec des lignes et des colonnes, oui. Pour une feuille de
 calculs libres, où chaque cellule a sa formule, un tableur reste le meilleur
 outil : ici, une formule vaut pour toute une colonne.
+[À côté des autres outils que vous connaissez](/fr/compare/).
 
 ## Quelles bases puis-je connecter ?
 

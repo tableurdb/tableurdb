@@ -6,4 +6,5 @@ lede: Un tableur pour travailler, sur les tables d’une vraie base SQL, avec la
 next:
   - { text: "L’essayer sur votre machine", to: /install/ }
   - { text: "Voir où il sert", to: /use-cases/ }
+  - { text: "Le comparer à d’autres outils", to: /compare/ }
 ---

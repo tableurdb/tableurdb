@@ -38,6 +38,7 @@ you connect one. Each table you create is a real SQL table.
 For a shared table with rows and columns, yes. For a page of free calculations,
 where each cell has its own formula, a spreadsheet is still the better tool:
 here, a formula belongs to a whole column.
+[Next to the other tools you know](/compare/).
 
 ## Which databases can I connect?
 
