@@ -206,6 +206,8 @@ test("an automation asks whoever calls it for a proof", async ({ page }) => {
 
   const url = await main.getByLabel("Webhook address").inputValue();
   await main.getByRole("button", { name: "Done" }).click();
+  // Read again before, the page would begin another.
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
   const body = '{ "name": "Ana" }';
   const call = async (key: string) => {
     const id = "msg_1";
@@ -694,6 +696,68 @@ test("an automation makes a row, links it to its own, and names it after", async
       exact: true,
     }),
   ).toBeVisible();
+});
+
+test("what follows an update tells the row as it is then, tried or run", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "As It Is");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "said",
+    label: "Said",
+    fieldType: "formula",
+    formulaSource: 'concat({notes}, "!")',
+  });
+  const row = { name: "Bravo", notes: "waiting" };
+  await send(page, "rows.insert", { tableId, values: row });
+  await page.reload();
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Approve, then tell");
+  await main.getByLabel("When").selectOption("row_created");
+  const action = main.getByLabel("Action", { exact: true });
+  const message = main.getByRole("textbox", { name: "Message" });
+  const text = "{{name}} is {{notes}}, {{said}}";
+  const tell = async () => {
+    await main.getByRole("button", { name: "Add an action" }).click();
+    await action.last().selectOption({ label: "Notify collaborators" });
+    await main.getByRole("checkbox", { name: "As It Is" }).last().check();
+  };
+  await action.selectOption({ label: "Notify collaborators" });
+  await main.getByRole("checkbox", { name: "As It Is" }).check();
+  await message.fill(text);
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await action.last().selectOption({ label: "Update the row" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("approved");
+  await tell();
+  await message.last().fill(text);
+
+  // Nothing is written: what only the write works out is told by its key.
+  await main.getByRole("button", { name: "Try", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByText("Bravo is waiting, waiting!")).toBeVisible();
+  await expect(main.getByText("Bravo is approved, {{said}}")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  await send(page, "rows.insert", {
+    tableId,
+    values: { name: "Charlie", notes: "waiting" },
+  });
+  const bell = page.getByRole("button", { name: "Notifications, 2 unread" });
+  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await bell.click();
+  await expect(page.getByText("Charlie is waiting, waiting!")).toBeVisible();
+  await expect(page.getByText("Charlie is approved, approved!")).toBeVisible();
 });
 
 test("a value is chosen by its name, and put in a text where its caret is", async ({
