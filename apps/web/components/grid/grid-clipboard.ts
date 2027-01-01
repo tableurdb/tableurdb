@@ -240,13 +240,44 @@ export type PastePlan = {
   newOptions: NewOptions[];
 };
 
+/** How many lines and fields a block of cells takes. */
+type Size = { rows: number; columns: number };
+
+/** The size of what was copied: its lines, and its widest one. */
+function sizeOf(matrix: readonly (readonly string[])[]): Size {
+  return {
+    rows: matrix.length,
+    columns: matrix.reduce((most, line) => Math.max(most, line.length), 0),
+  };
+}
+
 /**
- * Maps a pasted matrix onto rows and columns starting at the active cell.
- * A single value fills the whole selected range. Cells that do not fit
- * their column type are left as they are, the reason kept, and values that
- * have no cell to land in are counted. `exact` holds the cells of the copy that wrote this
- * text, if it came from a grid: a field of the same type takes their value,
- * and a link the rows of a link to the same table.
+ * What a paste covers, from the first of the cells `chosen`: what was copied,
+ * again and again as long as it fits them whole, as a spreadsheet does, and
+ * once where it goes past them. Where it fills them in part only, it is pasted
+ * once, and `uneven` says so.
+ */
+export function pasteArea(
+  matrix: readonly (readonly string[])[],
+  chosen: Size,
+): Size & { uneven: boolean } {
+  const block = sizeOf(matrix);
+  const filled = (of: number, room: number) =>
+    room <= of ? of : room % of === 0 ? room : undefined;
+  const rows = filled(block.rows, chosen.rows);
+  const columns = filled(block.columns, chosen.columns);
+  return rows === undefined || columns === undefined
+    ? { ...block, uneven: true }
+    : { rows, columns, uneven: false };
+}
+
+/**
+ * Maps a pasted matrix onto rows and columns starting at the active cell,
+ * again and again over the whole of `area` where it is larger. Cells that do
+ * not fit their column type are left as they are, the reason kept, and values
+ * that have no cell to land in are counted. `exact` holds the cells of the copy
+ * that wrote this text, if it came from a grid: a field of the same type takes
+ * their value, and a link the rows of a link to the same table.
  */
 export function planPaste(input: {
   matrix: string[][];
@@ -254,7 +285,8 @@ export function planPaste(input: {
   columns: readonly CatalogColumn[];
   startRow: number;
   startColumn: number;
-  range?: { rows: number; columns: number };
+  /** What the paste covers (`pasteArea`): the matrix, once, if not said. */
+  area?: Size;
   people: PeopleByName;
   exact?: readonly (readonly CopiedCell[])[] | null;
   /** Whether rows past the last one may be added. */
@@ -268,12 +300,8 @@ export function planPaste(input: {
 }): PastePlan {
   const { matrix, rows, columns, startRow, startColumn, exact } = input;
   const canInsert = input.canInsert ?? true;
-  const single = matrix.length === 1 && matrix[0]?.length === 1;
-  const height = single && input.range ? input.range.rows : matrix.length;
-  const width =
-    single && input.range
-      ? input.range.columns
-      : matrix.reduce((most, line) => Math.max(most, line.length), 0);
+  const block = sizeOf(matrix);
+  const area = input.area ?? block;
   // Each line of the paste lands on a row of its own.
   const updates: PastePlan["updates"] = [];
   const inserts: PastePlan["inserts"] = [];
@@ -292,22 +320,25 @@ export function planPaste(input: {
   };
   const lacking = new Map<CatalogColumn, string[]>();
   let unplaced = 0;
-  for (let r = 0; r < height; r += 1) {
-    const source = single ? matrix[0] : matrix[r];
+  for (let r = 0; r < area.rows; r += 1) {
+    const line = r % block.rows;
+    const source = matrix[line];
     const target = rows[startRow + r];
     if (!target && !canInsert) {
-      unplaced += (source ?? []).filter((raw) => raw !== "").length;
+      unplaced +=
+        (source ?? []).filter((raw) => raw !== "").length *
+        (area.columns / block.columns);
       continue;
     }
     const values: Record<string, HeldValue> = {};
-    for (let c = 0; c < width; c += 1) {
+    for (let c = 0; c < area.columns; c += 1) {
       const column = columns[startColumn + c];
-      const raw = single ? (source?.[0] ?? "") : (source?.[c] ?? "");
+      const raw = source?.[c % block.columns] ?? "";
       if (!column) {
         if (raw !== "") unplaced += 1;
         continue;
       }
-      const cell = single ? exact?.[0]?.[0] : exact?.[r]?.[c];
+      const cell = exact?.[line]?.[c % block.columns];
       if (isLinkField(column.fieldType)) {
         const links = pastedLinks(
           cell,

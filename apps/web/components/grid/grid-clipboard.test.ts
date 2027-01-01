@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   copiedCells,
   parseClipboard,
+  pasteArea,
   pasteWarnings,
   planPaste,
   textPasted,
@@ -65,7 +66,7 @@ describe("grid clipboard", () => {
       columns,
       startRow: 0,
       startColumn: 0,
-      range: { rows: 2, columns: 1 },
+      area: { rows: 2, columns: 1 },
       people: new Map(),
     });
     expect(plan.updates.map((update) => update.values.title)).toEqual([
@@ -176,12 +177,106 @@ describe("grid clipboard", () => {
       columns,
       startRow: 0,
       startColumn: 0,
-      range: { rows: 1, columns: 2 },
+      area: { rows: 1, columns: 2 },
       people: new Map(),
     });
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
     ]);
+  });
+
+  describe("what a paste covers", () => {
+    const block = [
+      ["a", "1"],
+      ["b", "2"],
+    ];
+    const over = (rows: number, across: number, matrix = block) =>
+      pasteArea(matrix, { rows, columns: across });
+
+    it("is the cells chosen, when they hold it whole some times", () => {
+      expect(over(4, 2)).toEqual({ rows: 4, columns: 2, uneven: false });
+      expect(over(4, 6)).toEqual({ rows: 4, columns: 6, uneven: false });
+      expect(over(10, 1, [["x"]])).toEqual({
+        rows: 10,
+        columns: 1,
+        uneven: false,
+      });
+    });
+
+    it("is what was copied where it goes past them", () => {
+      expect(over(1, 1)).toEqual({ rows: 2, columns: 2, uneven: false });
+      // Repeated down the cells of one field, as wide as it was copied.
+      expect(over(6, 1)).toEqual({ rows: 6, columns: 2, uneven: false });
+    });
+
+    it("is what was copied, once, where it would fill them in part", () => {
+      for (const [rows, across] of [
+        [3, 2],
+        [4, 3],
+        [5, 1],
+      ] as const) {
+        expect(over(rows, across)).toEqual({
+          rows: 2,
+          columns: 2,
+          uneven: true,
+        });
+      }
+    });
+  });
+
+  it("repeats a block over the cells it covers, its exact values too", () => {
+    const plan = planPaste({
+      matrix: [
+        ["a", "1"],
+        ["b", "2"],
+      ],
+      exact: [
+        [
+          { fieldType: "text", value: "A whole" },
+          { fieldType: "number", value: 1.5 },
+        ],
+        [
+          { fieldType: "text", value: "B whole" },
+          { fieldType: "number", value: 2.5 },
+        ],
+      ],
+      rows: ["r1", "r2", "r3", "r4"].map((id) => ({ id })) as never[],
+      columns,
+      startRow: 0,
+      startColumn: 0,
+      area: { rows: 4, columns: 2 },
+      people: new Map(),
+    });
+    expect(plan.inserts).toEqual([]);
+    expect(
+      plan.updates.map(({ rowId, values }) => [
+        rowId,
+        values.title,
+        values.qty,
+      ]),
+    ).toEqual([
+      ["r1", "A whole", 1.5],
+      ["r2", "B whole", 2.5],
+      ["r3", "A whole", 1.5],
+      ["r4", "B whole", 2.5],
+    ]);
+  });
+
+  it("counts a value repeated each time it has no place", () => {
+    const over = (canInsert: boolean) =>
+      planPaste({
+        matrix: [["a"], ["b"]],
+        rows: [{ id: "r1" }] as never[],
+        columns: columns.slice(0, 1),
+        startRow: 0,
+        startColumn: 0,
+        area: { rows: 2, columns: 3 },
+        people: new Map(),
+        canInsert,
+      }).unplaced;
+    // Two fields past the last on each line; or the whole second line.
+    expect(over(true)).toBe(4);
+    expect(over(false)).toBe(5);
   });
 
   it("reads lines ended the way any system ends them", () => {

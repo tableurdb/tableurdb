@@ -15518,6 +15518,10 @@ msgstr "Pegar sin ellas"
 msgid "Pasted data"
 msgstr "Datos pegados"
 
+#: components/grid/use-range-edits.ts
+msgid "Pasted once: what was copied does not fill the selected cells evenly"
+msgstr "Pegado una sola vez: lo copiado no llena de forma exacta las celdas seleccionadas"
+
 #: components/fields/field-settings.tsx
 msgid "Pattern"
 msgstr "Patrón"

@@ -15518,6 +15518,10 @@ msgstr "Ohne sie einfügen"
 msgid "Pasted data"
 msgstr "Eingefügte Daten"
 
+#: components/grid/use-range-edits.ts
+msgid "Pasted once: what was copied does not fill the selected cells evenly"
+msgstr "Nur einmal eingefügt: Das Kopierte füllt die ausgewählten Zellen nicht restlos"
+
 #: components/fields/field-settings.tsx
 msgid "Pattern"
 msgstr "Muster"

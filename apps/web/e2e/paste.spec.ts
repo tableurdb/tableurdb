@@ -358,3 +358,64 @@ test("rows pasted past the last one are of the view, or said not to be", async (
       .first(),
   ).toBeVisible();
 });
+
+test("a block pasted on more cells is repeated while it fits them", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Rita Repeat");
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: Array.from({ length: 6 }, (_, at) => ({ name: `Row ${at + 1}` })),
+  });
+  await page.reload();
+  const chosen = page.locator('[role="gridcell"][aria-selected="true"]');
+  const extend = async (down: number, across = 0) => {
+    for (let at = 0; at < down; at += 1)
+      await page.keyboard.press("Shift+ArrowDown");
+    for (let at = 0; at < across; at += 1)
+      await page.keyboard.press("Shift+ArrowRight");
+  };
+  const names = () => held(page, "name");
+  const once = page.getByText("Pasted once:");
+
+  // Two lines on four rows: twice, and the four stay chosen.
+  await cell(page, 0, "name").click();
+  await extend(3);
+  await paste(page, { text: "North\nSouth" });
+  await expect
+    .poll(names)
+    .toEqual(["North", "South", "North", "South", "Row 5", "Row 6"]);
+  await expect(chosen).toHaveCount(4);
+  await expect(once).toHaveCount(0);
+
+  // One value on them all: they stay chosen, to be emptied in one key.
+  await paste(page, { text: "East" });
+  await expect
+    .poll(names)
+    .toEqual(["East", "East", "East", "East", "Row 5", "Row 6"]);
+  await expect(chosen).toHaveCount(4);
+
+  // Two lines on three rows: once, which is said, and what it wrote is chosen.
+  await cell(page, 0, "name").click();
+  await extend(2);
+  await paste(page, { text: "North\nSouth" });
+  await expect
+    .poll(names)
+    .toEqual(["North", "South", "East", "East", "Row 5", "Row 6"]);
+  await expect(once).toBeVisible();
+  await expect(chosen).toHaveCount(2);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A block goes past a narrower choice, and adds no row it was not copied with.
+  await cell(page, 4, "name").click();
+  await extend(1);
+  await paste(page, { text: "West\tnote" });
+  await expect
+    .poll(names)
+    .toEqual(["North", "South", "East", "East", "West", "West"]);
+  await expect(chosen).toHaveCount(4);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(names)
+    .toEqual(["North", "South", "East", "East", "Row 5", "Row 6"]);
+});

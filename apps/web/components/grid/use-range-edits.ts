@@ -17,6 +17,7 @@ import {
   copiedCells,
   isEditableColumn,
   parseClipboard,
+  pasteArea,
   pasteWarnings,
   planPaste,
   type PasteRefusal,
@@ -414,8 +415,14 @@ export function useRangeEdits(input: {
     const matrix = parseClipboard(pasted);
     const exact = copyBuffer.recall(pasted);
     const start = range ? { r: range.r1, c: range.c1 } : active;
-    const needed = Math.max(matrix.length, range ? range.r2 - range.r1 + 1 : 1);
-    const loadedRows = await pasteRows(start.r, needed);
+    // Repeated over the cells chosen, among the rows there are: only what was
+    // copied adds some.
+    const chosen = {
+      rows: Math.max(selectedCount(), 1),
+      columns: range ? range.c2 - range.c1 + 1 : 1,
+    };
+    const area = pasteArea(matrix, chosen);
+    const loadedRows = await pasteRows(start.r, area.rows);
     if (!loadedRows) {
       toast.error(t`Could not load the rows to paste into`);
       return;
@@ -431,9 +438,7 @@ export function useRangeEdits(input: {
         columns: fields,
         startRow: 0,
         startColumn: start.c,
-        range: range
-          ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
-          : undefined,
+        area,
         people: peopleByName(table.people.members),
         mayAddOptions: table.addOptions !== undefined,
       });
@@ -474,26 +479,26 @@ export function useRangeEdits(input: {
       });
       if (notice.stays) refusalShown.current = shown;
     }
-    // What was pasted becomes the selection: the rows that were there, then
-    // those added too, once they are read, where they come right after.
+    if (area.uneven) {
+      toast.info(
+        t`Pasted once: what was copied does not fill the selected cells evenly`,
+      );
+    }
+    if (added.length > 0) void sayLeftOut(added);
+    // What was pasted becomes the selection, where it is not already: the rows
+    // that were there, then those added too, once they are read, where they
+    // come right after.
+    if (area.rows === chosen.rows && area.columns === chosen.columns) return;
     const below = start.r + loadedRows.length;
-    const choose = (before: typeof held, r: number) => {
-      selection.updateIfStill(before, {
-        anchor: start,
-        active: {
-          r,
-          c: Math.min(
-            columns.length - 1,
-            start.c + (matrix[0]?.length ?? 1) - 1,
-          ),
-        },
-      });
+    const c = Math.min(columns.length - 1, start.c + area.columns - 1);
+    const choose = (before: typeof held, last: number) => {
+      const r = Math.max(last, start.r);
+      selection.updateIfStill(before, { anchor: start, active: { r, c } });
       return selection.getState();
     };
     const over = choose(held, below - 1);
-    if (added.length === 0) return;
-    void sayLeftOut(added);
-    if (await standFrom(below, added)) choose(over, below + added.length - 1);
+    if (added.length > 0 && (await standFrom(below, added)))
+      choose(over, below + added.length - 1);
   }
 
   /** Says how many of the rows a paste added the view does not show. */

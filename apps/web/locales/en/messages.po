@@ -15518,6 +15518,10 @@ msgstr "Paste without them"
 msgid "Pasted data"
 msgstr "Pasted data"
 
+#: components/grid/use-range-edits.ts
+msgid "Pasted once: what was copied does not fill the selected cells evenly"
+msgstr "Pasted once: what was copied does not fill the selected cells evenly"
+
 #: components/fields/field-settings.tsx
 msgid "Pattern"
 msgstr "Pattern"

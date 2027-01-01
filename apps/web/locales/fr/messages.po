@@ -15518,6 +15518,10 @@ msgstr "Coller sans elles"
 msgid "Pasted data"
 msgstr "Données collées"
 
+#: components/grid/use-range-edits.ts
+msgid "Pasted once: what was copied does not fill the selected cells evenly"
+msgstr "Collé une seule fois : ce qui a été copié ne tient pas un nombre entier de fois dans les cellules sélectionnées"
+
 #: components/fields/field-settings.tsx
 msgid "Pattern"
 msgstr "Modèle"
