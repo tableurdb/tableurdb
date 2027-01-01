@@ -413,6 +413,47 @@ test("a comment begun is asked about before the page is left", async ({
   expect(await allSent(page)).toBe(true);
 });
 
+test("words left for another comment, or with their row, are given back", async ({
+  page,
+}) => {
+  const { tableId, rowId } = await open(page, "Twice Corrected");
+  for (const body of ["First said", "Said after"])
+    await send(page, "rows.addComment", { tableId, rowId, body });
+  await page.goto(`${page.url().split("?")[0] ?? ""}?row=${rowId}`);
+  const panel = panelOf(page);
+  const said = (text: string) =>
+    panel.getByRole("listitem").filter({ hasText: text });
+  const corrects = panel.getByRole("listitem").getByRole("textbox");
+
+  // Another comment corrected in the place of the first.
+  await said("First said").getByRole("button", { name: "Edit" }).click();
+  await corrects.fill("First said, and at length");
+  await said("Said after").getByRole("button", { name: "Edit" }).click();
+  await expect(corrects).toHaveValue("Said after");
+  await expect(
+    page.getByText("What you typed: First said, and at length"),
+  ).toBeVisible();
+  await expect(said("First said")).toHaveCount(1);
+  expect(await allSent(page)).toBe(true);
+  // "Edit" on the one being corrected leaves it as it is.
+  await corrects.fill("Said after that");
+  await said("Said after").getByRole("button", { name: "Edit" }).click();
+  await expect(corrects).toHaveValue("Said after that");
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(corrects).toHaveCount(0);
+
+  // Its row deleted from the panel, a comment begun goes with it.
+  await panel
+    .getByRole("textbox", { name: "Comment", exact: true })
+    .fill("Begun in vain");
+  expect(await allSent(page)).toBe(false);
+  await panel.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete row" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText("What you typed: Begun in vain")).toBeVisible();
+  await expect.poll(() => allSent(page)).toBe(true);
+});
+
 test("an address written in a comment opens in a tab of its own", async ({
   page,
 }) => {

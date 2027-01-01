@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { plainMentions } from "@tableurdb/core";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { WRITTEN_IN } from "../../lib/edit-ends-on-back";
+import { useGiveBack } from "../../lib/give-back";
 import {
   type CommentDraft,
   type DraftChange,
@@ -169,6 +171,27 @@ export function useRecordPanel(input: {
   // As it is when a file arrives, not as it was when the file left: words
   // were typed meanwhile, or the panel shows another row.
   const latest = useRef(comments);
+  const keepDraft = useCallback((rowId: string, draft: CommentDraft) => {
+    latest.current = { ...latest.current, [rowId]: draft };
+    setComments(latest.current);
+    unsentWords.keepComment(rowId, draft);
+  }, []);
+  const giveBack = useGiveBack();
+  /**
+   * Rows were deleted from this page: a comment begun on one of them can go
+   * nowhere, its panel closed or not.
+   */
+  const onRemoved = useCallback(
+    (rowIds: readonly string[]) => {
+      for (const rowId of rowIds) {
+        const draft = latest.current[rowId];
+        if (!draft) continue;
+        giveBack(plainMentions(draft.body));
+        keepDraft(rowId, NO_COMMENT);
+      }
+    },
+    [giveBack, keepDraft],
+  );
   // The files on their way to each, whichever row or tab is shown meanwhile.
   const [coming, setComing] = useState<Readonly<Record<string, FilesComing>>>(
     {},
@@ -196,15 +219,14 @@ export function useRecordPanel(input: {
     previous: before === undefined ? undefined : () => goBeside(before),
     next: after === undefined ? undefined : () => goBeside(after),
     commentDraft: comments[recordId ?? ""] ?? NO_COMMENT,
-    onCommentDraft: (rowId: string, change: DraftChange) => {
-      const draft =
+    onCommentDraft: (rowId: string, change: DraftChange) =>
+      keepDraft(
+        rowId,
         typeof change === "function"
           ? change(latest.current[rowId] ?? NO_COMMENT)
-          : change;
-      latest.current = { ...latest.current, [rowId]: draft };
-      setComments(latest.current);
-      unsentWords.keepComment(rowId, draft);
-    },
+          : change,
+      ),
+    onRemoved,
     filesComing: coming[recordId ?? ""] ?? NO_FILES_COMING,
     onFilesComing: (rowId: string, change: FilesComingChange) =>
       setComing((now) => ({

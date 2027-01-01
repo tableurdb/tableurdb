@@ -434,6 +434,7 @@ function OpenTable({
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },
     reason,
+    onRemoved: record.onRemoved,
   });
   const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
   useUndoKeys(writes.undo, writes.redo);

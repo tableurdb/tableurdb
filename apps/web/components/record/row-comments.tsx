@@ -127,7 +127,7 @@ export function RowComments({
   const follow = useAct(refresh);
   const list = comments.data?.comments ?? [];
   // A comment being corrected is lost with the page, which asks before; left
-  // for another tab or another row, its words are given back.
+  // for another comment, another tab or another row, its words are given back.
   const corrected = list.find((comment) => comment.id === editing?.id);
   const correcting =
     editing !== null &&
@@ -136,9 +136,10 @@ export function RowComments({
       editing.files.some((file, at) => file.key !== corrected.files[at]?.key));
   useEffect(() => (correcting ? holdUntilSent() : undefined), [correcting]);
   const giveBack = useGiveBack();
-  const gone = useEffectEvent(() => {
+  const leaveCorrection = () => {
     if (correcting) giveBack(plainMentions(editing.body));
-  });
+  };
+  const gone = useEffectEvent(leaveCorrection);
   useEffect(() => () => gone(), []);
   const roots = threadsAbout(list, field);
   const answered = list.find((comment) => comment.id === replyTo);
@@ -303,14 +304,16 @@ export function RowComments({
               <button
                 type="button"
                 className="hover:text-foreground"
-                onClick={() =>
+                onClick={() => {
+                  if (editing?.id === comment.id) return;
+                  leaveCorrection();
                   setEditing({
                     id: comment.id,
                     body: comment.body,
                     files: comment.files,
                     coming: NO_FILES_COMING,
-                  })
-                }
+                  });
+                }}
               >
                 <Pencil className="inline h-3.5 w-3.5" aria-hidden /> {t`Edit`}
               </button>

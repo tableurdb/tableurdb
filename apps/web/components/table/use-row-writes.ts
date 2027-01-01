@@ -79,8 +79,11 @@ export function useRowWrites(input: {
   /** What makes it one of the linked rows the page is kept to. */
   linked: Record<string, CellValue>;
   reason: Reason;
+  /** Told of the rows deleted from here, by an undo or a redo too. */
+  onRemoved: (rowIds: readonly string[]) => void;
 }) {
   const { tableId, columns, rows, rowsById, external, byHand } = input;
+  const { onRemoved } = input;
   const { people } = input;
   const { ask, askForStep, everyField } = input.reason;
   const { t } = useLingui();
@@ -640,11 +643,14 @@ export function useRowWrites(input: {
   );
 
   const removeRows = useCallback(
-    (rowIds: readonly string[], reason: string | undefined) =>
-      inParts(rowIds, (part) =>
+    async (rowIds: readonly string[], reason: string | undefined) => {
+      const outcome = await inParts(rowIds, (part) =>
         trpc.rows.deleteMany.mutate({ tableId, rowIds: part, reason }),
-      ),
-    [inParts, tableId],
+      );
+      onRemoved(rowIds.slice(0, outcome.written));
+      return outcome;
+    },
+    [inParts, tableId, onRemoved],
   );
 
   /** Brings rows back, and says what of them did not come. */
