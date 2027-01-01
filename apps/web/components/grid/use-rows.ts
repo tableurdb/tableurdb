@@ -24,7 +24,7 @@ const ROWS_DELAY_MS = 150;
 /** More changed rows than one read takes: the loaded pages are re-read. */
 const MAX_ROWS_PER_READ = 500;
 /** As many rows as a read can be kept to (`rowsReadInputSchema`). */
-const MAX_ROWS_NAMED = 1_000;
+const MAX_ROWS_NAMED = ceilingOf("read.rows_per_page");
 
 type ReadInput = RouterInputs["rows"]["read"];
 
