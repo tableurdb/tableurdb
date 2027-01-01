@@ -2,6 +2,7 @@ import type { Browser, BrowserContext } from "@playwright/test";
 import { expect, test, type Locator, type Page } from "./journey";
 import {
   accessibilityViolations,
+  allSent,
   answered,
   signUpWithTable,
   watchPolicy,
@@ -198,6 +199,88 @@ test("a cell chosen stays on its row as another person changes the rows", async 
   await expect(names).toHaveCount(5);
   await expect(chosen(page)).toHaveCount(1);
   await expect(chosen(page)).toHaveAccessibleName("Notes: Fir");
+  await other.close();
+});
+
+// Its own change, or another's, takes a row out of the view while the next of
+// its fields is typed.
+test("an edit whose row leaves the view ends on no other row", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(
+    page,
+    "Filter Leaver",
+    NAMES,
+    ["team", "extra", "last"].map((name) => ({
+      name,
+      label: name,
+      fieldType: "text",
+    })),
+    () => ({ team: "todo" }),
+  );
+  await send(page, "catalog.updateView", {
+    viewId: page.url().split("/").at(-1),
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "team", op: "is", value: "todo" }],
+      },
+    },
+  });
+  await page.reload();
+  const names = cells(page, "name");
+  await expect(names).toHaveText(NAMES);
+  const other = await elsewhere(page, browser, baseURL);
+  const extra = page.getByRole("textbox", { name: "extra" });
+  const wrote: unknown[] = [];
+  page.on("request", (request) => {
+    if (!request.url().includes("rows.updateMany")) return;
+    const { updates } = request.postDataJSON() as {
+      updates: Array<{ rowId: string; values: unknown }>;
+    };
+    wrote.push(...updates.map(({ rowId, values }) => [rowId, values]));
+  });
+
+  const left = ["Birch", "Cedar", "Dogwood"];
+  for (const [index, key] of ["Tab", "Shift+Tab", "Enter"].entries()) {
+    const name = left[index] ?? "";
+    await cells(page, "team").nth(1).dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("done");
+    const saved = answered(page, "rows.updateMany");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(`of ${name}`);
+    await saved;
+    // The view is read again, and the row edited is no longer of it.
+    await send(other, "rows.insert", {
+      tableId,
+      values: { name: `After ${name}`, team: "todo" },
+    });
+    await expect(names.filter({ hasText: `After ${name}` })).toHaveCount(1);
+    await expect(chosen(page)).toHaveCount(0);
+    await expect(extra).toHaveValue(`of ${name}`);
+    await page.keyboard.press(key);
+    await expect(extra).toHaveCount(0);
+    await expect(names.nth(1)).not.toHaveText(name);
+    await page.keyboard.type("next");
+    await page.keyboard.press("Enter");
+    // The arrows go on from there, in the field one was in.
+    await page.keyboard.press("ArrowDown");
+    await expect(chosen(page)).toHaveCount(1);
+    await expect(cells(page, "extra").nth(1)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  }
+  await expect.poll(() => allSent(page)).toBe(true);
+  expect(wrote).toEqual(
+    left.flatMap((name) => [
+      [idOf(name), { team: "done" }],
+      [idOf(name), { extra: `of ${name}` }],
+    ]),
+  );
   await other.close();
 });
 

@@ -1,3 +1,4 @@
+import type { EditDirection } from "./grid-cell";
 import type { Cell } from "./selection";
 
 /** What a key press holds, as a keyboard event gives it. */
@@ -162,6 +163,21 @@ export function gridKeyAction(
     return { kind: "edit", text: press.key };
   }
   return null;
+}
+
+/**
+ * Where the keyboard goes as an edit ends: on from the active cell, which
+ * went with the row edited; nowhere once the view leaves that row out, for
+ * another stands at its place.
+ */
+export function cellAfterEdit(
+  active: Cell | null,
+  direction: EditDirection,
+): Cell | null {
+  if (!active || !direction) return null;
+  const { r, c } = active;
+  if (direction === "down") return { r: r + 1, c };
+  return { r, c: direction === "right" ? c + 1 : c - 1 };
 }
 
 /**

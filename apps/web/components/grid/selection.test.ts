@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { cellAfterEdit } from "./grid-keys";
 import {
   ACTIVE,
   CORNER,
@@ -49,7 +50,7 @@ describe("grid selection", () => {
     expect(selection.flags(4, 1)).toBe(FILLING);
     expect(selection.flags(4, 3)).toBe(0);
     selection.update({
-      editing: { rowId: "r3", column: "b", cell: { r: 3, c: 2 } },
+      editing: { rowId: "r3", column: "b" },
     });
     expect(selection.flags(3, 2, "r3", "b") & EDITING).toBe(EDITING);
     expect(selection.isEditingRow("r3")).toBe(true);
@@ -83,7 +84,7 @@ describe("grid selection", () => {
     const cell = { r: 3, c: 2 };
     selection.update({
       active: cell,
-      editing: { rowId: "r3", column: "c", cell },
+      editing: { rowId: "r3", column: "c" },
     });
     // Another row came to that place: it is not the one edited.
     expect(selection.flags(3, 2, "r9", "c") & EDITING).toBe(0);
@@ -91,7 +92,6 @@ describe("grid selection", () => {
     expect(selection.flags(2, 2, "r3", "c") & EDITING).toBe(EDITING);
     selection.follow(sheet(["r0", "r2", "r3"]));
     expect(selection.getState().active).toEqual({ r: 2, c: 2 });
-    expect(selection.getState().editing?.cell).toEqual({ r: 2, c: 2 });
     expect(selection.getState().editing?.rowId).toBe("r3");
   });
 
@@ -100,7 +100,7 @@ describe("grid selection", () => {
     const cell = { r: 2, c: 0 };
     selection.update({
       active: cell,
-      editing: { rowId: "r2", column: "a", cell },
+      editing: { rowId: "r2", column: "a" },
     });
     const listener = vi.fn();
     selection.subscribe(listener);
@@ -124,13 +124,13 @@ describe("grid selection", () => {
     const cell = { r: 0, c: 0 };
     selection.update({
       active: cell,
-      editing: { rowId: "r1", column: "a", cell },
+      editing: { rowId: "r1", column: "a" },
     });
     selection.holdDraft(() => "for r1");
     // Moved with its row, it is the same edit.
     selection.follow(sheet(["r0", "r1", "r2"]));
-    expect(selection.getState().editing?.cell).toEqual({ r: 1, c: 0 });
-    selection.update({ editing: { rowId: "r2", column: "a", cell } });
+    expect(selection.getState().active).toEqual({ r: 1, c: 0 });
+    selection.update({ editing: { rowId: "r2", column: "a" } });
     expect(selection.takeDraft()).toBe("");
   });
 
@@ -138,8 +138,7 @@ describe("grid selection", () => {
     const selection = new GridSelection();
     selection.carryEdit("no edit to carry");
     expect(selection.getState().editing).toBeNull();
-    const cell = { r: 0, c: 0 };
-    selection.update({ editing: { rowId: "r1", column: "a", cell } });
+    selection.update({ editing: { rowId: "r1", column: "a" } });
     selection.holdDraft(() => "half");
     selection.carryEdit(selection.takeDraft());
     expect(selection.getState().editing?.text).toBe("half");
@@ -223,7 +222,7 @@ describe("grid selection", () => {
     expect(selection.isEditingRow("r3")).toBe(false);
     // An edit open with no cell active: the edited cell alone is flagged.
     selection.update({
-      editing: { rowId: "r3", column: "b", cell: { r: 3, c: 2 } },
+      editing: { rowId: "r3", column: "b" },
     });
     expect(selection.flags(3, 2, "r3", "b")).toBe(EDITING);
     expect(selection.flags(3, 1, "r3", "a")).toBe(0);
@@ -247,14 +246,13 @@ describe("grid selection", () => {
 
   it("keeps an editor's text while its cell stays edited, and drops it for another field", () => {
     const selection = new GridSelection();
-    const cell = { r: 0, c: 0 };
-    selection.update({ editing: { rowId: "r1", column: "a", cell } });
+    selection.update({ editing: { rowId: "r1", column: "a" } });
     selection.holdDraft(() => "typed");
     // The selection moves, the edit does not.
     selection.update({ active: { r: 4, c: 4 } });
     expect(selection.takeDraft()).toBe("typed");
     selection.holdDraft(() => "typed");
-    selection.update({ editing: { rowId: "r1", column: "b", cell } });
+    selection.update({ editing: { rowId: "r1", column: "b" } });
     expect(selection.takeDraft()).toBe("");
   });
 
@@ -263,11 +261,11 @@ describe("grid selection", () => {
     const cell = { r: 2, c: 0 };
     selection.update({
       active: cell,
-      editing: { rowId: "r2", column: "a", cell },
+      editing: { rowId: "r2", column: "a" },
     });
     selection.follow(sheet(["r0", "r1", "r2"], ["b", "c", "d", "a"]));
     expect(selection.getState().active).toEqual({ r: 2, c: 3 });
-    expect(selection.getState().editing?.cell).toEqual({ r: 2, c: 3 });
+    expect(selection.flags(2, 3, "r2", "a") & EDITING).toBe(EDITING);
   });
 
   it("holds the fill handle at the range's corner whichever way it is drawn", () => {
@@ -295,7 +293,7 @@ describe("grid selection", () => {
     }
     // An editor open over it takes its place.
     selection.update({
-      editing: { rowId: "r1", column: "c", cell: { r: 1, c: 2 } },
+      editing: { rowId: "r1", column: "c" },
     });
     expect(selection.flags(3, 2) & CORNER).toBe(0);
   });
@@ -342,6 +340,25 @@ describe("what is chosen, as the rows and the fields change", () => {
       expect(selection.getState().active).toEqual({ r: 0, c: 1 });
       expect(selection.getState().lost).toBeNull();
     }
+  });
+
+  it("is nothing as an edit ends whose row the view leaves out", () => {
+    const selection = over(ROWS);
+    selection.update({ active: { r: 3, c: 1 } });
+    selection.update({ editing: { rowId: "r3", column: "b" } });
+    const next = () => cellAfterEdit(selection.getState().active, "right");
+    selection.follow(sheet(["r9", ...ROWS]));
+    expect(next()).toEqual({ r: 4, c: 2 });
+    // Another row stands where it was; the edit is still of its own.
+    selection.follow(sheet(["r9", "r0", "r1", "r2", "r4"]));
+    expect(selection.isEditingRow("r3")).toBe(true);
+    selection.update({ editing: null });
+    expect(next()).toBeNull();
+    // The next arrow goes on from there.
+    expect(selection.getState().lost).toEqual({
+      what: "cell",
+      at: { r: 4, c: 1 },
+    });
   });
 
   it("is what was chosen since, and not the row that comes back", () => {

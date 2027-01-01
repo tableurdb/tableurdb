@@ -86,7 +86,7 @@ export function GridCell(props: {
   /** Files are let go on it; absent where its reader changes nothing. */
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
-  onEditDone: (cell: Cell, direction: EditDirection) => void;
+  onEditDone: (direction: EditDirection) => void;
   onFillStart: () => void;
 }) {
   const table = useTable();
@@ -319,7 +319,7 @@ export function GridCell(props: {
           initialText={selection.getState().editing?.text}
           clickedAfter={selection.getState().editing?.clickedAfter}
           onDraft={(read) => selection.holdDraft(read)}
-          onDone={(direction) => props.onEditDone(cell, direction)}
+          onDone={props.onEditDone}
         />
       ) : null}
     </div>

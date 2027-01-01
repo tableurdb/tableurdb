@@ -70,11 +70,8 @@ export function useCellPointer(input: {
     }
     if (event.button !== 0) return;
     const { active, anchor, editing } = selection.getState();
-    onChosen.current =
-      !event.shiftKey &&
-      anchor === null &&
-      active?.r === cell.r &&
-      active.c === cell.c;
+    const onActive = active?.r === cell.r && active.c === cell.c;
+    onChosen.current = !event.shiftKey && anchor === null && onActive;
     input.scroller.current?.focus({ preventScroll: true });
     // A row kept drawn for its edit, which the view no longer holds.
     if (cell.r < 0) {
@@ -85,12 +82,10 @@ export function useCellPointer(input: {
       selection.update({ anchor: anchor ?? active, active: cell });
       return;
     }
-    const leaving =
-      editing && (editing.cell.r !== cell.r || editing.cell.c !== cell.c);
     selection.update({
       anchor: null,
       active: cell,
-      ...(leaving ? { editing: null } : {}),
+      ...(editing && !onActive ? { editing: null } : {}),
     });
     dragging.current = true;
   }

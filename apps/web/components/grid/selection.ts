@@ -30,13 +30,12 @@ export function holdsCell(range: Range | null, { r, c }: Cell): boolean {
 }
 
 /**
- * The cell being edited: its row and field, which stay what they are when
- * rows are added or removed above it, and where they stand now.
+ * The cell being edited, by its row and its field alone: where it stands is
+ * where the active cell does, and nowhere once the view leaves its row out.
  */
 type Editing = {
   rowId: string;
   column: string;
-  cell: Cell;
   /** What was typed to open it. */
   text?: string | undefined;
   /** What the cell drew before the point clicked to open it. */
@@ -292,10 +291,9 @@ export class GridSelection {
 
   /**
    * The rows or the fields shown are others, or stand elsewhere: what was
-   * chosen goes with them, and the edit with its row. What is off the sheet
-   * is chosen no more, and is again once it comes back: pages are read one
-   * after the other, and a row that goes from one to the next is for a
-   * moment on neither.
+   * chosen goes with them. What is off the sheet is chosen no more, and is
+   * again once it comes back: pages are read one after the other, and a row
+   * that goes from one to the next is for a moment on neither.
    */
   follow(sheet: Sheet): void {
     this.sheet = sheet;
@@ -309,16 +307,11 @@ export class GridSelection {
       !moved && this.filling !== null && standStill(this.filling, sheet);
     const lost = !active ? "cell" : chosen.anchor && !anchor ? "range" : null;
     if (moved || (state.fillTo !== null && !fills)) {
-      const { editing } = state;
       const at = state.active ?? state.lost?.at;
-      const edited =
-        editing !== null &&
-        editing.column === chosen.active.column &&
-        editing.rowId === chosen.rows.ids[chosen.active.row];
       this.become({
         active,
         anchor,
-        editing: edited && active ? { ...editing, cell: active } : editing,
+        editing: state.editing,
         fillTo: fills ? state.fillTo : null,
         lost: lost && at ? { what: lost, at } : null,
       });

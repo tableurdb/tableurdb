@@ -8,7 +8,7 @@ import { editingOf } from "../fields/field-editing";
 import { cellLets, fieldTakesChanges } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import type { EditDirection } from "./grid-cell";
-import { gridKeyAction, togglesCheckbox } from "./grid-keys";
+import { cellAfterEdit, gridKeyAction, togglesCheckbox } from "./grid-keys";
 import type { Cell, GridSelection, Range } from "./selection";
 
 /**
@@ -35,7 +35,7 @@ export function useGridKeys(input: {
 }): {
   /** Says whether the cell answered: a field only read has nothing to say. */
   startEdit: (cell: Cell, text?: string, clickedAfter?: string) => boolean;
-  endEdit: (done: Cell, direction: EditDirection) => void;
+  endEdit: (direction: EditDirection) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 } {
   const { selection, columns, rowCount, rowAt, scrollTo } = input;
@@ -88,7 +88,6 @@ export function useGridKeys(input: {
       editing: {
         rowId: row.id,
         column: column.name,
-        cell,
         text,
         clickedAfter,
       },
@@ -96,14 +95,11 @@ export function useGridKeys(input: {
     return true;
   }
 
-  function endEdit(done: Cell, direction: EditDirection) {
-    // Where the row now stands, if it moved while it was edited.
-    const cell = selection.getState().editing?.cell ?? done;
+  function endEdit(direction: EditDirection) {
     selection.update({ editing: null });
     input.scroller.current?.focus({ preventScroll: true });
-    if (direction === "down") move({ r: cell.r + 1, c: cell.c }, false);
-    if (direction === "right") move({ r: cell.r, c: cell.c + 1 }, false);
-    if (direction === "left") move({ r: cell.r, c: cell.c - 1 }, false);
+    const next = cellAfterEdit(selection.getState().active, direction);
+    if (next) move(next, false);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {

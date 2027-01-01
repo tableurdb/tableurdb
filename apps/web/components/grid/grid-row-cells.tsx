@@ -34,7 +34,7 @@ export type CellLayout = {
   onValueClick: (event: ReactMouseEvent) => void;
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
-  onEditDone: (cell: Cell, direction: EditDirection) => void;
+  onEditDone: (direction: EditDirection) => void;
   onFillStart: () => void;
 };
 
