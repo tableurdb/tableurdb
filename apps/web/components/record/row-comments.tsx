@@ -259,7 +259,7 @@ export function RowComments({
           </>
         )}
         {!comment.deleted ? (
-          <div className="flex gap-2 text-xs text-muted-foreground">
+          <div className="flex gap-2 text-xs text-muted-foreground *:min-h-6">
             {!reply && grants(table.role, "rows.comment") ? (
               <button
                 type="button"

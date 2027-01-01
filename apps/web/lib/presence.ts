@@ -46,9 +46,22 @@ export function peersStill(peers: Peers, now: number): Peers {
   return next.size === peers.size ? peers : next;
 }
 
-/** The people of these tabs, each once, in the order they came. */
-export function peopleOf(presence: readonly Presence[]): Presence[] {
-  return [
+/** The most people a table's header names one by one. */
+const MOST_NAMED = 6;
+
+/**
+ * The people of these tabs, each once, in the order they came: those named
+ * one by one, and the others, who are counted.
+ */
+export function peopleOf(presence: readonly Presence[]): {
+  named: Presence[];
+  others: Presence[];
+} {
+  const people = [
     ...new Map(presence.map((peer) => [peer.userId, peer] as const)).values(),
   ];
+  return {
+    named: people.slice(0, MOST_NAMED),
+    others: people.slice(MOST_NAMED),
+  };
 }

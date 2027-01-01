@@ -412,3 +412,34 @@ test("a comment begun is asked about before the page is left", async ({
   await expect(panel.getByText("What you typed: Too late")).toBeVisible();
   expect(await allSent(page)).toBe(true);
 });
+
+test("an address written in a comment opens in a tab of its own", async ({
+  page,
+}) => {
+  const { tableId, rowId } = await open(page, "Address Giver");
+  await send(page, "rows.addComment", {
+    tableId,
+    rowId,
+    body: "See https://example.org/plan?of=it, ask ada@example.org, not javascript:alert(1).",
+  });
+  await page.goto(`${page.url().split("?")[0] ?? ""}?row=${rowId}`);
+  const panel = panelOf(page);
+  const links = panel.getByRole("listitem").getByRole("link");
+  await expect(links).toHaveText([
+    "https://example.org/plan?of=it",
+    "ada@example.org",
+  ]);
+  await expect(links.first()).toHaveAttribute(
+    "href",
+    "https://example.org/plan?of=it",
+  );
+  await expect(links.last()).toHaveAttribute("href", "mailto:ada@example.org");
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+  await expect(
+    panel.getByText("not javascript:alert(1).", { exact: false }),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+});

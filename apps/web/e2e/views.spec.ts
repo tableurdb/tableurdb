@@ -4863,3 +4863,52 @@ test.describe("a calendar of hours, and a list of many tables", () => {
     expect((await above.boundingBox())?.y).toBe(before?.y);
   });
 });
+
+// Who else is on the table, each by their letters; past the sixth they are
+// counted, and named together.
+test("the header counts the people it has no room to name", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Crowd Watcher");
+  // What the server would say of eight other people's tabs.
+  const others = ["Ada", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus", "Hal"];
+  const come: Array<(name: string) => void> = [];
+  await page.routeWebSocket(/\/ws$/, (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      const { type, channel } = JSON.parse(String(message)) as {
+        type: string;
+        channel?: string;
+      };
+      if (type === "presence") {
+        come.push((name) =>
+          route.send(
+            JSON.stringify({
+              type: "presence",
+              channel,
+              tab: `tab-${name}`,
+              userId: `user-${name}`,
+              name,
+            }),
+          ),
+        );
+      }
+      server.send(message);
+    });
+  });
+  await page.reload();
+  const here = page.getByRole("group", { name: "People here" });
+  await expect.poll(() => come.length).toBeGreaterThan(0);
+  const arrive = (names: string[]) => {
+    for (const name of names) come.at(-1)?.(name);
+  };
+  arrive(others.slice(0, 6));
+  await expect(here.getByRole("button")).toHaveCount(6);
+  arrive(others.slice(6));
+  const more = here.getByRole("button", { name: "+2 Gus and Hal" });
+  await expect(more).toHaveText("+2");
+  await expect(here.getByRole("button")).toHaveCount(7);
+  await more.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Gus and Hal");
+  expect(await accessibilityViolations(page)).toEqual([]);
+});

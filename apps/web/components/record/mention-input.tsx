@@ -10,6 +10,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { composing } from "../../lib/composing";
 import type { Collaborator } from "../../lib/types";
+import { writtenParts } from "../../lib/written-addresses";
 import { mentionedComment, mentionQuery, typedComment } from "./mention-model";
 import type { People } from "../../lib/people";
 
@@ -149,13 +150,32 @@ export function MentionTextarea({
   );
 }
 
+/** Words, the addresses among them followed in a tab of their own. */
+function WithAddresses({ text }: { text: string }) {
+  return writtenParts(text).map((part, index) =>
+    part.href ? (
+      <a
+        key={index}
+        href={part.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary underline wrap-anywhere"
+      >
+        {part.text}
+      </a>
+    ) : (
+      <span key={index}>{part.text}</span>
+    ),
+  );
+}
+
 /** Comment text with mentions shown as chips. */
 export function CommentBody({ body }: { body: string }) {
   return (
     <>
       {mentionSegments(body).map((segment, index) =>
         segment.kind === "text" ? (
-          <span key={index}>{segment.text}</span>
+          <WithAddresses key={index} text={segment.text} />
         ) : (
           <span
             key={index}
