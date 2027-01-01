@@ -44,7 +44,7 @@ import { LoadFailed } from "../shell/load-failed";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { sayAndReport, useAct } from "../../lib/act";
-import { useErrorText } from "../../lib/errors";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
 import { WEBHOOKS_GUIDE_URL } from "../../lib/source-address";
@@ -878,6 +878,8 @@ export function WebhooksPanel(props: {
                         );
                     } catch (cause) {
                       sayAndReport(cause, errorText);
+                      // Deleted meanwhile, perhaps.
+                      await refresh();
                     }
                   }}
                 >
@@ -1008,7 +1010,10 @@ export function WebhooksPanel(props: {
                   setEditing(null);
                   void refresh();
                 }}
-                onCancel={() => setEditing(null)}
+                onCancel={() => {
+                  setEditing(null);
+                  void refresh();
+                }}
                 onRenew={
                   hook.kind === "http"
                     ? () =>
@@ -1115,9 +1120,14 @@ export function WebhooksPanel(props: {
           description={t`It stops at once, and its delivery log goes with it. A deleted webhook cannot be brought back.`}
           confirmLabel={t`Delete`}
           onConfirm={async () => {
-            await trpc.catalog.deleteWebhook.mutate({
-              webhookId: removing.id,
-            });
+            try {
+              await trpc.catalog.deleteWebhook.mutate({
+                webhookId: removing.id,
+              });
+            } catch (cause) {
+              // Someone else has just deleted it: it is done.
+              if (!refusedAs(cause, "unknown_webhook")) throw cause;
+            }
             await refresh();
           }}
         />

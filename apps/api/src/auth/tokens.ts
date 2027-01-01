@@ -309,7 +309,8 @@ export async function listApiTokens(db: Database, userId: string) {
 
 /**
  * Revokes one API token. The owner or an administrator may ask; the
- * sign-in trail records who, never the token itself.
+ * sign-in trail records who, never the token itself. One already revoked,
+ * from another page, is as it was asked to be.
  */
 export async function revokeApiToken(
   db: Database,
@@ -325,7 +326,15 @@ export async function revokeApiToken(
         query.where("id", "=", tokenId).where("authorId", "=", userId),
       );
       if (revoked.length === 0) {
-        throw new AppError("no_row");
+        const already = await tx
+          .selectFrom("delegatedAccesses")
+          .select("id")
+          .where("id", "=", tokenId)
+          .where("authorId", "=", userId)
+          .where("revokedAt", "is not", null)
+          .executeTakeFirst();
+        if (!already) throw new AppError("no_row");
+        return;
       }
       await recordAuthEvent(tx, {
         action: "tokens_revoked",

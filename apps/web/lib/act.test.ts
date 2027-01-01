@@ -50,7 +50,7 @@ describe("actOnce", () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
-  it("says a refusal, reads nothing again, and takes the next click", async () => {
+  it("says a refusal, reads again what the page shows, and takes the next click", async () => {
     const guard = new SubmitGuard();
     const refused = new Error("refused");
     const say = vi.fn();
@@ -63,7 +63,8 @@ describe("actOnce", () => {
     );
     expect(done).toBe(false);
     expect(say).toHaveBeenCalledWith(refused);
-    expect(after).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledOnce();
+    expect(say).toHaveBeenCalledOnce();
     const action = vi.fn(() => Promise.resolve());
     expect(
       await actOnce((send) => guard.run(send), action, undefined, say),

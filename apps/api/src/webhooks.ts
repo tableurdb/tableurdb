@@ -172,7 +172,7 @@ export async function createWebhook(
   );
   const id = inserted?.id;
   if (!id) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
   return { id, secret };
 }
@@ -267,7 +267,7 @@ export async function updateWebhook(
     .select(["tableId", "kind", "target", "headersCiphertext", "active"])
     .where("id", "=", webhookId)
     .executeTakeFirst();
-  if (!hook) throw new AppError("no_row");
+  if (!hook) throw new AppError("unknown_webhook");
   if (hook.kind === "smtp" && input.headers) {
     throw new AppError("invalid_webhook");
   }
@@ -406,7 +406,7 @@ export async function webhookSeenBy(
     .executeTakeFirst();
   if (!row) return;
   if (!(await webhooksSeenBy(db, userId, row.tableId))(row)) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
 }
 
@@ -420,7 +420,7 @@ export async function webhookTableId(
     .where("id", "=", webhookId)
     .executeTakeFirst();
   if (!row) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
   return row.tableId;
 }
@@ -435,7 +435,7 @@ export async function deliveryWebhookId(
     .where("id", "=", deliveryId)
     .executeTakeFirst();
   if (!row?.webhookId) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
   return row.webhookId;
 }
@@ -450,7 +450,7 @@ export async function deleteWebhook(
     .select("tableId")
     .where("id", "=", webhookId)
     .executeTakeFirst();
-  if (!hook) throw new AppError("no_row");
+  if (!hook) throw new AppError("unknown_webhook");
   const deleted = await withAudit(
     db,
     { userId: actorId, tableId: hook.tableId, source: "web" },
@@ -462,7 +462,7 @@ export async function deleteWebhook(
         .execute(),
   );
   if (deleted.length === 0) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
 }
 
@@ -1035,7 +1035,7 @@ export async function testWebhook(
     .where("id", "=", webhookId)
     .executeTakeFirst();
   if (!hook) {
-    throw new AppError("no_row");
+    throw new AppError("unknown_webhook");
   }
   const table = await deps.db
     .selectFrom("dataTables")

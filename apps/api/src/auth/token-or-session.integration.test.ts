@@ -100,12 +100,22 @@ describe("a token beside a session", () => {
     expect((await requestActor(db, {}, cookie))?.user.id).toBe(userId);
   });
 
-  it("revokes only a token of its own that still stands, and says so otherwise", async () => {
+  it("revokes only a token of its own, and takes one already revoked for done", async () => {
     const made = await createApiToken(db, userId, "Once", { days: 1 });
+    const revocations = async () =>
+      (
+        await db
+          .selectFrom("authEvents")
+          .select("id")
+          .where("userId", "=", userId)
+          .where("action", "=", "tokens_revoked")
+          .execute()
+      ).length;
     await revokeApiToken(db, userId, made.id);
-    await expect(revokeApiToken(db, userId, made.id)).rejects.toMatchObject({
-      code: "no_row",
-    });
+    const once = await revocations();
+    // From another tab, which still lists it: done, and noted once.
+    await revokeApiToken(db, userId, made.id);
+    expect(await revocations()).toBe(once);
     // Another person's, named by its id: it stands.
     const otherId = (
       await db
