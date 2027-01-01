@@ -128,6 +128,7 @@ import { historyTitles } from "../data/history-links.js";
 import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
 import { keptReading } from "../data/view-read.js";
+import { onceByKey } from "../public-api/creation-key.js";
 import { publishCatalog } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
 import {
@@ -148,6 +149,7 @@ import {
   updateRows,
   type RowScope,
   type RowServiceDeps,
+  type WriteMeta,
 } from "../services/rows.js";
 import type { Context } from "./context.js";
 import { queueDeps } from "./jobs-router.js";
@@ -605,20 +607,29 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
-        const ids = await createRows(
-          serviceDeps(ctx),
-          scope,
-          input.rows.map((values) => {
-            const row = splitRowFields(scope.engine, values);
-            return {
-              values: row.values,
-              ...(row.links.length > 0 ? { links: row.links } : {}),
-            };
-          }),
-          { reason: input.reason, source: "web", timeZone: input.timeZone },
-          input.place,
+        const { attempt, tableId, rows, reason, timeZone, place } = input;
+        const write = (made?: WriteMeta["made"]) =>
+          createRows(
+            serviceDeps(ctx),
+            scope,
+            rows.map((values) => {
+              const row = splitRowFields(scope.engine, values);
+              return {
+                values: row.values,
+                ...(row.links.length > 0 ? { links: row.links } : {}),
+              };
+            }),
+            { reason, source: "web", timeZone, made },
+            place,
+          );
+        if (attempt === undefined) return { ids: await write() };
+        // Where they go and why may have changed since: the rows are the same.
+        const { rowIds } = await onceByKey(
+          ctx.db,
+          { userId: scope.actorId, key: attempt, request: [tableId, rows] },
+          write,
         );
-        return { ids };
+        return { ids: rowIds };
       }),
     ),
   move: asking({ asks: ["rows.write"] })

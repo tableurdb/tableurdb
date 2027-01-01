@@ -155,6 +155,9 @@ first.
   show it: a list moved before another in the table no longer changes its columns, its link
   follows, and a column folded stays so when its option is renamed. Until then a kanban
   whose "Columns by" had not been chosen kept none.
+- **Rows whose answer was lost are added once.** A connection that goes while a row is being
+  saved gives its title back to be added again, though the row may be there: asked for
+  again from the same page, it is the one already made, whether typed, pasted or drawn.
 - **Enter picks the first match of a list that is searched,** though what is typed leaves the
   list as it was: the only person of a base, or options that all match, had to be reached
   with an arrow first.
