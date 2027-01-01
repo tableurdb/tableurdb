@@ -1,0 +1,108 @@
+---
+/**
+ * The notes of one version, in English as they are written: what it brings,
+ * what an upgrade asks, then each kind of change as a part of the sheet.
+ */
+import Base from "../../layouts/base.astro";
+import { parts, scrollTables } from "../../lib/pictures";
+import {
+  addressOf,
+  dayIn,
+  numberOf,
+  shortened,
+  versions,
+} from "../../lib/versions";
+
+export async function getStaticPaths() {
+  const all = await versions();
+  return all.map((version, index) => ({
+    params: { version: numberOf(version) },
+    props: {
+      version,
+      latest: all[0],
+      after: all[index - 1],
+      before: all[index + 1],
+    },
+  }));
+}
+const { version, latest = version, after, before } = Astro.props;
+const number = numberOf(version);
+const day = dayIn("en");
+const { summary, url } = version.data;
+// The version is the page's first heading: one of the notes comes under it.
+const html = (version.rendered?.html ?? "").replace(
+  /<(\/?)h1(?=[\s>])/g,
+  "<$1h2",
+);
+// Under a rule, what the release itself adds to its notes: its image, and the
+// lists of the packages in it.
+const rule = html.lastIndexOf("<hr>");
+const under = rule === -1 ? "" : html.slice(rule + "<hr>".length);
+const own = under.trimStart().startsWith("<p>Image:");
+const sections = parts(scrollTables(own ? html.slice(0, rule) : html));
+if (own) {
+  sections.push({ heading: "<h2>Image and packages</h2>", body: under });
+}
+// What a search engine shows begins with the version and its day, whatever
+// word the notes begin with.
+const description = shortened(
+  `TableurDB ${number}, released on ${day(version)}. ${summary}`.trim(),
+);
+---
+
+<Base
+  language="en"
+  path={addressOf(version)}
+  name={`Version ${number}`}
+  {description}
+  translated={false}
+  elsewhere="/releases/"
+>
+  <header class="wrap page-head">
+    <h1>TableurDB {number}</h1>
+    {summary && <p class="lede">{summary}</p>}
+    <p class="released">
+      Released on {day(version)}.{" "}
+      {version.id === latest.id ? (
+        "It is the latest version."
+      ) : (
+        <>
+          The latest is <a href={addressOf(latest)}>{numberOf(latest)}</a>.
+        </>
+      )}
+    </p>
+    <p class="actions">
+      <a class="button" href="/docs/operations/update-tableurdb/">
+        How to update
+      </a>
+      <a class="button button-secondary" href={url}>
+        Files and signatures on GitHub
+      </a>
+    </p>
+  </header>
+  <div class="wrap">
+    <div class="sheet">
+      {sections.map(({ heading, body }) => (
+        <section class="entry">
+          <Fragment set:html={heading} />
+          <div class="entry-body" set:html={body} />
+        </section>
+      ))}
+    </div>
+    <nav class="actions onward" aria-label="Other versions">
+      {before && (
+        <a class="button button-secondary" href={addressOf(before)} rel="prev">
+          {numberOf(before)}, the version before
+        </a>
+      )}
+      {after && (
+        <a class="button button-secondary" href={addressOf(after)} rel="next">
+          {numberOf(after)}, the version after
+        </a>
+      )}
+      <a class="button button-secondary" href="/releases/">
+        All versions
+      </a>
+    </nav>
+  </div>
+</Base>

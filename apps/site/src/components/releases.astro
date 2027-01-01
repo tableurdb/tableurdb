@@ -1,7 +1,11 @@
 ---
-import { getCollection } from "astro:content";
+/**
+ * The versions, the latest first: each with its day and what it brings, and
+ * a page of its own for its notes. The list grows by a line a version, where
+ * one page of every note grew by a screen.
+ */
 import Base from "../layouts/base.astro";
-import { scrollTables } from "../lib/pictures";
+import { addressOf, dayIn, numberOf, versions } from "../lib/versions";
 import { at, REPOSITORY, type Language } from "../lib/words";
 
 const { language } = Astro.props as { language: Language };
@@ -13,6 +17,10 @@ const COPY = {
     lede: "What changed in each version, beginning with what an operator has to do.",
     update: "How to update",
     all: "Files and signatures on GitHub",
+    follow: "To know when a version comes out, follow",
+    feed: "the feed of releases",
+    latest: "Latest",
+    plain: "What changed in this version.",
     none: "The first version is on its way.",
   },
   fr: {
@@ -22,32 +30,21 @@ const COPY = {
     lede: "Ce qui a changé dans chaque version, en commençant par ce qu’un exploitant doit faire. Les notes sont en anglais.",
     update: "Comment mettre à jour (en anglais)",
     all: "Fichiers et signatures sur GitHub",
+    follow: "Pour savoir quand une version sort, suivez",
+    feed: "le flux des versions",
+    latest: "Dernière",
+    plain: "Ce qui a changé dans cette version.",
     none: "La première version arrive.",
   },
 };
 const copy = COPY[language];
-const day = new Intl.DateTimeFormat(language === "fr" ? "fr-FR" : "en-GB", {
-  dateStyle: "long",
-  timeZone: "UTC",
-});
-const order = (tag: string) =>
-  tag
-    .slice(1)
-    .split(".")
-    .reduce((sum, part) => sum * 1000 + Number(part), 0);
-const versions = (await getCollection("releases")).sort(
-  (a, b) => order(b.data.tag) - order(a.data.tag),
-);
-// A note's headings go one level down, under its version's; its anchors are
-// left out, since two versions may give the same one.
-const under = (html: string) =>
-  scrollTables(
-    html
-      .replace(/<(\/?)h([2-5])([^>]*)>/g, (_, end, level) =>
-        end ? `</h${Number(level) + 1}>` : `<h${Number(level) + 1}>`,
-      )
-      .replace(/<(\/?)h1[^>]*>/g, "<$1h3>"),
-  );
+const day = dayIn(language);
+const all = (await versions()).map((version) => ({
+  number: numberOf(version),
+  to: addressOf(version),
+  when: day(version),
+  summary: version.data.summary,
+}));
 ---
 
 <Base
@@ -67,24 +64,26 @@ const under = (html: string) =>
         {copy.all}
       </a>
     </p>
+    <p class="terms">
+      {copy.follow} <a href="/releases/feed.xml">{copy.feed}</a>.
+    </p>
   </header>
   <div class="wrap">
     <div class="sheet">
-      {versions.map(({ data, rendered }) => (
-        <section class="entry">
+      {all.map(({ number, to, when, summary }, index) => (
+        <section class="entry entry-link">
           <h2>
-            {data.tag.slice(1)}
-            <span class="when">{day.format(new Date(data.date))}</span>
+            <a href={to} hreflang="en">
+              {number}
+            </a>
+            {index === 0 && <span class="chip chip-latest">{copy.latest}</span>}
+            <span class="when">{when}</span>
           </h2>
-          <div
-            class="entry-body"
-            lang="en"
-            set:html={under(rendered?.html ?? "")}
-          />
+          {summary ? <p lang="en">{summary}</p> : <p>{copy.plain}</p>}
         </section>
       ))}
     </div>
-    {versions.length === 0 && (
+    {all.length === 0 && (
       <p>
         {copy.none} <a href={at(language, "/")}>TableurDB</a>
       </p>

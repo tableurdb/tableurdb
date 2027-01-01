@@ -4,6 +4,7 @@ import RowStory from "./row-story.astro";
 import Views from "./views.astro";
 import { figure } from "../lib/pictures";
 import { pagesOf } from "../lib/tree";
+import { addressOf, dayIn, numberOf, versions } from "../lib/versions";
 import { at, type Language } from "../lib/words";
 
 const { language } = Astro.props as { language: Language };
@@ -17,6 +18,8 @@ const COPY = {
     try: "Try it on your machine",
     more: "See what it does",
     terms: "Open source, MIT, on your own server. No paid version.",
+    version: (number: string) => `Version ${number}`,
+    released: (day: string) => `came out on ${day}.`,
     work: "A spreadsheet to work in",
     workText:
       "Filters, sorts, groups and formulas run in the database that holds the rows. Colleagues see each other’s changes as they happen.",
@@ -49,6 +52,8 @@ const COPY = {
     try: "L’essayer sur votre machine",
     more: "Voir ce qu’il fait",
     terms: "Logiciel libre, MIT, sur votre serveur. Pas de version payante.",
+    version: (number: string) => `La version ${number}`,
+    released: (day: string) => `est sortie le ${day} (notes en anglais).`,
     work: "Un tableur pour travailler",
     workText:
       "Filtres, tris, groupes et formules s’exécutent dans la base qui contient les lignes. Chacun voit les changements des autres au moment où ils se font.",
@@ -76,6 +81,7 @@ const copy = COPY[language];
 const command = `curl -fsSL https://github.com/tableurdb/tableurdb/releases/latest/download/tableurdb-demo.yml |
   docker compose -f - run --rm -T demo`;
 const pages = await pagesOf(language);
+const [latest] = await versions();
 const under = (slug: string) =>
   pages.find((page) => page.slug === slug)?.children ?? [];
 ---
@@ -94,6 +100,14 @@ const under = (slug: string) =>
         </a>
       </p>
       <p class="terms">{copy.terms}</p>
+      {latest && (
+        <p class="terms">
+          <a href={addressOf(latest)} hreflang="en">
+            {copy.version(numberOf(latest))}
+          </a>
+          {copy.released(dayIn(language)(latest))}
+        </p>
+      )}
     </div>
     <RowStory {language} />
   </section>

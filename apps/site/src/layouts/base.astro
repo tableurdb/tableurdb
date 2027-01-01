@@ -2,6 +2,7 @@
 import "../styles/site.css";
 import Header from "../components/header.astro";
 import Footer from "../components/footer.astro";
+import { addressOf, numberOf, versions } from "../lib/versions";
 import { WORDS, type Language } from "../lib/words";
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   description: string;
   /** Whether the page is there in the other language too. */
   translated?: boolean;
+  /** When it is not: the nearest page that is, in English (`/releases/`). */
+  elsewhere?: string;
   /** The search reads its index with a small program of its own. */
   search?: boolean;
   indexed?: boolean;
@@ -22,6 +25,7 @@ const {
   name,
   description,
   translated = true,
+  elsewhere = "/",
   search = false,
   indexed = true,
 } = Astro.props;
@@ -43,6 +47,7 @@ const policy = [
   "base-uri 'none'",
   "form-action 'self'",
 ].join("; ");
+const [latest] = await versions();
 const about = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
@@ -53,6 +58,10 @@ const about = {
   operatingSystem: "Linux",
   license: "https://opensource.org/license/mit",
   offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+  ...(latest && {
+    softwareVersion: numberOf(latest),
+    releaseNotes: new URL(addressOf(latest), site).href,
+  }),
 };
 ---
 
@@ -77,6 +86,12 @@ const about = {
         <link rel="alternate" hreflang="x-default" href={address("en")} />
       </>
     )}
+    <link
+      rel="alternate"
+      type="application/atom+xml"
+      title={words.feed}
+      href="/releases/feed.xml"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="TableurDB" />
     <meta property="og:locale" content={LOCALES[language]} />
@@ -118,7 +133,7 @@ const about = {
     <a class="skip" href="#content">
       {words.skip}
     </a>
-    <Header {language} {path} {translated} />
+    <Header {language} {path} there={translated ? path : elsewhere} />
     <main id="content">
       <slot />
     </main>

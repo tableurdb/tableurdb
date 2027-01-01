@@ -51,6 +51,20 @@ function fileOfTree(url) {
   return path && here ? decodeURIComponent(path) : null;
 }
 
+/**
+ * Whether an address is a release of the product whose notes the site holds:
+ * GitHub gave that release itself, so nobody is asked whether it is there.
+ * A site of hundreds of versions would else ask as many addresses each time
+ * it is published.
+ */
+function releaseOfSite(url) {
+  if (url.origin !== "https://github.com") return false;
+  const tag = /^\/tableurdb\/tableurdb\/releases\/tag\/v([^/]+)$/.exec(
+    url.pathname,
+  );
+  return tag !== null && pages.has(`/releases/${tag[1]}/`);
+}
+
 function follow(name, from) {
   const text = unescape(name);
   if (/^(data|mailto):/.test(text)) return;
@@ -63,6 +77,10 @@ function follow(name, from) {
       if (!existsSync(join(tree, file))) {
         wrong.push(`${from}: ${file} is not in this tree`);
       }
+      return;
+    }
+    if (releaseOfSite(url)) {
+      named += 1;
       return;
     }
     url.hash = "";
@@ -82,6 +100,10 @@ function follow(name, from) {
     if (!page.ids.has(id)) wrong.push(`${from}: ${name} has no such anchor`);
   }
 }
+
+/** Written in English alone: the guides, and the notes of each version. */
+const englishAlone = (path) =>
+  path.startsWith("/docs/") || /^\/releases\/\d[^/]*\/$/.test(path);
 
 const titles = new Map();
 for (const [path, { html }] of pages) {
@@ -118,8 +140,7 @@ for (const [path, { html }] of pages) {
   if (/\sstyle="|\son[a-z]+="/.test(html)) {
     wrong.push(`${path}: a style or a script its policy refuses`);
   }
-  const translated = !path.startsWith("/docs/") && path !== "/404.html";
-  if (translated) {
+  if (!englishAlone(path) && path !== "/404.html") {
     const other = path.startsWith("/fr/") ? path.slice(3) : `/fr${path}`;
     if (!pages.has(other)) wrong.push(`${path}: ${other} is missing`);
     if (/anygriddb/i.test(html) && !path.endsWith("/releases/")) {
@@ -146,6 +167,15 @@ for (const [, address] of readFileSync(
   "utf8",
 ).matchAll(/<loc>([^<]+)<\/loc>/g)) {
   follow(address, "/sitemap.xml");
+}
+// The feed of the versions names a page for each: a reader opens them.
+const feed = "releases/feed.xml";
+if (existsSync(join(root, feed))) {
+  for (const [, id, link] of readFileSync(join(root, feed), "utf8").matchAll(
+    /<id>([^<]+)<\/id>|\shref="([^"]+)"/g,
+  )) {
+    follow(id ?? link, `/${feed}`);
+  }
 }
 
 /** Missing is what the other end says is missing, or a name nobody holds. */

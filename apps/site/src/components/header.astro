@@ -4,9 +4,10 @@ import { at, REPOSITORY, WORDS, type Language } from "../lib/words";
 interface Props {
   language: Language;
   path: string;
-  translated: boolean;
+  /** This page in the other language, or the nearest one that is there. */
+  there: string;
 }
-const { language, path, translated } = Astro.props;
+const { language, path, there } = Astro.props;
 const words = WORDS[language];
 const other: Language = language === "en" ? "fr" : "en";
 const entries = [
@@ -17,7 +18,6 @@ const entries = [
   [words.install, "/install/"],
   ["GitHub", REPOSITORY],
 ] as const;
-const there = translated ? path : "/";
 ---
 
 <header class="site-header">
