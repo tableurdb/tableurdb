@@ -244,6 +244,13 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
     if (typed === "Wrong") await page.keyboard.press("ControlOrMeta+z");
   }
   await letGo();
+  const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 10 }));
+  await expect
+    .poll(async () => {
+      const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
+      return await read.text();
+    })
+    .toContain('"Right"');
   await expect(fifth).toHaveText("Right");
   await expect(told).toHaveCount(0);
   await send(page, "rows.updateMany", {

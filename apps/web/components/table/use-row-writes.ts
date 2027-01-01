@@ -359,27 +359,29 @@ export function useRowWrites(input: {
         );
         const whole = rows === updates.length;
         if (whole) await along?.save?.(reason);
-        if (rows === 0) return whole;
         // What was saved is taken back: all of it, or the rows before a
         // refusal.
         const [after, before] = [
           updates.slice(0, rows),
           previous.slice(0, rows),
         ];
-        keep({
+        const why = async () =>
+          along?.adds ? await askForStep(everyField) : undefined;
+        const step: UndoEntry = {
           label: t`Edit`,
           undo: async () => {
-            const why = along?.adds ? await askForStep(everyField) : undefined;
+            const given = await why();
             const values = () =>
-              replayCells(before, after, why, along?.carries);
-            await undoGesture(values, along, why);
+              replayCells(before, after, given, along?.carries);
+            await undoGesture(values, along, given);
           },
           redo: async () => {
-            const why = along?.adds ? await askForStep(everyField) : undefined;
-            await replayCells(after, before, why, along?.carries);
-            await along?.redo?.(why);
+            const given = await why();
+            await replayCells(after, before, given, along?.carries);
+            await along?.redo?.(given);
           },
-        });
+        };
+        if (rows > 0) keep(step);
         return whole;
       }),
     [
