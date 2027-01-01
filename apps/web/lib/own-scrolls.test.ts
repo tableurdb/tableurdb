@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OwnScrolls, topToShow } from "./own-scrolls";
+import { OwnScrolls, placeToShow, showCard } from "./own-scrolls";
 
 /** What scrolls, without a page to lay it out. */
 const scroller = (
@@ -69,17 +69,36 @@ describe("OwnScrolls", () => {
   });
 });
 
-describe("topToShow", () => {
-  const list = { scrollTop: 500, clientHeight: 400 };
-
+describe("placeToShow", () => {
   it("goes no further than it has to", () => {
-    expect(topToShow(list, { start: 600, end: 700 })).toBe(500);
-    expect(topToShow(list, { start: 850, end: 950 })).toBe(550);
-    expect(topToShow(list, { start: 450, end: 550 })).toBe(450);
+    expect(placeToShow(500, 400, { start: 600, end: 700 })).toBe(500);
+    expect(placeToShow(500, 400, { start: 850, end: 950 })).toBe(550);
+    expect(placeToShow(500, 400, { start: 450, end: 550 })).toBe(450);
   });
 
   it("shows one taller than the list from its top", () => {
-    expect(topToShow(list, { start: 300, end: 900 })).toBe(300);
-    expect(topToShow(list, { start: 600, end: 1200 })).toBe(600);
+    expect(placeToShow(500, 400, { start: 300, end: 900 })).toBe(300);
+    expect(placeToShow(500, 400, { start: 600, end: 1200 })).toBe(600);
+  });
+});
+
+describe("showCard", () => {
+  it("writes no place the list is at already, which would stop a scroll on its way", () => {
+    const written: number[] = [];
+    const list = {
+      ...page(),
+      get scrollTop() {
+        return written.at(-1) ?? 500;
+      },
+      set scrollTop(top) {
+        written.push(top);
+      },
+    };
+    showCard(list, { start: 600, end: 700 });
+    // Rounded to the screen's own pixels.
+    showCard(list, { start: 800, end: 900.4 });
+    expect(written).toEqual([]);
+    showCard(list, { start: 850, end: 950 });
+    expect(written).toEqual([550]);
   });
 });

@@ -22,7 +22,7 @@ import {
 } from "../../lib/drag";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useNear } from "../../lib/near";
-import { type OwnScrolls, topToShow } from "../../lib/own-scrolls";
+import { type OwnScrolls, showCard } from "../../lib/own-scrolls";
 import { placeAmong, type RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -394,7 +394,7 @@ export function Stack({
     }
     sought.scrolls.move(list ?? section, () => {
       const card = virtualizer.measurementsCache[sought.place - start];
-      if (list && card) list.scrollTop = topToShow(list, card);
+      if (list && card) showCard(list, card);
       sought.bring(section);
     });
   });

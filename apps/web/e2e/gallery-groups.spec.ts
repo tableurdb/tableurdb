@@ -459,13 +459,20 @@ test("what is folded is found again, until one signs out", async ({
     kind: "one_to_many",
     targetTableId: tableId,
   });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "start",
+    label: "Start",
+    fieldType: "date",
+  });
+  const start = new Date().toISOString().slice(0, 10);
   const added = await page.request.post("/trpc/rows.insertMany", {
     data: {
       tableId,
       rows: [
-        { name: "Fruit", status: "To do", notes: "To do" },
-        { name: "Apple", status: "To do", notes: "To do" },
-        { name: "Leek", status: "Done", notes: "To do" },
+        { name: "Fruit", status: "To do", notes: "To do", start },
+        { name: "Apple", status: "To do", notes: "To do", start },
+        { name: "Leek", status: "Done", notes: "To do", start },
       ],
     },
   });
@@ -484,6 +491,8 @@ test("what is folded is found again, until one signs out", async ({
   });
   for (const [viewType, config] of [
     ["grid", by("status")],
+    ["gallery", by("status")],
+    ["timeline", by("status")],
     ["list", {}],
   ] as const) {
     await send(page, "catalog.createView", {
@@ -513,6 +522,16 @@ test("what is folded is found again, until one signs out", async ({
   await expect(main.getByText("Leek")).toBeVisible();
   await expect(main.getByText("Apple")).toHaveCount(0);
   await page.reload();
+  await expect(toDo).toHaveAttribute("aria-expanded", "false");
+  for (const view of ["Kept gallery", "Kept timeline"]) {
+    await show(view);
+    await expect(toDo).toHaveAttribute("aria-expanded", "true");
+    await toDo.click();
+    await expect(toDo).toHaveAttribute("aria-expanded", "false");
+    await page.reload();
+    await expect(toDo).toHaveAttribute("aria-expanded", "false");
+  }
+  await show("Kept grid");
   await expect(toDo).toHaveAttribute("aria-expanded", "false");
 
   // Another field's group of the same name is another group.

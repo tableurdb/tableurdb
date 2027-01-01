@@ -242,6 +242,7 @@ export function GalleryView(props: ViewProps) {
     // Without groups, a line is worked out as it is drawn.
     grouped ? props : { ...props, total: 0 },
     groupBy,
+    props.placeOf?.view,
   );
   const layout = useMemo(
     () =>

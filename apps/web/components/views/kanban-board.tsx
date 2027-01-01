@@ -6,7 +6,7 @@ import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
-import { OwnScrolls } from "../../lib/own-scrolls";
+import { bringIntoSight, OwnScrolls } from "../../lib/own-scrolls";
 import { useSteadyScroll } from "../../lib/steady-scroll";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
@@ -184,14 +184,15 @@ export function KanbanBoard({
     if (sought) return atGesture(() => setSought(undefined));
   }, [sought]);
   const bringStack = (section: HTMLElement) => {
+    // A stack may be taller than a board of lanes: the card is what is shown.
+    const card = laned
+      ? section
+          .querySelector("[data-opens-card][aria-current]")
+          ?.closest("[data-card]")
+      : undefined;
     // A board is wider than its screen: its column too comes into view.
-    section.scrollIntoView({ block: "nearest", inline: "nearest" });
+    bringIntoSight(section, card ?? section);
     if (!laned) return;
-    // A stack may be taller than the board: the card too comes into view.
-    const card = section
-      .querySelector("[data-opens-card][aria-current]")
-      ?.closest("[data-card]");
-    card?.scrollIntoView({ block: "nearest", inline: "nearest" });
     holdLane(laneAround(section));
   };
   const soughtIn = (id: string): SoughtCard | undefined =>

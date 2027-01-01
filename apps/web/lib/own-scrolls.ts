@@ -64,12 +64,67 @@ export class OwnScrolls {
   }
 }
 
-/** Where a list goes for one of its cards to be in sight, and no further. */
-export function topToShow(
-  list: Pick<Scroller, "scrollTop" | "clientHeight">,
+/**
+ * Where a list goes for one of its cards to be in sight, and no further: from
+ * where it is, and for what it is long, which is as true of what goes across.
+ */
+export function placeToShow(
+  from: number,
+  length: number,
   card: { start: number; end: number },
 ): number {
-  const least = card.end - list.clientHeight;
   // One taller than the list is shown from its top.
-  return Math.min(Math.max(list.scrollTop, least), card.start);
+  return Math.min(Math.max(from, card.end - length), card.start);
+}
+
+/** A place it is at already is not written: a scroll on its way would stop. */
+function put(
+  one: Pick<Scroller, "scrollTop" | "scrollLeft">,
+  side: "scrollTop" | "scrollLeft",
+  place: number,
+): void {
+  if (Math.abs(place - one[side]) >= 1) one[side] = place;
+}
+
+/** Scrolls a list down or up for one of its cards to be in sight. */
+export function showCard(
+  list: Pick<Scroller, "scrollTop" | "scrollLeft" | "clientHeight">,
+  card: { start: number; end: number },
+): void {
+  put(list, "scrollTop", placeToShow(list.scrollTop, list.clientHeight, card));
+}
+
+/**
+ * Brings into sight a column by its width, and what it holds by its height,
+ * in all that scrolls around it. `scrollIntoView` would also move the part of
+ * the page one has zoomed into with two fingers, away from what they look at.
+ */
+export function bringIntoSight(column: Element, part: Element): void {
+  for (let one = column.parentElement; one; one = one.parentElement) {
+    // The page's own box goes with what it scrolls: its window does not.
+    const window = one.parentElement ? one.getBoundingClientRect() : undefined;
+    const { scrollPaddingTop } = getComputedStyle(one);
+    const clear = Number.parseFloat(scrollPaddingTop) || 0;
+    const down = part.getBoundingClientRect();
+    const top =
+      one.scrollTop - (window ? window.top + one.clientTop + clear : 0);
+    put(
+      one,
+      "scrollTop",
+      placeToShow(one.scrollTop, one.clientHeight - clear, {
+        start: down.top + top,
+        end: down.bottom + top,
+      }),
+    );
+    const across = column.getBoundingClientRect();
+    const left = one.scrollLeft - (window ? window.left + one.clientLeft : 0);
+    put(
+      one,
+      "scrollLeft",
+      placeToShow(one.scrollLeft, one.clientWidth, {
+        start: across.left + left,
+        end: across.right + left,
+      }),
+    );
+  }
 }

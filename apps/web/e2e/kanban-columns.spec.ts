@@ -758,7 +758,7 @@ async function openStages(
   const address = `${page.url().split("/t/")[0] ?? ""}/t/${tableId}/${view.id}`;
   const open = (row?: string) =>
     page.goto(row ? `${address}?row=${rows.get(row) ?? ""}` : address);
-  return { ...boardOf(page), open };
+  return { ...boardOf(page), open, tableId, viewId: view.id, rows };
 }
 
 test("a board of many columns draws the cards of those near the screen, and goes to the one asked for", async ({
@@ -937,6 +937,73 @@ test("the card opened by its address stays in sight while those over it are read
   letGo();
   await expect(marked).toHaveCount(0);
   expect(await scroll(elsewhere)).toBe(elsewhere);
+});
+
+// Zoomed into with two fingers, a page shows a part of itself: where one writes.
+test("a page zoomed into stays where one writes, its card kept in sight behind", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "the zoom is set by Chromium's tools");
+  const { open, tableId, viewId, rows } = await openStages(
+    page,
+    "Close Reader",
+    { stages: 3, each: 60 },
+  );
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  const marked = page.getByRole("main").locator("[aria-current=true]");
+  const near = page.getByText("Changed by someone", { exact: false });
+  const zoom = await context.newCDPSession(page);
+  const scale = (pageScaleFactor: number) =>
+    zoom.send("Emulation.setPageScaleFactor", { pageScaleFactor });
+  const seen = () =>
+    page.evaluate(() => [
+      Math.round(window.visualViewport?.offsetLeft ?? 0),
+      Math.round(window.visualViewport?.offsetTop ?? 0),
+    ]);
+  const sees = (config: Record<string, unknown>) =>
+    send(page, "catalog.updateView", {
+      viewId,
+      config: { stackColumn: "stage", ...config },
+    });
+
+  for (const config of [{}, { laneColumn: "status" }]) {
+    await sees(config);
+    await open("Stage 2, 40");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await scale(2);
+    await panel
+      .getByRole("button", { name: "Edit Notes" })
+      .evaluate((it: HTMLElement) => it.click());
+    const notes = panel.getByRole("textbox", { name: "Notes" });
+    await notes.evaluate((it) =>
+      it.scrollIntoView({ block: "center", inline: "center" }),
+    );
+    const before = await seen();
+    expect(before[1]).toBeGreaterThan(0);
+    await page.keyboard.type("more words");
+    expect(await seen()).toEqual(before);
+    // Nor for what someone changes over the card meanwhile.
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [
+        {
+          rowId: rows.get("Stage 2, 38"),
+          values: { notes: `Changed by someone\n${"and again\n".repeat(4)}` },
+        },
+      ],
+    });
+    await expect(near).toBeAttached();
+    expect(await seen()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await scale(1);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: rows.get("Stage 2, 38"), values: { notes: "Dry" } }],
+    });
+  }
 });
 
 // A card not read yet is drawn as tall as one is taken to be.
