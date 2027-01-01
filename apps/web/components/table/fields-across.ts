@@ -1,0 +1,68 @@
+import {
+  fieldStampOf,
+  filterColumnNames,
+  formulaReferences,
+} from "@tableurdb/core";
+import type { CatalogColumn } from "../../lib/types";
+
+type Table = {
+  id: string;
+  columns: readonly Pick<
+    CatalogColumn,
+    "id" | "name" | "fieldType" | "isPrimary" | "config" | "relation"
+  >[];
+};
+
+/**
+ * The fields of a table that its other rows are worked out from, through links
+ * that come back to it: the name of the row one comes after, the hours of the
+ * parts a whole adds up, those a project adds up for each of its tasks. A row
+ * changed in one of them changes what other rows say.
+ */
+export function fieldsAcross(
+  tables: readonly Table[],
+  tableId: string,
+): string[] {
+  const home = tables.find(({ id }) => id === tableId);
+  const across = new Set<string>();
+  const met = new Set<string>();
+  // A list rather than a call in a call: formulas may be a long chain.
+  const waiting = (home?.columns ?? []).map(({ name }) => ({
+    table: home,
+    name,
+    elsewhere: false,
+  }));
+  for (const { table, name, elsewhere } of waiting) {
+    const column = table?.columns.find((item) => item.name === name);
+    const key = JSON.stringify([table?.id, name, elsewhere]);
+    if (!table || !column || met.has(key)) continue;
+    met.add(key);
+    if (elsewhere && table === home) across.add(name);
+    const { config } = column;
+    const here = config.expr
+      ? formulaReferences(config.expr)
+      : (fieldStampOf(column)?.fields ?? []);
+    for (const field of here) waiting.push({ table, name: field, elsewhere });
+    const link = column.relation
+      ? column
+      : table.columns.find((item) => item.name === config.relation);
+    const linked = tables.find(
+      ({ id }) => id === link?.relation?.targetTableId,
+    );
+    if (!link || !linked) continue;
+    const { inverseColumnId } = link.relation ?? {};
+    const read = linked.columns.filter(
+      (item) =>
+        // Which rows it leads to is said on their side as well.
+        item.id === inverseColumnId ||
+        (link === column ? item.isPrimary : item.name === config.target),
+    );
+    const names = [
+      ...read.map((item) => item.name),
+      ...(config.filter ? filterColumnNames(config.filter) : []),
+    ];
+    for (const field of names)
+      waiting.push({ table: linked, name: field, elsewhere: true });
+  }
+  return [...across];
+}

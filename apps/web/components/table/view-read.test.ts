@@ -228,6 +228,7 @@ describe("standingOf", () => {
       config,
       scope: undefined,
       stackedBy: [],
+      across: [],
       among: false,
       ...more,
     });
@@ -246,6 +247,18 @@ describe("standingOf", () => {
     const grouped = { by: ["done", "rank", "who"], then: "goes" };
     expect(standing("gallery", "grouped")).toEqual(grouped);
     expect(standing("grid", "grouped", { narrow: true })).toEqual(grouped);
+  });
+
+  it("has cards follow a field that other rows are worked out from, and lines stay", () => {
+    const more = { across: ["hours"] };
+    expect(standing("gallery", "pages", more)).toEqual({
+      by: ["done", "hours", "rank"],
+      then: "goes",
+    });
+    expect(standing("grid", "grouped", more)).toEqual(
+      standing("grid", "grouped"),
+    );
+    expect(standing("grid", "pages", more)).toBeUndefined();
   });
 
   it("places a kanban's cards by its stacks and its lanes, not by groups it keeps", () => {

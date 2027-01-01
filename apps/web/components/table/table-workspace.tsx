@@ -310,6 +310,7 @@ function OpenTable({
     search,
     only,
     columns: ordered,
+    tables: base?.tables,
     narrow,
   });
   const { rows } = read;

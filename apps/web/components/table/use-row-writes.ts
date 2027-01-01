@@ -209,8 +209,8 @@ export function useRowWrites(input: {
         : writeAll());
       if (!outcome.refused) {
         save.settle(updates.length);
-        release(true);
-        void rows.readSaved(rowIds, how.carries);
+        release();
+        void rows.readEdited(rowIds, how.carries);
         setSavedAt(new Date());
         setSaveStatus("saved");
         return updates.length;
@@ -220,7 +220,7 @@ export function useRowWrites(input: {
         rows.patchLocal(update.rowId, update.values);
       release();
       // What the rows hold now, which may not be what was shown.
-      void rows.refetchIds(rowIds);
+      void rows.readEdited(rowIds);
       setSaveStatus("error");
       const lost = updates.slice(written);
       const text = how.carries ? undefined : typedText(lost, columns, shown);
@@ -466,8 +466,8 @@ export function useRowWrites(input: {
             reason,
           }),
         );
-        release(true);
-        await rows.readSaved([rowId]);
+        release();
+        await rows.readEdited([rowId]);
         return true;
       } catch (cause) {
         release();

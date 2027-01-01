@@ -10,7 +10,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { keptDays } from "../../lib/kept-places";
 import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
+import type {
+  CatalogColumn,
+  CatalogTable,
+  ViewConfig,
+  ViewItem,
+} from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { useRows } from "../grid/use-rows";
 import {
@@ -29,6 +34,7 @@ import {
   thisDay,
 } from "../views/view-days";
 import { dayField } from "./field-roles";
+import { fieldsAcross } from "./fields-across";
 import { readKey } from "./view-patch";
 import {
   kanbanFields,
@@ -61,6 +67,8 @@ export function useViewRows(input: {
   only: RowsKept;
   /** The table's fields, in the view's order. */
   columns: readonly CatalogColumn[];
+  /** The tables of its base, which its links lead to. */
+  tables: readonly CatalogTable[] | undefined;
   /** A screen that draws a grid's rows as cards. */
   narrow: boolean;
 }) {
@@ -193,7 +201,11 @@ export function useViewRows(input: {
   );
   const layout = rowsLayout({ viewType, grouped, stacked });
   const among = search.trim() !== "" || Boolean(linkedFrom ?? behind);
-  const { narrow } = input;
+  const { narrow, tables } = input;
+  const across = useMemo(
+    () => fieldsAcross(tables ?? [], tableId),
+    [tables, tableId],
+  );
   const standing = useMemo(
     () =>
       standingOf({
@@ -203,9 +215,10 @@ export function useViewRows(input: {
         config,
         scope,
         stackedBy,
+        across,
         among,
       }),
-    [viewType, layout, narrow, config, scope, stackedBy, among],
+    [viewType, layout, narrow, config, scope, stackedBy, across, among],
   );
   const rows = useRows(tableId, readQuery, asked, layout, ready, standing);
 

@@ -23,8 +23,6 @@ const RELOAD_SPREAD_MS = 200;
 const ROWS_DELAY_MS = 150;
 /** More changed rows than one read takes: the loaded pages are re-read. */
 const MAX_ROWS_PER_READ = 500;
-/** The message of one's own save comes this long after its answer, at most. */
-const ECHO_MS = 2_000;
 
 type ReadInput = RouterInputs["rows"]["read"];
 
@@ -51,10 +49,11 @@ export type RowsLayout = "pages" | "grouped" | "stacks" | "onePage";
 
 /**
  * The fields that say where a view has a row (`by`; under a search any may),
- * and what is read again once one of them has changed: the pages, for a row
- * that goes where it now belongs ("goes"); the pages too where the view places
- * its rows by itself, for what someone else changed ("placed"); the count of
- * each group alone, for a row that stays in sight ("counted").
+ * those its other rows are worked out from included, and what is read again
+ * once one of them has changed: the pages, for a row that goes where it now
+ * belongs ("goes"); the pages too where the view places its rows by itself, for
+ * what someone else changed ("placed"); the count of each group alone, for a row
+ * that stays in sight ("counted").
  */
 export type Standing = {
   by: readonly string[] | "any";
@@ -158,17 +157,16 @@ export type RowsState = Snapshot & {
   patchLocal: (rowId: string, values: Record<string, unknown>) => void;
   /**
    * Says an edit of these rows is being saved; call what it returns once
-   * the save has answered, with whether it took them: `readSaved` is then
-   * called for them. Reads made meanwhile do not replace the rows.
+   * the save has answered, then `readEdited`. Reads made meanwhile do not
+   * replace the rows.
    */
-  holdRows: (rowIds: readonly string[]) => (saved?: boolean) => void;
-  refetchIds: (rowIds: string[]) => Promise<void>;
+  holdRows: (rowIds: readonly string[]) => () => void;
   /**
-   * Reads what a change of these rows, made here and saved, may have touched:
-   * the rows alone, or the pages where it moved one of them, as it does when
-   * they are `carried`.
+   * Reads what a change of these rows made here, saved or refused, may have
+   * touched: the rows alone, or the pages where it moved one of them, as it does
+   * when they are `carried`.
    */
-  readSaved: (rowIds: string[], carried?: boolean) => Promise<void>;
+  readEdited: (rowIds: string[], carried?: boolean) => Promise<void>;
   /**
    * Keeps every row where it is until what it returns is called: the pages are
    * then read again, if a change asked for it meanwhile.
@@ -233,10 +231,24 @@ export class RowPages {
   private reloadAgain = false;
   private rowsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly changedRows = new Set<string>();
+  /**
+   * The rows whose change was heard of while pages were under way: which of
+   * those have read it cannot be told, and they are looked at again after.
+   */
+  private readonly late = new Set<string>();
+  /** The pages as they were before those under way were asked. */
+  private asBefore = new Map<number, RowItem[]>();
   /** The count of the groups under way, one at a time. */
   private counting: AbortController | undefined;
   private countTimer: ReturnType<typeof setTimeout> | undefined;
   private countAgain = false;
+  /**
+   * Counts the reads begun and the edits made, to tell which came first: what
+   * a read gives is as old as its beginning.
+   */
+  private clock = 0;
+  /** When the groups were last counted apart. */
+  private countedAt = 0;
   /** When each page last failed: it is not asked again at once. */
   private readonly failed = new Map<number, number>();
   private readonly listeners = new Set<() => void>();
@@ -259,10 +271,14 @@ export class RowPages {
   /** The row open beside the view, whether a page holds it or not. */
   private kept: string | null = null;
   /**
-   * Local edits per row. A read that started before a row's latest edit
-   * keeps the edited row: the edit's own read brings the stored one.
+   * Each row as last read or edited here, and when. A read begun before does
+   * not replace it, on whichever page it brings the row: the edit's own read
+   * brings what is stored.
    */
-  private readonly edits = new Map<string, number>();
+  private readonly known = new Map<
+    string,
+    { at: number; row: RowItem | undefined }
+  >();
 
   /**
    * Rows whose edit is being saved, with how many saves are under way. A
@@ -271,12 +287,8 @@ export class RowPages {
    * older value and save over the first.
    */
   private readonly saving = new Map<string, number>();
-  /** The messages come of rows being saved: one of each save is its own. */
-  private readonly heard = new Map<string, number>();
-  /** Those of saves that have answered, still to come. */
-  private readonly echoes = new Map<string, { left: number; until: number }>();
-  /** The rows changed here, as they were when their place was last read. */
-  private readonly placedAs = new Map<string, RowItem>();
+  /** Those whose place a change made here may have changed, not read since. */
+  private readonly adrift = new Set<string>();
   private standing: Standing | undefined;
 
   /** What keeps every row where it is (`holdPlaces`). */
@@ -286,19 +298,23 @@ export class RowPages {
   /** Whether the last reading of every page has changed one yet. */
   private taken = false;
 
-  private editsOf(rowIds: Iterable<string>): Map<string, number> {
-    return new Map([...rowIds].map((id) => [id, this.edits.get(id) ?? 0]));
+  private tick(): number {
+    this.clock += 1;
+    return this.clock;
   }
 
-  /** `fresh`, unless the row was edited here since the read began. */
-  private settled(
-    fresh: RowItem,
-    current: RowItem | undefined,
-    before: Map<string, number>,
-  ): RowItem {
-    const edited =
-      (this.edits.get(fresh.id) ?? 0) !== (before.get(fresh.id) ?? 0);
-    return (edited || this.saving.has(fresh.id)) && current ? current : fresh;
+  /** A row as it is shown, or was before the pages being read dropped it. */
+  private lastSeen(rowId: string): RowItem | undefined {
+    return this.known.get(rowId)?.row ?? this.rowNow(rowId);
+  }
+
+  /** `fresh`, from a read begun `at`, unless the row is known from later. */
+  private settled(fresh: RowItem, at: number): RowItem {
+    const known = this.known.get(fresh.id);
+    if (known?.row && (known.at > at || this.saving.has(fresh.id)))
+      return known.row;
+    this.known.set(fresh.id, { at, row: fresh });
+    return fresh;
   }
 
   constructor(
@@ -339,8 +355,13 @@ export class RowPages {
     this.tell({ ...change, version: this.snapshot.version + 1 });
   }
 
-  private holds(rowId: string): boolean {
-    return this.paged(new Set([rowId]));
+  /** Those of these rows that a page holds. */
+  private onPages(rowIds: readonly string[]): string[] {
+    const wanted = new Set(rowIds);
+    const found = new Set<string>();
+    for (const rows of this.pages.values())
+      for (const { id } of rows) if (wanted.has(id)) found.add(id);
+    return rowIds.filter((id) => found.has(id));
   }
 
   /** Says what a change of a row may move, and what is then read again. */
@@ -363,19 +384,19 @@ export class RowPages {
     );
   }
 
-  /** The same of a row changed here, before it is read again. */
-  private movedHere(rowId: string): boolean {
-    const index = this.indexOfRow(rowId);
-    const row = index === undefined ? undefined : this.rowAt(index);
-    // One no page holds, open beside the view, may come in.
-    return !row || this.moved(row, this.placedAs.get(rowId) ?? row);
-  }
-
   /** Whether a page holds one of these rows. */
   private paged(rowIds: ReadonlySet<string>): boolean {
     return [...this.pages.values()].some((rows) =>
       rows.some((row) => rowIds.has(row.id)),
     );
+  }
+
+  /** A row as a page holds it, or as it is open beside the view. */
+  private rowNow(rowId: string): RowItem | undefined {
+    const index = this.indexOfRow(rowId);
+    if (index !== undefined) return this.rowAt(index);
+    const { apart } = this.snapshot;
+    return apart?.rowId === rowId ? apart.row : undefined;
   }
 
   /** The row open beside the view, as it is shown. */
@@ -399,7 +420,7 @@ export class RowPages {
   /** Reads the kept row by itself, if no page holds it. */
   private async readApart() {
     const { apart } = this.snapshot;
-    if (this.open && apart) await this.refetchIds([apart.rowId]);
+    if (this.open && apart) await this.readRows([apart.rowId]);
   }
 
   readonly keep = (rowId: string | null) => {
@@ -437,6 +458,7 @@ export class RowPages {
     this.rowsTimer = undefined;
     this.reloadAgain = false;
     this.changedRows.clear();
+    this.late.clear();
   }
 
   /** Read after an await: the store may have closed meanwhile. */
@@ -453,11 +475,12 @@ export class RowPages {
     if (!this.open || (this.inflight.has(page) && !again)) return;
     const ticket = (this.asked.get(page) ?? 0) + 1;
     this.asked.set(page, ticket);
+    if (this.inflight.size === 0) this.asBefore = new Map(this.pages);
     this.inflight.set(page, ticket);
+    const at = this.tick();
     // The first page counts the groups itself.
     if (page === 0) this.dropCount();
     const superseded = () => this.asked.get(page) !== ticket;
-    const before = new Map(this.edits);
     try {
       // The first page counts the rows; the next ones need not.
       const result = await askedAgain(
@@ -478,22 +501,16 @@ export class RowPages {
       );
       if (this.closed() || superseded()) return;
       if (again && this.holding > 0 && !this.taken) {
-        // Every row is to stay where it is since this was asked.
+        // Every row is to stay where it is since this was asked. A page not
+        // read before has none to keep.
         void this.readAgain();
-        return;
-      }
-      if (again) this.taken = true;
-      if (page === 0) this.forgetPlaces(before);
+        if (this.pages.has(page)) return;
+      } else if (again) this.taken = true;
       this.failed.delete(page);
       const kept = this.keptRow();
-      const current = new Map(
-        (this.pages.get(page) ?? []).map((row) => [row.id, row]),
-      );
       this.pages.set(
         page,
-        result.rows.map((row) =>
-          this.settled(row, current.get(row.id), before),
-        ),
+        result.rows.map((row) => this.settled(row, at)),
       );
       let total = result.total ?? this.snapshot.total;
       let estimated =
@@ -530,7 +547,8 @@ export class RowPages {
         ...(page === 0
           ? {
               groups: result.groups,
-              recounted: null,
+              // Counted since it was asked, they stay so.
+              recounted: this.countedAt > at ? this.snapshot.recounted : null,
               viewFilterBroken: result.viewFilterBroken,
             }
           : {}),
@@ -555,16 +573,26 @@ export class RowPages {
         this.publish({ moreError: error, outdated });
       }
     } finally {
-      if (this.inflight.get(page) === ticket) this.inflight.delete(page);
+      if (this.inflight.get(page) === ticket) {
+        this.inflight.delete(page);
+        if (this.inflight.size === 0) this.lookAgain();
+      }
     }
   }
 
-  /** The rows changed before a read began are where it gives them. */
-  private forgetPlaces(before: ReadonlyMap<string, number>) {
-    for (const id of this.placedAs.keys()) {
-      const edited = (this.edits.get(id) ?? 0) !== (before.get(id) ?? 0);
-      if (!edited && !this.saving.has(id)) this.placedAs.delete(id);
-    }
+  /** Looks at the rows that changed while the pages were being read. */
+  private lookAgain() {
+    const ids = [...this.late];
+    const since = new Map(
+      [...this.asBefore.values()].flat().map((row) => [row.id, row]),
+    );
+    this.late.clear();
+    this.asBefore.clear();
+    const shown = new Set(this.loadedRows().map((row) => row.id));
+    for (const id of this.known.keys())
+      if (!shown.has(id) && !this.saving.has(id) && id !== this.kept)
+        this.known.delete(id);
+    if (ids.length > 0) void this.seeChanged(ids, since);
   }
 
   readonly ensure = (start: number, end: number) => {
@@ -636,8 +664,15 @@ export class RowPages {
     }
     this.forgetChanges();
     this.taken = false;
-    const again = [...new Set([...this.pages.keys(), ...this.failed.keys()])];
+    const again = [
+      ...new Set([
+        ...this.pages.keys(),
+        ...this.failed.keys(),
+        ...this.inflight.keys(),
+      ]),
+    ];
     this.failed.clear();
+    this.asBefore = new Map(this.pages);
     if (this.snapshot.error || this.snapshot.moreError) {
       this.publish({
         ...(this.snapshot.error ? { loading: true, error: null } : {}),
@@ -720,38 +755,20 @@ export class RowPages {
   };
 
   /**
-   * Whether a message on a row is that of a save made here: what it says has
-   * been read since, or is about to be.
-   */
-  private own(rowId: string): boolean {
-    const echo = this.echoes.get(rowId);
-    if (!echo) return false;
-    echo.left -= 1;
-    const late = Date.now() >= echo.until;
-    if (late || echo.left <= 0) this.echoes.delete(rowId);
-    return !late;
-  }
-
-  /**
    * Others changed these rows: read them again, together with the ones
    * that change in the next moment, in one request.
    */
   readonly refetchIdsSoon = (rowIds: readonly string[]) => {
     if (!this.open) return;
-    const theirs = rowIds.filter((id) => {
-      if (this.own(id)) return false;
-      if (!this.saving.has(id)) return true;
-      // Read once its save has answered (`holdRows`).
-      this.heard.set(id, (this.heard.get(id) ?? 0) + 1);
-      return false;
-    });
-    if (theirs.length === 0) return;
-    // A reload on its way, or under way, reads them too.
-    if (this.reloading || this.reloadTimer !== undefined) {
+    // A reload about to begin reads them too. One under way may have read them
+    // before: lines that stay until the view is read anew may not follow on.
+    if (this.reloadTimer !== undefined) return;
+    if (this.reloading && this.standing?.then !== "goes") {
       this.refreshSoon();
       return;
     }
-    for (const id of theirs) this.changedRows.add(id);
+    for (const id of rowIds) this.changedRows.add(id);
+    if (this.inflight.size > 0) for (const id of rowIds) this.late.add(id);
     if (this.changedRows.size > MAX_ROWS_PER_READ) {
       this.forgetChanges();
       this.refreshSoon();
@@ -759,52 +776,80 @@ export class RowPages {
     }
     this.rowsTimer ??= setTimeout(() => {
       this.rowsTimer = undefined;
-      const ids = [...this.changedRows];
+      // One being saved is read once its save has answered (`readEdited`).
+      const ids = [...this.changedRows].filter((id) => !this.saving.has(id));
       this.changedRows.clear();
-      const comes = (this.standing?.then ?? "counted") !== "counted";
-      // One the view has not read may have come among its days, or its places.
-      if (comes && ids.some((id) => !this.holds(id))) this.refreshSoon();
-      else void this.refetchIds(ids);
+      if (ids.length > 0) void this.seeChanged(ids);
     }, ROWS_DELAY_MS);
   };
 
-  readonly refetchIds = (rowIds: string[]) => this.readRows(rowIds);
+  /** Reads rows others changed, and soon after what that may have moved. */
+  private async seeChanged(
+    rowIds: string[],
+    since?: ReadonlyMap<string, RowItem>,
+  ) {
+    const then = this.standing?.then;
+    const comes = then === "goes" || then === "placed";
+    // One the view has not read may have come among its days, or its places.
+    if (comes && this.onPages(rowIds).length < rowIds.length)
+      this.refreshSoon();
+    else if (await this.readRows(rowIds, since)) this.placeSoon();
+  }
 
-  readonly readSaved = async (rowIds: string[], carried = false) => {
+  /** Reads again, in a moment, what says where the rows stand. */
+  private placeSoon() {
+    if (!this.open) return;
+    if (this.standing?.then === "counted") this.countSoon();
+    else this.refreshSoon();
+  }
+
+  readonly readEdited = async (rowIds: string[], carried = false) => {
     if (this.closed()) return;
     const then = this.standing?.then;
-    const moved = rowIds.some((id) => this.movedHere(id));
-    const comes = then === "placed" && rowIds.some((id) => !this.holds(id));
-    if (
-      carried ||
-      comes ||
-      (moved && then === "goes") ||
-      rowIds.length > MAX_ROWS_PER_READ
-    ) {
+    // One that is being saved again is looked at after that save.
+    const over = rowIds.filter((id) => !this.saving.has(id));
+    const adrift = over.filter((id) => this.adrift.delete(id)).length > 0;
+    const comes =
+      then === "placed" && this.onPages(rowIds).length < rowIds.length;
+    const goes = then === "goes" && adrift;
+    if (carried || comes || goes || rowIds.length > MAX_ROWS_PER_READ) {
       const read = this.readAgain();
       if (this.holding === 0) {
         await read;
         return;
       }
-    } else if (moved && then === "counted") void this.recount();
-    await this.readRows(rowIds, moved ? "moved" : "saved");
+    }
+    // Those a page under way may leave out for now are read after it too.
+    if (this.inflight.size > 0) for (const id of over) this.late.add(id);
+    const counts = then === "counted" && adrift;
+    if (counts) void this.recount();
+    if (!(await this.readRows(rowIds))) return;
+    if (then === "counted") {
+      if (!counts) void this.recount();
+    } else if (then === "goes") {
+      const read = this.readAgain();
+      if (this.holding === 0) await read;
+    } else this.refreshSoon();
   };
 
   /**
-   * Reads rows by their ids, and then what one of them has moved. `here` says
-   * that they were changed here, and whether that is known to have moved one:
-   * what it moved is then read already.
+   * Reads rows by their ids, and says whether one of them no longer stands
+   * where the pages have it, or had it in `since`, as far as can be told.
    */
-  private async readRows(rowIds: string[], here?: "saved" | "moved") {
+  private async readRows(
+    rowIds: string[],
+    since?: ReadonlyMap<string, RowItem>,
+  ): Promise<boolean> {
     const asked = rowIds.slice(0, MAX_ROWS_PER_READ);
     const wanted = new Set(asked);
     const apart = () => {
       const alone = this.snapshot.apart;
       return alone && wanted.has(alone.rowId) ? alone : null;
     };
-    if (!this.paged(wanted) && !apart()) return;
+    const held = this.onPages(asked);
+    if (held.length === 0 && !apart()) return false;
     for (const id of asked) this.changedRows.delete(id);
-    const before = this.editsOf(asked);
+    const at = this.tick();
     let result;
     try {
       result = await askedAgain(
@@ -821,33 +866,31 @@ export class RowPages {
       const alone = apart();
       if (alone?.lacks === "reading" && !this.closed())
         this.tell({ apart: { ...alone, lacks: "failed", error } });
-      return;
+      return false;
     }
-    if (this.closed()) return;
+    if (this.closed()) return false;
     const fresh = new Map(result.rows.map((row) => [row.id, row]));
-    const then = this.standing?.then;
-    const moved: string[] = [];
+    const stood = this.standing !== undefined;
+    // One that no page holds any more may have crossed from one not read yet
+    // to one read before.
+    let moved = this.onPages(held).length < held.length;
+    const see = (read: RowItem | undefined, was: RowItem | undefined) => {
+      const next = read && this.settled(read, at);
+      if (read && next !== read) {
+        // Changed here since, its own read tells, but not what was in doubt.
+        if (since && this.saving.has(read.id)) this.adrift.add(read.id);
+        else if (since) moved = true;
+      } else if (!read || !was || this.moved(read, was)) moved = true;
+      return next;
+    };
+    if (since) for (const id of asked) see(fresh.get(id), since.get(id));
     for (const [page, rows] of this.pages) {
       this.pages.set(
         page,
         rows.map((row) => {
           if (!wanted.has(row.id)) return row;
-          const read = fresh.get(row.id);
-          if (!read) {
-            // Out of its reader's reach, it has left the view.
-            moved.push(row.id);
-            return row;
-          }
-          const next = this.settled(read, row, before);
-          // Changed here since, its own read tells.
-          if (next !== read) return next;
-          // What a person moves here is in its place already where the view
-          // places it; elsewhere it is where the pages had it.
-          const was =
-            then === "placed" ? row : (this.placedAs.get(row.id) ?? row);
-          if (this.moved(next, was)) moved.push(row.id);
-          this.placedAs.delete(row.id);
-          return next;
+          // Out of its reader's reach, it has left the view.
+          return see(fresh.get(row.id), row) ?? row;
         }),
       );
     }
@@ -855,19 +898,12 @@ export class RowPages {
     const read = alone ? fresh.get(alone.rowId) : undefined;
     const change = alone && {
       apart: read
-        ? { rowId: read.id, row: this.settled(read, alone.row, before) }
+        ? { rowId: read.id, row: this.settled(read, at) }
         : without(alone),
     };
     if (this.paged(wanted)) this.publish(change ?? {});
     else if (change) this.tell(change);
-    if (moved.length === 0 || !then || here === "moved") return;
-    if (then === "counted") {
-      if (here) void this.recount();
-      else this.countSoon();
-    } else if (here && then === "goes") {
-      const read = this.readAgain();
-      if (this.holding === 0) await read;
-    } else this.refreshSoon();
+    return stood && moved;
   }
 
   /** Gives up the count of the groups, on its way or under way. */
@@ -903,6 +939,7 @@ export class RowPages {
     this.dropCount();
     const own = new AbortController();
     this.counting = own;
+    const at = this.tick();
     const result = await trpc.rows.read
       .query(
         {
@@ -921,6 +958,7 @@ export class RowPages {
     if (this.counting !== own) return;
     this.counting = undefined;
     if (result) {
+      this.countedAt = at;
       const { recounted, groups } = this.snapshot;
       this.tell({
         recounted: countedAgain(recounted ?? groups, result.groups),
@@ -933,21 +971,25 @@ export class RowPages {
   }
 
   readonly patchLocal = (rowId: string, values: Record<string, unknown>) => {
-    this.edits.set(rowId, (this.edits.get(rowId) ?? 0) + 1);
+    const row = this.lastSeen(rowId);
+    const next = row && { ...row, ...values };
+    this.known.set(rowId, { at: this.tick(), row: next });
+    let held = false;
     for (const [page, rows] of this.pages) {
-      const index = rows.findIndex((row) => row.id === rowId);
-      const row = rows[index];
-      if (row) {
-        if (!this.placedAs.has(rowId)) this.placedAs.set(rowId, row);
-        const next = [...rows];
-        next[index] = { ...row, ...values };
-        this.pages.set(page, next);
-      }
+      if (!next || !rows.some(({ id }) => id === rowId)) continue;
+      held = true;
+      this.pages.set(
+        page,
+        rows.map((one) => (one.id === rowId ? next : one)),
+      );
     }
+    // One no page holds may come in.
+    if (!held || !next || this.moved(next, row)) this.adrift.add(rowId);
+    if (!next) return;
     const { apart } = this.snapshot;
     this.publish(
       apart?.row && apart.rowId === rowId
-        ? { apart: { rowId, row: { ...apart.row, ...values } } }
+        ? { apart: { rowId, row: next } }
         : {},
     );
   };
@@ -958,30 +1000,16 @@ export class RowPages {
       this.saving.set(id, (this.saving.get(id) ?? 0) + 1);
     }
     let released = false;
-    return (saved = false) => {
+    return () => {
       if (released) return;
       released = true;
-      const until = Date.now() + ECHO_MS;
-      const theirs: string[] = [];
       for (const id of held) {
         const left = (this.saving.get(id) ?? 1) - 1;
         if (left > 0) this.saving.set(id, left);
         else this.saving.delete(id);
         // A read that began during the save is older than its outcome.
-        this.edits.set(id, (this.edits.get(id) ?? 0) + 1);
-        const heard = this.heard.get(id) ?? 0;
-        // Its own message has come already, or is still to.
-        if (saved && heard > 0) this.heard.set(id, heard - 1);
-        else if (saved)
-          this.echoes.set(id, {
-            left: (this.echoes.get(id)?.left ?? 0) + 1,
-            until,
-          });
-        // The others are someone else's.
-        if (left <= 0 && (this.heard.get(id) ?? 0) > 0) theirs.push(id);
-        if (left <= 0) this.heard.delete(id);
+        this.known.set(id, { at: this.tick(), row: this.lastSeen(id) });
       }
-      this.refetchIdsSoon(theirs);
     };
   };
 
@@ -1147,8 +1175,7 @@ export function useRows(
       loadedRows: store.loadedRows,
       patchLocal: store.patchLocal,
       holdRows: store.holdRows,
-      refetchIds: store.refetchIds,
-      readSaved: store.readSaved,
+      readEdited: store.readEdited,
       holdPlaces: store.holdPlaces,
       keep: store.keep,
       indexOfRow: store.indexOfRow,

@@ -171,8 +171,8 @@ function rowsFollow(input: {
  * What a change of a row may move in a view, and what is then read again
  * (`Standing`): a calendar's dates and a map's places, what a grid's groups
  * are made by and its filter asks, and the order too where rows follow their
- * change (`rowsFollow`). Nothing where every row stays where it is until the
- * view is read anew.
+ * change (`rowsFollow`): there, what other cards say of the row is read again
+ * too. Nothing where every row stays where it is until the view is read anew.
  */
 export function standingOf(input: {
   viewType: string;
@@ -182,6 +182,8 @@ export function standingOf(input: {
   scope: FilterGroup | undefined;
   /** What a kanban groups its rows by. */
   stackedBy: readonly { column: string }[];
+  /** The fields its other rows are worked out from (`fieldsAcross`). */
+  across: readonly string[];
   /** Kept to those a search finds, or to those of a link or a figure. */
   among: boolean;
 }): Standing | undefined {
@@ -202,9 +204,10 @@ export function standingOf(input: {
   const named = [
     ...placed,
     ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
-    ...[...grouped, ...((then === "goes" && sort) || [])].map(
-      ({ column }) => column,
-    ),
+    ...grouped.map(({ column }) => column),
+    ...(then === "goes"
+      ? [...(sort ?? []).map(({ column }) => column), ...input.across]
+      : []),
   ];
   return { by: [...new Set(named)], then };
 }

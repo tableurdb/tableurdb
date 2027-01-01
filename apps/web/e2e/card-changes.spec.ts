@@ -2,9 +2,14 @@ import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 /** The choices of a list. */
@@ -159,6 +164,121 @@ test("a card's fields are changed where it shows them", async ({ page }) => {
   await editor("Size").getByRole("option", { name: "Small" }).click();
   await expect(roof.getByRole("button", { name: "Size Small" })).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// A whole adds up its parts, which lie on the same board: a part changed, its
+// own card is not the only one to say something else.
+test("a card tells what it adds up once a card it counts is changed", async ({
+  page,
+}) => {
+  const { tableId, card } = await openCards(page, "Parts Keeper", [
+    { name: "hours", label: "Hours", fieldType: "number" },
+  ]);
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parts",
+    label: "Parts",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  await send(page, "catalog.addRollup", {
+    tableId,
+    name: "total",
+    label: "Total",
+    relation: "parts",
+    target: "hours",
+    fn: "sum",
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "House", step: "To do" },
+      { name: "Roof", step: "To do", hours: 30 },
+      { name: "Walls", step: "Done", hours: 41 },
+    ],
+  });
+  await send(page, "rows.setLinks", {
+    tableId,
+    rowId: ids[0],
+    column: "parts",
+    targetIds: ids.slice(1),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Board",
+    viewType: "kanban",
+    config: { stackColumn: "step", cardFields: ["hours", "total", "parts"] },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Board", exact: true }).click();
+  const house = card("House");
+  await expect(house).toContainText("71");
+  await card("Roof").getByRole("button", { name: "Roof", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await panel.getByRole("button", { name: "Edit Hours" }).click();
+  await panel.getByRole("textbox", { name: "Hours" }).fill("58");
+  await page.keyboard.press("Enter");
+  await expect(card("Roof")).toContainText("58");
+  await expect(house).toContainText("99");
+  // The same when someone else gives it its hours, or its name.
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: ids[2], values: { hours: 5, name: "Partitions" } }],
+  });
+  await expect(house).toContainText("63");
+  await expect(house).toContainText("Partitions");
+});
+
+// The rows are read with the first change in them, and answer after the
+// second: the card stays where the value put back places it.
+test("a card ticked, then unticked while it is read, is under its own header", async ({
+  page,
+}) => {
+  const { tableId, main, card } = await openCards(page, "Second Thought", []);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", paid: false },
+      { name: "Birch", paid: false },
+      { name: "Cedar", paid: true },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Shelf",
+    viewType: "gallery",
+    config: {
+      cardFields: ["paid"],
+      groupBy: [{ column: "paid", direction: "asc" }],
+    },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Shelf", exact: true }).click();
+  const headers = main.getByRole("button", { expanded: true });
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
+
+  let read = 0;
+  let answer = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/rows\.read/, async (route) => {
+    const response = await route.fetch();
+    read += 1;
+    await held;
+    await route.fulfill({ response });
+  });
+  const paid = card("Ash").getByRole("checkbox", { name: "Paid" });
+  await paid.click();
+  await expect.poll(() => read).toBeGreaterThan(0);
+  await paid.click();
+  await expect(paid).not.toBeChecked();
+  answer();
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
+  await expect(paid).not.toBeChecked();
+  // Nothing more comes to move it.
+  await page.waitForLoadState("networkidle");
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
 });
 
 // Someone else changes the rows, or the reader empties the field, while a

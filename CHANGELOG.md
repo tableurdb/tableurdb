@@ -121,6 +121,11 @@ first.
   gallery, a timeline and a phone's cards, the row goes under its new header too, or away
   once the filter leaves it out; a card given several values waits for their list to close.
   A grid keeps it in sight until it is read again.
+- **A card says what another one has become:** in a gallery and on a phone, a total worked
+  out from rows of the same table, or the name of the row one is under, stayed as it was
+  until a reload once that other row had changed.
+- **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
+  when the rows were being read again for a change someone else had made.
 - **A view no longer counts a level whose field someone else has deleted:** an open page said
   "Grouped by 1 field" or "Sorted by 1 field", and offered "Collapse all", until it was
   loaded again.
