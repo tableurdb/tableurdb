@@ -298,6 +298,12 @@ test("rows pasted past the last one are of the view, or said not to be", async (
       },
     },
   });
+  await call(page, "catalog.createView", {
+    tableId,
+    name: "By name",
+    viewType: "grid",
+    config: { sort: [{ column: "name", direction: "asc" }] },
+  });
   await page.reload();
   await page.getByRole("link", { name: "Open ones", exact: true }).click();
   const drawn = page.locator('[role="gridcell"][data-column="name"]');
@@ -357,6 +363,57 @@ test("rows pasted past the last one are of the view, or said not to be", async (
       .getByText("Golf")
       .first(),
   ).toBeVisible();
+
+  // Sent elsewhere by the view's order, an added row is not chosen in place of
+  // the one that stands where it was pasted.
+  await page.getByRole("link", { name: "By name", exact: true }).click();
+  await expect(drawn).toHaveCount(6);
+  await drawn.last().click();
+  await paste(page, { text: "Hidden\nCarl" });
+  await expect(drawn).toHaveCount(7);
+  await expect(drawn.nth(1)).toHaveText("Carl");
+  await expect(
+    page.locator('[role="gridcell"][aria-selected="true"]'),
+  ).toHaveCount(1);
+});
+
+test("rows pasted among those a link names are linked too", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lena Linked");
+  const bikes = tableOf(page);
+  const { id: parts } = await call(page, "catalog.createTable", {
+    baseId: /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1],
+    name: "Parts",
+    columns: [{ name: "name", label: "Name", fieldType: "text" }],
+  });
+  await call(page, "catalog.addRelation", {
+    tableId: bikes,
+    name: "parts",
+    label: "Parts",
+    kind: "many_to_many",
+    targetTableId: parts,
+    twoWay: true,
+    inverseLabel: "Bike",
+  });
+  const { ids } = await call<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId: parts,
+    rows: [{ name: "Wheel" }, { name: "Saddle" }],
+  });
+  await call(page, "rows.insertMany", {
+    tableId: bikes,
+    rows: [{ name: "Tandem", parts: ids.slice(0, 1) }],
+  });
+  await page.reload();
+  await cell(page, 0, "parts").click({ button: "right" });
+  await page
+    .getByRole("menuitem", { name: "Open these rows in Parts" })
+    .click();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  await expect(drawn).toHaveText(["Wheel"]);
+  await drawn.first().click();
+  await paste(page, { text: "Wheel\nBrake\nChain" });
+  await expect(drawn).toHaveText(["Wheel", "Brake", "Chain"]);
 });
 
 test("a block pasted on more cells is repeated while it fits them", async ({

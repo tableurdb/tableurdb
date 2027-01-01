@@ -963,15 +963,16 @@ test.describe("rows chosen in a link's list", () => {
     await page.keyboard.press("Escape");
     await expect(related).toHaveText("Bob Cleo");
     await expect(page.getByText("Saving…")).toBeVisible();
-    release();
-    await expect(page.getByText("Saved at")).toBeVisible();
-    // Someone else adds one meanwhile: each undo takes back its own alone.
+    // Someone else adds one before they are saved, which this page is yet to
+    // read: it stays, and each undo takes back its own choice alone.
     await send(page, "rows.setLinks", {
       tableId,
       rowId: ids[0],
       column: "related",
       add: [ids[0]],
     });
+    release();
+    await expect(page.getByText("Saved at")).toBeVisible();
     await expect.poll(linked).toEqual(["Ada", "Bob", "Cleo"]);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(linked).toEqual(["Ada", "Bob"]);
@@ -998,6 +999,27 @@ test.describe("rows chosen in a link's list", () => {
     await expect(page.getByText("Saved at")).toBeVisible();
     await page.reload();
     await expect.poll(linked).toEqual(["Ada", "Bob", "Cleo"]);
+
+    // On a phone, in the row's panel: the choice shows while it is being sent.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Ada", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    held = new Promise<void>((resolve) => (release = resolve));
+    await panel.getByRole("button", { name: "Edit Related" }).click();
+    await option("Bob").click();
+    await expect(option("Bob")).toHaveAttribute("aria-selected", "false");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(option("Bob")).toHaveCount(0);
+    const shown = panel
+      .getByRole("button", { name: "Edit Related" })
+      .locator("..");
+    await expect(shown).toContainText("Cleo");
+    await expect(shown).not.toContainText("Bob");
+    const taken = page.waitForResponse(/rows\.setLinks/);
+    release();
+    expect((await taken).ok()).toBe(true);
+    await expect(shown).not.toContainText("Bob");
   });
 });
 
