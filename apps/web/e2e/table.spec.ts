@@ -165,6 +165,19 @@ test.describe("a field's menu", () => {
     await expect(
       palette.getByRole("option", { name: /^Keyboard shortcuts/ }),
     ).toContainText("Ctrl/");
+    // What it offers is found by the very name it is offered by.
+    await palette.getByRole("combobox").fill("");
+    const actions = palette
+      .getByRole("group", { name: "Actions" })
+      .getByRole("option");
+    await expect(actions.first()).toBeVisible();
+    for (const offered of await actions.allInnerTexts()) {
+      const named = offered.split("\n")[0] ?? "";
+      await palette.getByRole("combobox").fill(named);
+      await expect(
+        palette.getByRole("option", { name: named }).first(),
+      ).toBeVisible();
+    }
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.keyboard.press("Escape");
 

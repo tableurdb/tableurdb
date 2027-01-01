@@ -10,7 +10,7 @@ import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { HolderRow } from "./holder-row";
 import { givenValue } from "./role-label";
-import { RoleOptions } from "./role-options";
+import { RoleSelect } from "./role-options";
 import { endWhereGiven, RoleEnd } from "./role-end";
 import { sayAndReport } from "../../lib/act";
 
@@ -96,14 +96,12 @@ export function GroupRoles(props: { baseId: string }) {
               other: `# members`,
             })}
           >
-            <Select
+            <RoleSelect
               aria-label={t`Role of the group ${{ name: item.displayName }}`}
               className="w-40"
               value={givenValue(item.role)}
               onChange={(event) => void set(item.groupId, event.target.value)}
-            >
-              <RoleOptions />
-            </Select>
+            />
             {givenValue(item.role) !== "owner" ? (
               <RoleEnd
                 save={endWhereGiven({
@@ -155,14 +153,12 @@ export function GroupRoles(props: { baseId: string }) {
               ))}
             </Select>
           </div>
-          <Select
+          <RoleSelect
             aria-label={t`Role`}
             className="w-40"
             value={role}
             onChange={(event) => setRole(event.target.value)}
-          >
-            <RoleOptions />
-          </Select>
+          />
           <Button type="submit">{t`Add the group`}</Button>
         </form>
       ) : null}

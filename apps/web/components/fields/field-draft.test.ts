@@ -2,6 +2,7 @@ import {
   FIELD_LABEL_CHARS,
   type FieldType,
   type FilterGroup,
+  type Locale,
   OPTION_COLORS,
 } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
@@ -13,7 +14,7 @@ import {
   conversionTimeZone,
   convertsValues,
   defaultForType,
-  draftOf,
+  draftOf as draftIn,
   draftProblems,
   fieldRequest,
   formulaConfigOf,
@@ -57,6 +58,14 @@ function tableOf(partial: Partial<CatalogTable> = {}): CatalogTable {
     ...partial,
   } as CatalogTable;
 }
+
+/** The dialog as it opens in English. */
+const draftOf = (
+  editing: CatalogColumn | null,
+  held: CatalogTable,
+  tables: readonly CatalogTable[],
+  starts?: FieldType,
+) => draftIn(editing, held, tables, "en", starts);
 
 const table = tableOf();
 const other = tableOf({ id: "t2", name: "Projects" });
@@ -355,7 +364,7 @@ describe("configOf", () => {
           numberStyle: "currency",
           precision: "2",
           currency: "USD",
-          numberMin: " 0,5 ",
+          numberMin: " 0.5 ",
           numberMax: "",
         }),
         {},
@@ -507,7 +516,7 @@ describe("configOf", () => {
     ) =>
       configOf(fresh({ fieldType, defaultValue }), stored).defaultValue as
         string | number | boolean | undefined;
-    expect(sent("number", "1,5")).toBe(1.5);
+    expect(sent("number", "1.5")).toBe(1.5);
     expect(sent("number", "")).toBeUndefined();
     expect(sent("number", "ten")).toBeUndefined();
     expect(sent("boolean", "true")).toBe(true);
@@ -522,6 +531,61 @@ describe("configOf", () => {
     expect(sent("text", "", { defaultValue: "" })).toBe("");
     expect(sent("boolean", "", { defaultValue: false })).toBe(false);
   });
+
+  it("reads a number's boxes as a cell of their language", () => {
+    const sent = (locale: Locale, typed: string) =>
+      configOf(
+        fresh({
+          locale,
+          fieldType: "number",
+          numberMax: typed,
+          defaultValue: typed,
+        }),
+        {},
+      );
+    const plain = { number: { style: "decimal" } };
+    expect(sent("en", "10,000")).toMatchObject({
+      max: "10000",
+      defaultValue: 10000,
+    });
+    expect(sent("en", "1.500")).toMatchObject({ max: "1.5" });
+    expect(sent("de", "1,5")).toMatchObject({ max: "1.5", defaultValue: 1.5 });
+    expect(sent("fr", "1 500,5")).toMatchObject({
+      max: "1500.5",
+      defaultValue: 1500.5,
+    });
+    // A point where the decimal mark is a comma: a thousand, or one and a half.
+    expect(sent("de", "1.500")).toEqual(plain);
+    expect(
+      draftProblems(
+        fresh({
+          label: "Hours",
+          locale: "de",
+          fieldType: "number",
+          numberMin: "1.500",
+          numberMax: "10.000",
+          defaultValue: "2.000",
+        }),
+        true,
+      ),
+    ).toEqual(["numberMin", "numberMax", "defaultValue"]);
+  });
+
+  it.each(["en", "fr", "de", "es", "pt"] as const)(
+    "sends back what a number field holds, opened in %s",
+    (locale) => {
+      const config = {
+        number: { style: "decimal" as const },
+        min: "0.125",
+        max: "10000.125",
+        defaultValue: 1.125,
+      };
+      const held = column({ fieldType: "number", config });
+      const draft = draftIn(held, table, tables, locale);
+      expect(draftProblems(draft, false)).toEqual([]);
+      expect(configOf(draft, config)).toEqual(config);
+    },
+  );
 
   it("sends a list's default under the name its option has now", () => {
     const options = [

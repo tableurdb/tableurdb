@@ -11,6 +11,7 @@ import {
   Database,
   Keyboard,
   LayoutDashboard,
+  type LucideIcon,
   Monitor,
   Moon,
   Settings,
@@ -19,7 +20,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { onceDialogCloses } from "../../lib/dialog-focus";
 import { useCatalog } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
@@ -38,6 +39,26 @@ import {
 import { openShortcuts } from "./shortcuts-dialog";
 
 const OPEN_EVENT = "tdb:command-palette";
+
+/** An action, found by the name it is shown by, or by other words for it. */
+function PaletteAction(props: {
+  icon: LucideIcon;
+  label: string;
+  words: string;
+  onSelect: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <CommandItem
+      value={`${props.label} ${props.words}`}
+      onSelect={props.onSelect}
+    >
+      <props.icon className="h-4 w-4 opacity-70" aria-hidden />
+      {props.label}
+      {props.children}
+    </CommandItem>
+  );
+}
 
 export function openCommandPalette(): void {
   window.dispatchEvent(new Event(OPEN_EVENT));
@@ -177,100 +198,91 @@ export function CommandPalette() {
               ))}
             </CommandGroup>
             <CommandGroup heading={t`Actions`}>
-              <CommandItem
-                value="settings réglages"
+              <PaletteAction
+                icon={Settings}
+                label={t`Account settings`}
+                words="réglages"
                 onSelect={() => go(() => navigate({ to: "/settings" }))}
-              >
-                <Settings className="h-4 w-4 opacity-70" aria-hidden />
-                {t`Account settings`}
-              </CommandItem>
+              />
               {base ? (
-                <CommandItem
-                  value={`dashboards tableaux de bord ${base.name}`}
-                  onSelect={() =>
-                    go(() =>
-                      navigate({
-                        to: "/b/$baseId/dashboards",
-                        params: { baseId: base.id },
-                      }),
-                    )
-                  }
-                >
-                  <LayoutDashboard className="h-4 w-4 opacity-70" aria-hidden />
-                  {t`Dashboards of ${{ name: base.name }}`}
-                </CommandItem>
+                <>
+                  <PaletteAction
+                    icon={LayoutDashboard}
+                    label={t`Dashboards of ${{ name: base.name }}`}
+                    words="tableaux de bord"
+                    onSelect={() =>
+                      go(() =>
+                        navigate({
+                          to: "/b/$baseId/dashboards",
+                          params: { baseId: base.id },
+                        }),
+                      )
+                    }
+                  />
+                  <PaletteAction
+                    icon={Workflow}
+                    label={t`Tables and links of ${{ name: base.name }}`}
+                    words="diagram diagramme schéma liens"
+                    onSelect={() =>
+                      go(() =>
+                        navigate({
+                          to: "/b/$baseId/diagram",
+                          params: { baseId: base.id },
+                        }),
+                      )
+                    }
+                  />
+                  {/* As the navigation's menu of a base, to all its readers. */}
+                  <PaletteAction
+                    icon={Settings}
+                    label={t`Settings and sharing of ${{ name: base.name }}`}
+                    words="réglages partage members access accès membres"
+                    onSelect={() =>
+                      go(() =>
+                        navigate({
+                          to: "/b/$baseId/settings",
+                          params: { baseId: base.id },
+                        }),
+                      )
+                    }
+                  />
+                </>
               ) : null}
-              {base ? (
-                <CommandItem
-                  value={`diagram diagramme schéma tables links liens ${base.name}`}
-                  onSelect={() =>
-                    go(() =>
-                      navigate({
-                        to: "/b/$baseId/diagram",
-                        params: { baseId: base.id },
-                      }),
-                    )
-                  }
-                >
-                  <Workflow className="h-4 w-4 opacity-70" aria-hidden />
-                  {t`Tables and links of ${{ name: base.name }}`}
-                </CommandItem>
-              ) : null}
-              {/* As the navigation's menu of a base, to all its readers. */}
-              {base ? (
-                <CommandItem
-                  value={`settings réglages sharing partage members access accès membres ${base.name}`}
-                  onSelect={() =>
-                    go(() =>
-                      navigate({
-                        to: "/b/$baseId/settings",
-                        params: { baseId: base.id },
-                      }),
-                    )
-                  }
-                >
-                  <Settings className="h-4 w-4 opacity-70" aria-hidden />
-                  {t`Settings and sharing of ${{ name: base.name }}`}
-                </CommandItem>
-              ) : null}
-              <CommandItem
-                value="keyboard shortcuts help clavier raccourcis aide"
+              <PaletteAction
+                icon={Keyboard}
+                label={t`Keyboard shortcuts`}
+                words="help clavier raccourcis aide"
                 onSelect={() => act(openShortcuts)}
               >
-                <Keyboard className="h-4 w-4 opacity-70" aria-hidden />
-                {t`Keyboard shortcuts`}
                 {keysOf("help")}
-              </CommandItem>
-              <CommandItem
-                value="theme dark sombre"
+              </PaletteAction>
+              <PaletteAction
+                icon={Moon}
+                label={t`Dark theme`}
+                words="sombre"
                 onSelect={() => {
                   setTheme("dark");
                   setOpen(false);
                 }}
-              >
-                <Moon className="h-4 w-4 opacity-70" aria-hidden />
-                {t`Dark theme`}
-              </CommandItem>
-              <CommandItem
-                value="theme light clair"
+              />
+              <PaletteAction
+                icon={Sun}
+                label={t`Light theme`}
+                words="clair"
                 onSelect={() => {
                   setTheme("light");
                   setOpen(false);
                 }}
-              >
-                <Sun className="h-4 w-4 opacity-70" aria-hidden />
-                {t`Light theme`}
-              </CommandItem>
-              <CommandItem
-                value="theme system système"
+              />
+              <PaletteAction
+                icon={Monitor}
+                label={t`System theme`}
+                words="système"
                 onSelect={() => {
                   setTheme("system");
                   setOpen(false);
                 }}
-              >
-                <Monitor className="h-4 w-4 opacity-70" aria-hidden />
-                {t`System theme`}
-              </CommandItem>
+              />
             </CommandGroup>
             {adminSections.length > 0 ? (
               <CommandGroup heading={t`Administration`}>
@@ -278,7 +290,7 @@ export function CommandPalette() {
                   section.pages.map((page) => (
                     <CommandItem
                       key={page.to}
-                      value={`administration admin ${section.label} ${page.label} ${page.keywords ?? ""}`}
+                      value={`${section.label} · ${page.label} administration admin ${page.keywords ?? ""}`}
                       onSelect={() => go(() => navigate({ to: page.to }))}
                     >
                       <section.icon

@@ -1,15 +1,9 @@
 import { ceilingOf } from "@tableurdb/core";
-import {
-  Button,
-  ListPicker,
-  Loading,
-  Select,
-  SkeletonText,
-} from "@tableurdb/ui";
+import { Button, ListPicker, Loading, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Plus, X } from "lucide-react";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { RoleOptions } from "../settings/role-options";
+import { RoleSelect } from "../settings/role-options";
 import { BaseName, useBaseChoices } from "./base-choices";
 
 /** A base chosen for a new account, with the role it gets there. */
@@ -70,7 +64,7 @@ export function FirstBases({
               <span className="min-w-0 flex-1">
                 <BaseName name={row.name} owners={row.owners} />
               </span>
-              <Select
+              <RoleSelect
                 aria-label={t`Role on ${{ base: row.name }}`}
                 className="w-36"
                 value={row.role}
@@ -82,9 +76,8 @@ export function FirstBases({
                     ),
                   );
                 }}
-              >
-                <RoleOptions program={program} />
-              </Select>
+                program={program}
+              />
               <Button
                 size="sm"
                 variant="ghost"

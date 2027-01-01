@@ -31,7 +31,7 @@ import { GroupRoles } from "./group-roles";
 import { HolderRow } from "./holder-row";
 import { BaseLinks } from "./base-links";
 import { BaseWorkspace } from "./base-workspace";
-import { RoleOptions, useRoleChoiceLabel } from "./role-options";
+import { RoleSelect, useRoleChoiceLabel } from "./role-options";
 import { RestorePoints } from "./restore-points";
 import { endWhereGiven, RoleEnd } from "./role-end";
 import { useRoleLabel } from "./role-label";
@@ -210,7 +210,7 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                       {roleLabel(member.role)}
                     </span>
                   )}
-                  <Select
+                  <RoleSelect
                     aria-label={t`Role for ${{ name: member.displayName }}`}
                     className={member.direct ? "w-40" : "hidden"}
                     value={member.given ?? ""}
@@ -232,14 +232,14 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                         }),
                       );
                     }}
+                    program={member.program}
                   >
                     {member.tablesOnly ? (
                       <option value="" disabled>
                         {t`Some tables only`}
                       </option>
                     ) : null}
-                    <RoleOptions program={member.program} />
-                  </Select>
+                  </RoleSelect>
                   {member.direct &&
                   member.given !== null &&
                   member.given !== "owner" ? (
@@ -315,14 +315,12 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </div>
-              <Select
+              <RoleSelect
                 aria-label={t`Role`}
                 className="w-40"
                 value={role}
                 onChange={(event) => setRole(event.target.value)}
-              >
-                <RoleOptions />
-              </Select>
+              />
               <Button type="submit" disabled={!email}>
                 {t`Invite`}
               </Button>
@@ -699,7 +697,7 @@ function TableAccess({
             mark={<Avatar name={person.displayName} />}
             name={person.displayName}
           >
-            <Select
+            <RoleSelect
               aria-label={t`Role on ${{ table: name }}`}
               className="h-8 w-auto min-w-48"
               value={person.tableGiven ?? ""}
@@ -715,8 +713,7 @@ function TableAccess({
                   ? t`A group's alone (${{ role: roleLabel(person.tableRole) }})`
                   : t`The base's alone (${{ role: roleLabel(person.baseRole) }})`}
               </option>
-              <RoleOptions />
-            </Select>
+            </RoleSelect>
             {person.tableGiven !== null && person.tableGiven !== "owner" ? (
               <RoleEnd
                 save={endWhereGiven({
@@ -748,16 +745,14 @@ function TableAccess({
               other: `# members`,
             })}
           >
-            <Select
+            <RoleSelect
               aria-label={t`Role of the group ${{ group: group.displayName }} on ${{ table: name }}`}
               className="h-8 w-48"
               value={group.tableGiven}
               onChange={(event) =>
                 void setRole({ groupId: group.groupId }, event.target.value)
               }
-            >
-              <RoleOptions />
-            </Select>
+            />
             {group.tableGiven !== "owner" ? (
               <RoleEnd
                 save={endWhereGiven({
@@ -813,14 +808,12 @@ function TableAccess({
               ))}
             </Select>
           </div>
-          <Select
+          <RoleSelect
             aria-label={t`Role of the group on ${{ table: name }}`}
             className="w-40"
             value={groupRole}
             onChange={(event) => setGroupRole(event.target.value)}
-          >
-            <RoleOptions />
-          </Select>
+          />
           <Button type="submit" variant="outline">
             {t`Add the group`}
           </Button>

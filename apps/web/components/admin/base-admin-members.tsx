@@ -1,4 +1,4 @@
-import { Button, partHeading, Select, TableScroll } from "@tableurdb/ui";
+import { Button, partHeading, TableScroll } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -10,7 +10,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { Grant } from "../../lib/types";
 import { useRoleLabel } from "../settings/role-label";
 import { RoleEnd, RoleEndText } from "../settings/role-end";
-import { RoleOptions } from "../settings/role-options";
+import { RoleSelect } from "../settings/role-options";
 import { ProgramMark } from "./program-mark";
 import { ConfirmDialog } from "../shell/dialogs";
 import { adminCell, AdminTableHead } from "./admin-list";
@@ -132,7 +132,7 @@ export function BaseAdminMembers({
                 </td>
                 <td className={adminCell("text-xs")}>
                   {member.direct && canChange ? (
-                    <Select
+                    <RoleSelect
                       aria-label={t`Role for ${{ name: member.displayName }}`}
                       className="w-36"
                       value={member.given ?? ""}
@@ -141,14 +141,14 @@ export function BaseAdminMembers({
                         const next = event.target.value;
                         void setOn(member.userId, next);
                       }}
+                      program={member.program}
                     >
                       {member.tablesOnly ? (
                         <option value="" disabled>
                           {t`Some tables only`}
                         </option>
                       ) : null}
-                      <RoleOptions program={member.program} />
-                    </Select>
+                    </RoleSelect>
                   ) : (
                     roleLabel(member.role)
                   )}
