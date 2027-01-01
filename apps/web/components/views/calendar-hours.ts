@@ -402,13 +402,17 @@ function justAbove(minute: number): number {
 
 /**
  * How far down the hours are for a row that starts at `minute` to be read: where
- * they are, `down` with `room` pixels in sight, unless it starts out of sight.
+ * they are, `down` with `room` pixels in sight, moved by what its first lines
+ * lack there, or just above it where it starts out of sight. With `least`, they
+ * move by what it lacks wherever it is.
  */
 export function hoursShowing(
   minute: number,
-  { down, room }: { down: number; room: number },
+  { down, room, least }: { down: number; room: number; least: boolean },
 ): number {
   const from = (minute / 60) * HOUR_HEIGHT;
   const until = ((minute + LEAST_DRAWN) / 60) * HOUR_HEIGHT;
-  return from >= down && until <= down + room ? down : justAbove(minute);
+  const unseen = until <= down || from >= down + room;
+  if (unseen && !least) return justAbove(minute);
+  return Math.min(from, Math.max(down, until - room));
 }

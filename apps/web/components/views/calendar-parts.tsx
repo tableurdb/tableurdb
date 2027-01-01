@@ -14,6 +14,8 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -21,6 +23,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -74,6 +77,27 @@ function usePeriodName(day: string, scale: CalendarScale): string {
         year: "numeric",
       }).format(dayDate(day));
   }
+}
+
+/**
+ * Brings today's day in sight, asked for by what it gives, once its period is
+ * read: one may have left that page further down.
+ */
+export function useTodayBrought(
+  page: RefObject<HTMLElement | null>,
+  today: string,
+  loading: boolean,
+): () => void {
+  const [asked, setAsked] = useState(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (loading || shown.current === asked) return;
+    shown.current = asked;
+    page.current
+      ?.querySelector(`[data-day="${today}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [page, loading, today, asked]);
+  return () => setAsked((times) => times + 1);
 }
 
 /** The period shown, and the steps to the one before, the next, today's. */

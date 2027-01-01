@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WRITTEN_IN } from "../../lib/edit-ends-on-back";
 import {
   type CommentDraft,
   type DraftChange,
@@ -83,6 +84,15 @@ export function useRecordPanel(input: {
       opened: another ? opened + 1 : opened,
     };
   });
+  // Left for another page, it opens nothing by itself any more: an answer that
+  // comes after would bring one back from there.
+  useEffect(
+    () => () => {
+      const { opened } = now.current;
+      now.current = { ...now.current, rowId: null, opened: opened + 1 };
+    },
+    [],
+  );
   const show = (rowId: string | null) => {
     const from = now.current;
     if (rowId === from.rowId) return;
@@ -91,6 +101,7 @@ export function useRecordPanel(input: {
   };
   // The row that was added on days the person has gone on from since.
   const [left, setLeft] = useState<string | null>(null);
+  if (left !== null && left !== recordId) setLeft(null);
   const open = (rowId: string) => {
     setLeft(null);
     show(rowId);
@@ -98,12 +109,14 @@ export function useRecordPanel(input: {
   const close = () => show(null);
   /**
    * Asks for the panel of a row being added. What it gives opens that row once
-   * it is there, and says whether it did: not over another opened since.
+   * it is there, and says whether it did: not over another opened since or being
+   * written in, nor once one has left the page.
    */
   const openLater = () => {
     const asked = now.current;
     return (rowId: string): boolean => {
       if (now.current.opened !== asked.opened) return false;
+      if (document.querySelector(`aside :is(${WRITTEN_IN})`)) return false;
       setLeft(now.current.days === asked.days ? null : rowId);
       show(rowId);
       return true;

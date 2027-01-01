@@ -49,8 +49,7 @@ first.
 - **A row is drawn on a calendar:** with an "End", drag over free days, or down free hours, and
   let go: the row takes them, from the first to the last, and its panel opens to fill in the
   rest. What was drawn stays marked until the row is there, and "Try again" asks for it once
-  more where the server could not be reached. Drawn one after the other, each is added: a row
-  opened meanwhile stays open, and a notice offers to open the new one.
+  more where the server could not be reached. Drawn one after the other, each is added.
 - **A calendar leaves weekends out:** "Hide weekends" gives a month and a week their five other
   days, wider, and says how many rows are on a weekend alone, so that none is lost from
   sight. Its link does the same, and its visitor may show them.
@@ -152,6 +151,9 @@ first.
 - **A calendar's address ends a row on the day the calendar does** where one of its dates
   keeps a time and the other none: a phone showed the first day alone. So does it where both
   keep one and each is when a day begins: the last of these whole days was missing.
+- **A row added on a slow network no longer takes the place of what you went on to:** its
+  panel closed the row you were writing in, whose words were lost, and brought you back from
+  another table. A notice now says it is added, and opens it if you ask.
 - **A double click on a calendar's row opens it, and adds none.** Its panel made the days
   narrower under the pointer, and the second click added an empty row to another day.
 - **A calendar's link counts every row of its days.** In a month of more than a thousand

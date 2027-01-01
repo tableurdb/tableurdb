@@ -17,6 +17,7 @@ import {
   signUpWithTable,
   uniqueStamp,
   watchPolicy,
+  makingAs,
 } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
@@ -3183,10 +3184,7 @@ test.describe("a date and time field with a zone of its own", () => {
 // A week and a day are drawn by their hours, where the field keeps some: a
 // row stands at its own, and is carried to another by where it is dropped.
 test.describe("a calendar by the week and by the day", () => {
-  test.use({
-    timezoneId: "Europe/Paris",
-    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.104" },
-  });
+  test.use({ timezoneId: "Europe/Paris" });
 
   /** An hour of July 2026 in Paris, as the API takes it. */
   const at = (day: number, hour: number, minute = 0) =>
@@ -3762,6 +3760,13 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(month("August 2026")).toBeVisible();
     await closes();
     await expect(month("August 2026")).toBeVisible();
+    // Opened again by its address, a row has its days.
+    await page.goForward();
+    await expect(panel.getByText("17/07/2026 09:00")).toBeVisible();
+    await expect(month("July 2026")).toBeVisible();
+    await closes();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(month("August 2026")).toBeVisible();
     await bar.click();
     await page.getByRole("button", { name: "Next month" }).click();
     await expect(month("September 2026")).toBeVisible();
@@ -3769,6 +3774,54 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(panel.getByText("01/08/2026 09:00")).toBeVisible();
     await expect(month("September 2026")).toBeVisible();
     await closes();
+  });
+
+  test("a row that arrives late cuts nobody off, and brings nobody back", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Lena Leaver");
+    await send(page, "rows.insertMany", {
+      tableId: tableIdOf(page),
+      rows: [{ name: "Fair" }],
+    });
+    const held: Route[] = [];
+    await page.route(/\/trpc\/rows\.insert/, (route) => {
+      held.push(route);
+    });
+    const bar = page.getByRole("button", { name: "Add a row and open it" });
+    const added = page.getByText("Row added", { exact: true });
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const close = panel.getByRole("button", { name: "Close", exact: true });
+
+    // Asked for, then a row open since before is written in.
+    await page.getByRole("gridcell", { name: "Name: Fair" }).click();
+    await page.keyboard.press("Space");
+    await expect(panel.getByRole("heading", { name: "Fair" })).toBeVisible();
+    await bar.click();
+    await expect.poll(() => held.length).toBe(1);
+    await panel.getByText("No value").first().click();
+    await page.keyboard.type("Set up ");
+    await held[0]?.continue();
+    await expect(added).toBeVisible();
+    await page.keyboard.type("the night before");
+    await page.keyboard.press("Tab");
+    await expect(panel.getByText("Set up the night before")).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Fair" })).toBeVisible();
+    await close.click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "Close the notice" }).click();
+    await expect(added).toHaveCount(0);
+
+    await bar.click();
+    await expect.poll(() => held.length).toBe(2);
+    await page.getByRole("link", { name: "Lab", exact: true }).first().click();
+    await expect(page).not.toHaveURL(/\/t\//);
+    await held[1]?.continue();
+    await expect(added).toBeVisible();
+    await expect(page).not.toHaveURL(/\/t\//);
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page).toHaveURL(/\/t\/.*row=/);
+    await expect(panel).toBeVisible();
   });
 
   // Its own opening is nobody's place: it opens on the first row again until
@@ -3887,6 +3940,125 @@ test.describe("a calendar by the week and by the day", () => {
     await expect.poll(() => topOf("05:00–11:00 Dawn")).toBe(true);
   });
 
+  // What the page does by itself leaves the hours where one has them, and is
+  // kept for no one.
+  test("the hours stay under the pointer, and each calendar has its own", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await signUpWithTable(page, "Paula Pointer");
+    const tableId = tableIdOf(page);
+    await opensAndCloses(page, tableId);
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Review", opens: at(6, 9) },
+        { name: "Late", opens: at(6, 21) },
+      ],
+    });
+    for (const name of ["Agenda", "Other"])
+      await send(page, "catalog.createView", {
+        tableId,
+        name,
+        viewType: "calendar",
+        config: {
+          startColumn: "opens",
+          endColumn: "closes",
+          calendarScale: "week",
+        },
+      });
+    const grid = page.url();
+    // A Monday: its day is the first of the week.
+    await page.clock.setFixedTime(new Date(at(6, 10)));
+    await page.reload();
+    const open = (name: string) =>
+      page.getByRole("link", { name, exact: true }).click();
+    const event = (name: string) => page.getByRole("button", { name });
+    const hours = page.locator("[data-hours]");
+    const pane = page.locator("[aria-busy]", { has: hours });
+    const down = () => pane.evaluate((element) => element.scrollTop);
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const close = async () => {
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(panel).toHaveCount(0);
+    };
+    /** Turns the wheel to the end of the day, and waits for it to stop. */
+    const toEvening = async () => {
+      await hours.first().hover();
+      await page.mouse.wheel(0, 2_000);
+      const end = () =>
+        pane.evaluate(
+          ({ scrollTop, scrollHeight, clientHeight }) =>
+            scrollHeight - clientHeight - scrollTop,
+        );
+      await expect.poll(end).toBeLessThanOrEqual(1);
+      return down();
+    };
+
+    // One scrolled leaves the other on its first row.
+    await open("Agenda");
+    await expect(event("09:00 Review")).toBeInViewport({ ratio: 1 });
+    const opening = await down();
+    await open("Other");
+    await expect(event("09:00 Review")).toBeInViewport({ ratio: 1 });
+    expect(await toEvening()).toBeGreaterThan(opening);
+    await open("Agenda");
+    await expect.poll(down).toBe(opening);
+
+    // "Next" brought the evening, which no one scrolled to.
+    await event("09:00 Review").click();
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Next" }).click();
+    await expect(event("21:00 Late")).toBeInViewport({ ratio: 1 });
+    await close();
+    await page.goto(grid);
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Early", opens: at(7, 3) }],
+    });
+    await open("Agenda");
+    await expect(event("03:00 Early")).toBeInViewport({ ratio: 1 });
+
+    // A free hour pressed at the bottom of the page stays there, but for what
+    // the page loses of its height as the panel opens.
+    const first = await down();
+    const column = await hours.nth(2).boundingBox();
+    if (!column) throw new Error("no hours");
+    await page.mouse.dblclick(column.x + 20, 690);
+    await expect(panel).toBeVisible();
+    await expect(hours.nth(2).getByRole("button")).toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await down()) - first)).toBeLessThan(60);
+    await close();
+
+    // Scrolled while a row is on its way, they stay there too.
+    const held: Route[] = [];
+    await page.route(/\/trpc\/rows\.insert/, (route) => {
+      held.push(route);
+    });
+    await page.mouse.dblclick(column.x + 20 + column.width, 400);
+    await expect.poll(() => held.length).toBe(1);
+    const evening = await toEvening();
+    await held[0]?.continue();
+    await expect(panel).toBeVisible();
+    await expect(hours.nth(3).getByRole("button")).toHaveCount(1);
+    expect(await down()).toBe(evening);
+
+    // Beside the panel the week is wider than its page: "Today" puts its day
+    // beside the hours at the left, not under them.
+    const monday = page.locator('[data-day="2026-07-06"]');
+    await pane.evaluate((element) => element.scrollTo({ left: 2_000 }));
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    const uncovered = () =>
+      monday.evaluate((element) => {
+        const { left, width, bottom } = element.getBoundingClientRect();
+        const y = Math.min(bottom, window.innerHeight) - 30;
+        return [left + 3, left + width - 3].every((x) =>
+          element.contains(document.elementFromPoint(x, y)),
+        );
+      });
+    await expect.poll(uncovered).toBe(true);
+  });
+
   test("today's day is in sight once it is asked for", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 560 });
     await signUpWithTable(page, "Theo Today");
@@ -3907,6 +4079,17 @@ test.describe("a calendar by the week and by the day", () => {
     await expect(page.getByText("July 2026", { exact: true })).toBeVisible();
     await expect(today).toBeInViewport({ ratio: 1 });
     // Asked for on its own month too.
+    await last.hover();
+    await page.mouse.wheel(0, 2_000);
+    await expect(today).not.toBeInViewport({ ratio: 1 });
+    await press("Today");
+    await expect(today).toBeInViewport({ ratio: 1 });
+
+    // And by a visitor, on the calendar's link.
+    const viewId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+    const { token } = await makingAs(page)("catalog.createShare", { viewId });
+    await page.goto(`/s/${token}`);
+    await expect(today).toBeInViewport({ ratio: 1 });
     await last.hover();
     await page.mouse.wheel(0, 2_000);
     await expect(today).not.toBeInViewport({ ratio: 1 });

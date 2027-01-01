@@ -119,8 +119,12 @@ export function HoursPage({
   );
 }
 
-/** Scrolls the page to a row that starts at `minute`, if it starts out of sight. */
-export function bringMinute(page: HTMLElement | null, minute: number): void {
+/** Scrolls the page for a row that starts at `minute` to be read. */
+export function bringMinute(
+  page: HTMLElement | null,
+  minute: number,
+  least: boolean,
+): void {
   const hours = page?.querySelector("[data-hours]");
   if (!page || !hours) return;
   const down = page.scrollTop;
@@ -128,7 +132,7 @@ export function bringMinute(page: HTMLElement | null, minute: number): void {
   const over =
     hours.getBoundingClientRect().top + down - page.getBoundingClientRect().top;
   const room = page.clientHeight - over;
-  page.scrollTo({ top: hoursShowing(minute, { down, room }) });
+  page.scrollTo({ top: hoursShowing(minute, { down, room, least }) });
 }
 
 /** What a part of a day takes to have rows dropped on it. */
@@ -170,7 +174,8 @@ export function HoursDay({
       {...dayStop(stop, WEEK_KEYS)}
       className={cn(
         "grid min-w-0 grid-rows-subgrid border-r border-rule bg-card focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-        hours && "row-span-2",
+        // Scrolled to, a day stands beside the hours, and not under them.
+        hours && "row-span-2 scroll-ml-16",
       )}
     >
       <div

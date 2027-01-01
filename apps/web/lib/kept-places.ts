@@ -275,7 +275,11 @@ export function useKeptPlace(input: {
     sameView: boolean,
     found: FoundRow | undefined,
   ) => void;
-}): { noteCell: (cell: Place["cell"]) => void } {
+}): {
+  noteCell: (cell: Place["cell"]) => void;
+  /** Where the view goes by itself from now on is not the person's place. */
+  goesItself: () => void;
+} {
   const { at, scroller, topLine, goTo, onBack } = input;
   const opensItself = input.opensItself === true;
   const linesOnly = input.linesOnly === true;
@@ -330,6 +334,9 @@ export function useKeptPlace(input: {
   return {
     noteCell: (cell) => {
       if (at && isFollowed()) places.note(at, { cell });
+    },
+    goesItself: () => {
+      byHand.current = false;
     },
   };
 }

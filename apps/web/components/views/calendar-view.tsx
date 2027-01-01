@@ -82,6 +82,7 @@ import {
   PeriodSteps,
   ScalePicker,
   stepToDay,
+  useTodayBrought,
   Weekdays,
   WeekendsChoice,
   type DayStop,
@@ -553,7 +554,7 @@ export function CalendarView(
   });
   // One comes back where one was: to the weeks in sight of each month, and to
   // the hours, which stay from one week to the next.
-  useKeptPlace({
+  const { goesItself } = useKeptPlace({
     at: squares
       ? props.placeOf
       : props.placeOf && { view: props.placeOf.view, reading: "hours" },
@@ -577,6 +578,9 @@ export function CalendarView(
   if (pressed !== undefined && pressed !== table.openRowId) {
     setPressed(undefined);
   }
+  // How far down one was as a row was asked for: gone on from there, one stays
+  // where one is as it arrives.
+  const askedAt = useRef<number | null>(null);
   useOpenRowInView(
     (rowId) => {
       if (squares || props.loading || !placing) return undefined;
@@ -591,22 +595,18 @@ export function CalendarView(
       return timed[0]?.from ?? null;
     },
     (minute, rowId) => {
-      if (minute !== null && pressed !== rowId) {
-        bringMinute(pageRef.current, minute);
-      }
+      if (minute === null || pressed === rowId) return;
+      const asked = askedAt.current;
+      if (asked !== null && asked !== pageRef.current?.scrollTop) return;
+      goesItself();
+      bringMinute(pageRef.current, minute, asked !== null);
     },
   );
-  // Asked for, today's day is in sight once its period is read: one may have
-  // left that month further down.
-  const [todayAsked, setTodayAsked] = useState(0);
-  const todayShown = useRef(0);
+  const onTheirWay = (props.coming ?? []).length > 0;
   useEffect(() => {
-    if (props.loading || todayShown.current === todayAsked) return;
-    todayShown.current = todayAsked;
-    pageRef.current
-      ?.querySelector(`[data-day="${props.today}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [props.loading, props.today, todayAsked]);
+    askedAt.current = onTheirWay ? (pageRef.current?.scrollTop ?? null) : null;
+  }, [onTheirWay]);
+  const bringToday = useTodayBrought(pageRef, props.today, props.loading);
   const tracedOn = (
     what: { from: PagePoint; along: Along },
     to: PagePoint | null,
@@ -910,7 +910,7 @@ export function CalendarView(
           scale={scale}
           onDay={(day) => {
             props.onFocus(day && openedOn(day, scale, todayKey, weekStart));
-            if (!day) setTodayAsked((times) => times + 1);
+            if (!day) bringToday();
           }}
         />
         <ViewChoices>
@@ -1059,6 +1059,8 @@ export function CalendarView(
               </>
             ) : (
               <HoursPage
+                // Another calendar opens on its own first row.
+                key={props.viewId}
                 scroller={pageRef}
                 busy={props.loading}
                 days={days.length}

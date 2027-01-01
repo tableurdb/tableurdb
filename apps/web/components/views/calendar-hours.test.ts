@@ -443,7 +443,7 @@ describe("openingHours", () => {
 });
 
 describe("hoursShowing", () => {
-  const seen = { down: down(8), room: down(10) };
+  const seen = { down: down(8), room: down(10), least: false };
 
   it("stays where a row's first half-hour is in sight", () => {
     for (const minute of [8 * 60, 12 * 60, 17 * 60 + 30]) {
@@ -451,11 +451,23 @@ describe("hoursShowing", () => {
     }
   });
 
-  it("goes just above a row that starts out of sight, or begins to", () => {
+  it("moves by what is out of sight of a half-hour cut by an edge", () => {
+    expect(hoursShowing(7 * 60 + 45, seen)).toBe(down(7, 45));
+    expect(hoursShowing(17 * 60 + 45, seen)).toBe(down(8, 15));
+  });
+
+  it("goes just above a row that starts out of sight", () => {
     expect(hoursShowing(5 * 60, seen)).toBe(down(4, 30));
-    expect(hoursShowing(7 * 60 + 45, seen)).toBe(down(7, 15));
-    expect(hoursShowing(17 * 60 + 45, seen)).toBe(down(17, 15));
+    expect(hoursShowing(7 * 60 + 30, seen)).toBe(down(7));
+    expect(hoursShowing(18 * 60, seen)).toBe(down(17, 30));
     expect(hoursShowing(15, seen)).toBe(0);
+  });
+
+  it("moves no more than it takes for a row just added", () => {
+    const least = { ...seen, least: true };
+    expect(hoursShowing(12 * 60, least)).toBe(seen.down);
+    expect(hoursShowing(5 * 60, least)).toBe(down(5));
+    expect(hoursShowing(18 * 60, least)).toBe(down(8, 30));
   });
 });
 
