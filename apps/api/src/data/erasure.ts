@@ -114,10 +114,11 @@ async function unnameNotices(
  * account, so nothing is written when one applies. The instance keeps an
  * active administrator and a live base keeps an owner: a person hands
  * their bases over before erasing themselves, an administrator names who
- * takes them. An address `ADMIN_EMAILS` lists stays with its account. An administrator may erase an enabled account: the same
- * transaction disables it first (sessions end), then erases, when no
- * identity provider still manages it. The sign-in trail records it.
- * Answers the bases that changed hands, for those who run them to be told.
+ * takes them. An address `ADMIN_EMAILS` lists stays with its account. An
+ * administrator may erase an enabled account: the same transaction
+ * disables it first (sessions end), then erases, when no identity provider
+ * still manages it. The sign-in trail records it. Answers the bases that
+ * changed hands, for those who run them to be told.
  */
 export async function eraseAccount(
   db: Database,
