@@ -88,34 +88,33 @@ describe("rows store", () => {
     await expect(asked).resolves.toBeUndefined();
   });
 
-  it("counts which of some rows the view shows, a read at a time", async () => {
+  it("tells which of some rows the view shows, a read at a time", async () => {
     const store = await loaded();
     const ids = Array.from({ length: 1_001 }, (_, at) => String(at));
-    const counted = (total: number, more = {}) => ({
-      rows: [],
-      total,
+    const page = (shown: string[], more = {}) => ({
+      rows: shown.map((id) => ({ id })),
+      total: null,
       totalEstimated: false,
       groups: [],
       ...more,
     });
     read.mockClear();
-    read.mockResolvedValueOnce(counted(997)).mockResolvedValueOnce(counted(1));
-    await expect(store.shownAmong(ids)).resolves.toBe(998);
-    expect(
-      read.mock.calls.map(([asked]) => (asked as { rowIds: string[] }).rowIds),
-    ).toEqual([ids.slice(0, 1_000), ["1000"]]);
-    // Nothing is said of rows that could not be counted, whatever the reason.
-    for (const unknown of [
-      { totalEstimated: true },
-      { viewFilterBroken: "gone" },
-    ]) {
-      read.mockResolvedValueOnce(counted(0, unknown));
-      await expect(store.shownAmong(["r1"])).resolves.toBeUndefined();
-    }
+    read
+      .mockResolvedValueOnce(page(ids.slice(3, 1_000)))
+      .mockResolvedValueOnce(page(["1000"]));
+    await expect(store.shownAmong(ids)).resolves.toEqual(new Set(ids.slice(3)));
+    // Each read has room for all it names.
+    expect(read.mock.calls.map(([asked]) => asked as object)).toMatchObject([
+      { rowIds: ids.slice(0, 1_000), limit: 1_000 },
+      { rowIds: ["1000"], limit: 1 },
+    ]);
+    // Nothing is said of rows that could not be read, whatever the reason.
+    read.mockResolvedValueOnce(page([], { viewFilterBroken: "gone" }));
+    await expect(store.shownAmong(["r1"])).resolves.toBeUndefined();
     read.mockRejectedValueOnce(new Error("offline"));
     await expect(store.shownAmong(["r1"])).resolves.toBeUndefined();
     // Another search began: these are not the rows it shows.
-    read.mockResolvedValueOnce(counted(1));
+    read.mockResolvedValueOnce(page(["r1"]));
     const asked = store.shownAmong(["r1"]);
     store.close();
     await expect(asked).resolves.toBeUndefined();

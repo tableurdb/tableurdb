@@ -508,17 +508,21 @@ export function useRangeEdits(input: {
       choose(over, below + added.length - 1);
   }
 
-  /** Says how many of the rows a paste added the view does not show. */
+  /**
+   * Says how many of the rows a paste added the view does not show, and opens
+   * the one that is alone.
+   */
   async function sayLeftOut(added: readonly string[]) {
     const shown = await input.rows.shownAmong(added);
-    if (shown === undefined || shown >= added.length) return;
-    const [only, ...more] = added;
+    const leftOut = added.filter((id) => shown?.has(id) === false);
+    const [only, ...more] = leftOut;
+    if (only === undefined) return;
     toast.info(
-      plural(added.length - shown, {
-        one: "# row added, but this view does not show it",
-        other: "# rows added, but this view does not show them",
+      plural(leftOut.length, {
+        one: "# row added is not shown by this view",
+        other: "# rows added are not shown by this view",
       }),
-      only !== undefined && more.length === 0
+      more.length === 0
         ? {
             action: { label: t`Open`, onClick: () => table.openRecord(only) },
           }

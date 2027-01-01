@@ -492,7 +492,7 @@ test("rows pasted past the last one are of the view, or said not to be", async (
     "To do",
     "To do",
   ]);
-  const leftOut = page.getByText(/added, but this view does not show/);
+  const leftOut = page.getByText(/added (is|are) not shown by this view/);
   await expect(leftOut).toHaveCount(0);
   // One step takes them back.
   await page.keyboard.press("ControlOrMeta+z");
@@ -506,7 +506,7 @@ test("rows pasted past the last one are of the view, or said not to be", async (
   });
   await expect(drawn).toHaveText(["Alpha", "Echo"]);
   await expect(
-    page.getByText("2 rows added, but this view does not show them"),
+    page.getByText("2 rows added are not shown by this view"),
   ).toBeVisible();
   await expect
     .poll(async () =>
@@ -520,10 +520,12 @@ test("rows pasted past the last one are of the view, or said not to be", async (
       ["Foxtrot", "In progress"],
     ]);
   await drawn.last().click();
-  await paste(page, { text: "Echo\t\tTo do\nGolf\t\tDone" });
+  await paste(page, {
+    text: "Echo\t\tTo do\nFinch\t\tTo do\nGolf\t\tDone\nHeron\t\tTo do",
+  });
   const alone = page
     .getByRole("listitem")
-    .filter({ hasText: "1 row added, but this view does not show it" });
+    .filter({ hasText: "1 row added is not shown by this view" });
   await expect(alone).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
   await alone.getByRole("button", { name: "Open" }).click();
@@ -537,10 +539,10 @@ test("rows pasted past the last one are of the view, or said not to be", async (
   // Sent elsewhere by the view's order, an added row is not chosen in place of
   // the one that stands where it was pasted.
   await page.getByRole("link", { name: "By name", exact: true }).click();
-  await expect(drawn).toHaveCount(6);
+  await expect(drawn).toHaveCount(8);
   await drawn.last().click();
   await paste(page, { text: "Hidden\nCarl" });
-  await expect(drawn).toHaveCount(7);
+  await expect(drawn).toHaveCount(9);
   await expect(drawn.nth(1)).toHaveText("Carl");
   await expect(
     page.locator('[role="gridcell"][aria-selected="true"]'),

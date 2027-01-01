@@ -692,10 +692,10 @@ msgstr "{0, plural, one {# punto} other {# puntos}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# rol de un grupo que ha dejado la base o se ha eliminado desde entonces, o de un rol que ha cambiado, no incluido} other {# roles de grupos que han dejado la base o se han eliminado desde entonces, o de roles que han cambiado, no incluidos}}"
 
-#. placeholder {0}: added.length - shown
+#. placeholder {0}: leftOut.length
 #: components/grid/use-range-edits.ts
-msgid "{0, plural, one {# row added, but this view does not show it} other {# rows added, but this view does not show them}}"
-msgstr "{0, plural, one {# fila añadida, pero esta vista no la muestra} other {# filas añadidas, pero esta vista no las muestra}}"
+msgid "{0, plural, one {# row added is not shown by this view} other {# rows added are not shown by this view}}"
+msgstr "{0, plural, one {# fila añadida no se muestra en esta vista} other {# filas añadidas no se muestran en esta vista}}"
 
 #. placeholder {0}: updates.length
 #: components/grid/grid-view.tsx

@@ -188,10 +188,12 @@ export type RowsState = Snapshot & {
    */
   placeOf: (rowId: string) => Promise<number | null | undefined>;
   /**
-   * How many of these rows the view shows, the others being left out by its
+   * Which of these rows the view shows, the others being left out by its
    * filter or by what is searched; undefined as above.
    */
-  shownAmong: (rowIds: readonly string[]) => Promise<number | undefined>;
+  shownAmong: (
+    rowIds: readonly string[],
+  ) => Promise<ReadonlySet<string> | undefined>;
   /** Whether the row still exists; undefined when that cannot be told. */
   rowExists: (rowId: string) => Promise<boolean | undefined>;
   /** Counts a large client table's rows exactly. */
@@ -1098,22 +1100,22 @@ export class RowPages {
 
   readonly shownAmong = async (
     rowIds: readonly string[],
-  ): Promise<number | undefined> => {
-    let shown = 0;
+  ): Promise<ReadonlySet<string> | undefined> => {
+    const shown = new Set<string>();
     try {
       for (let from = 0; from < rowIds.length; from += MAX_ROWS_NAMED) {
+        const named = rowIds.slice(from, from + MAX_ROWS_NAMED);
         const read = await trpc.rows.read.query({
           ...this.query,
           tableId: this.tableId,
-          rowIds: rowIds.slice(from, from + MAX_ROWS_NAMED),
-          limit: 1,
+          rowIds: named,
+          limit: named.length,
           timeZone: TIME_ZONE,
-          withTotal: true,
+          withTotal: false,
           withGroups: "none",
         });
-        if (this.closed() || read.viewFilterBroken || read.totalEstimated)
-          return undefined;
-        shown += read.total ?? 0;
+        if (this.closed() || read.viewFilterBroken) return undefined;
+        for (const { id } of read.rows) shown.add(id);
       }
     } catch {
       // Not known: nothing is said of them.
