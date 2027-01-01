@@ -53,6 +53,7 @@ import { chunks } from "../chunks.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
 import { HISTORY_PAGE } from "../trail-cursor.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
+import { REPLACED, replacedSince } from "./kept-rows.js";
 import { sealFingerprintShown } from "./seal-fingerprint.js";
 import type { NotificationInput } from "../notifications.js";
 
@@ -648,7 +649,7 @@ async function assertRowHolds(
 async function assertOtherHand(db: Database, input: StepInput): Promise<void> {
   const last = await db
     .selectFrom("externalStatusEvents")
-    .select("userId")
+    .select(["userId", "action"])
     .where("tableId", "=", input.table.id)
     .where("rowId", "=", input.rowId)
     .where("userId", "is not", null)
@@ -657,7 +658,9 @@ async function assertOtherHand(db: Database, input: StepInput): Promise<void> {
     .orderBy("at", "desc")
     .orderBy("id", "desc")
     .executeTakeFirst();
-  if (last?.userId === input.userId) throw new AppError("four_eyes");
+  // The steps before are of a row that had its key.
+  if (!last || last.action === REPLACED) return;
+  if (last.userId === input.userId) throw new AppError("four_eyes");
 }
 
 /**
@@ -1202,10 +1205,11 @@ async function recipients(
     .where("rowId", "in", ids)
     .execute();
   const signers = await db
-    .selectFrom("rowSignatures")
-    .select(["recordId", "userId"])
-    .where("tableId", "=", tableId)
-    .where("recordId", "in", ids)
+    .selectFrom("rowSignatures as s")
+    .select(["s.recordId", "s.userId"])
+    .where("s.tableId", "=", tableId)
+    .where("s.recordId", "in", ids)
+    .where(sql<boolean>`not ${replacedSince("s")}`)
     .execute();
   const items: NotificationInput[] = [];
   for (const row of rows) {
@@ -1243,6 +1247,7 @@ export async function readStatusEvents(
     .selectFrom("externalStatusEvents as e")
     .leftJoin("users as u", "u.id", "e.userId")
     .select([
+      "e.id",
       "e.at",
       "e.userId",
       "u.displayName",
@@ -1277,6 +1282,7 @@ export async function readStatusEvents(
       event?.detail as { values?: Record<string, unknown> } | null
     )?.values;
     if (event && event.action !== "changed" && values) sealed = values;
+    if (event?.action === REPLACED) sealed = {};
     sealedBefore.set(index, sealed);
   }
   return events.map((event, index) => {
@@ -1286,6 +1292,8 @@ export async function readStatusEvents(
     const before = sealedBefore.get(index) ?? {};
     return {
       id: null as string | null,
+      // What was said of the row that had its key is kept under this entry.
+      replaced: event.action === REPLACED ? event.id : null,
       occurredAt: event.at.toISOString(),
       userId: event.userId,
       displayName: event.displayName,

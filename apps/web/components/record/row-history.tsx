@@ -45,6 +45,7 @@ const ACTION_LABELS: Record<string, MessageDescriptor> = {
   remapped: msg`moved the row to another state when the table's circuit changed`,
   // On a client's row, whose trail keeps the step and not its two states.
   transition: msg`moved the row to another state`,
+  replaced: msg`added the row under the key of one that was gone: what was kept for that one ends here`,
 };
 
 const MOVED = msg`moved the row`;
@@ -300,6 +301,27 @@ export function RowHistory({
                 <p className="text-xs text-muted-foreground">
                   {t`Reason: ${{ reason: event.reason }}`}
                 </p>
+              ) : null}
+              {"comments" in event && event.comments.length > 0 ? (
+                <ul
+                  aria-label={t`Comments of the row that had this key`}
+                  className="mt-1 flex flex-col gap-1"
+                >
+                  {event.comments.map((comment, place) => (
+                    <li
+                      key={place}
+                      className="rounded bg-muted px-2 py-1 text-xs"
+                    >
+                      <span className="font-medium">{comment.displayName}</span>{" "}
+                      <span className="text-muted-foreground">
+                        {formatInstant(comment.createdAt, locale)}
+                      </span>
+                      <p className="whitespace-pre-wrap break-words">
+                        {comment.body}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
               {event.action === "update" ||
               event.action === "changed" ||

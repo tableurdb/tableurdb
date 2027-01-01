@@ -824,13 +824,13 @@ export function buildSideUpsert(
   }
 }
 
-/** A deleted row's side values go with it. */
+/** Takes the side values of these rows away. */
 export function buildSideDelete(
   table: EngineTable,
-  id: string,
+  ids: readonly string[],
 ): ParameterizedSql {
   const params = new SqlParams();
-  const where = keyMatch(table, keyValues(table, id), params);
+  const where = rowsMatch(table, ids, params);
   return {
     text: `delete from ${sideSql(table)} where ${where}`,
     values: params.values,

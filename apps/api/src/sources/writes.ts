@@ -78,6 +78,7 @@ import {
   type WriteBody,
 } from "./pools.js";
 import { watchForWrites } from "./watch.js";
+import { beginAnew } from "./kept-rows.js";
 import { assertWritable, forgetStatuses } from "./statuses.js";
 import { changedColumns } from "../queue/row-events.js";
 import { readSettings } from "../settings.js";
@@ -1099,9 +1100,18 @@ export async function insertExternalRows(
           throw new AppError("source_row_key_unknown");
         }
         ids.push(String(id));
-        if (statement.side.length > 0) {
-          await change(buildSideUpsert(table, String(id), statement.side));
+      }
+      // Another program that deletes a row leaves what is kept beside it, and
+      // a new row of that key starts with none of it.
+      if (table.external?.side) {
+        for (const chunk of chunks(ids, CHUNK)) {
+          await change(buildSideDelete(table, chunk));
         }
+      }
+      for (const [index, { side }] of statements.entries()) {
+        const id = ids[index];
+        if (!id || side.length === 0) continue;
+        await change(buildSideUpsert(table, id, side));
       }
       await assertRowsStayInRule(run, context.engine, ids, fields);
       const marks = await readMarks(run, table, watched, ids);
@@ -1117,6 +1127,16 @@ export async function insertExternalRows(
         })),
         read,
       );
+      // Before the client's database keeps the row: stopped in between, no
+      // row is left with what was another's. One put back takes up its own.
+      if (!restores) {
+        await beginAnew(db, {
+          userId: context.userId,
+          tableId: context.table.id,
+          source: context.source,
+          rowIds: ids,
+        });
+      }
       await context.committing?.(
         planned.map((intent) => intent.id),
         ids,
@@ -1124,11 +1144,6 @@ export async function insertExternalRows(
       return { ids, read, marks };
     },
   );
-  // What a row of the same key held before is not this one's. A row put
-  // back keeps it: a delete made by an older version left it there.
-  if (!restores) {
-    await forgetEnrichmentValues(db, context.table.id, result.ids);
-  }
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
     const rowId = result.ids[index];
@@ -1222,7 +1237,9 @@ export async function deleteExternalRows(
       );
       // The side values of a deleted row go with it, if it had any.
       if (table.external?.side) {
-        for (const id of ids) await change(buildSideDelete(table, id));
+        for (const chunk of chunks(ids, CHUNK)) {
+          await change(buildSideDelete(table, chunk));
+        }
       }
       if (seen.size > 0) {
         held.tx = await db.startTransaction().execute();

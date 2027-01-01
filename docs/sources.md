@@ -272,6 +272,10 @@ grant select, insert on erp.customers to tableurdb;
   a lock on the row. It leaves three lines in the history: asked, applied,
   confirmed.
 - Changes made by other applications are not in that history.
+- A row added under the key of one that another program deleted starts with
+  nothing of it: no status, no signature, no value of a field TableurDB adds,
+  no comment; a form's link that completed that row is revoked, and a run that
+  waited on it ends. The row's history says so, and still gives the comments.
 - The primary key is given when a row is added, and is not changed after: what
   TableurDB keeps for a row (its status, its signatures, its comments, its
   history) is kept under that key, and the client's database may use it in

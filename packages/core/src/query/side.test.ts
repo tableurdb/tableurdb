@@ -216,8 +216,8 @@ describe("side tables", () => {
     expect(buildSideLock(table("sqlserver", [id]), ["1"]).text).toBe(
       `select 1 as "locked" from "tableurdb_side"."tableurdb_t_1" with (updlock, holdlock, rowlock) where "id" in (cast($1 as int))`,
     );
-    expect(buildSideDelete(table("postgres", [id]), "1").text).toBe(
-      `delete from "tableurdb_side"."tableurdb_t_1" where "id" = $1`,
+    expect(buildSideDelete(table("postgres", [id]), ["1"]).text).toBe(
+      `delete from "tableurdb_side"."tableurdb_t_1" where "id" in ($1)`,
     );
   });
 });

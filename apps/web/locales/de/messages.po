@@ -4178,6 +4178,10 @@ msgstr "Zeile hinzufügen"
 msgid "Add webhook"
 msgstr "Webhook hinzufügen"
 
+#: components/record/row-history.tsx
+msgid "added the row under the key of one that was gone: what was kept for that one ends here"
+msgstr "hat die Zeile unter dem Schlüssel einer verschwundenen hinzugefügt: Was für jene aufbewahrt wurde, endet hier"
+
 #: components/admin/identity-tab.tsx
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
 msgstr "Wird einer Einladung zu einer Basis hinzugefügt, zwischen dem Namen der einladenden Person und dem Link. Der Link und sein Ablaufdatum stehen immer darin."
@@ -6856,6 +6860,10 @@ msgstr "Kommentare, die eine Zeile zeigt"
 #: components/admin/limits-tab.tsx
 msgid "Comments of a snapshot"
 msgstr "Kommentare eines Snapshots"
+
+#: components/record/row-history.tsx
+msgid "Comments of the row that had this key"
+msgstr "Kommentare der Zeile, die diesen Schlüssel hatte"
 
 #: components/grid/grid-menu.tsx
 msgid "Comments on this cell ({count})"

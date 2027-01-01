@@ -98,10 +98,7 @@ export async function upsertEnrichmentValues(
     .execute();
 }
 
-/**
- * Takes away what is kept for these rows: they are gone, or a new row has
- * just taken their key and starts with nothing of theirs.
- */
+/** Takes away what is kept for these rows, which are gone. */
 export async function forgetEnrichmentValues(
   db: Database,
   tableId: string,

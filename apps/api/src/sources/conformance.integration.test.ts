@@ -8512,6 +8512,85 @@ describe("conformance of formulas across engines", () => {
     }
   }, 300_000);
 
+  it("starts a row added under the key of one deleted elsewhere with nothing of it", async () => {
+    const deps = { db, key, settings };
+    const services = { db, bus: recordingBus().bus, log: () => undefined };
+    for (const [engine, { sourceId, schema }] of declared) {
+      const base = await insertBase(db, actorId, { name: `Anew ${engine}` });
+      const {
+        tableIds: [tableId = ""],
+      } = await exposeTables(deps, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: [{ schema, name: "pairs" }],
+      });
+      await setTableWrites(deps, actorId, {
+        tableId,
+        update: true,
+        insert: true,
+        delete: true,
+      });
+      await updateSource(deps, actorId, {
+        id: sourceId,
+        sideSchema: engine === "oracle" ? "READER" : "tableurdb_side",
+      });
+      const mark = await addColumn(db, actorId, tableId, {
+        label: "Mark",
+        fieldType: "text",
+      });
+      const scope = await loadRowScope(
+        db,
+        {
+          userId: actorId,
+          bindings: [{ role: "owner", scope: "base", scopeId: base.id }],
+        },
+        await db
+          .selectFrom("dataTables")
+          .selectAll()
+          .where("id", "=", tableId)
+          .executeTakeFirstOrThrow(),
+      );
+      expect(scope.table.externalSide, engine).not.toBeNull();
+      const field = (physical: string) => columnOf(scope.engine, physical);
+      const add = (values: Record<string, string>) =>
+        createRows(
+          services,
+          scope,
+          [{ values: { [field("a")]: "1", [field("b")]: "anew", ...values } }],
+          { source: "web" },
+        );
+      const shown = async (rowId: string) => {
+        const { rows } = await readPage(
+          db,
+          scope.engine,
+          { rowIds: [rowId], limit: 1, timeZone: "UTC" },
+          { total: false },
+        );
+        await attachExternalStatuses(db, scope.engine, rows);
+        return rows.map((row) => [row[mark.name], row.tableurdb_status]);
+      };
+      const [first = ""] = await add({ [mark.name]: "Seen" });
+      await changeStatus(
+        services,
+        { ...scope, role: "owner" },
+        first,
+        "submitted",
+        { source: "web" },
+      );
+      expect(await shown(first), engine).toEqual([["Seen", "submitted"]]);
+      await outside(
+        engine,
+        engine === "oracle"
+          ? `delete from "pairs" where "b" = 'anew'`
+          : "delete from pairs where b = 'anew'",
+      );
+      const [second = ""] = await add({ [field("v")]: "1" });
+      expect(second, engine).toBe(first);
+      expect(await shown(second), engine).toEqual([[null, "draft"]]);
+      await deleteRows(services, scope, [second], { source: "web" });
+    }
+  }, 300_000);
+
   it("links rows from the other end, writing their foreign key", async () => {
     const deps = { db, key, settings };
     const services = { db, bus: recordingBus().bus, log: () => undefined };

@@ -107,6 +107,7 @@ import {
   closedStates,
   loadTableCircuit,
 } from "./status-circuits.js";
+import { replacedSince } from "../sources/kept-rows.js";
 import { sourcePools } from "../sources/pools.js";
 import {
   assertOpen,
@@ -3588,11 +3589,11 @@ export async function attachSignatures(
   // A signature's record is text, a client's key; a row of TableurDB's is
   // named by its uuid on the trail.
   const changedSince = table.external
-    ? sql<boolean>`exists (
+    ? sql<boolean>`(exists (
         select 1 from external_writes w
           join external_write_steps a on a.write_id = w.id and a.step = 'applied'
          where w.table_id = s.table_id and w.row_id = s.record_id
-           and a.at > s.signed_at)`
+           and a.at > s.signed_at) or ${replacedSince("s")})`
     : sql<boolean>`exists (
         select 1 from audit_events e
          where e.table_id = s.table_id and e.record_id = s.record_id::uuid
