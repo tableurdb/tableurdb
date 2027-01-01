@@ -14,13 +14,26 @@ vi.mock("../../lib/trpc", () => ({
 vi.mock("../../lib/realtime", () => ({ useChannel: () => undefined }));
 
 const { RowPages } = await import("./use-rows");
+const { Unreached } = await import("../../lib/reach");
 
 /** `lane` places the row, 3 being left out; `twice` is worked out of `note`. */
 type Row = { id: string; lane: number; note: number };
 type Values = Partial<Pick<Row, "lane" | "note">>;
 /** What is read again once a row has moved; nothing in a grid without groups. */
 type How = "goes" | "counted" | undefined;
-type Kind = { others: boolean; again: boolean; holds: boolean };
+type Kind = Partial<{
+  others: boolean;
+  /** One's own changes may be to a row still being saved. */
+  again: boolean;
+  /** Every row is kept in its place for a while. */
+  holds: boolean;
+  /** Links, drawn once they are saved, which may be refused. */
+  links: boolean;
+  /** One's own rows added and deleted. */
+  rows: boolean;
+  /** A request may be lost, not twice in a row. */
+  loses: boolean;
+}>;
 
 const PAGE = 5;
 const SEQUENCES = 250;
@@ -44,7 +57,12 @@ const told = ({ id, lane, note }: Row) =>
   ({ id, lane, note, twice: note * 2 }) as unknown as RowItem;
 
 /** A table, its server and the network, which the store reads through. */
-function world(seed: number, how: How, together: boolean) {
+function world(
+  seed: number,
+  how: How,
+  together: boolean,
+  { loses = false }: Kind,
+) {
   const draw = draws(seed * 7_919 + 13);
   const spread = draws(seed * 104_729 + 7);
   vi.spyOn(Math, "random").mockImplementation(spread.next);
@@ -70,6 +88,14 @@ function world(seed: number, how: How, together: boolean) {
     lags.set(Date.now(), shared);
     return shared;
   };
+  const lostAt = new Map<string, number>();
+  /** Loses a request now and then: it is answered when it is asked again. */
+  const travel = (what: string) => {
+    if (!loses || Date.now() - (lostAt.get(what) ?? 0) < 3_000) return;
+    if (draw.next() > 0.1) return;
+    lostAt.set(what, Date.now());
+    throw new Unreached();
+  };
   read.mockImplementation(
     async (
       asked: { offset: number; limit: number; withGroups: string },
@@ -77,6 +103,7 @@ function world(seed: number, how: How, together: boolean) {
     ) => {
       const [there, back] = way();
       await later(there);
+      travel(`${String(asked.offset)} ${asked.withGroups}`);
       const all = shown();
       const answer = {
         rows: all.slice(asked.offset, asked.offset + asked.limit).map(told),
@@ -98,6 +125,7 @@ function world(seed: number, how: How, together: boolean) {
   );
   get.mockImplementation(async ({ rowIds }: { rowIds: string[] }) => {
     await later(lag());
+    travel(rowIds.join());
     const found = rows.filter(({ id }) => rowIds.includes(id)).map(told);
     await later(lag());
     return { rows: found };
@@ -146,6 +174,34 @@ function world(seed: number, how: How, together: boolean) {
     );
   };
 
+  /** Links a row: what it works out of them is drawn once it is read. */
+  const link = (row: Row, note: number) => {
+    const release = store.holdRows([row.id]);
+    const taken = draw.next() < 0.6;
+    void (async () => {
+      await later(lag());
+      if (taken) write(row.id, { note });
+      await later(lag());
+      release();
+      void store.readEdited([row.id]);
+    })();
+  };
+  /** Adds a row, or deletes this one: the pages are read again after it. */
+  const change = (row?: Row) => {
+    void (async () => {
+      await later(lag());
+      if (row) rows = rows.filter(({ id }) => id !== row.id);
+      else {
+        const id = `r${String(made).padStart(2, "0")}`;
+        made += 1;
+        rows = [...rows, { id, lane: draw.below(3), note: 0 }];
+      }
+      void tell("pages");
+      await later(lag());
+      store.refresh();
+    })();
+  };
+
   /**
    * Whether someone else moves this row. Two cases are known and left aside for
    * the counts of a grid, which the next change puts right: a row it does not
@@ -174,17 +230,29 @@ function world(seed: number, how: How, together: boolean) {
     } else write(row.id, { note: 1 + draw.below(50) });
   };
 
-  return { store, draw, edit, others, held, shown, counts, rows: () => rows };
+  return {
+    store,
+    draw,
+    edit,
+    link,
+    change,
+    others,
+    held,
+    shown,
+    counts,
+    rows: () => rows,
+  };
 }
 
 /** Plays a sequence, and says what the store then has wrong. */
 async function play(
   seed: number,
   how: How,
-  { others, again, holds }: Kind,
+  kind: Kind,
   together: boolean,
 ): Promise<string[]> {
-  const at = world(seed, how, together);
+  const { others, again, holds, links } = kind;
+  const at = world(seed, how, together, kind);
   const { store, draw } = at;
   store.start();
   await later(1_500);
@@ -194,12 +262,15 @@ async function play(
   const edited = new Map<string, number>();
   let release: (() => void) | undefined;
   for (let step = 4 + draw.below(8); step > 0; step -= 1) {
-    const kind = draw.next();
-    if (holds && kind < 0.2) {
+    const what = draw.next();
+    if (holds && what < 0.2) {
       release?.();
       release = release ? undefined : store.holdPlaces();
-    } else if (others && kind > 0.6) at.others();
-    else {
+    } else if (others && what > 0.6) at.others();
+    else if (kind.rows && what > 0.4) {
+      const held = at.held();
+      at.change(draw.next() < 0.6 ? held[draw.below(held.length)] : undefined);
+    } else {
       const held = at.held();
       const last = [...edited.keys()].at(-1);
       const row =
@@ -207,7 +278,8 @@ async function play(
           ? held.find(({ id }) => id === last)
           : undefined) ?? held[draw.below(held.length)];
       const over = Date.now() - (edited.get(row?.id ?? "") ?? 0) > 3_000;
-      if (row && (again || over)) {
+      if (row && links && draw.next() < 0.5) at.link(row, draw.below(99));
+      else if (row && (again || over)) {
         edited.delete(row.id);
         edited.set(row.id, Date.now());
         at.edit(
@@ -256,19 +328,16 @@ async function play(
 }
 
 const KINDS: [string, Kind][] = [
-  ["one's own", { others: false, again: false, holds: false }],
-  [
-    "one's own, of a row changed again at once",
-    { others: false, again: true, holds: false },
-  ],
-  [
-    "one's own and other people's",
-    { others: true, again: false, holds: false },
-  ],
+  ["one's own", {}],
+  ["one's own, of a row changed again at once", { again: true }],
+  ["one's own and other people's", { others: true }],
   [
     "the same, under an editor that keeps every row in place",
     { others: true, again: true, holds: true },
   ],
+  ["the same, links among them", { others: true, again: true, links: true }],
+  ["rows added and deleted among them", { others: true, rows: true }],
+  ["requests lost on their way", { others: true, loses: true }],
 ];
 
 describe.each([

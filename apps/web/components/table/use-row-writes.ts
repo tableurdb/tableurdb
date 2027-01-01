@@ -471,6 +471,8 @@ export function useRowWrites(input: {
         return true;
       } catch (cause) {
         release();
+        // What others changed in the row meanwhile was left for after the save.
+        void rows.readEdited([rowId]);
         sayAndReport(cause, errorText);
         return false;
       }

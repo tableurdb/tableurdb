@@ -686,6 +686,47 @@ describe("rows store", () => {
       expect(read).toHaveBeenCalledTimes(3);
     });
 
+    it("asks once more for a count the network cut", async () => {
+      const store = await grouped();
+      vi.useFakeTimers();
+      store.patchLocal("r1", { score: 4 });
+      get.mockResolvedValueOnce({ rows: [row(4)] });
+      read.mockRejectedValueOnce(new Unreached());
+      read.mockResolvedValueOnce(answer(0, 2));
+      await store.readEdited(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.getSnapshot().recounted).toEqual(groups(0, 2));
+      store.close();
+      vi.useRealTimers();
+    });
+
+    it("counts again for a row that no page holds once they are read anew", async () => {
+      // The count of the first page is older than the change, and the page that
+      // held the row is read after it.
+      read.mockResolvedValueOnce({ ...answer(1, 1), total: 2 });
+      const store = new RowPages("grouped", "table", {}, 1, "starts");
+      store.stand({ by: ["score"], how: "counted" });
+      store.start();
+      await settle();
+      const other = { ...row(4), id: "r2" };
+      read.mockResolvedValueOnce({ ...answer(), rows: [other] });
+      store.ensure(1, 1);
+      await settle();
+      expect(store.indexOfRow("r2")).toBe(1);
+      vi.useFakeTimers();
+      read.mockResolvedValueOnce(answer(1, 1));
+      const second = pendingRead();
+      const reading = store.readAgain();
+      store.refetchIdsSoon(["r2"]);
+      second([{ ...row(5), id: "r3" }]);
+      await reading;
+      read.mockResolvedValue(answer(2, 0));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.getSnapshot().recounted).toEqual(groups(2, 0));
+      store.close();
+      vi.useRealTimers();
+    });
+
     it("gives up a count for the one asked after it, and for its pages", async () => {
       const store = await grouped();
       const signal = (call: number) =>
@@ -818,6 +859,21 @@ describe("rows store", () => {
       store.refetchIdsSoon(["r1"]);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(read).toHaveBeenCalledTimes(2);
+      store.close();
+    });
+
+    it("reads nothing for a row it does not hold where nothing places the rows", async () => {
+      const store = await following();
+      store.refetchIdsSoon(["elsewhere"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      store.stand({ by: [], how: "goes" });
+      store.refetchIdsSoon(["elsewhere"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      store.patchLocal("elsewhere", { score: 4 });
+      await store.readEdited(["elsewhere"]);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(get).not.toHaveBeenCalled();
       store.close();
     });
 
@@ -1218,6 +1274,60 @@ describe("rows store, page by page", () => {
         total: 25,
       });
       expect(store.rowAt(0)).toBeDefined();
+    });
+
+    describe("asked again before it has come, for a change made elsewhere", () => {
+      /** A table whose reads from now on wait, each to be answered by its place. */
+      async function slow() {
+        table(25);
+        const store = await opened();
+        const waiting: Array<{ offset: number; answer: () => void }> = [];
+        let stored = read.getMockImplementation();
+        read.mockImplementation(
+          (input: { offset: number }) =>
+            new Promise((resolve) => {
+              waiting.push({
+                offset: input.offset,
+                answer: () => {
+                  resolve(stored?.(input));
+                },
+              });
+            }),
+        );
+        store.ensure(10, 19);
+        store.refresh();
+        expect(waiting.map(({ offset }) => offset)).toEqual([10, 0, 10]);
+        return {
+          store,
+          answer: async (at: number) => {
+            waiting[at]?.answer();
+            await settle();
+          },
+          empty: () => {
+            table(0);
+            stored = read.getMockImplementation();
+          },
+        };
+      }
+
+      it("is shown beside pages as old as it, until all are read anew", async () => {
+        const { store, answer, empty } = await slow();
+        await answer(0);
+        expect(store.rowAt(10)).toMatchObject({ id: "r10" });
+        empty();
+        await answer(1);
+        await answer(2);
+        expect(store.rowAt(10)).toBeUndefined();
+      });
+
+      it("is left aside once one of them has been read anew", async () => {
+        const { store, answer } = await slow();
+        await answer(1);
+        await answer(0);
+        expect(store.rowAt(10)).toBeUndefined();
+        await answer(2);
+        expect(store.rowAt(10)).toMatchObject({ id: "r10" });
+      });
     });
 
     it("says the server is away when the second read finds it so too", async () => {
