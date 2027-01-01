@@ -1,8 +1,8 @@
 /**
  * How long a link opened from its cell waits for a second click, in ms: two
- * edit the cell, and open nothing.
+ * edit the cell, and open nothing. What a system waits itself, as it comes.
  */
-export const SECOND_CLICK_MS = 300;
+export const SECOND_CLICK_MS = 500;
 
 /**
  * Whether a click is a pointer's, rather than a key's or a screen reader's:

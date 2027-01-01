@@ -705,11 +705,19 @@ test("a link's cell is chosen by a click, and its link opened by the next", asyn
   await expect(chosen(page)).toHaveAccessibleName("Mail: ash@example.org");
   await expect(grid).toBeFocused();
 
-  // A double click edits, from a cell chosen or not, and opens nothing.
+  // A double click edits, from a cell chosen or not, and opens nothing,
+  // however slow it is.
   const editor = page.getByRole("textbox", { name: "Mail" });
-  for (const name of ["birch@example.org", "birch@example.org"]) {
-    await link(name).dblclick();
-    await expect(editor).toHaveValue(name);
+  for (const delay of [0, 0, 400]) {
+    await link("birch@example.org").hover();
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await page.waitForTimeout(delay);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(editor).toHaveValue("birch@example.org");
+    await page.waitForTimeout(delay);
+    expect(await opened()).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
   }
