@@ -1,6 +1,7 @@
 import { i18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 import {
+  asksMore,
   linkChoices,
   linkDetailText,
   linkedRowDraft,
@@ -73,6 +74,29 @@ describe("link actions", () => {
       ],
     });
     expect(linkedRowDraft(link, [computed], "Acme")).toBeUndefined();
+  });
+});
+
+describe("a row made from what was typed", () => {
+  const name = {
+    name: "name",
+    fieldType: "text",
+    config: {},
+    required: true,
+  };
+  const asks = (...others: object[]) =>
+    asksMore({ columns: [name, ...others] as never }, { name: "Acme" });
+
+  it("is asked for the other fields its table requires", () => {
+    expect(asks({ ...name, name: "city" })).toBe(true);
+  });
+
+  it("is made at once where nothing else is required, or is filled by itself", () => {
+    expect(asks()).toBe(false);
+    expect(asks({ ...name, name: "city", required: false })).toBe(false);
+    expect(
+      asks({ ...name, name: "city", config: { defaultValue: "Lyon" } }),
+    ).toBe(false);
   });
 });
 

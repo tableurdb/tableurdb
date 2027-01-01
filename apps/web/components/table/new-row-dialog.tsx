@@ -36,6 +36,8 @@ export function NewRowDialog(props: {
   columns: readonly CatalogColumn[];
   /** A client's table, whose database decides what a new row needs. */
   external: boolean;
+  /** Names the table, where it is another than the one in view. */
+  title?: string;
   /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
@@ -104,7 +106,7 @@ export function NewRowDialog(props: {
     >
       <DialogContent
         fullOnPhone
-        title={t`New row`}
+        title={props.title ?? t`New row`}
         description={
           props.external
             ? t`The row is added in the client's database, which checks the values. A field left empty takes the database's default.`

@@ -1154,6 +1154,120 @@ test.describe("a linked row searched from the keyboard", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("is asked what else its table requires before it is made", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Whole Maker");
+    const place = page.url();
+    const ids = /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(place) ?? [];
+    const [, baseId, tableId = ""] = ids;
+    const made = await page.request.post("/trpc/catalog.createTable", {
+      data: {
+        baseId,
+        name: "Companies",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const companies =
+      /"id":"([0-9a-f-]{36})"/.exec(await made.text())?.[1] ?? "";
+    await addField(page, companies, {
+      name: "city",
+      label: "City",
+      fieldType: "text",
+      required: true,
+    });
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: companies,
+    });
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "partners",
+      label: "Partners",
+      kind: "many_to_many",
+      targetTableId: companies,
+    });
+    await send(page, "rows.insertMany", { tableId, rows: [{ name: "Order" }] });
+    await page.reload();
+    const named = async () => {
+      const read = await page.request.get(
+        `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId: companies }))}`,
+      );
+      const { rows } = (
+        (await read.json()) as {
+          result: {
+            data: { rows: Array<{ name: string | null; city: string }> };
+          };
+        }
+      ).result.data;
+      return rows.map(({ name, city }) => `${name ?? ""}, ${city}`).sort();
+    };
+    const dialog = page.getByRole("dialog", { name: "New row in Companies" });
+    const option = (name: string) =>
+      page.getByRole("option", { name, exact: true });
+    const city = dialog.getByLabel("City");
+
+    // From the grid, by the keyboard. Given up, nothing is made, and the list
+    // is there with what was typed.
+    const partners = cell(page, "partners");
+    await partners.click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Acme");
+    await expect(option("Create “Acme”")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByLabel("Name")).toHaveValue("Acme");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: "Search a linked row" }),
+    ).toBeFocused();
+    await expect(option("Create “Acme”")).toBeVisible();
+    expect(await named()).toEqual([]);
+
+    // Sent without it, the form says what is missing; refused by the server,
+    // it keeps what was typed.
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    const adds = dialog.getByRole("button", { name: "Add the row" });
+    await adds.click();
+    await expect(city).toHaveAttribute("aria-invalid", "true");
+    await city.fill("Lyon");
+    await page.route("**/trpc/rows.insert**", (route) => route.abort());
+    await adds.click();
+    await expect(page.getByText(/connection/i).first()).toBeVisible();
+    await expect(city).toHaveValue("Lyon");
+    await page.unroute("**/trpc/rows.insert**");
+    await adds.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(option("Acme")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(partners).toHaveText("Acme");
+    expect(await named()).toEqual(["Acme, Lyon"]);
+
+    // From the row's panel, one row at most: made, it is linked, and the
+    // keyboard is back on the field.
+    await cell(page, "name").click();
+    await page.keyboard.press(" ");
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    await panel.getByRole("button", { name: "Edit Client" }).click();
+    await page.keyboard.type("Bolt");
+    await option("Create “Bolt”").click();
+    await city.fill("Nice");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByText("Bolt")).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Edit Client" }),
+    ).toBeFocused();
+    await expect(cell(page, "client")).toHaveText("Bolt");
+    expect(await named()).toEqual(["Acme, Lyon", "Bolt, Nice"]);
+  });
+
   test("tells two rows of one name apart, and finds one by what it shows", async ({
     page,
   }) => {

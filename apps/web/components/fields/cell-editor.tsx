@@ -58,7 +58,7 @@ import {
 import { Additions } from "../../lib/additions";
 import { caretAfter } from "../../lib/caret-place";
 import { composing } from "../../lib/composing";
-import { attachmentList, isLinkArray } from "../../lib/format";
+import { attachmentList, cellDisplay, isLinkArray } from "../../lib/format";
 import { useGiveBack } from "../../lib/give-back";
 import { useLocale } from "../../lib/i18n";
 import { useFileDrop } from "../../lib/file-drop";
@@ -69,6 +69,8 @@ import { readTypedDate, shownDate } from "../../lib/typed-date";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { holdUntilSent } from "../../lib/unsent-changes";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { LinkedRowDialog } from "../table/linked-row-dialog";
+import { type HeldValue, sentValues } from "../table/row-writes";
 import { useTable, type CellValue } from "../table/table-context";
 import { optionsOf } from "./cell-value";
 import { lackingOptions } from "./new-options";
@@ -82,6 +84,7 @@ import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
 import { InPopover } from "./in-popover";
 import {
+  asksMore,
   linkChoices,
   linkDetailText,
   linkedRowDraft,
@@ -1121,11 +1124,15 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     typed: query,
     answered,
   });
-  async function createLinked() {
-    if (!draft || creating) return;
-    setCreating(true);
+  const target = linkTarget(column, tables);
+  // Being filled, where the other table requires more than what was typed.
+  const [filling, setFilling] = useState<typeof draft>();
+  /** Adds a row to the other table, then links it; none once refused. */
+  async function addLinked(
+    made: NonNullable<typeof draft>,
+  ): Promise<string | undefined> {
     try {
-      const { tableId, values } = draft;
+      const { tableId, values } = made;
       const asked = {
         tableId,
         rows: [values],
@@ -1139,17 +1146,33 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
         queryKey: api.rows.linkCandidates.pathKey(),
       });
       const [id] = ids;
-      if (id) await toggle({ id, label: query.trim() });
+      if (id === undefined) return undefined;
+      const primary = target?.columns.find((item) => item.isPrimary);
+      await toggle({
+        id,
+        label: primary
+          ? cellDisplay(values[primary.name], primary, locale, people)
+          : "",
+      });
+      return id;
     } catch (cause) {
       sayAndReport(cause, errorText);
-    } finally {
-      setCreating(false);
+      return undefined;
     }
+  }
+  async function createLinked() {
+    if (!draft || !target || creating) return;
+    if (asksMore(target, draft.values)) {
+      setFilling(draft);
+      return;
+    }
+    setCreating(true);
+    await addLinked(draft);
+    setCreating(false);
   }
   const labels = new Map(
     [...picked, ...found].map((item) => [item.id, item.label]),
   );
-  const target = linkTarget(column, tables);
   const optionOf = (item: LinkItem): PickerOption => {
     const details = linkDetailText(item.details, target, { locale, people });
     return {
@@ -1165,7 +1188,24 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   }
   options.push(...others.map(optionOf));
   return (
-    <ListPanel onClose={onDone} tabCloses>
+    <ListPanel onClose={onDone} tabCloses paused={filling !== undefined}>
+      {filling && target ? (
+        <LinkedRowDialog
+          target={target}
+          // This very link, seen from the other table, is what follows.
+          columns={target.columns.filter(
+            ({ id }) => id !== column.config.inverseOf,
+          )}
+          initial={filling.values}
+          onClose={() => setFilling(undefined)}
+          onCreate={(values) =>
+            addLinked({
+              ...filling,
+              values: sentValues(values as Record<string, HeldValue>),
+            })
+          }
+        />
+      ) : null}
       <ListPicker
         label={t`Search a linked row`}
         listLabel={column.label}
