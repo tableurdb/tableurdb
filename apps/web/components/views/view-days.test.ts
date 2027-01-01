@@ -4,6 +4,7 @@ import {
   addDays,
   countOnWeekends,
   countsAcross,
+  dayDate,
   dayOf,
   daysBetween,
   daysOf,
@@ -172,6 +173,14 @@ describe("addDays", () => {
   });
 });
 
+describe("a year before the hundredth", () => {
+  it("is its own, and not one of the 1900s", () => {
+    expect(addDays("0027-02-28", 1)).toBe("0027-03-01");
+    expect(isoDay(dayDate("0027-02-14"))).toBe("0027-02-14");
+    expect(daysBetween("0099-12-31", "0100-01-01")).toBe(1);
+  });
+});
+
 describe("daysBetween", () => {
   it("counts whole days, across a change of clocks and backwards", () => {
     expect(daysBetween("2026-03-28", "2026-03-30")).toBe(2);
@@ -330,6 +339,26 @@ describe("rowsByDay", () => {
   const shown = { from: "2026-03-02", to: "2026-03-08" };
   const idsOn = (byDay: Map<string, RowItem[]>, day: string) =>
     (byDay.get(day) ?? []).map((row) => row.id);
+
+  it("puts a row of the last day of 9999 on it, where a week of the next is drawn", () => {
+    const end = { from: "9999-11-29", to: "10000-01-09" };
+    const rows = [
+      event("never", "9999-12-31"),
+      event("open", "9999-12-30", "9999-12-31"),
+    ];
+    const byDay = rowsByDay(rows, starts, ends, end);
+    expect([...byDay.keys()]).toEqual(["9999-12-31", "9999-12-30"]);
+    expect(idsOn(byDay, "9999-12-31")).toEqual(["never", "open"]);
+    const counts = countsAcross(
+      [{ keys: ["9999-12-30", "9999-12-31"], depth: 2, count: 3 }],
+      true,
+      end,
+    );
+    expect([...(counts ?? [])]).toEqual([
+      ["9999-12-30", 3],
+      ["9999-12-31", 3],
+    ]);
+  });
 
   it("puts a row on every day it covers, and on no other", () => {
     const byDay = rowsByDay(

@@ -1,3 +1,4 @@
+import { utcMillis } from "@tableurdb/core";
 import { Button, cn, Select } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import {
@@ -64,7 +65,7 @@ const PERIOD_NAMES: Record<TimelineScale, Intl.DateTimeFormatOptions> = {
 };
 
 function utcDay(date: Date): number {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return utcMillis(date.getFullYear(), date.getMonth() + 1, date.getDate());
 }
 
 /** The period shown, and the steps to the one before, the next, today's. */

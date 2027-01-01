@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FilterGroup } from "./filter";
 import { isIsoDate, utcMillis } from "./iso-date";
+import { LAST_DAY } from "./query/calendar";
 
 /**
  * Views that place rows by a date: a calendar's month, a timeline's
@@ -11,6 +12,23 @@ import { isIsoDate, utcMillis } from "./iso-date";
 
 /** The first and last days a view shows, as date fields keep a day. */
 export type ShownDays = { from: string; to: string };
+
+const FIRST_DAY = "0001-01-01";
+
+/** A day a field may keep: this one, or the nearest of the years 1 to 9999. */
+export function dayKept(day: string): string {
+  if (day.length > LAST_DAY.length) return LAST_DAY;
+  return day < FIRST_DAY ? FIRST_DAY : day;
+}
+
+/**
+ * The days shown that a field may keep: the month that ends the year 9999
+ * draws a week of the next, which no row has and no filter takes.
+ */
+export const daysKept = ({ from, to }: ShownDays): ShownDays => ({
+  from: dayKept(from),
+  to: dayKept(to),
+});
 
 /** What a view that places rows by a date reads of a field. */
 type DatedField = {
@@ -65,15 +83,16 @@ export function rowsAcross(
   end: string | undefined,
   shown: ShownDays,
 ): FilterGroup {
+  const { from, to } = daysKept(shown);
   const startsBy = {
     column: start,
     op: "is_on_or_before" as const,
-    value: { mode: "exact" as const, date: shown.to },
+    value: { mode: "exact" as const, date: to },
   };
   const startsIn = {
     column: start,
     op: "is_on_or_after" as const,
-    value: { mode: "exact" as const, date: shown.from },
+    value: { mode: "exact" as const, date: from },
   };
   if (!end || end === start) {
     return { conjunction: "and", conditions: [startsIn, startsBy] };

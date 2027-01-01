@@ -1,5 +1,5 @@
-import { daysIntoWeek, type WeekStart } from "@tableurdb/core";
-import { addDays, isoDay } from "./view-days";
+import { dayKept, daysIntoWeek, type WeekStart } from "@tableurdb/core";
+import { addDays, dayDate, daysBetween, isoDay, localDay } from "./view-days";
 
 /** Months one period shows at each scale: a month, a quarter, a year. */
 const MONTHS = { day: 1, week: 3, month: 12 };
@@ -17,7 +17,7 @@ export function timelineScale(value: unknown): TimelineScale {
 }
 
 function dayLater(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  return localDay(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 function monthIndex(date: Date): number {
@@ -25,7 +25,7 @@ function monthIndex(date: Date): number {
 }
 
 function fromIndex(index: number): Date {
-  return new Date(Math.floor(index / 12), ((index % 12) + 12) % 12, 1);
+  return localDay(Math.floor(index / 12), ((index % 12) + 12) % 12, 1);
 }
 
 type TimelinePeriod = {
@@ -40,6 +40,19 @@ type TimelinePeriod = {
   days: number;
 };
 
+/** The days from one to another, cut to those a field may keep. */
+function periodOf(begins: Date, ends: Date): TimelinePeriod {
+  const from = dayKept(isoDay(begins));
+  const to = dayKept(isoDay(ends));
+  return {
+    first: dayDate(from),
+    last: dayDate(to),
+    from,
+    to,
+    days: daysBetween(from, to) + 1,
+  };
+}
+
 /**
  * The period that holds `focus` at this scale: its month, its quarter, its
  * year, or the four weeks that begin with its own, which no end of a month
@@ -52,26 +65,12 @@ export function timelinePeriod(
 ): TimelinePeriod {
   if (scale === "weeks") {
     const first = dayLater(focus, -daysIntoWeek(focus.getDay(), weekStart));
-    const last = dayLater(first, WEEKS - 1);
-    return {
-      first,
-      last,
-      from: isoDay(first),
-      to: isoDay(last),
-      days: WEEKS,
-    };
+    return periodOf(first, dayLater(first, WEEKS - 1));
   }
   const months = MONTHS[scale];
   const index = monthIndex(focus);
   const start = index - (((index % months) + months) % months);
-  const first = fromIndex(start);
-  const next = fromIndex(start + months);
-  const last = new Date(next.getFullYear(), next.getMonth(), 0);
-  const days =
-    (Date.UTC(next.getFullYear(), next.getMonth(), 1) -
-      Date.UTC(first.getFullYear(), first.getMonth(), 1)) /
-    86_400_000;
-  return { first, last, from: isoDay(first), to: isoDay(last), days };
+  return periodOf(fromIndex(start), dayLater(fromIndex(start + months), -1));
 }
 
 /**
@@ -176,6 +175,9 @@ export function shiftPeriod(
   scale: TimelineScale,
   step: -1 | 1,
 ): Date {
-  if (scale === "weeks") return dayLater(focus, step * WEEKS_STEP);
-  return fromIndex(monthIndex(focus) + step * MONTHS[scale]);
+  const moment =
+    scale === "weeks"
+      ? dayLater(focus, step * WEEKS_STEP)
+      : fromIndex(monthIndex(focus) + step * MONTHS[scale]);
+  return dayDate(dayKept(isoDay(moment)));
 }

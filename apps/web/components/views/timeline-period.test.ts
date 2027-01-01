@@ -11,6 +11,7 @@ import {
   timelinePeriod,
   timelineScale,
 } from "./timeline-period";
+import { dayDate, isoDay } from "./view-days";
 
 describe("dayAcross", () => {
   const november = timelinePeriod(new Date(2026, 10, 1), "day", "monday");
@@ -48,6 +49,24 @@ describe("timelinePeriod", () => {
       to: "2026-12-31",
       days: 365,
     });
+  });
+
+  it("ends with the year 9999, and keeps a year of two digits", () => {
+    const end = dayDate("9999-12-31");
+    expect(timelinePeriod(end, "week", "monday")).toMatchObject({
+      from: "9999-10-01",
+      to: "9999-12-31",
+      days: 92,
+    });
+    expect(timelinePeriod(end, "weeks", "monday")).toMatchObject({
+      from: "9999-12-27",
+      to: "9999-12-31",
+      days: 5,
+    });
+    expect(isoDay(shiftPeriod(end, "month", 1))).toBe("9999-12-31");
+    expect(
+      timelinePeriod(dayDate("0027-02-14"), "day", "monday"),
+    ).toMatchObject({ from: "0027-02-01", to: "0027-02-28", days: 28 });
   });
 
   it("counts a leap February", () => {

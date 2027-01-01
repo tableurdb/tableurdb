@@ -2633,6 +2633,59 @@ test("a row that only ends is on the day it does, and is carried by its end", as
   await expect(panel.getByText("22/11/2026", { exact: true })).toBeVisible();
 });
 
+// Many databases write the last day of 9999 for "no end", and an import may
+// hold a year of two digits: a view goes to them as to any other day.
+test("a calendar and a timeline open on a row at either end of the calendar", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Era Keeper");
+  const tableId = tableIdOf(page);
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "start",
+    fieldType: "date",
+  });
+  const days = { Never: "9999-12-31", Coin: "0027-02-14" };
+  const ids = new Map<string, string>();
+  for (const [name, start] of Object.entries(days)) {
+    const { id } = await made("rows.insert", {
+      tableId,
+      values: { name, start },
+    });
+    ids.set(name, id);
+  }
+  const table = new URL(page.url()).pathname.split("/").slice(0, 5).join("/");
+  for (const viewType of ["calendar", "timeline"] as const) {
+    const view = await made("catalog.createView", {
+      tableId,
+      name: viewType,
+      viewType,
+      config: { startColumn: "start" },
+    });
+    for (const [name, title] of [
+      ["Never", /9999/],
+      ["Coin", /\b0?0?27\b/],
+    ] as const) {
+      await page.goto(`${table}/${view.id}?row=${ids.get(name) ?? ""}`);
+      const row = page
+        .getByRole("main")
+        .getByRole("button", { name, exact: true });
+      await expect(row.last()).toBeVisible();
+      await expect(page.getByText("The rows could not be read")).toHaveCount(0);
+      await expect(page.getByText(title).first()).toBeVisible();
+    }
+    // Past the last day there is nothing to go to, and "Today" comes back.
+    await page.goto(`${table}/${view.id}?row=${ids.get("Never") ?? ""}`);
+    await page.getByRole("button", { name: /^Next/ }).first().click();
+    await expect(page.getByText("The rows could not be read")).toHaveCount(0);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(
+      page.getByText(new RegExp(String(new Date().getFullYear()))).first(),
+    ).toBeVisible();
+  }
+});
+
 // A start shown on some rows alone reads empty on the others: carried by its
 // end, such a row could be made to end before a start the reader never saw.
 test("a row whose start is kept from its reader stays on its day", async ({

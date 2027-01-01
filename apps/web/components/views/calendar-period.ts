@@ -1,4 +1,5 @@
 import {
+  dayKept,
   daysIntoWeek,
   MONTH_PAGE_WEEKS,
   type ShownDays,
@@ -8,9 +9,10 @@ import type { ViewConfig } from "../../lib/types";
 import {
   addDays,
   dayDate,
-  daysBetween,
+  eachDay,
   isoDay,
   isWeekend,
+  localDay,
   type DatedRow,
 } from "./view-days";
 
@@ -40,7 +42,7 @@ function weekOf(day: string, weekStart: WeekStart): string {
 /** The first day of the month `by` months from a day's. */
 function monthFrom(day: string, by: number): Date {
   const date = dayDate(day);
-  return new Date(date.getFullYear(), date.getMonth() + by, 1);
+  return localDay(date.getFullYear(), date.getMonth() + by, 1);
 }
 
 /** The period that holds `day` at this scale. */
@@ -66,14 +68,20 @@ export function calendarPeriod(
   };
 }
 
-/** A day of the period before (`-1`) or after (`1`) the one that holds `day`. */
+/**
+ * A day of the period before (`-1`) or after (`1`) the one that holds `day`,
+ * among those a field may keep.
+ */
 export function stepPeriod(
   day: string,
   scale: CalendarScale,
   step: -1 | 1,
 ): string {
-  if (scale === "month") return isoDay(monthFrom(day, step));
-  return addDays(day, scale === "week" ? 7 * step : step);
+  return dayKept(
+    scale === "month"
+      ? isoDay(monthFrom(day, step))
+      : addDays(day, scale === "week" ? 7 * step : step),
+  );
 }
 
 /**
@@ -101,10 +109,7 @@ export function showsWeekends(
 
 /** Every day from the first shown to the last, weekends left out or not. */
 export function daysShown(shown: ShownDays, weekends = true): string[] {
-  return Array.from(
-    { length: daysBetween(shown.from, shown.to) + 1 },
-    (_, index) => addDays(shown.from, index),
-  ).filter((day) => weekends || !isWeekend(day));
+  return eachDay(shown).filter((day) => weekends || !isWeekend(day));
 }
 
 /** How many rows are on days that are not drawn, and on none that is. */
