@@ -96,6 +96,19 @@ export function decimalToNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/**
+ * A decimal a float cannot hold whole, as its text: what is read rather than
+ * drawn is written from it. Undefined for one the float says as it is.
+ */
+export function textPastFloat(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = toDecimalString(value);
+  if (text === undefined || numberToDecimal(Number(text)) === text) {
+    return undefined;
+  }
+  return text;
+}
+
 /** A decimal as an integer count of 10^-scale units. */
 function scaled(value: string, scale: number): bigint {
   const negative = value.startsWith("-");

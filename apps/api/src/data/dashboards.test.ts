@@ -95,6 +95,34 @@ describe("chart series", () => {
     ).not.toHaveProperty("second");
   });
 
+  it("says beside a value the text of one a float rounds, of one row alone", () => {
+    const long = "12345678901234567.89";
+    const config = { groupBy: "stage", fn: "sum", ...own } as const;
+    const result = chartSeries(
+      columns,
+      { ...config, secondFn: "max" },
+      chosen([
+        [{ key: "Lead", value: "2.5" }],
+        [{ key: "Won", value: long }],
+      ]).map((row, index) => ({ ...row, a1: [long, "3"][index] })),
+    );
+    expect(result.series).toEqual([
+      { name: "", values: [2.5, Number(long)], exact: { 1: long } },
+    ]);
+    expect(result.second).toEqual({
+      fn: "max",
+      values: [Number(long), 3],
+      exact: { 0: long },
+    });
+    // Two groups that read alike are added up, as floats are.
+    const alike = chartSeries(
+      columns,
+      config,
+      chosen([[{ key: "Won", value: long }], [{ key: "Won", value: "1" }]]),
+    );
+    expect(alike.series).toEqual([{ name: "", values: [Number(long) + 1] }]);
+  });
+
   it("keeps the engine's order by value, and says how many it left", () => {
     const result = chartSeries(
       columns,

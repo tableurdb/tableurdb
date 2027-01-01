@@ -16,7 +16,7 @@ import { axisFormat } from "./axis-format";
 
 /** How one figure of a chart is written. */
 export type FigureWords = {
-  format: (value: number | null) => string;
+  format: (value: number | string | null) => string;
   /** The same on an axis, short where it is long. */
   compact: (value: number) => string;
   /** Whether the values are durations, whose axis goes by hours. */
@@ -58,7 +58,8 @@ export function figureWords(
   const measured = !shares && aggregateKeepsFormat(fn) ? column : undefined;
   const duration = durationFormatOf(measured);
   if (duration) {
-    const write = (value: number) => formatDuration(value, locale, duration);
+    const write = (value: number | string) =>
+      formatDuration(Number(value), locale, duration);
     return {
       format: (value) => (value === null ? "—" : write(value)),
       compact: write,

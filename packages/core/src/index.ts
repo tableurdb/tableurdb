@@ -1092,6 +1092,7 @@ export {
 export {
   definitionSeenWhole,
   fieldsSeenWhole,
+  fieldsKept,
   fieldsShown,
 } from "./query/seen-whole";
 
@@ -1612,6 +1613,7 @@ export {
   decimalToNumber,
   isDecimalString,
   numberToDecimal,
+  textPastFloat,
   toDecimalString,
 } from "./decimal";
 

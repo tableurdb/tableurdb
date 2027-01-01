@@ -169,6 +169,11 @@ first.
   without its address, its bucket or one of its keys, and a mistyped entry of
   `TABLEURDB_SOURCES_ALLOWED_HOSTS`. Both passed, and stopped the application once its
   database had been moved to the new version.
+- **A widget on a formula, a lookup or a rollup of a field hidden from its reader says so,**
+  as one on the field itself does. It gave them a zero, a dash, or everything under "No
+  value".
+- **A chart's table of values writes a long number whole,** as a figure and a pivot table do:
+  past some sixteen digits, it rounded it.
 - **A backup is restored on a new machine at once:** there, `scripts/restore.sh` started the
   database before its certificates were made. It left a cluster half made, which no later
   start could finish, and the restore failed until the volumes were removed and the stack

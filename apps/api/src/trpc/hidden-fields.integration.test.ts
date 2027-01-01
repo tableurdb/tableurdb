@@ -364,6 +364,42 @@ describe("a field hidden from its reader", () => {
     expect(new Set(kinds.values())).toEqual(new Set(["withheld"]));
   });
 
+  it("says so of a figure on a field worked out from the hidden one, and draws one that is not", async () => {
+    const manager = as(ownerToken);
+    const { id } = await manager.dashboards.create({
+      baseId,
+      name: "Worked out",
+    });
+    const read = async (kind: "metric" | "chart", column: string) => {
+      const widget = await manager.dashboards.upsertWidget(
+        kind === "metric"
+          ? {
+              dashboardId: id,
+              kind,
+              title: column,
+              config: { tableId, column, fn: "count_filled" },
+            }
+          : {
+              dashboardId: id,
+              kind,
+              title: column,
+              config: { tableId, groupBy: column, chartType: "bar" },
+            },
+      );
+      const asked = { dashboardId: id, widgetId: widget.id };
+      return Promise.all(
+        [ownerToken, memberToken].map(
+          async (token) => (await as(token).dashboards.widgetData(asked)).kind,
+        ),
+      );
+    };
+    expect(await read("metric", "band")).toEqual(["metric", "withheld"]);
+    expect(await read("chart", "band")).toEqual(["chart", "withheld"]);
+    expect(await read("metric", "shout")).toEqual(["metric", "metric"]);
+    expect(await read("chart", "shout")).toEqual(["chart", "chart"]);
+    await manager.dashboards.delete({ dashboardId: id });
+  });
+
   it("takes the formula out of a field that reads the hidden one", async () => {
     const deps = {
       db,

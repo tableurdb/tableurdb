@@ -24,6 +24,14 @@ describe("how a chart's figure is written", () => {
     expect(figureWords("sum", spent, "en").format(null)).toBe("—");
   });
 
+  it("writes whole what a number is too short for, from its text", () => {
+    const words = figureWords("sum", euros, "en");
+    expect(words.format("12345678901234567.9")).toBe(
+      "€12,345,678,901,234,567.90",
+    );
+    expect(figureWords("sum", spent, "en").format("5400")).toBe("1:30");
+  });
+
   it("writes shares of a whole as percentages, whatever they are of", () => {
     const words = figureWords("sum", euros, "en", true);
     expect(words.format(62.5)).toBe("62.5 %");
