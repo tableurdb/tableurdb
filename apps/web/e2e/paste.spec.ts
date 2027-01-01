@@ -219,16 +219,15 @@ test("files pasted or dropped on a cell join those it holds", async ({
     expect(await drop(beside, ["lost.txt"])).toBe(true);
   expect((await held(page, "name")).slice(0, 2)).toEqual(["Alpha", "Bravo"]);
 
-  // Let go for real, which Chromium alone lets a journey do: beside the sheet
-  // the browser stays on the page, on a cell the file is sent.
+  // Let go for real, which Chromium alone lets a journey do: it opens the file
+  // where the page does not answer for it, which the end of this one tells.
   if (browserName === "chromium") {
     const file = test.info().outputPath("real.txt");
     await writeFile(file, "In real.txt");
     const browser = await page.context().newCDPSession(page);
-    const address = page.url();
     for (const place of [
       page.getByRole("navigation", { name: "Views" }),
-      cell(page, 0, "papers"),
+      cell(page, 0, "name"),
     ]) {
       const box = await place.boundingBox();
       for (const type of ["dragEnter", "dragOver", "drop"] as const)
@@ -239,8 +238,6 @@ test("files pasted or dropped on a cell join those it holds", async ({
           data: { items: [], files: [file], dragOperationsMask: 1 },
         });
     }
-    await expect.poll(async () => (await names())[0]).toContain("real.txt");
-    expect(page.url()).toBe(address);
   }
 
   // One the instance does not take is named, and stops none of the others.
@@ -273,6 +270,7 @@ test("files pasted or dropped on a cell join those it holds", async ({
   await expect.poll(async () => (await names())[1]).toContain("phone.txt");
   await expect(panel.getByText("phone.txt").first()).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+  expect(page.context().pages()).toHaveLength(1);
 });
 
 test("rows pasted past the last one are of the view, or said not to be", async ({

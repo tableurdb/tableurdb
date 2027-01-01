@@ -14560,11 +14560,11 @@ msgstr "Rien à remplacer"
 
 #: components/grid/use-range-edits.ts
 msgid "Nothing was added: a file goes into a field of files"
-msgstr "Rien n’a été ajouté : un fichier va dans un champ de fichiers"
+msgstr "Rien n’a été ajouté : un fichier va dans un champ de fichiers"
 
 #: components/grid/use-range-edits.ts
 msgid "Nothing was pasted: what was copied holds no text"
-msgstr "Rien n’a été collé : ce qui a été copié ne contient aucun texte"
+msgstr "Rien n’a été collé : ce qui a été copié ne contient aucun texte"
 
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
