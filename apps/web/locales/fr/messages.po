@@ -172,6 +172,10 @@ msgstr "« {name} » affiche tous les champs, dans l’ordre de la table."
 msgid "“{name}” was not kept. {reason}"
 msgstr "« {name} » n’a pas été conservé. {reason}"
 
+#: components/record/take-step.tsx
+msgid "“{step}” is a step of the circuit: Undo does not take it back, only another step does."
+msgstr "« {step} » est une étape du circuit : Annuler ne revient pas dessus, seule une autre étape le fait."
+
 #: components/views/use-card-moves.ts
 msgid "“{step}” needs a value in {field}: change its lane first."
 msgstr "« {step} » demande une valeur dans {field} : changez d’abord la ligne de couloir."
@@ -3414,7 +3418,7 @@ msgstr "Une valeur"
 msgid "A value cannot go in the address of a call: it is empty, or it would call another address"
 msgstr "Une valeur ne peut pas entrer dans l’adresse d’un appel : elle est vide, ou elle appellerait une autre adresse"
 
-#: components/views/use-card-moves.ts
+#: components/grid/group-refusal.ts
 #: lib/errors.ts
 msgid "A value is required"
 msgstr "Une valeur est obligatoire"
@@ -11192,7 +11196,6 @@ msgstr "Secret TOTP invalide"
 msgid "Invalid unit"
 msgstr "Unité invalide"
 
-#: components/views/use-card-moves.ts
 #: lib/errors.ts
 msgid "Invalid value"
 msgstr "Valeur invalide"
@@ -11202,6 +11205,7 @@ msgid "Invalid value for"
 msgstr "Valeur invalide pour"
 
 #: components/fields/cell-editor.tsx
+#: components/grid/group-refusal.ts
 #: lib/cell-reading.ts
 msgid "Invalid value for {field}"
 msgstr "Valeur invalide pour {field}"
@@ -14328,6 +14332,10 @@ msgstr "Non mesuré pour ce stockage de fichiers"
 msgid "Not moved: “{name}” is itself under “{holder}”"
 msgstr "Pas déplacée : « {name} » est elle-même sous « {holder} »"
 
+#: components/table/moved-since.ts
+msgid "Not moved: this view no longer shows this row"
+msgstr "Pas déplacée : cette vue n’affiche plus cette ligne"
+
 #: components/table/take-settings.tsx
 msgid "Not offered, since “{name}” names a field there that you do not see or that was deleted: {parts}."
 msgstr "Non proposé, car « {name} » y nomme un champ que vous ne voyez pas ou qui a été supprimé : {parts}."
@@ -14459,6 +14467,10 @@ msgstr "Rien d’autre dans la base ne l’utilise."
 #: components/table/automation-runs.tsx
 msgid "Nothing goes on: it did already, or the automation has changed"
 msgstr "Rien ne reprend : c’est déjà fait, ou l’automatisation a changé"
+
+#: components/grid/group-refusal.ts
+msgid "Nothing goes there any more: its person has left the base, or its option was removed."
+msgstr "Plus rien ne va ici : la personne a quitté la base, ou l’option a été retirée."
 
 #: components/settings/restore-points.tsx
 msgid "Nothing had changed on {date}."

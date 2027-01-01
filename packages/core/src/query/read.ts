@@ -173,7 +173,8 @@ export type ReadSpec = {
    * The rows after one, in the order a read without sorts gives: a
    * client's after the one this id names, in its key's order (its
    * content's, for a table without a key); TableurDB's after the place
-   * and number `rowAfter` writes. A table read whole a page at a time
+   * and number `rowAfter` writes, or before them where `newestFirst`
+   * reverses that order. A table read whole a page at a time
    * misses none of the rows it keeps, whatever rows go meanwhile, where an
    * offset would skip one, and each page is found by the index, where an
    * offset walks every row before it. Not with sorts or groups, which
@@ -639,7 +640,7 @@ function afterClause(
     table.external?.synced ||
     (spec.sort?.length ?? 0) > 0 ||
     (spec.groupBy?.length ?? 0) > 0 ||
-    spec.newestFirst
+    (table.external && spec.newestFirst)
   ) {
     throw new AppError("invalid_offset");
   }
@@ -649,7 +650,8 @@ function afterClause(
     if (place === undefined || seq === undefined) {
       throw new AppError("invalid_offset");
     }
-    return `(${at(0)}, q."tableurdb_seq") > (${params.bind(place)}::numeric, ${params.bind(seq)}::bigint)`;
+    const past = spec.newestFirst ? "<" : ">";
+    return `(${at(0)}, q."tableurdb_seq") ${past} (${params.bind(place)}::numeric, ${params.bind(seq)}::bigint)`;
   }
   return table.external.key.length > 0
     ? keyAfter(table, after, params, at)

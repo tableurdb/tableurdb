@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useGiveBack } from "../../lib/give-back";
 import { useInOrder } from "../../lib/in-order";
+import { useTable } from "../table/table-context";
 import type { NamedRow } from "./named-row";
 import type { ViewProps } from "./view-common";
 
@@ -31,13 +32,16 @@ export function useComingRows(readsEnd: (() => Promise<void>) | undefined): {
   addTitle: AddTitle;
 } {
   const [coming, setComing] = useState<readonly ComingRow[]>([]);
+  const { gesture } = useTable();
   const inOrder = useInOrder();
   const typed = useRef(0);
   const addTitle: AddTitle = async (title, named, under) => {
     typed.current += 1;
     const key = typed.current;
     setComing((rows) => [...rows, { key, title, under }]);
-    const rowId = await inOrder(() => named.add(title));
+    const rowId = await gesture((keep) =>
+      inOrder(() => named.add(title, keep)),
+    );
     if (rowId !== undefined) {
       setComing((rows) =>
         rows.map((row) => (row.key === key ? { ...row, rowId } : row)),

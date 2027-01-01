@@ -191,6 +191,21 @@ describe("what a failure says", () => {
     ]);
   });
 
+  it("names a field of the page by its label", () => {
+    const fields = [{ name: "sales_rep", label: "Sales rep" }];
+    const about = (code: string, detail: string, field?: string) => {
+      const what = errorSaid(
+        { data: { reason: { code, detail, field } } },
+        fields,
+      );
+      return typeof what === "string" ? what : what.detail;
+    };
+    expect(about("invalid_cell", "sales_rep", "sales_rep")).toBe("Sales rep");
+    // One the page does not know, or a detail that is no field's name.
+    expect(about("invalid_cell", "price", "price")).toBe("price");
+    expect(about("invalid_cell", "sales_rep")).toBe("sales_rep");
+  });
+
   it("says in a sentence of its own what a detail means where it says more", () => {
     const heavy = errorSaid({
       data: { reason: { code: "formula_too_large", detail: "Balance" } },

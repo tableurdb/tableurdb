@@ -25,11 +25,11 @@ async function hold(
   await page.mouse.move(end.x + 120, y, { steps: 2 });
 }
 
-/** Keeps the moves of rows from being saved, until what it gives is called. */
-async function holdMoves(page: Page) {
+/** Keeps rows from being written, until what it gives is called. */
+async function holdMoves(page: Page, writes = /\/trpc\/[^?]*rows\.move/) {
   let letGo = () => {};
   const held = new Promise<void>((done) => (letGo = done));
-  await page.route(/\/trpc\/[^?]*rows\.move/, async (route) => {
+  await page.route(writes, async (route) => {
     await held;
     await route.continue();
   });
@@ -262,6 +262,98 @@ test("a list goes on while a row is being moved", async ({ page }) => {
   await page.mouse.up();
   await expect.poll(plan).toEqual(["House", "Fence", "Garden", "-Tiles"]);
   await expect(tree.getByRole("treeitem")).toHaveCount(4);
+});
+
+// What was done last is taken back, saved already or not; and a row that
+// someone else has moved meanwhile stays under the one they put it under.
+test("Undo takes back the last row moved or typed in a list while it is still being saved", async ({
+  page,
+}) => {
+  const { tableId, line, under, title, plan } = await openPlan(
+    page,
+    "Plan Undoer",
+  );
+  const writes = /\/trpc\/[^?]*rows\.(updateMany|move|insertMany)/;
+  const carry = async (...held: [Locator, Locator, keyof typeof AT]) => {
+    await hold(page, ...held);
+    await page.mouse.up();
+  };
+  let letGo = await holdMoves(page, writes);
+  await carry(line("Garden"), line("House"), "under");
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "-Garden", "Fence"]);
+  await carry(line("Fence"), line("House"), "under");
+  const both = ["House", "-Roof", "--Tiles", "-Garden", "-Fence"];
+  await expect.poll(plan).toEqual(both);
+  await page.keyboard.press("ControlOrMeta+z");
+  letGo();
+  const first = ["House", "-Roof", "--Tiles", "-Garden", "Fence"];
+  await expect.poll(plan).toEqual(first);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await page.unrouteAll();
+
+  letGo = await holdMoves(page, writes);
+  await line("House").hover();
+  await under("House").click();
+  await expect(title).toBeFocused();
+  for (const name of ["Walls", "Doors"]) {
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await expect.poll(plan).toContain("-Doors");
+  await page.keyboard.press("ControlOrMeta+z");
+  letGo();
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "-Garden", "-Walls", "Fence"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(plan).toEqual(first);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await page.unrouteAll();
+
+  // Put under the wrong row, taken back and put under another, all before the
+  // first is saved: it ends under the last one, and nobody else is spoken of.
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  letGo = await holdMoves(page, writes);
+  await carry(line("Fence"), line("House"), "under");
+  await expect.poll(plan).toContain("-Fence");
+  await page.keyboard.press("ControlOrMeta+z");
+  await carry(line("Fence"), line("Garden"), "under");
+  letGo();
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "-Garden", "--Fence"]);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await expect(told).toHaveCount(0);
+  await page.unrouteAll();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(plan).toEqual(first);
+  await expect.poll(() => allSent(page)).toBe(true);
+
+  const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 10 }));
+  const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
+  const { result } = (await read.json()) as {
+    result: { data: { rows: Array<{ id: string; name: string }> } };
+  };
+  const idOf = (name: string) =>
+    result.data.rows.find((row) => row.name === name)?.id;
+  await hold(page, line("Fence"), line("House"), "under");
+  await send(page, "rows.setLinks", {
+    tableId,
+    rowId: idOf("Fence"),
+    column: "parent",
+    targetIds: [idOf("Garden")],
+  });
+  const theirs = ["House", "-Roof", "--Tiles", "-Garden", "--Fence"];
+  await expect.poll(plan).toEqual(theirs);
+  await page.mouse.up();
+  await expect(told).toBeVisible();
+  await expect.poll(() => allSent(page)).toBe(true);
+  await expect.poll(plan).toEqual(theirs);
 });
 
 // Its rows are read again once the move is saved: a list longer than the

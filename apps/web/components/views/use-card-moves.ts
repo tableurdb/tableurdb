@@ -1,16 +1,19 @@
 import { useLingui } from "@lingui/react/macro";
 import { isBlankCell, type StatusCircuit } from "@tableurdb/core";
 import { toast } from "sonner";
-import { formerPlace, type RowPlace } from "../../lib/row-place";
+import type { RowPlace } from "../../lib/row-place";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import { rowStateWord } from "../fields/use-row-states";
 import { groupLevels, groupValuesOf, joinPath } from "../grid/group-layout";
+import { useGroupRefusal } from "../grid/group-refusal";
 import { groupTakes, valuesForGroup, valuesToMove } from "../grid/group-values";
 import { circuitWord } from "../record/circuit-labels";
 import { allowedTransitions, rowLets } from "../record/row-status-model";
 import { useTakeStep } from "../record/take-step";
 import { cellLets } from "../table/cell-lets";
+import { useMovedSince } from "../table/moved-since";
 import { type CellValue, useTable } from "../table/table-context";
 import type { StackEnd } from "./card-menu";
 import { type CarriedCard, withCarried } from "./carried-cards";
@@ -19,6 +22,9 @@ import { type KanbanStack, stackId, type StackPlace } from "./kanban-stacks";
 import type { Sending } from "./kanban-stack";
 import { useCarriedCards } from "./use-carried-cards";
 import type { ViewProps } from "./view-common";
+
+/** What is written along with a step stays with it: it is undone by none. */
+const withStep: Keep = () => undefined;
 
 /** What a board is laid out by. */
 export type BoardFields = {
@@ -50,6 +56,8 @@ export function useCardMoves(
   const { t, i18n } = useLingui();
   const table = useTable();
   const steps = useTakeStep();
+  const movedSince = useMovedSince();
+  const refusalOf = useGroupRefusal();
   const { carried, carry } = useCarriedCards(props.readsEnd);
   const { stack, lane, circuit, stacks, lanes } = board;
   const { allColumns, onMoveRows } = props;
@@ -116,13 +124,14 @@ export function useCardMoves(
       }));
   const stepsOn = (row: RowItem, target: string) =>
     byState && stateIn(placeOf(row)) !== stateIn(target);
-  /** The step that takes a row's card to the state of a place, if any does. */
-  const stepFor = (row: RowItem, target: string) =>
+  /** The steps that take a row's card to another state. */
+  const stepsFrom = (row: RowItem) =>
     circuit && mayStep
-      ? allowedTransitions(circuit, stateIn(placeOf(row)), table.role).find(
-          (step) => step.toStateKey === stateIn(target),
-        )
-      : undefined;
+      ? allowedTransitions(circuit, stateIn(placeOf(row)), table.role)
+      : [];
+  /** The one that takes it to the state of a place, if any does. */
+  const stepFor = (row: RowItem, target: string) =>
+    stepsFrom(row).find((step) => step.toStateKey === stateIn(target));
   /**
    * What will refuse a row the lane of a place once its step is taken: said
    * before the step, which may ask for a reason and is not taken back.
@@ -141,34 +150,31 @@ export function useCardMoves(
     if (step && wanted && isBlankCell(row[lane.name as keyof RowItem])) {
       return t`“${{ step: circuitWord(i18n, "transition", step) }}” needs a value in ${{ field: lane.label }}: change its lane first.`;
     }
-    if (groupTakes(row, group, levels, allColumns, table.people.members))
-      return undefined;
-    return isBlankCell(values[lane.name])
-      ? t`A value is required`
-      : t`Invalid value`;
+    return refusalOf(values);
   }
   /** Whether a card is drawn in the lane of a place, on its way or there. */
   const inLaneOf = (row: RowItem, target: string) =>
     partsOf(placeOf(row), laned).lane === partsOf(target, laned).lane;
-  /** Where a card was among those of its place, for undo. */
-  const placeBefore = (row: RowItem, from: number | undefined) =>
-    formerPlace(from, rowAt, (next) => placeOf(next) === placeOf(row));
 
   /** What takes a row somewhere; says so where a field takes no value. */
   function valuesTo(row: RowItem, target: string) {
     const group = groupOf(target, row);
     const values = valuesToMove(row, group, levels, allColumns);
-    if (values && (props.canEdit || Object.keys(values).length === 0))
-      return values;
-    toast.error(t`This field is read-only`);
-    return null;
+    if (!values || (!props.canEdit && Object.keys(values).length > 0)) {
+      toast.error(t`This field is read-only`);
+      return null;
+    }
+    const refused = refusalOf(values);
+    if (refused) toast.error(refused);
+    return refused ? null : values;
   }
 
   /**
    * Takes the step from a row's state to that of `target`, or says there is
    * none. Its card waits there for what the step asks, then takes its place.
    * Going to another lane as well, it changes lanes after the step, which may
-   * be given up. Says whether it was taken.
+   * be given up. All of it is one gesture, which stays as the step does.
+   * Says whether it was taken.
    */
   async function stepTo(
     row: RowItem,
@@ -190,28 +196,27 @@ export function useCardMoves(
       return !refused;
     };
     if (!inLaneOf(row, target) && !passes(row)) return false;
-    return carry(row, { to: target, place }, async (known) => {
+    return carry(row, { to: target, place }, async (known, keep) => {
       // Sent again while on its way, it may be in another lane by now.
       if (!passes(known)) return null;
       const values = valuesTo(known, target) ?? {};
       const crosses = Object.keys(values).length > 0;
       const to = await placeThere();
+      // Asked first, as all that may give the move up: a step taken stays.
+      const reason = await table.askReason(Object.keys(values));
+      if (reason === false) return null;
       const take = async () => {
-        // Asked first, as all that may give the move up: a step taken stays.
-        const reason = await table.askReason(Object.keys(values));
-        if (reason === false) return null;
-        if (!(await steps.take(known, circuit, step))) return null;
+        if (!(await steps.take(known, circuit, step, keep))) return null;
         const left = { tableurdb_status: state };
         // After the step: the state it leaves may let no row be moved.
         const went = crosses
-          ? await table.carryRow(
-              row.id,
-              values,
-              to && { place: to, back: null },
-              seenIn(known),
+          ? await table.carryRow(row.id, values, {
+              to,
+              seen: seenIn(known),
               reason,
-            )
-          : to && (await onMoveRows?.([row.id], to, null));
+              keep: withStep,
+            })
+          : to && (await onMoveRows?.([row.id], to, withStep));
         if (!went) void props.readAgain?.();
         return went ? { ...left, ...values } : left;
       };
@@ -229,22 +234,19 @@ export function useCardMoves(
     row: RowItem,
     target: string,
     place: CarriedCard["place"],
-    from: number | undefined,
     placeThere: () => Promise<RowPlace | undefined>,
   ): Promise<boolean> {
-    const back = placeBefore(row, from);
-    return carry(row, { to: target, place }, async (known) => {
+    return carry(row, { to: target, place }, async (known, keep) => {
       // The step that was to bring it there was not taken, and has said so.
       if (byState && stateIn(heldIn(known)) !== stateIn(target)) return null;
       const to = await placeThere();
       const values = heldIn(known) === target ? {} : valuesTo(known, target);
       if (!values) return null;
-      const went = await table.carryRow(
-        row.id,
-        values,
-        to && { place: to, back },
-        seenIn(known),
-      );
+      const went = await table.carryRow(row.id, values, {
+        to,
+        seen: seenIn(known),
+        keep,
+      });
       return went ? values : null;
     });
   }
@@ -256,7 +258,6 @@ export function useCardMoves(
    */
   async function sendTo(
     row: RowItem,
-    from: number | undefined,
     { stack: target, end }: { stack: string; end: StackEnd },
   ): Promise<boolean> {
     const own = placeOf(row) === target;
@@ -276,7 +277,7 @@ export function useCardMoves(
     };
     return steps
       ? stepTo(row, target, run && end, placeThere)
-      : carryTo(row, target, run && end, from, placeThere);
+      : carryTo(row, target, run && end, placeThere);
   }
 
   /** Whether a card may leave its place for another. */
@@ -341,10 +342,10 @@ export function useCardMoves(
         ends,
       };
     },
-    send: async (row, from, to) => {
+    send: async (row, to) => {
       const own = placeOf(row);
       const ways = around(row);
-      const went = await sendTo(row, from, to);
+      const went = await sendTo(row, to);
       // From a menu, where it goes may be far from here, or not drawn at all.
       if (went && own !== to.stack) {
         const name =
@@ -356,7 +357,11 @@ export function useCardMoves(
     },
   };
 
-  const rowOf = (rowId: string) => props.rows.find(({ id }) => id === rowId);
+  /** The row of a card dropped, unless someone has moved it meanwhile. */
+  const dropped = (rowId: string, target: string, seen: string | undefined) => {
+    const row = props.rows.find(({ id }) => id === rowId);
+    return movedSince(seen, row && placeOf(row), target) ? undefined : row;
+  };
   const nowhere = () => Promise.resolve(undefined);
   return {
     /** Where the cards are drawn, those on their way included. */
@@ -374,9 +379,10 @@ export function useCardMoves(
     // A sealed row's values stay; its state still moves by a step. Its place
     // among the cards is the row's, not the field's.
     movable: (row: RowItem) =>
-      mayStep ||
-      written.some((column) => cellLets(row, column, table.states)) ||
-      (onMoveRows !== undefined && rowLets(row, table.states, { fields: [] })),
+      stepsFrom(row).length > 0 ||
+      (props.canEdit &&
+        written.some((column) => cellLets(row, column, table.states))) ||
+      mayPlace(row),
     /** What a row added there holds; none where it cannot be put there. */
     valuesIn: (place: string): Record<string, unknown> | null => {
       if (byState && stateIn(place) !== firstState) return null;
@@ -387,7 +393,8 @@ export function useCardMoves(
           allColumns,
         );
         // A field nobody writes by hand is left to be empty on a new row.
-        return own ?? (isBlankCell(value) ? {} : null);
+        if (!own) return isBlankCell(value) ? {} : null;
+        return refusalOf(own) ? null : own;
       });
       const all: Record<string, unknown> = {};
       for (const own of values) {
@@ -397,13 +404,13 @@ export function useCardMoves(
       return all;
     },
     /** A card dropped on a place, beside none: the view's order places it. */
-    move: (rowId: string, target: string) => {
-      const row = rowOf(rowId);
+    move: (rowId: string, target: string, seen: string | undefined) => {
+      const row = dropped(rowId, target, seen);
       if (!row || placeOf(row) === target) return;
       if (stepsOn(row, target)) {
         void stepTo(row, target, undefined, nowhere);
       } else if (valuesTo(row, target)) {
-        void carryTo(row, target, undefined, undefined, nowhere);
+        void carryTo(row, target, undefined, nowhere);
       }
     },
     /**
@@ -414,28 +421,30 @@ export function useCardMoves(
       rowId: string,
       target: string,
       to: RowPlace,
-      from: number | undefined,
+      seen: string | undefined,
     ) => {
-      const row = rowOf(rowId);
+      const row = dropped(rowId, target, seen);
       const there = () => Promise.resolve(to);
       if (!row) return;
       if (stepsOn(row, target)) void stepTo(row, target, to, there);
       else if (placeOf(row) === target || valuesTo(row, target))
-        void carryTo(row, target, to, from, there);
+        void carryTo(row, target, to, there);
     },
     /** A card put last in a place, from the keyboard. */
-    last: (rowId: string, target: string, from: number | undefined) => {
-      const row = rowOf(rowId);
-      if (row) void sendTo(row, from, { stack: target, end: "bottom" });
+    last: (rowId: string, target: string, seen: string | undefined) => {
+      const row = dropped(rowId, target, seen);
+      if (row) void sendTo(row, { stack: target, end: "bottom" });
     },
     /** A card dropped on a lane's name: there, in the stack it is in. */
-    toLane: (rowId: string, target: string, from: number | undefined) => {
-      const row = rowOf(rowId);
-      if (!row) return;
-      const { stack: own } = partsOf(placeOf(row), laned);
-      const there = stackIn(target, own);
-      if (there === placeOf(row)) return;
-      void sendTo(row, from, { stack: there, end: "bottom" });
+    toLane: (rowId: string, target: string, seen: string | undefined) => {
+      const row = props.rows.find(({ id }) => id === rowId);
+      const own = row && partsOf(placeOf(row), laned);
+      // Its stack is not what is changed: moved to another, it stays there.
+      const from = seen === undefined ? seen : partsOf(seen, laned).lane;
+      if (movedSince(from, own?.lane, target)) return;
+      if (!row || !own || own.lane === target) return;
+      const there = stackIn(target, own.stack);
+      void sendTo(row, { stack: there, end: "bottom" });
     },
   };
 }

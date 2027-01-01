@@ -684,6 +684,16 @@ function storedReason(text: string): Reason | undefined {
   return code ? { code, detail: text.slice(colon + 2) } : undefined;
 }
 
+/** The fields of the page a failure is said on, by their own names. */
+type Named = ReadonlyArray<{ name: string; label: string }>;
+const NO_FIELDS: Named = [];
+
+/** What a refusal is about; a field among `fields`, by its label. */
+function aboutWhat({ detail, field }: Reason, fields: Named) {
+  if (detail === undefined || detail !== field) return detail;
+  return fields.find(({ name }) => name === field)?.label ?? detail;
+}
+
 /**
  * What a failure says, before it is put in the person's language: the
  * catalogs' message, with what it is about when it says (a field, a
@@ -691,6 +701,7 @@ function storedReason(text: string): Reason | undefined {
  */
 export function errorSaid(
   cause: unknown,
+  fields: Named = NO_FIELDS,
 ): string | { message: MessageDescriptor; detail?: string } {
   if (typeof cause === "string") {
     const value = knownText(cause);
@@ -714,21 +725,25 @@ export function errorSaid(
     return { message: msg`Deleted field` };
   }
   const sentence = SAID_WITH[reason.code];
-  if (sentence && reason.detail !== undefined) {
-    return { message: { ...sentence, values: { detail: reason.detail } } };
+  const detail = aboutWhat(reason, fields);
+  if (sentence && detail !== undefined) {
+    return { message: { ...sentence, values: { detail } } };
   }
-  return { message: ERROR_MESSAGES[reason.code], detail: reason.detail };
+  return { message: ERROR_MESSAGES[reason.code], detail };
 }
 
 /**
  * Turns a failure into a sentence in the person's language: a thrown
- * error, a response body, a job, or the text an older record stored.
+ * error, a response body, a job, or the text an older record stored. One
+ * about a field of `fields` names it as they know it.
  */
-export function useErrorText(): (cause: unknown) => string {
+export function useErrorText(
+  fields: Named = NO_FIELDS,
+): (cause: unknown) => string {
   const { i18n } = useLingui();
   return useCallback(
     (cause: unknown) => {
-      const said = errorSaid(cause);
+      const said = errorSaid(cause, fields);
       if (typeof said === "string") return said;
       const message = i18n._(said.message);
       return said.detail === undefined
@@ -738,6 +753,6 @@ export function useErrorText(): (cause: unknown) => string {
             values: { message, detail: said.detail },
           });
     },
-    [i18n],
+    [i18n, fields],
   );
 }

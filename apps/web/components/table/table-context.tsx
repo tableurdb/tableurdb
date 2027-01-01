@@ -1,7 +1,7 @@
 import type { FilterEvalContext, FormatStyle, Locale } from "@tableurdb/core";
 import { createContext, useContext } from "react";
 import type { LinkValue } from "../../lib/format";
-import type { CarriedPlace } from "../../lib/row-place";
+import type { RowPlace } from "../../lib/row-place";
 import type {
   CatalogColumn,
   CatalogTable,
@@ -12,6 +12,7 @@ import type {
 import type { RowStateChoice } from "../fields/use-row-states";
 import type { PanelTab } from "../record/panel-tab";
 import type { People } from "../../lib/people";
+import type { Keep, UndoStack } from "../../lib/undo-stack";
 import type { ReasonAnswer } from "./use-reason";
 
 export type CellValue = string | number | boolean | null | string[];
@@ -51,17 +52,26 @@ export type TableContextValue = {
     how?: { carries?: boolean },
   ) => Promise<boolean>;
   /**
+   * Makes one step to undo of a gesture, from the moment it is made: for one
+   * that waits for its turn, or that writes more than once.
+   */
+  gesture: UndoStack["gesture"];
+  /**
    * Carries a row to another group or stack of the view, by the values that
-   * put it there, then beside a row where one is named: one step to undo.
-   * `seen` is as in `updateCells`, and `reason` what `askReason` was told, if
-   * it was asked already. Whether its values were taken.
+   * put it there, then beside a row where one is named (`to`): one step to
+   * undo, or part of the gesture whose `keep` it is given. `seen` is as in
+   * `updateCells`, and `reason` what `askReason` was told, if it was asked
+   * already. Whether its values were taken.
    */
   carryRow: (
     rowId: string,
     values: Record<string, CellValue | LinkValue[]>,
-    to?: CarriedPlace,
-    seen?: Record<string, CellValue>,
-    reason?: string,
+    how?: {
+      to?: RowPlace | undefined;
+      seen?: Record<string, CellValue> | undefined;
+      reason?: string | undefined;
+      keep?: Keep | undefined;
+    },
   ) => Promise<boolean>;
   /** Asks why these fields change, where one of them wants to be told. */
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;

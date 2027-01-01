@@ -263,7 +263,9 @@ field: the columns are drawn once more under each of its values, for each
 person or each project. A card dropped in another lane takes that value too, in
 one step to undo; dropped on a lane's name, it stays in its column. Press the
 name to fold the lane, for you alone. A public link keeps the columns and leaves
-the lanes out.
+the lanes out. By state, a card that changes columns takes a step of the
+circuit, which Undo does not take back: it says so, and leaves the card where
+it is, its lane included.
 
 Drag a card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden included, or to the top or the

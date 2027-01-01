@@ -15,6 +15,7 @@ import { shownText } from "../../lib/formatted-text";
 import type { PlaceOf } from "../../lib/kept-places";
 import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import { CellValueView } from "../fields/cell-value";
 import { editingOf } from "../fields/field-editing";
 import type { CardChanges } from "./card-changes";
@@ -75,6 +76,7 @@ export type ViewProps = {
    */
   onAddFilled?: (
     values: Record<string, unknown>,
+    keep?: Keep,
   ) => Promise<string | undefined>;
   /** The fields a new row has to hold something in. */
   needed?: readonly string[];
@@ -95,13 +97,13 @@ export type ViewProps = {
   /** Optional row tint from the view colour settings. */
   tintOf?: (row: RowItem) => string | undefined;
   /**
-   * Rows put beside another by hand, and where they were (`back`, for
-   * undo); unset where rows keep no order of their own, or the view sorts.
+   * Puts rows beside another by hand; unset where rows keep no order of their
+   * own, or the view sorts.
    */
   onMoveRows?: (
     rowIds: string[],
     place: RowPlace,
-    back: RowPlace | null,
+    keep?: Keep,
   ) => Promise<boolean>;
   /**
    * Opens the field editor to add a field this view needs, on the type it

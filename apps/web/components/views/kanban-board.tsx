@@ -377,12 +377,17 @@ export function KanbanBoard({
             : {})}
           readsEnd={props.readsEnd}
           findPlace={props.findPlace}
-          onMove={moves.move}
-          onLast={(rowId, from) => moves.last(rowId, id, from)}
+          seenIn={moves.placeOf}
+          onMove={(rowId, seen) => moves.move(rowId, id, seen)}
+          onLast={(rowId, seen) => moves.last(rowId, id, seen)}
           sending={moves.sending}
           shows={shows}
           onLeaving={() => leaves(id, near(id))}
-          {...(moves.placesIn(id) ? { onPlace: moves.place } : {})}
+          onPlace={
+            moves.placesIn(id)
+              ? (rowId, place, seen) => moves.place(rowId, id, place, seen)
+              : undefined
+          }
         />
       );
     });
@@ -462,7 +467,7 @@ export function KanbanBoard({
                 )}
                 folded={laneFolds.has(item.id)}
                 onToggle={() => laneFolds.toggle(item.id)}
-                onDrop={(rowId, from) => moves.toLane(rowId, item.id, from)}
+                onDrop={(rowId, seen) => moves.toLane(rowId, item.id, seen)}
                 board={scroller}
                 wanted={wanted.has(item.id)}
               >

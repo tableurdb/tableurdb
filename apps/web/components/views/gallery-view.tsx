@@ -1,8 +1,8 @@
 import { Paperclip, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useRowDrag, useRowPlaceDrop } from "../../lib/drag";
-import { formerPlace, type RowPlace } from "../../lib/row-place";
+import { type OnPlace, useRowDrag, useRowPlaceDrop } from "../../lib/drag";
+import type { RowPlace } from "../../lib/row-place";
 import { useKeptPlace } from "../../lib/kept-places";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { groupedLines, plainLines } from "./gallery-lines";
@@ -42,18 +42,18 @@ const GALLERY_LIST = "gallery";
 function MovableCard(props: {
   rowId: string;
   index: number;
+  /** The group it is in (`ListSlot`). */
+  seen: string;
   label: string;
   /** Locked and signed rows stay where they are; others can come beside them. */
   draggable: boolean;
-  onPlace:
-    | ((rowId: string, place: RowPlace, from: number | undefined) => void)
-    | undefined;
+  onPlace: OnPlace | undefined;
   /** Whether a card dropped on it lands beside it, or only in its group. */
   beside: boolean;
   children: ReactNode;
 }) {
   const { t } = useLingui();
-  const slot = { list: GALLERY_LIST, index: props.index };
+  const slot = { list: GALLERY_LIST, index: props.index, seen: props.seen };
   const movable = props.onPlace !== undefined;
   const draggable = movable && props.draggable;
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
@@ -66,7 +66,7 @@ function MovableCard(props: {
   const { dropProps, side } = useRowPlaceDrop(
     ref,
     { ...slot, rowId: props.rowId },
-    (rowId, place, from) => props.onPlace?.(rowId, place, from),
+    (rowId, place, seen) => props.onPlace?.(rowId, place, seen),
     movable,
   );
   return (
@@ -293,14 +293,11 @@ export function GalleryView(props: ViewProps) {
     levels,
     columns: props.allColumns,
     canEdit: props.canEdit,
-    rowAt: props.rowAt,
     ordered: props.onMoveRows !== undefined,
   });
   const onMoveRows = props.canEdit ? props.onMoveRows : undefined;
   const placeAmong = onMoveRows
-    ? (rowId: string, to: RowPlace, from: number | undefined) => {
-        void onMoveRows([rowId], to, formerPlace(from, props.rowAt));
-      }
+    ? (rowId: string, to: RowPlace) => void onMoveRows([rowId], to)
     : undefined;
   // Among groups, a card carried to another group takes its values.
   const groupedPlace = regroup.canTake ? regroup.drop : undefined;
@@ -373,7 +370,8 @@ export function GalleryView(props: ViewProps) {
                         onAdd={known ? () => add(known) : undefined}
                         onTake={
                           regroup.canTake
-                            ? (rowId) => regroup.take(rowId, group.values)
+                            ? (rowId, seen) =>
+                                regroup.take(rowId, group.values, seen)
                             : undefined
                         }
                       />
@@ -410,6 +408,7 @@ export function GalleryView(props: ViewProps) {
                     <MovableCard
                       rowId={row.id}
                       index={index}
+                      seen={regroup.seenIn(row)}
                       label={title(row)}
                       draggable={!locked}
                       onPlace={place}

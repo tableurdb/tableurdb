@@ -59,6 +59,7 @@ import {
   sameAsSeen,
   sameCell,
   placeTarget,
+  rowAfter,
   type WriteColumn,
   withExactNumbers,
   type FilterGroup,
@@ -2547,17 +2548,53 @@ export async function assertKeysHeld(
 }
 
 /**
+ * The place that puts rows back where the first of them stands: just after
+ * the nearest row above it, else just before the nearest below, among those
+ * that stay and that who moves them may write beside.
+ */
+async function placeHeld(
+  tx: AuditTx,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+): Promise<RowPlace> {
+  const [first] = await runRows(
+    tx,
+    buildReadRows(engine, { rowIds, fields: [], place: true, limit: 1 }),
+  );
+  if (!first) throw new AppError("no_row");
+  const nearest = async (newestFirst: boolean) => {
+    const [row] = await runRows(
+      tx,
+      buildReadRows(actingOn(engine, "rows.write"), {
+        after: rowAfter(first),
+        newestFirst,
+        excludeRowIds: rowIds,
+        fields: [],
+        limit: 1,
+      }),
+    );
+    return row && readId([row]);
+  };
+  const above = await nearest(true);
+  if (above) return { after: above };
+  const below = await nearest(false);
+  if (below) return { before: below };
+  throw new AppError("no_row");
+}
+
+/**
  * Puts rows just before or just after another, keeping the order they had
- * among themselves. Only their place changes: the trail records the move,
- * their last change stays as it was, and a locked or signed row stays
- * where it is.
+ * among themselves, and answers with the place that puts them back. Only
+ * their place changes: the trail records the move, their last change stays
+ * as it was, and a locked or signed row stays where it is.
  */
 export async function moveRows(
   db: Database,
   context: WriteContext,
+  engine: EngineCatalog,
   rowIds: readonly string[],
   place: RowPlace,
-): Promise<string[]> {
+): Promise<{ ids: string[]; former: RowPlace }> {
   const target = placeTarget(place).rowId.toLowerCase();
   if (rowIds.some((id) => id.toLowerCase() === target)) {
     throw new AppError("invalid_place");
@@ -2578,11 +2615,12 @@ export async function moveRows(
       }
       assertOpen(status, closed);
     }
+    const former = await placeHeld(tx, engine, rowIds);
     const moved = await runRows(
       tx,
       buildMoveRows({ table: context.physicalName, rowIds, positions }),
     );
-    return moved.map((row) => readId([row]));
+    return { ids: moved.map((row) => readId([row])), former };
   });
 }
 

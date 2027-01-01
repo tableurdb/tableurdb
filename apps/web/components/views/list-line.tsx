@@ -46,6 +46,8 @@ const ON_LINE =
 /** How the rows of a list are arranged by hand, as one line asks it. */
 export type LineMoves = {
   draggable: boolean;
+  /** The row it is under (`ListSlot`). */
+  seen: string;
   sides: { nests: boolean; places: boolean };
   /** Whether the pointer holds a row. */
   carrying: boolean;
@@ -53,7 +55,7 @@ export type LineMoves = {
   onCarry: (rowId: string | undefined) => void;
   /** Whether a row held over a side of this line would go there. */
   takes: (rowId: string, side: LineSide) => boolean;
-  onDrop: (rowId: string, side: LineSide) => void;
+  onDrop: (rowId: string, side: LineSide, seen: string | undefined) => void;
   /** The steps it may take without being carried, each with its words. */
   ways: ReadonlyArray<{ way: ListWay; label: string }>;
   onWay: (way: ListWay) => void;
@@ -114,6 +116,7 @@ export function ListLineView({
   const { dragProps, isDragging } = useRowDrag(row.id, name, moves.draggable, {
     list: "list",
     index,
+    seen: moves.seen,
   });
   const rowId = row.id;
   useEffect(() => {
@@ -123,7 +126,7 @@ export function ListLineView({
   }, [isDragging, onCarry, rowId]);
   const { dropProps } = useRowDrop(
     ref,
-    (dropped, _from, at) => onDrop(dropped, sideAt(at)),
+    (dropped, _from, at) => onDrop(dropped, sideAt(at), at.seen),
     {
       enabled: sides.nests || sides.places,
       onOver: (at) => {

@@ -22,8 +22,9 @@ describe("a row added by its title", () => {
       under,
     );
     expect(named?.label).toBe("Name");
-    await expect(named?.add("Roof")).resolves.toBe("row-1");
-    expect(onAddFilled).toHaveBeenCalledWith({ ...under, name: "Roof" });
+    const keep = vi.fn();
+    await expect(named?.add("Roof", keep)).resolves.toBe("row-1");
+    expect(onAddFilled).toHaveBeenCalledWith({ ...under, name: "Roof" }, keep);
   });
 
   it("is not where a title is not enough, or is not a text to write", () => {

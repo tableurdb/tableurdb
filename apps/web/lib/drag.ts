@@ -22,6 +22,12 @@ export type ListSlot = {
    * where the pointer holds it: a row drawn along the hours of a day.
    */
   byTopOf?: RefObject<HTMLElement | null> | undefined;
+  /**
+   * What the row is drawn in, as its view names it: its stack, its group, the
+   * row it is under. Given back to the drop, it tells a row that someone else
+   * has moved while it was carried.
+   */
+  seen?: string | undefined;
 };
 
 /** Where a row is over a place to drop it, in pixels from its corner. */
@@ -34,6 +40,19 @@ export type DropPoint = {
   carried?: { rowId: string; list: string; index: number } | undefined;
   /** A pointer carries it: from the keyboard, no point is chosen. */
   pointed: boolean;
+};
+
+/** Puts a row dropped beside another; `seen` is as in `DroppedAt`. */
+export type OnPlace = (
+  rowId: string,
+  place: RowPlace,
+  seen: string | undefined,
+) => void;
+
+/** Where on its target a row was dropped. */
+export type DroppedAt = DropPoint & {
+  /** What it was drawn in as it was picked up, when its drag says so. */
+  seen: string | undefined;
 };
 
 /**
@@ -52,13 +71,51 @@ const drag: {
         held: number | null;
       })
     | null;
-  /** Whether a pointer carries it, and not the keyboard or a screen reader. */
-  pointed: boolean;
-} = { row: null, pointed: false };
+  /**
+   * What stays of it for its drop. Once it is scrolled far away, or someone
+   * else has moved it, what it was carried by is drawn no more, and its drag
+   * reads as ended.
+   */
+  taken: {
+    rowId: string;
+    /** What it was drawn in as it was picked up. */
+    seen: string | undefined;
+    /** Whether a pointer carries it, and not the keyboard or a screen reader. */
+    pointed: boolean;
+  } | null;
+  /** Undos and redos of the person's own, asked for and not done yet. */
+  undoing: number;
+} = { row: null, taken: null, undoing: 0 };
 
 /** Whether a row is being carried: what it was taken from has to stay. */
 export function isCarryingRow(): boolean {
   return drag.row !== null;
+}
+
+/**
+ * Undoes or redoes a change of the person's own. Where it leaves a row they
+ * carry meanwhile is no one else's doing: its drop is not told where the row
+ * was.
+ */
+export async function whileUndoing(work: () => Promise<unknown>) {
+  const forget = () => {
+    if (drag.taken) drag.taken.seen = undefined;
+  };
+  drag.undoing += 1;
+  forget();
+  try {
+    await work();
+  } finally {
+    drag.undoing -= 1;
+    forget();
+  }
+}
+
+/** What a row dropped was drawn in as it was picked up. It is told once. */
+function takenIn(): (rowId: string) => string | undefined {
+  const { taken } = drag;
+  drag.taken = null;
+  return (rowId) => (taken?.rowId === rowId ? taken.seen : undefined);
 }
 
 /** Where the pointer is over a target, or the top of the row it carries. */
@@ -74,7 +131,7 @@ function pointOf(event: { x: number; y: number }): DropPoint {
           index: drag.row.index,
         }
       : undefined,
-    pointed: drag.pointed,
+    pointed: drag.taken?.pointed === true,
   };
 }
 
@@ -102,10 +159,11 @@ export function useRowDrag(
       drag.row = from
         ? { rowId, ...from, held: top === undefined ? null : event.y - top }
         : null;
+      const seen = drag.undoing > 0 ? undefined : from?.seen;
+      drag.taken = { rowId, seen, pointed: false };
     },
     onDragEnd: () => {
       drag.row = null;
-      drag.pointed = false;
     },
   });
   return {
@@ -114,8 +172,8 @@ export function useRowDrag(
       ...dragProps,
       // The browser's own drag, which only a pointer starts.
       onDragStart: (event: DragEvent<HTMLElement>) => {
-        drag.pointed = true;
         dragProps.onDragStart?.(event);
+        if (drag.taken) drag.taken.pointed = true;
       },
     },
   };
@@ -129,7 +187,7 @@ export function useRowDrag(
  */
 export function useRowDrop(
   ref: RefObject<HTMLElement | null>,
-  onRow: (rowId: string, from: string | undefined, at: DropPoint) => void,
+  onRow: (rowId: string, from: string | undefined, at: DroppedAt) => void,
   options: {
     enabled?: boolean;
     onOver?: (at: DropPoint | null) => void;
@@ -149,14 +207,16 @@ export function useRowDrop(
       // Where the row came from is read now: the drag ends before its id
       // is read.
       const from = drag.row;
+      const seenOf = takenIn();
       for (const item of event.items) {
         if (isTextDropItem(item) && item.types.has(ROW_TYPE)) {
           // The text of a drag item is read asynchronously.
-          void item
-            .getText(ROW_TYPE)
-            .then((rowId) =>
-              onRow(rowId, from?.rowId === rowId ? from.list : undefined, at),
-            );
+          void item.getText(ROW_TYPE).then((rowId) =>
+            onRow(rowId, from?.rowId === rowId ? from.list : undefined, {
+              ...at,
+              seen: seenOf(rowId),
+            }),
+          );
         }
       }
     },
@@ -171,13 +231,13 @@ export function useRowDrop(
 export function useRowPlaceDrop(
   ref: RefObject<HTMLElement | null>,
   target: ListSlot & { rowId: string },
-  /** The row dropped, where it goes, and where it was among the view's rows. */
-  onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void,
+  onPlace: OnPlace,
   enabled: boolean,
 ) {
   const [lower, setLower] = useState(false);
   const isLower = (event: { y: number }) =>
-    drag.pointed && event.y > (ref.current?.offsetHeight ?? 0) / 2;
+    drag.taken?.pointed === true &&
+    event.y > (ref.current?.offsetHeight ?? 0) / 2;
   const placeFor = (from: ListSlot | null, under: boolean) =>
     dropPlace(
       from?.list === target.list ? from.index : undefined,
@@ -196,12 +256,13 @@ export function useRowPlaceDrop(
       // is read.
       const from = drag.row;
       const under = isLower(event);
+      const seenOf = takenIn();
       for (const item of event.items) {
         if (!isTextDropItem(item) || !item.types.has(ROW_TYPE)) continue;
         void item.getText(ROW_TYPE).then((rowId) => {
           if (rowId === target.rowId) return;
           const known = from?.rowId === rowId ? from : null;
-          onPlace(rowId, placeFor(known, under), known?.index);
+          onPlace(rowId, placeFor(known, under), seenOf(rowId));
         });
       }
     },

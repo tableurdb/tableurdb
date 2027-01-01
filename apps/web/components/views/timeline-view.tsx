@@ -438,7 +438,6 @@ function TimelineLines(
     levels,
     columns: props.allColumns,
     canEdit: props.canEdit,
-    rowAt: props.rowAt,
     ordered: false,
   });
   // It goes to another group where its row may take what that one holds,
@@ -735,7 +734,7 @@ function TimelineLines(
                         Object.hasOwn(values, column),
                       );
                       const written = regroups
-                        ? await table.carryRow(row.id, values, undefined, seen)
+                        ? await table.carryRow(row.id, values, { seen })
                         : await table.updateCells([
                             { rowId: row.id, values, seen },
                           ]);

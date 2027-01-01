@@ -57,7 +57,7 @@ export function GridGroupRow(props: {
   /** A row is being added: another press waits for it. */
   adding: boolean;
   /** Takes a row dropped on the header to the group; unset where none goes. */
-  onTake: ((rowId: string) => void) | undefined;
+  onTake: ((rowId: string, seen: string | undefined) => void) | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -65,7 +65,7 @@ export function GridGroupRow(props: {
   const ref = useRef<HTMLDivElement>(null);
   const { dropProps, isDropTarget } = useRowDrop(
     ref,
-    (rowId) => onTake?.(rowId),
+    (rowId, _from, { seen }) => onTake?.(rowId, seen),
     { enabled: onTake !== undefined },
   );
   const first = columns.findIndex((column) => asked.has(column.name));

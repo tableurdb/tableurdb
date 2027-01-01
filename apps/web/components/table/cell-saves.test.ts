@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CellSaves } from "./cell-saves";
+import type { CellUpdate } from "./row-writes";
 
 const cell = (value: string | null) => [
   { rowId: "r1", values: { name: value } },
@@ -72,5 +73,30 @@ describe("the saves of a cell in flight", () => {
     const second = saves.begin(cell("two"), cell("one"), seen("one"));
     first.settle(1);
     expect(second.seen()).toEqual(seen("one"));
+  });
+
+  it("leaves a cell typed in since to what was typed, when one is undone", () => {
+    const saves = new CellSaves();
+    const both = (name: string, notes: string): CellUpdate[] => [
+      { rowId: "r1", values: { name, notes } },
+      { rowId: "r2", values: { name } },
+    ];
+    const undo = () => saves.besides(both("was", "old"), both("typed", "new"));
+    expect(undo()).toEqual({
+      updates: both("was", "old"),
+      left: both("typed", "new"),
+    });
+    const again = saves.begin(cell("again"), cell("typed"));
+    const other = saves.begin(
+      [{ rowId: "r2", values: { name: "again" } }],
+      [{ rowId: "r2", values: { name: "typed" } }],
+    );
+    expect(undo()).toEqual({
+      updates: [{ rowId: "r1", values: { notes: "old" } }],
+      left: [{ rowId: "r1", values: { notes: "new" } }],
+    });
+    again.settle(1);
+    other.settle(0);
+    expect(undo().updates).toEqual(both("was", "old"));
   });
 });

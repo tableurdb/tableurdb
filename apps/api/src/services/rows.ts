@@ -1695,8 +1695,9 @@ async function assertUnchangedRowsExist(
 
 /**
  * Puts rows just before or just after another, keeping the order they had
- * among themselves. Nothing in them changes: no webhook, automation, or
- * notification hears of it, and open tabs read the table again.
+ * among themselves, and says the place that puts them back. Nothing in them
+ * changes: no webhook, automation, or notification hears of it, and open
+ * tabs read the table again.
  */
 export async function moveRows(
   deps: RowServiceDeps,
@@ -1704,21 +1705,22 @@ export async function moveRows(
   rowIds: readonly string[],
   place: RowPlace,
   meta: WriteMeta,
-): Promise<string[]> {
+): Promise<{ ids: string[]; former: RowPlace }> {
   demandOnTable(scope, "rows.write");
   await assertPlace(deps, scope, place);
   await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.write");
-  const ids = await moveRowRecords(
+  const moved = await moveRowRecords(
     deps.db,
     {
       ...writeContext(scope, resolveReason(scope, [], meta), meta),
       events: false,
     },
+    scope.engine,
     rowIds,
     place,
   );
-  await announceRows(deps, scope.table.id, "refresh", ids, []);
-  return ids;
+  await announceRows(deps, scope.table.id, "refresh", moved.ids, []);
+  return moved;
 }
 
 async function assertMayDelete(
