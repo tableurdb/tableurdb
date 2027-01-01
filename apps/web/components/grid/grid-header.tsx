@@ -37,7 +37,7 @@ import { canGroupBy, canSortBy, isPrimaryType } from "@tableurdb/core";
 import { useRef, useState } from "react";
 import type { CatalogColumn } from "../../lib/types";
 import { FieldIcon } from "../fields/field-meta";
-import { fieldBeside } from "../table/column-layout";
+import { fieldBeside, sideOfMove } from "../table/column-layout";
 import { canDuplicate } from "../table/field-roles";
 import { COLUMN_WIDTH } from "./column-width";
 import { ResizeHandle } from "../shell/resize-handle";
@@ -100,7 +100,11 @@ export function GridHeader(props: {
     width: number;
   } | null>(null);
   const dragged = useRef<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  /** Where the field dragged would fall: on which side of which field. */
+  const [over, setOver] = useState<{
+    name: string;
+    side: "before" | "after";
+  } | null>(null);
 
   /** Keeps a column's new width, when it is one. */
   function resizeTo(column: CatalogColumn, index: number, width: number) {
@@ -138,10 +142,13 @@ export function GridHeader(props: {
           event.dataTransfer.effectAllowed = "move";
         }}
         onDragOver={(event) => {
-          if (dragged.current && dragged.current !== column.name) {
-            event.preventDefault();
-            setOver(column.name);
-          }
+          if (!dragged.current) return;
+          const { name } = column;
+          const side = sideOfMove(props.columns, dragged.current, name);
+          if (!side) return;
+          event.preventDefault();
+          if (over?.name !== name || over.side !== side)
+            setOver({ name, side });
         }}
         onDragLeave={() => setOver(null)}
         onDrop={(event) => {
@@ -156,7 +163,10 @@ export function GridHeader(props: {
           frozen && "sticky z-frozen",
           index === marginColumn(props.frozenCount) &&
             "border-r-2 border-r-margin",
-          over === column.name && "border-l-2 border-l-primary",
+          over?.name === column.name &&
+            (over.side === "before"
+              ? "border-l-2 border-l-primary"
+              : "border-r-2 border-r-primary"),
         )}
         style={{
           width,

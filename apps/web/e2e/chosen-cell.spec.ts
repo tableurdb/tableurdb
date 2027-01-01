@@ -596,3 +596,44 @@ test("a drag begun on a link selects its cells, and ends with the button", async
   ]);
   await expect(chosen(page)).toHaveCount(4);
 });
+
+test("the line of a field dragged is on the side where it falls", async ({
+  page,
+}) => {
+  await openRows(page, "Field Mover", ["Ash"], LINKED, linked);
+  const header = (label: string) =>
+    page.getByRole("columnheader", { name: new RegExp(`^${label}`) });
+  const order = async () =>
+    (await page.getByRole("columnheader").allInnerTexts())
+      .map((text) => /^\s*(\w*)/.exec(text)?.[1] ?? "")
+      .filter((text) => text !== "");
+  /** Carries a field over another, whose line is on one side, and lets go. */
+  const carry = async (
+    label: string,
+    side: "before" | "after",
+    over: string,
+  ) => {
+    const start = await header(label).boundingBox();
+    const end = await header(over).boundingBox();
+    if (!start || !end) throw new Error("no field to carry");
+    await page.mouse.move(start.x + 40, start.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 46, start.y + 18, { steps: 3 });
+    await page.mouse.move(end.x + 40, end.y + 16, { steps: 8 });
+    await page.mouse.move(end.x + 46, end.y + 18, { steps: 3 });
+    const sides = { before: ["2px", "1px"], after: ["0px", "2px"] };
+    const [left = "", right = ""] = sides[side];
+    await expect(header(over)).toHaveCSS("border-left-width", left);
+    await expect(header(over)).toHaveCSS("border-right-width", right);
+    await page.mouse.up();
+  };
+  expect(await order()).toEqual(["Name", "Notes", "Status", "Mail", "Site"]);
+  // To the right, it falls after the field it is dropped on.
+  await carry("Notes", "after", "Mail");
+  await expect.poll(order).toEqual(["Name", "Status", "Mail", "Notes", "Site"]);
+  // To the left, before it; but after the primary field, which stays first.
+  await carry("Site", "before", "Mail");
+  await expect.poll(order).toEqual(["Name", "Status", "Site", "Mail", "Notes"]);
+  await carry("Mail", "after", "Name");
+  await expect.poll(order).toEqual(["Name", "Mail", "Status", "Site", "Notes"]);
+});
