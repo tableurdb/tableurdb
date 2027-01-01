@@ -442,6 +442,13 @@ first.
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.
 
+### Security
+
+- **The image holds no glob nor minimatch under an advisory:** seven were published on 30 and
+  31 December for what serves the application's own files and what packs a spreadsheet, four
+  of them medium. TableurDB gives neither a pattern that someone else wrote; image scanners
+  name them.
+
 ## 0.43.0 - 2026-12-31
 
 **Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change
