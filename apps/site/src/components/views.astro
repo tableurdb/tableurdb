@@ -1,0 +1,132 @@
+---
+/**
+ * The views of a table, one picture at a time: the visitor chooses which.
+ * The choice is a group of radio buttons and the style sheet shows the
+ * picture of the one that is ticked, so it asks no program of the page. A
+ * browser that cannot follow the choice shows every picture, one under the
+ * other.
+ */
+import { figure } from "../lib/pictures";
+import { at, type Language } from "../lib/words";
+
+const { language } = Astro.props as { language: Language };
+const COPY = {
+  en: {
+    also: "A table is also a board, a calendar, a timeline, a map or a form, and its figures go on a dashboard.",
+    choose: "Show a table as",
+    more: "What each view is for",
+    views: [
+      {
+        shot: "grid",
+        name: "Grid",
+        alt: "A grid of water samples grouped by verdict: each sample, the day it was taken, and what was measured. One value above the limit stands out in red.",
+        says: "Rows in groups, each with its count. A rule paints a value above its limit.",
+      },
+      {
+        shot: "kanban",
+        name: "Board",
+        alt: "A board of tasks in columns: to do, in progress, in review, done.",
+        says: "One column for each value of a field. Drag a card, and the row changes.",
+      },
+      {
+        shot: "calendar",
+        name: "Calendar",
+        alt: "December, with tasks on the day they are due.",
+        says: "Each row sits on its date, or on every day from its start to its end.",
+      },
+      {
+        shot: "timeline",
+        name: "Timeline",
+        alt: "Tasks along a timeline, joined by arrows to the ones that follow them.",
+        says: "Bars you move and stretch. Arrows show what comes after what.",
+      },
+      {
+        shot: "map",
+        name: "Map",
+        alt: "Six sampling sites on a map, beside their list.",
+        says: "Rows placed by their coordinates.",
+      },
+      {
+        shot: "form",
+        name: "Form",
+        alt: "A form to record a sample, beside the list of the fields it asks for.",
+        says: "A table turned into a form. Each answer is a new row.",
+      },
+      {
+        shot: "dashboard",
+        name: "Dashboard",
+        alt: "A laboratory’s dashboard: figures at the top, charts of the samples by verdict and of the mean nitrates by week.",
+        says: "Figures and charts the database computes over the whole table.",
+      },
+    ],
+  },
+  fr: {
+    also: "Une table est aussi un kanban, un calendrier, une chronologie, une carte ou un formulaire, et ses chiffres vont sur un tableau de bord.",
+    choose: "Montrer une table en",
+    more: "À quoi sert chaque vue",
+    views: [
+      {
+        shot: "grid",
+        name: "Grille",
+        alt: "Une grille d’échantillons d’eau groupés par verdict\u00a0: chaque échantillon, le jour du prélèvement et les mesures. Une valeur au-dessus de la limite ressort en rouge.",
+        says: "Des lignes en groupes, chacun avec son compte. Une règle colore une valeur au-dessus de sa limite.",
+      },
+      {
+        shot: "kanban",
+        name: "Kanban",
+        alt: "Un kanban de tâches en colonnes\u00a0: à faire, en cours, en relecture, terminé.",
+        says: "Une colonne pour chaque valeur d’un champ. Déplacez une carte, et la ligne change.",
+      },
+      {
+        shot: "calendar",
+        name: "Calendrier",
+        alt: "Décembre, avec les tâches au jour de leur échéance.",
+        says: "Chaque ligne se place à sa date, ou sur tous les jours de son début à sa fin.",
+      },
+      {
+        shot: "timeline",
+        name: "Chronologie",
+        alt: "Des tâches sur une chronologie, reliées par des flèches à celles qui les suivent.",
+        says: "Des barres à déplacer et à étirer. Des flèches montrent ce qui vient après quoi.",
+      },
+      {
+        shot: "map",
+        name: "Carte",
+        alt: "Six sites de prélèvement sur une carte, à côté de leur liste.",
+        says: "Les lignes placées par leurs coordonnées.",
+      },
+      {
+        shot: "form",
+        name: "Formulaire",
+        alt: "Un formulaire pour enregistrer un échantillon, à côté de la liste des champs demandés.",
+        says: "Une table devenue formulaire. Chaque réponse est une nouvelle ligne.",
+      },
+      {
+        shot: "dashboard",
+        name: "Tableau de bord",
+        alt: "Le tableau de bord d’un laboratoire\u00a0: des chiffres en haut, puis les échantillons par verdict et la moyenne des nitrates par semaine.",
+        says: "Des chiffres et des graphiques que la base calcule sur toute la table.",
+      },
+    ],
+  },
+};
+const copy = COPY[language];
+---
+
+<p>{copy.also}</p>
+<div class="views">
+  <div class="views-bar" role="radiogroup" aria-label={copy.choose}>
+    {copy.views.map(({ name }, index) => (
+      <label>
+        <input type="radio" name="view" checked={index === 0} />
+        {name}
+      </label>
+    ))}
+  </div>
+  {copy.views.map(({ shot, alt, says }) => (
+    <Fragment set:html={figure(language, shot, alt, says)} />
+  ))}
+</div>
+<p class="views-more">
+  <a href={at(language, "/features/views/")}>{copy.more}</a>
+</p>

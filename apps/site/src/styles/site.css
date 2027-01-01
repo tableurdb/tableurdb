@@ -397,6 +397,148 @@ figcaption {
   margin-top: 10px;
 }
 
+/* The views of a table, one picture at a time: the one whose name is
+   ticked. Where the choice cannot be followed, every picture is shown. */
+.views-bar {
+  display: none;
+}
+
+.views .shot {
+  margin-bottom: 16px;
+}
+
+@supports selector(:has(*)) {
+  .views-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block: 20px 12px;
+  }
+
+  .views-bar label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--tdb-strong-border);
+    border-radius: 4px;
+    background: var(--tdb-card);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  /* Over its own name: a button elsewhere would take the page to it once
+     chosen. */
+  .views-bar input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .views-bar label:has(:checked) {
+    border-color: var(--tdb-primary);
+    background: var(--tdb-accent);
+    color: var(--tdb-accent-foreground);
+  }
+
+  .views-bar label:has(:focus-visible) {
+    outline: 2px solid var(--tdb-primary);
+    outline-offset: 2px;
+  }
+
+  .views .shot {
+    display: none;
+    margin-bottom: 0;
+  }
+
+  .views:has(label:nth-of-type(1) :checked) .shot:nth-of-type(1),
+  .views:has(label:nth-of-type(2) :checked) .shot:nth-of-type(2),
+  .views:has(label:nth-of-type(3) :checked) .shot:nth-of-type(3),
+  .views:has(label:nth-of-type(4) :checked) .shot:nth-of-type(4),
+  .views:has(label:nth-of-type(5) :checked) .shot:nth-of-type(5),
+  .views:has(label:nth-of-type(6) :checked) .shot:nth-of-type(6),
+  .views:has(label:nth-of-type(7) :checked) .shot:nth-of-type(7) {
+    display: block;
+  }
+
+  /* One frame for every view, as a window keeps its size: a picture taller
+     than it is cut at its foot. */
+  .views .shot picture {
+    display: block;
+    aspect-ratio: 8 / 5;
+    overflow: hidden;
+    border: 1px solid var(--tdb-border);
+    border-radius: 2px;
+    background: var(--tdb-card);
+  }
+
+  .views .shot img {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    object-fit: cover;
+    object-position: left top;
+  }
+
+  /* The calendar is cut at its head instead, over the name of the month:
+     without its last week, it would look whole. */
+  .views .shot:nth-of-type(3) img {
+    object-position: left 80%;
+  }
+
+  @media (max-width: 640px) {
+    .views-bar {
+      gap: 6px;
+    }
+
+    .views-bar label {
+      min-height: 36px;
+      padding: 0 10px;
+      font-size: 14px;
+    }
+
+    .views .shot picture {
+      aspect-ratio: 44 / 45;
+    }
+
+    /* Two lines, whether the words of a view need them or not: what is under
+       them stays where it is. */
+    .views .shot figcaption {
+      min-height: 3.2em;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .views-bar label:has(:checked) {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+  }
+
+  @media print {
+    .views-bar {
+      display: none;
+    }
+
+    .views .shot {
+      display: block;
+      margin-bottom: 16px;
+    }
+  }
+}
+
+.views-more {
+  margin: 12px 0 0;
+}
+
 .site-footer {
   margin-top: 24px;
   padding: 24px 0 40px;
