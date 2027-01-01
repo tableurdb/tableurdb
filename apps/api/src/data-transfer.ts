@@ -929,7 +929,6 @@ export function registerDataTransferRoutes(
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
           size = (await stat(path)).size;
-          if (file.file.truncated) return () => deny(reply, 413);
         } catch (error) {
           return () => refuseUpload(request, reply, error, "import");
         }
@@ -1079,7 +1078,6 @@ export function registerDataTransferRoutes(
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
           size = (await stat(path)).size;
-          if (file.file.truncated) return () => deny(reply, 413);
         } catch (error) {
           return () => refuseUpload(request, reply, error, "workbook");
         }
@@ -1336,8 +1334,6 @@ export function registerDataTransferRoutes(
         }
         received();
         const { size } = await stat(path);
-        if (upload.file.truncated)
-          return () => deny(reply, 413, "too_large_snapshot");
         if (size === 0) return () => deny(reply, 400, "invalid_snapshot");
         let staged: Awaited<ReturnType<typeof stageSnapshotFile>>;
         try {

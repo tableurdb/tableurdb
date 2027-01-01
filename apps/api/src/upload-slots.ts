@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { Duplex } from "node:stream";
+import { Duplex, Readable } from "node:stream";
 import type { MultipartFile } from "@fastify/multipart";
 import { AppError } from "@tableurdb/core";
 import type { FastifyRequest } from "fastify";
@@ -11,11 +11,15 @@ import { stopReceptionClock } from "./tls/listener.js";
  * ceiling, one more is refused at once rather than queued, so a burst of
  * large files cannot fill the disk or hold every request open. One holder
  * (an account, a public form) gets a share of them, so that it cannot take
- * them all.
+ * them all, and public forms together leave accounts half of them: whoever
+ * has a few links holds up no one's work.
  */
 export type UploadSlots = {
-  /** A slot, or undefined when none is left; give it back once. */
-  take(holder: string): (() => void) | undefined;
+  /**
+   * A slot, or undefined when none is left for this holder; give it back
+   * once. `visitor`: whoever has a public form's link sends the file.
+   */
+  take(holder: string, visitor?: boolean): (() => void) | undefined;
   /** Slots taken now. */
   readonly busy: number;
 };
@@ -24,20 +28,25 @@ export function uploadSlots(
   ceiling: number,
   // Two at least: someone sends a file in one tab while another still goes.
   perHolder: number = Math.min(ceiling, Math.max(2, Math.floor(ceiling / 4))),
+  forVisitors: number = Math.max(1, Math.floor(ceiling / 2)),
 ): UploadSlots {
   let busy = 0;
+  let visitors = 0;
   const held = new Map<string, number>();
   return {
-    take(holder) {
+    take(holder, visitor = false) {
       const own = held.get(holder) ?? 0;
       if (busy >= ceiling || own >= perHolder) return undefined;
+      if (visitor && visitors >= forVisitors) return undefined;
       busy += 1;
+      if (visitor) visitors += 1;
       held.set(holder, own + 1);
       let given = false;
       return () => {
         if (given) return;
         given = true;
         busy -= 1;
+        if (visitor) visitors -= 1;
         const left = (held.get(holder) ?? 1) - 1;
         if (left > 0) held.set(holder, left);
         else held.delete(holder);
@@ -52,14 +61,27 @@ export function uploadSlots(
 /**
  * The file a request sends, read as it arrives, or nothing when its form
  * holds none. One whose sender has left already is cut on the way like any
- * other: a request that has closed says nothing more, not even that.
+ * other: a form that has closed says nothing more, not even that. Past its
+ * limit a file is given up there and then, whatever is still to come.
  */
 export async function sentFile(
   request: FastifyRequest,
   limits: { fileSize: number; files?: number; fields?: number },
 ): Promise<MultipartFile | undefined> {
-  if (request.raw.destroyed) throw new AppError("request_closed");
-  return request.file({ limits });
+  // Any other body has been read already, and is refused as what it is.
+  if (request.isMultipart() && request.raw.destroyed) {
+    throw new AppError("request_closed");
+  }
+  const sent = await request.file({ limits });
+  if (!sent) return undefined;
+  const { file } = sent;
+  const giveUp = () => {
+    const { RequestFileTooLargeError } = request.server.multipartErrors;
+    file.destroy(new RequestFileTooLargeError());
+  };
+  if (file.truncated) giveUp();
+  else file.once("limit", giveUp);
+  return sent;
 }
 
 /**
@@ -82,6 +104,13 @@ const DISK_CALLS = new Set<unknown>(["open", "write", "writev", "close"]);
 
 /** How long an upload may send nothing before it is cut. */
 const UPLOAD_IDLE_MS = 15_000;
+
+/**
+ * The least an upload sends in each such time, some 1 KiB a second: slower
+ * than any line that brings a file, so that a byte now and then does not
+ * hold a slot for as long as its sender likes.
+ */
+const UPLOAD_PACE = { bytes: 64 * 1024, everyMs: 60_000 };
 
 /** What carries one upload: a connection, or one HTTP/2 request of it. */
 type Line = {
@@ -111,14 +140,16 @@ function lineOf(request: { socket: unknown; stream?: unknown }): Line | null {
 }
 
 /**
- * Cuts an upload that stops sending, which gives its slot back. Returns
- * what to call once the body has arrived: what follows (storing the file)
- * sends nothing and must not count as silence.
+ * Cuts an upload that stops sending, or sends too little to bring a file,
+ * which gives its slot back. Returns what to call once the body has
+ * arrived: what follows (storing the file) sends nothing and must not count
+ * as silence.
  */
 export function cutIdleUpload(
   request: { socket: unknown; stream?: unknown },
   response: Pick<ServerResponse, "writableEnded">,
   idleMs: number = UPLOAD_IDLE_MS,
+  pace: { bytes: number; everyMs: number } = UPLOAD_PACE,
 ): () => void {
   // Held to its silence from here on, not to the time a request is given:
   // a large file on a slow line takes longer, and is still coming.
@@ -131,10 +162,25 @@ export function cutIdleUpload(
   };
   line.setTimeout(idleMs);
   line.on("timeout", onIdle);
+  let came = 0;
+  if (request instanceof Readable) {
+    // Once something reads it: a listener put before would set it flowing,
+    // and lose what it carries until then.
+    request.once("resume", () => {
+      request.on("data", (chunk: Buffer) => {
+        came += chunk.length;
+      });
+    });
+  }
+  const paced = setInterval(() => {
+    if (came < pace.bytes) line.destroy();
+    came = 0;
+  }, pace.everyMs);
   let stopped = false;
   return () => {
     if (stopped) return;
     stopped = true;
+    clearInterval(paced);
     line.off("timeout", onIdle);
     // Once answered, the server's keep-alive owns this timer.
     if (!response.writableEnded) line.setTimeout(0);

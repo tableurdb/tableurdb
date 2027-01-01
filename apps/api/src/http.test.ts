@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "@tableurdb/core";
@@ -230,7 +231,8 @@ describe("an answer whose client left", () => {
 describe("an answer made while things are held", () => {
   const requestDouble = () => {
     const error = vi.fn();
-    return { request: { log: { error, info: vi.fn() } }, error };
+    const raw = new PassThrough();
+    return { request: { log: { error, info: vi.fn() }, raw }, error };
   };
 
   it("is sent once all of them are given back", async () => {
@@ -262,6 +264,25 @@ describe("an answer made while things are held", () => {
     });
     await expect(failed).rejects.toMatchObject({ code: "no_row" });
     expect(giveBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves what is still coming of a body it began to read", async () => {
+    const { request } = requestDouble();
+    const reader = new PassThrough({ highWaterMark: 1 });
+    request.raw.pipe(reader);
+    request.raw.write("the beginning");
+    await answerOnceFreed(request, async () => () => "refused");
+    await new Promise((resolve) => {
+      request.raw.write(Buffer.alloc(1_000_000), resolve);
+    });
+    expect(reader.readableLength).toBeLessThan(1_000_000);
+    expect(request.raw.readableLength).toBe(0);
+  });
+
+  it("does not begin to read a body it answers without", async () => {
+    const { request } = requestDouble();
+    await answerOnceFreed(request, async () => () => "busy");
+    expect(request.raw.readableFlowing).toBeNull();
   });
 
   it("is sent, and the rest given back, when one of them cannot be", async () => {

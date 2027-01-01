@@ -683,15 +683,18 @@ make theirs again (Account, "Second factor", "Make new backup codes").
 ### Uploads
 
 Written to system temp, then to the files store — never whole in memory.
-`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. Files
+`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. One
+account or one public form holds a quarter of them (two at least), and public
+forms together half: accounts keep the rest, whoever has a form's link. Files
 read for an import: two at once per API process, each in a process of its own (512 MiB of
 heap, ADR 0203); a preview past that → 503 `imports_busy`, an import waits
 (ADR 0183). Public
 forms: 30 files/min/address; unclaimed after a day purged hourly (ADR 0062).
 
 A file being sent takes the time it needs, whatever its size and the line
-it comes over: it is cut only when nothing of it has come for 15 s. Any
-other request is received whole within five minutes
+it comes over: it is cut only when nothing of it has come for 15 s, or less
+than 64 KiB in a minute. One that passes its limit is refused there and then.
+Any other request is received whole within five minutes
 (`timeout.request_received_ms`).
 
 ### Where files are kept

@@ -1,8 +1,8 @@
 /**
  * What a request holds while a file comes or goes, a place among the
  * uploads read at once and a folder of this machine, against the whole app
- * and a real connection over HTTP/2: all of it is given back whoever is
- * still there to read the answer, for an account and for a public form.
+ * and a real connection: all of it is given back whoever is still there to
+ * read the answer, for an account and for a public form.
  */
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -39,12 +39,13 @@ import { issueAuthority, issueServer } from "./tls/certificate.js";
 import { browserFactory, enrollTotp } from "./trpc/caller.test-helpers.js";
 import type { UploadSlots } from "./upload-slots.js";
 
-/** The places of the app under test, and a silence shorter than its own. */
+/** The places of the app under test, and clocks a test may make shorter. */
 const taken = vi.hoisted(() => ({
   slots: undefined as UploadSlots | undefined,
   /** What gives back each place taken, for a test to start from none. */
   places: [] as (() => void)[],
-  idleMs: 400,
+  idleMs: undefined as number | undefined,
+  pace: undefined as { bytes: number; everyMs: number } | undefined,
 }));
 vi.mock("./upload-slots.js", async (original) => {
   const actual = await original<typeof import("./upload-slots.js")>();
@@ -53,8 +54,8 @@ vi.mock("./upload-slots.js", async (original) => {
     uploadSlots: (...given: Parameters<typeof actual.uploadSlots>) => {
       const slots = actual.uploadSlots(...given);
       taken.slots = {
-        take(holder) {
-          const give = slots.take(holder);
+        take(...asked) {
+          const give = slots.take(...asked);
           if (give) taken.places.push(give);
           return give;
         },
@@ -65,7 +66,7 @@ vi.mock("./upload-slots.js", async (original) => {
       return taken.slots;
     },
     cutIdleUpload: (...given: Parameters<typeof actual.cutIdleUpload>) =>
-      actual.cutIdleUpload(given[0], given[1], taken.idleMs),
+      actual.cutIdleUpload(given[0], given[1], taken.idleMs, taken.pace),
   };
 });
 
@@ -89,7 +90,12 @@ const cells = (row: number) =>
 /** A file whose preview is more, even compressed, than a line holds unread. */
 const WIDE = `${HEAD}${[0, 1, 2, 3, 4].map(cells).join("\r\n")}\r\n--${BOUNDARY}--\r\n`;
 
-describe("what a file holds over HTTP/2", () => {
+/** The most an account or a form may send in one file here. */
+const MOST = 256 * 1024;
+/** Time for what runs in a process of its own, on a machine kept busy. */
+const SOON = { timeout: 30_000 };
+
+describe("what a file holds", () => {
   const authority = issueAuthority({
     commonName: "TableurDB test",
     names: ["localhost"],
@@ -111,6 +117,8 @@ describe("what a file holds over HTTP/2", () => {
   let cookie = "";
   let tableId = "";
   let formToken = "";
+  /** Makes one more public form that takes a file, and gives its link's token. */
+  let newForm: (name: string) => Promise<string>;
   const sessions: ClientHttp2Session[] = [];
   /** What each request waits for before anything looks at it. */
   let before: (response: FastifyReply["raw"]) => Promise<void> = () =>
@@ -124,6 +132,7 @@ describe("what a file holds over HTTP/2", () => {
       DATABASE_URL: created.url,
       AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       PUBLIC_URL: "https://grid.example.org",
+      ATTACHMENT_MAX_BYTES: String(MOST),
       STORAGE_PATH: await mkdtemp(join(tmpdir(), "tableurdb-given-back-")),
     });
     storage = env.STORAGE_PATH;
@@ -174,17 +183,19 @@ describe("what a file holds over HTTP/2", () => {
       })
     ).id;
     await owner.call().rows.insert({ tableId, values: { title: "First" } });
-    const form = await catalog.createView({
-      tableId,
-      name: "Ask",
-      viewType: "form",
-    });
-    formToken = (await catalog.createShare({ viewId: form.id })).token;
+    newForm = async (name) => {
+      const view = { tableId, name, viewType: "form" as const };
+      const { id } = await catalog.createView(view);
+      return (await catalog.createShare({ viewId: id })).token;
+    };
+    formToken = await newForm("Ask");
   }, 120_000);
 
   // What one test left held is not the next one's to answer for.
   afterEach(async () => {
     before = () => Promise.resolve();
+    taken.idleMs = undefined;
+    taken.pace = undefined;
     for (const session of sessions.splice(0)) session.destroy();
     for (const give of taken.places.splice(0)) give();
     for (const folder of await folders()) {
@@ -225,6 +236,34 @@ describe("what a file holds over HTTP/2", () => {
     return stream;
   };
 
+  /** Begins a request over one protocol, and says the status it is answered. */
+  const sending = async (
+    protocol: string,
+    path: string,
+    headers: Record<string, string>,
+  ) => {
+    const sent =
+      protocol === "HTTP/2"
+        ? post(await open(), path, headers)
+        : httpsRequest({
+            host: "127.0.0.1",
+            port,
+            path,
+            method: "POST",
+            headers,
+            ca: authority.cert,
+            servername: "localhost",
+            agent: false,
+          }).on("error", () => undefined);
+    const status = new Promise<number | undefined>((resolve) => {
+      sent.once("response", (answer: Record<string, number | undefined>) => {
+        resolve(answer[":status"] ?? answer.statusCode);
+      });
+    });
+    return { sent, status };
+  };
+  const PROTOCOLS = ["HTTP/2", "HTTP/1.1"];
+
   const places = () => taken.slots?.busy;
   /** The folders this process holds for a file on its way in or out. */
   const folders = async () => {
@@ -236,8 +275,8 @@ describe("what a file holds over HTTP/2", () => {
     );
   };
   const nothingHeld = async () => {
-    await expect.poll(places, { timeout: 5_000 }).toBe(0);
-    await expect.poll(folders, { timeout: 5_000 }).toEqual([]);
+    await expect.poll(places, SOON).toBe(0);
+    await expect.poll(folders, SOON).toEqual([]);
   };
 
   /** An answer's status and body; the body is left unread on a deaf line. */
@@ -286,12 +325,26 @@ describe("what a file holds over HTTP/2", () => {
       const { path, headers } = route();
       const stream = post(session, path, { ...headers, "content-type": FORM });
       stream.write(`${HEAD}name\r\nAda`);
-      await expect.poll(places, { timeout: 5_000 }).toBe(1);
-      await expect.poll(folders, { timeout: 5_000 }).toHaveLength(1);
+      await expect.poll(places, SOON).toBe(1);
+      await expect.poll(folders, SOON).toHaveLength(1);
       return { session, stream };
     };
 
-    it.each(["HTTP/2", "HTTP/1.1"])(
+    it.each(PROTOCOLS)(
+      "says that a body is no form, over %s",
+      async (protocol) => {
+        const { path, headers } = route();
+        const { sent, status } = await sending(protocol, path, {
+          ...headers,
+          "content-type": "application/json",
+        });
+        sent.end("{}");
+        expect(await status).toBe(415);
+        await nothingHeld();
+      },
+    );
+
+    it.each(PROTOCOLS)(
       "holds nothing for a sender gone before the file is looked at, over %s",
       async (protocol) => {
         const { path, headers } = route();
@@ -302,25 +355,14 @@ describe("what a file holds over HTTP/2", () => {
             await gone;
           };
         });
-        const sent =
-          protocol === "HTTP/2"
-            ? post(await open(), path, { ...headers, "content-type": FORM })
-            : httpsRequest({
-                host: "127.0.0.1",
-                port,
-                path,
-                method: "POST",
-                headers: { ...headers, "content-type": FORM },
-                ca: authority.cert,
-                servername: "localhost",
-                agent: false,
-              }).on("error", () => undefined);
+        const { sent } = await sending(protocol, path, {
+          ...headers,
+          "content-type": FORM,
+        });
         sent.write(HEAD);
         await asked;
         sent.destroy();
-        await expect
-          .poll(() => taken.places.length, { timeout: 5_000 })
-          .toBe(1);
+        await expect.poll(() => taken.places.length, SOON).toBe(1);
         await nothingHeld();
       },
     );
@@ -330,7 +372,7 @@ describe("what a file holds over HTTP/2", () => {
       const { path, headers } = route();
       const stream = post(session, path, { ...headers, "content-type": FORM });
       stream.write(`--${BOUNDARY}\r\n`);
-      await expect.poll(folders, { timeout: 5_000 }).toHaveLength(1);
+      await expect.poll(folders, SOON).toHaveLength(1);
       stream.close(constants.NGHTTP2_CANCEL);
       await nothingHeld();
     });
@@ -348,8 +390,20 @@ describe("what a file holds over HTTP/2", () => {
     });
 
     it("gives all back once it falls silent", async () => {
+      taken.idleMs = 400;
       await begun();
       await nothingHeld();
+    });
+
+    it("gives all back once it comes too slowly to bring a file", async () => {
+      taken.pace = { bytes: 1_024, everyMs: 1_000 };
+      const { stream } = await begun();
+      const drip = setInterval(() => stream.write("x"), 50);
+      try {
+        await nothingHeld();
+      } finally {
+        clearInterval(drip);
+      }
     });
 
     it("gives all back while its answer is left unread", async () => {
@@ -366,6 +420,73 @@ describe("what a file holds over HTTP/2", () => {
       await nothingHeld();
       expect(stream.closed).toBe(false);
     });
+  });
+
+  describe.each(routes.slice(0, 2))("%s past its limit", (_name, route) => {
+    it.each(PROTOCOLS)(
+      "is refused while it still comes, and its sender hears why, over %s",
+      async (protocol) => {
+        const { path, headers } = route();
+        const { sent, status } = await sending(protocol, path, {
+          ...headers,
+          "content-type": FORM,
+        });
+        sent.write(HEAD);
+        sent.write(Buffer.alloc(MOST + 1));
+        await expect.poll(() => taken.places.length, SOON).toBe(1);
+        await nothingHeld();
+        // More than a line holds unread: it is read, and left.
+        await new Promise((resolve) => {
+          sent.write(Buffer.alloc(8 * 1024 * 1024), resolve);
+        });
+        sent.end(`\r\n--${BOUNDARY}--\r\n`);
+        expect(await status).toBe(413);
+      },
+    );
+  });
+
+  it.each(PROTOCOLS)(
+    "takes a file that keeps coming, however long it takes, over %s",
+    async (protocol) => {
+      taken.pace = { bytes: 1, everyMs: 1_000 };
+      const { path, headers } = ROUTES["an account's file"]();
+      const { sent, status } = await sending(protocol, path, {
+        ...headers,
+        "content-type": FORM,
+      });
+      sent.write(HEAD);
+      const coming = setInterval(() => sent.write("x"), 50);
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      clearInterval(coming);
+      sent.end(`\r\n--${BOUNDARY}--\r\n`);
+      expect(await status).toBe(200);
+    },
+  );
+
+  it("leaves accounts half of the places, however many forms take files", async () => {
+    const begin = async (token: string) => {
+      const { sent, status } = await sending(
+        "HTTP/2",
+        `/api/shares/${token}/attachments?field=files`,
+        { "content-type": FORM },
+      );
+      sent.write(HEAD);
+      return status;
+    };
+    for (const token of [formToken, await newForm("Second")]) {
+      void begin(token);
+      void begin(token);
+    }
+    await expect.poll(places, SOON).toBe(4);
+    expect(await begin(await newForm("Third"))).toBe(503);
+    const { path, headers } = ROUTES["an account's file"]();
+    const { sent, status } = await sending("HTTP/2", path, {
+      ...headers,
+      "content-type": FORM,
+    });
+    sent.end(`${HEAD}name\r\nAda\r\n--${BOUNDARY}--\r\n`);
+    expect(await status).toBe(200);
+    expect(places()).toBe(4);
   });
 
   /** Leaves, and waits until the server has been told. */
@@ -388,7 +509,7 @@ describe("what a file holds over HTTP/2", () => {
       "content-type": FORM,
     });
     stream.end(WIDE);
-    await expect.poll(folders, { timeout: 5_000 }).toHaveLength(1);
+    await expect.poll(folders, SOON).toHaveLength(1);
     await leave(session, stream);
     await nothingHeld();
   });
@@ -407,8 +528,8 @@ describe("what a file holds over HTTP/2", () => {
         { cookie, "content-type": "application/json" },
       );
       stream.end(JSON.stringify({ url: "https://files.example.org/a.csv" }));
-      await expect.poll(places, { timeout: 5_000 }).toBe(1);
-      await expect.poll(folders, { timeout: 5_000 }).toHaveLength(1);
+      await expect.poll(places, SOON).toBe(1);
+      await expect.poll(folders, SOON).toHaveLength(1);
       await leave(session, stream);
       arrive();
       await nothingHeld();
@@ -437,7 +558,7 @@ describe("what a file holds over HTTP/2", () => {
       const session = await open();
       const stream = post(session, path(), headers());
       stream.end(body);
-      await expect.poll(folders, { timeout: 5_000 }).toHaveLength(1);
+      await expect.poll(folders, SOON).toHaveLength(1);
       await leave(session, stream);
       await nothingHeld();
     });

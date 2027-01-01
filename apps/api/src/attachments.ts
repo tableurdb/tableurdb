@@ -716,6 +716,7 @@ async function receiveAttachment(
       owner.stagedShareId
         ? `share:${owner.stagedShareId}`
         : `user:${owner.userId}`,
+      owner.stagedShareId !== undefined,
     );
     if (!release) return () => denyBusy(reply);
     hold(release);
@@ -740,7 +741,6 @@ async function receiveAttachment(
     }
     received();
     const { size } = await stat(path);
-    if (file.file.truncated) return () => deny(reply, 413);
     if (size === 0) return () => deny(reply, 400, "attachment_empty");
     let meta: AttachmentMeta;
     try {

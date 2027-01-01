@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import {
   AppError,
   publicError,
@@ -50,7 +51,7 @@ export function logFault(
  * do: nothing held waits for that.
  */
 export async function answerOnceFreed<Sent>(
-  request: LoggedRequest,
+  request: LoggedRequest & { raw: Readable },
   work: (
     hold: (giveBack: () => void | Promise<void>) => void,
   ) => Promise<() => Sent>,
@@ -71,6 +72,9 @@ export async function answerOnceFreed<Sent>(
       }
     }
   }
+  // A body refused midway goes on being read, and is left: a sender held up
+  // there would never come to the answer.
+  if (request.raw.readableFlowing !== null) request.raw.unpipe().resume();
   return await answer();
 }
 
