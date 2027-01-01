@@ -15,6 +15,7 @@ import {
   type SubmitEvent,
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
@@ -59,6 +60,14 @@ function reopens(step: Step): boolean {
   );
 }
 
+/** What a step asks before it is taken, if anything. */
+function asks(step: Step): "reason" | "sign" | "confirm" | null {
+  // A signed step asks its reason, when it needs one, with the proof.
+  if (step.transition.signature !== "none") return "sign";
+  if (step.transition.requireReason) return "reason";
+  return reopens(step) ? "confirm" : null;
+}
+
 /**
  * Takes a step of a row's circuit with what the step asks (ADR 0124,
  * 0130): the fields it wants filled, a reason, a signature, a confirmation
@@ -84,18 +93,25 @@ export function useTakeStep(): {
   const table = useTable();
   const errorText = useErrorText();
   const [step, setStep] = useState<Step | null>(null);
-  const [asking, setAsking] = useState<"reason" | "sign" | "confirm" | null>(
-    null,
-  );
+  const [asking, setAsking] = useState<ReturnType<typeof asks>>(null);
   const [busy, setBusy] = useState(false);
+  // The step whose dialog is there, and whether it is on its way.
+  const open = useRef<{ step: Step; sent: boolean } | null>(null);
 
-  // Left unanswered as its view goes, the step is not taken.
-  const leave = useEffectEvent(() => {
-    if (asking !== null && !busy) step?.settle(false);
-  });
-  useEffect(() => () => leave(), []);
+  /**
+   * Its dialog goes. Unanswered, the step is not taken; on its way, the
+   * server's answer says whether it is (`confirm`).
+   */
+  function leave(left: Step | undefined) {
+    const dialog = open.current;
+    if (!dialog || dialog.step !== left) return;
+    open.current = null;
+    if (!dialog.sent) left.settle(false);
+  }
+  const unmounted = useEffectEvent(() => leave(open.current?.step));
+  useEffect(() => () => unmounted(), []);
 
-  async function run(current: Step, input: Signed = {}): Promise<void> {
+  async function send(current: Step, input: Signed = {}): Promise<void> {
     setBusy(true);
     try {
       await trpc.rows.transition.mutate({
@@ -110,6 +126,22 @@ export function useTakeStep(): {
     }
     setBusy(false);
     current.settle(true);
+  }
+
+  /** Sends a step answered: refused, its dialog says why, while it is there. */
+  async function confirm(current: Step, input?: Signed): Promise<void> {
+    const dialog = open.current;
+    if (dialog?.step === current) dialog.sent = true;
+    try {
+      await send(current, input);
+    } catch (error: unknown) {
+      if (dialog && open.current === dialog) dialog.sent = false;
+      else {
+        toast.error(errorText(error));
+        current.settle(false);
+      }
+      throw error;
+    }
   }
 
   function ask(
@@ -127,17 +159,17 @@ export function useTakeStep(): {
     }
     return new Promise((settle) => {
       const next = { row, circuit, transition, settle };
-      setStep(next);
-      // A signed step asks its reason, when it needs one, with the proof.
-      if (transition.signature !== "none") setAsking("sign");
-      else if (transition.requireReason) setAsking("reason");
-      else if (reopens(next)) setAsking("confirm");
-      else {
-        run(next).catch((cause: unknown) => {
+      const question = asks(next);
+      if (!question) {
+        send(next).catch((cause: unknown) => {
           settle(false);
           sayAndReport(cause, errorText);
         });
+        return;
       }
+      open.current = { step: next, sent: false };
+      setStep(next);
+      setAsking(question);
     });
   }
 
@@ -165,8 +197,10 @@ export function useTakeStep(): {
   }
 
   const close = () => {
+    // The dialog of a step taken since is not this one's to close.
+    if (open.current?.step !== step) return;
+    leave(step);
     setAsking(null);
-    step?.settle(false);
   };
   const label = step ? circuitWord(i18n, "transition", step.transition) : "";
   const reopening = !step
@@ -183,7 +217,7 @@ export function useTakeStep(): {
         label={t`This transition needs a reason, kept in the audit trail.`}
         submitLabel={t`Confirm`}
         maxLength={500}
-        onSubmit={(reason) => run(step, { reason })}
+        onSubmit={(reason) => confirm(step, { reason })}
       >
         {reopens(step) ? (
           <p className="text-sm text-muted-foreground">{reopening}</p>
@@ -193,7 +227,7 @@ export function useTakeStep(): {
         open={asking === "sign"}
         onOpenChange={close}
         transition={step.transition}
-        onConfirm={(signed) => run(step, signed)}
+        onConfirm={(signed) => confirm(step, signed)}
       />
       <ConfirmDialog
         open={asking === "confirm"}
@@ -201,7 +235,7 @@ export function useTakeStep(): {
         title={label}
         description={reopening}
         confirmLabel={label}
-        onConfirm={() => run(step)}
+        onConfirm={() => confirm(step)}
       />
     </>
   ) : null;

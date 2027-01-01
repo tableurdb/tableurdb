@@ -100,6 +100,35 @@ export class CellSaves {
     return { seen: seenNow, settle };
   }
 
+  /**
+   * What an undo or a redo still has to write, and what it says its cells
+   * hold: a cell written again since it was asked, by a save not answered
+   * yet, keeps what was put there.
+   */
+  besides(
+    updates: readonly CellUpdate[],
+    left: readonly CellUpdate[],
+  ): { updates: CellUpdate[]; left: CellUpdate[] } {
+    const free = (rowId: string, values: CellUpdate["values"] = {}) => ({
+      rowId,
+      values: Object.fromEntries(
+        Object.entries(values).filter(
+          ([field]) => !this.cells.has(keyOf(rowId, field)),
+        ),
+      ),
+    });
+    const kept = updates.flatMap(({ rowId, values }, index) => {
+      const update = free(rowId, values);
+      return Object.keys(update.values).length > 0
+        ? [{ update, left: free(rowId, left[index]?.values) }]
+        : [];
+    });
+    return {
+      updates: kept.map(({ update }) => update),
+      left: kept.map((one) => one.left),
+    };
+  }
+
   /** What a cell holds as far as the page knows. */
   private held(cell: Cell): HeldValue {
     const last = cell.saves.findLast((save) => save.state !== "failed");

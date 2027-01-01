@@ -11205,6 +11205,7 @@ msgid "Invalid value for"
 msgstr "Valor inválido para"
 
 #: components/fields/cell-editor.tsx
+#: components/grid/group-refusal.ts
 #: lib/cell-reading.ts
 msgid "Invalid value for {field}"
 msgstr "Valor inválido para {field}"
@@ -14330,6 +14331,10 @@ msgstr "Não medido para este armazenamento de ficheiros"
 #: components/views/use-list-moves.ts
 msgid "Not moved: “{name}” is itself under “{holder}”"
 msgstr "Não foi movida: «{name}» está ela própria abaixo de «{holder}»"
+
+#: components/table/moved-since.ts
+msgid "Not moved: this view no longer shows this row"
+msgstr "Não foi movida: esta vista já não mostra esta linha"
 
 #: components/table/take-settings.tsx
 msgid "Not offered, since “{name}” names a field there that you do not see or that was deleted: {parts}."

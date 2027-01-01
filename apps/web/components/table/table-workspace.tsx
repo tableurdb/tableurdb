@@ -414,6 +414,7 @@ function OpenTable({
     ...prefillFromFigure(only.behind, allColumns, people.members),
   };
   const reason = useReason(allColumns);
+  const { asking } = reason;
   const addOptions = useAddOptions(tableId);
   const writes = useRowWrites({
     tableId,
@@ -1053,7 +1054,12 @@ function OpenTable({
         onPatch={(patch) => void patchView(patch)}
         trial={settings.trial}
       />
-      {reason.asking ? <ReasonDialog onAnswer={reason.answer} /> : null}
+      {asking ? (
+        <ReasonDialog
+          key={asking.key}
+          onAnswer={(why) => reason.answer(asking, why)}
+        />
+      ) : null}
       {viewPrint.printed ? (
         <PrintedView
           printed={viewPrint.printed.sheet}

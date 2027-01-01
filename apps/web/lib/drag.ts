@@ -83,11 +83,32 @@ const drag: {
     /** Whether a pointer carries it, and not the keyboard or a screen reader. */
     pointed: boolean;
   } | null;
-} = { row: null, taken: null };
+  /** Undos and redos of the person's own, asked for and not done yet. */
+  undoing: number;
+} = { row: null, taken: null, undoing: 0 };
 
 /** Whether a row is being carried: what it was taken from has to stay. */
 export function isCarryingRow(): boolean {
   return drag.row !== null;
+}
+
+/**
+ * Undoes or redoes a change of the person's own. Where it leaves a row they
+ * carry meanwhile is no one else's doing: its drop is not told where the row
+ * was.
+ */
+export async function whileUndoing(work: () => Promise<unknown>) {
+  const forget = () => {
+    if (drag.taken) drag.taken.seen = undefined;
+  };
+  drag.undoing += 1;
+  forget();
+  try {
+    await work();
+  } finally {
+    drag.undoing -= 1;
+    forget();
+  }
 }
 
 /** What a row dropped was drawn in as it was picked up. It is told once. */
@@ -138,7 +159,8 @@ export function useRowDrag(
       drag.row = from
         ? { rowId, ...from, held: top === undefined ? null : event.y - top }
         : null;
-      drag.taken = { rowId, seen: from?.seen, pointed: false };
+      const seen = drag.undoing > 0 ? undefined : from?.seen;
+      drag.taken = { rowId, seen, pointed: false };
     },
     onDragEnd: () => {
       drag.row = null;

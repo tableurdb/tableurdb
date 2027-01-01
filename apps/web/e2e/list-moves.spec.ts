@@ -313,6 +313,27 @@ test("Undo takes back the last row moved or typed in a list while it is still be
   await expect.poll(() => allSent(page)).toBe(true);
   await page.unrouteAll();
 
+  // Put under the wrong row, taken back and put under another, all before the
+  // first is saved: it ends under the last one, and nobody else is spoken of.
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  letGo = await holdMoves(page, writes);
+  await carry(line("Fence"), line("House"), "under");
+  await expect.poll(plan).toContain("-Fence");
+  await page.keyboard.press("ControlOrMeta+z");
+  await carry(line("Fence"), line("Garden"), "under");
+  letGo();
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "-Garden", "--Fence"]);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await expect(told).toHaveCount(0);
+  await page.unrouteAll();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(plan).toEqual(first);
+  await expect.poll(() => allSent(page)).toBe(true);
+
   const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 10 }));
   const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
   const { result } = (await read.json()) as {
@@ -330,9 +351,7 @@ test("Undo takes back the last row moved or typed in a list while it is still be
   const theirs = ["House", "-Roof", "--Tiles", "-Garden", "--Fence"];
   await expect.poll(plan).toEqual(theirs);
   await page.mouse.up();
-  await expect(
-    page.getByText(/^Someone changed this value while you were changing it/),
-  ).toBeVisible();
+  await expect(told).toBeVisible();
   await expect.poll(() => allSent(page)).toBe(true);
   await expect.poll(plan).toEqual(theirs);
 });

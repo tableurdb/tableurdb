@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { whileUnsent } from "../../lib/unsent-changes";
 import { useMovedSince } from "../table/moved-since";
 import { useTable } from "../table/table-context";
 import { type GroupLevel, groupPath, groupValuesOf } from "./group-layout";
@@ -19,7 +20,7 @@ export function useRegroup(input: {
   /** Whether rows keep the order given by hand: not where the view sorts. */
   ordered: boolean;
 }) {
-  const { rowNow, carryRow } = useTable();
+  const { rowNow, carryRow, gesture } = useTable();
   const movedSince = useMovedSince();
   const refusalOf = useGroupRefusal();
   const { levels, columns, ordered } = input;
@@ -36,7 +37,8 @@ export function useRegroup(input: {
 
   /**
    * Takes a row to a group, then beside another row where one is named.
-   * `seen` is the group it was in as it was picked up (`seenIn`).
+   * `seen` is the group it was in as it was picked up (`seenIn`). Sent while
+   * an undo is still to be done, it goes after it, from where that leaves it.
    */
   function take(
     rowId: string,
@@ -45,15 +47,22 @@ export function useRegroup(input: {
     place?: RowPlace,
   ): void {
     const row = rowNow(rowId);
+    if (movedSince(seen, row && seenIn(row), groupPath(group))) return;
     const values = row && valuesToMove(row, group, levels, columns);
-    if (!row || !values) return;
-    if (movedSince(seen, seenIn(row), groupPath(group))) return;
+    if (!values) return;
     const refused = refusalOf(values);
     if (refused) {
       toast.error(refused);
       return;
     }
-    void carryRow(rowId, values, { to: ordered ? place : undefined });
+    void gesture(async (keep, undoing) => {
+      if (undoing) await whileUnsent(() => undoing);
+      const now = undoing ? rowNow(rowId) : row;
+      const left = now && valuesToMove(now, group, levels, columns);
+      if (left) {
+        await carryRow(rowId, left, { to: ordered ? place : undefined, keep });
+      }
+    });
   }
 
   return {

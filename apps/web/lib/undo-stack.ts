@@ -50,7 +50,13 @@ export class StepGivenUp extends NoFault {
 export class UndoStack {
   private past: Step[] = [];
   private future: UndoEntry[] = [];
+  /** What could be redone before the gestures that have not ended yet. */
+  private aside: UndoEntry[] = [];
+  /** Gestures that have not ended yet. */
+  private unsettled = 0;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Undos and redos asked for, and not done yet. */
+  private asked = 0;
   /** Changes kept so far, to tell those made while a step ran. */
   private made = 0;
 
@@ -60,33 +66,45 @@ export class UndoStack {
   ) {}
 
   /** Keeps a change already saved. */
-  push = (entry: UndoEntry): void => this.add({ entry });
+  push = (entry: UndoEntry): void => {
+    this.aside = [];
+    this.add({ entry });
+  };
 
   /**
    * Makes a gesture, whose place is taken from the start: an undo asked while
    * it is being saved waits for it. One that keeps nothing was refused or
-   * given up: what could be redone before it still can be.
+   * given up: what could be redone before it still can be. `undoing` ends with
+   * the undos and redos asked before it, where some are still to be done.
    */
-  gesture = async <T>(make: (keep: Keep) => Promise<T>): Promise<T> => {
+  gesture = async <T>(
+    make: (keep: Keep, undoing: Promise<unknown> | undefined) => Promise<T>,
+  ): Promise<T> => {
     let end: () => void = () => undefined;
     const step: Step = {
       ends: new Promise((resolve) => {
         end = resolve;
       }),
     };
-    const { future } = this;
+    this.aside = [...this.aside, ...this.future];
+    this.unsettled += 1;
     this.add(step);
-    const { made } = this;
     try {
-      return await make((entry) => {
-        step.entry = entry;
-      });
+      return await make(
+        (entry) => {
+          step.entry = entry;
+        },
+        this.asked > 0 ? this.queue : undefined,
+      );
     } finally {
-      if (!step.entry) {
-        step.lost = true;
-        if (this.made === made) this.future = [...future, ...this.future];
-        this.changed();
+      this.unsettled -= 1;
+      if (step.entry) this.aside = [];
+      else step.lost = true;
+      if (this.unsettled === 0) {
+        this.future = [...this.aside, ...this.future];
+        this.aside = [];
       }
+      this.changed();
       end();
     }
   };
@@ -99,9 +117,10 @@ export class UndoStack {
     this.changed();
   }
 
-  undo = (): Promise<UndoEntry | undefined> =>
-    this.run(async () => {
-      const made = this.made;
+  undo = (): Promise<UndoEntry | undefined> => {
+    // The last change as it is asked, not as its turn comes.
+    const { made } = this;
+    return this.run(async () => {
       for (;;) {
         const at = this.under(made) - 1;
         if (at < 0) return undefined;
@@ -111,6 +130,7 @@ export class UndoStack {
         return this.takeBack(step.entry, made, () => this.under(made));
       }
     });
+  };
 
   /**
    * Undoes one step wherever it stands, as the button of its own notice
@@ -172,7 +192,11 @@ export class UndoStack {
   }
 
   private run<T>(step: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(step).finally(() => this.changed());
+    this.asked += 1;
+    const next = this.queue.then(step).finally(() => {
+      this.asked -= 1;
+      this.changed();
+    });
     this.queue = next.catch(() => undefined);
     return next;
   }

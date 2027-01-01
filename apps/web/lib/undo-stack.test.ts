@@ -187,6 +187,65 @@ describe("UndoStack, a step made while another is undone or redone", () => {
   });
 });
 
+describe("UndoStack, a gesture among others that have not ended", () => {
+  it("leaves what could be redone when all of them are refused", async () => {
+    const log: string[] = [];
+    const sizes: number[] = [];
+    const stack = new UndoStack((next) => sizes.push(next.future));
+    stack.push(entry(log, "a"));
+    await stack.undo();
+    const [first, last] = [
+      saving(stack, log, "first"),
+      saving(stack, log, "last"),
+    ];
+    expect(sizes.at(-1)).toBe(0);
+    await first(false);
+    expect(sizes.at(-1)).toBe(0);
+    await last(false);
+    expect(sizes.at(-1)).toBe(1);
+    await expect(stack.redo()).resolves.toMatchObject({ label: "a" });
+  });
+
+  it("leaves nothing to redo when one of them is saved", async () => {
+    const log: string[] = [];
+    const stack = new UndoStack(() => undefined);
+    stack.push(entry(log, "a"));
+    await stack.undo();
+    const [first, last] = [
+      saving(stack, log, "first"),
+      saving(stack, log, "last"),
+    ];
+    await first(true);
+    await last(false);
+    await expect(stack.redo()).resolves.toBeUndefined();
+  });
+
+  it("is told of the undos asked before it, and can wait for them", async () => {
+    const { log, stack, tags } = withSlowTags();
+    stack.push(entry(log, "b"));
+    const told: boolean[] = [];
+    await stack.gesture((_, undoing) => {
+      told.push(undoing !== undefined);
+      return Promise.resolve();
+    });
+    // Two undone at once, then a change: it is none of the two.
+    const undone = [stack.undo(), stack.undo()];
+    const made = stack.gesture(async (keep, undoing) => {
+      told.push(undoing !== undefined);
+      await undoing;
+      log.push("c");
+      keep(entry(log, "c"));
+    });
+    await settle();
+    expect(log).toEqual(["undo b"]);
+    tags.release();
+    await Promise.all([...undone, made]);
+    expect(told).toEqual([false, true]);
+    expect(log).toEqual(["undo b", "undo tags", "c"]);
+    await expect(stack.undo()).resolves.toMatchObject({ label: "c" });
+  });
+});
+
 describe("UndoStack", () => {
   it("undoes an edit still being saved once it is, and redoes it in order", async () => {
     const log: string[] = [];

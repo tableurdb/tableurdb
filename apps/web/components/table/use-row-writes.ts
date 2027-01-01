@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Additions } from "../../lib/additions";
 import { useCopy } from "../../lib/clipboard";
+import { whileUndoing } from "../../lib/drag";
 import { refusedAs, unreached, useErrorText } from "../../lib/errors";
 import type { RowPlace } from "../../lib/row-place";
 import { trpc, useTRPC } from "../../lib/trpc";
@@ -306,8 +307,9 @@ export function useRowWrites(input: {
    * A change of cells undone or redone: written again, with the reason it
    * needs, and not kept a second time. `left` is what the step it reverses
    * left in those cells: the write is refused if someone changed them
-   * since, as any change to a value that moved is. `why` is the reason
-   * already given for the whole step, if it was asked.
+   * since, as any change to a value that moved is, and left out where the
+   * person did meanwhile. `why` is the reason already given for the whole
+   * step, if it was asked.
    */
   const replayCells = useCallback(
     async (
@@ -316,17 +318,19 @@ export function useRowWrites(input: {
       why?: string,
       carries?: boolean,
     ) => {
-      const updates = writeValues(given, columns);
+      const still = cellSaves.besides(given, left);
+      if (still.updates.length === 0) return;
+      const updates = writeValues(still.updates, columns);
       const reason = why ?? (await askForStep(touchedFields(updates)));
       await saveCells(
         updates,
         valuesBefore(updates, rowsNow()),
         reason,
-        valuesSeen(updates, left, columns),
+        valuesSeen(updates, still.left, columns),
         { carries },
       );
     },
-    [columns, askForStep, saveCells, rowsNow],
+    [columns, askForStep, saveCells, rowsNow, cellSaves],
   );
 
   /**
@@ -942,10 +946,14 @@ export function useRowWrites(input: {
 
   // A step that cannot be undone or redone says why.
   const undoLast = useCallback(() => {
-    void undo().catch((cause: unknown) => sayAndReport(cause, errorText));
+    void whileUndoing(undo).catch((cause: unknown) =>
+      sayAndReport(cause, errorText),
+    );
   }, [undo, errorText]);
   const redoLast = useCallback(() => {
-    void redo().catch((cause: unknown) => sayAndReport(cause, errorText));
+    void whileUndoing(redo).catch((cause: unknown) =>
+      sayAndReport(cause, errorText),
+    );
   }, [redo, errorText]);
 
   return {

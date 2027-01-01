@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { CatalogColumn } from "../../lib/types";
 import { StepGivenUp } from "../../lib/undo-stack";
 
@@ -9,14 +9,17 @@ import { StepGivenUp } from "../../lib/undo-stack";
  */
 export type ReasonAnswer = string | undefined | false;
 
+/** A question, until it is answered. */
+type Question = { key: number; resolve: (reason: string | false) => void };
+
 /**
- * Asks why, where a field wants a reason for every change. One question
- * at a time: the page shows it (`ReasonDialog`) and hands the answer back.
+ * Asks why, where a field wants a reason for every change. One question at a
+ * time, in the order of the changes: the page shows it (`ReasonDialog`) and
+ * hands the answer back, for that question and no other.
  */
 export function useReason(columns: readonly CatalogColumn[]) {
-  const [pending, setPending] = useState<{
-    resolve: (reason: string | false) => void;
-  } | null>(null);
+  const [waiting, setWaiting] = useState<readonly Question[]>([]);
+  const asked = useRef(0);
 
   const ask = useCallback(
     (touched: readonly string[]) =>
@@ -29,7 +32,9 @@ export function useReason(columns: readonly CatalogColumn[]) {
           resolve(undefined);
           return;
         }
-        setPending({ resolve });
+        asked.current += 1;
+        const question = { key: asked.current, resolve };
+        setWaiting((questions) => [...questions, question]);
       }),
     [columns],
   );
@@ -54,15 +59,12 @@ export function useReason(columns: readonly CatalogColumn[]) {
     [ask],
   );
 
-  const answer = useCallback(
-    (reason: string | false) => {
-      pending?.resolve(reason);
-      setPending(null);
-    },
-    [pending],
-  );
+  const answer = useCallback((question: Question, reason: string | false) => {
+    question.resolve(reason);
+    setWaiting((questions) => questions.filter((one) => one !== question));
+  }, []);
 
-  return { ask, askForStep, everyField, asking: pending !== null, answer };
+  return { ask, askForStep, everyField, asking: waiting[0], answer };
 }
 
 export type Reason = ReturnType<typeof useReason>;

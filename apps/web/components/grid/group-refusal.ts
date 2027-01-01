@@ -16,8 +16,9 @@ export function useGroupRefusal(): (
   return (values) => {
     const field = fieldRefusing(values, columns, people.members);
     if (!field) return undefined;
-    return isBlankCell(values[field.name])
-      ? t`A value is required`
-      : t`Nothing goes there any more: its person has left the base, or its option was removed.`;
+    if (isBlankCell(values[field.name])) return t`A value is required`;
+    return field.kind === "users" || field.config.options
+      ? t`Nothing goes there any more: its person has left the base, or its option was removed.`
+      : t`Invalid value for ${{ field: field.label }}`;
   };
 }

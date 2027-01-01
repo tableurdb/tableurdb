@@ -202,10 +202,10 @@ export function useCardMoves(
       const values = valuesTo(known, target) ?? {};
       const crosses = Object.keys(values).length > 0;
       const to = await placeThere();
+      // Asked first, as all that may give the move up: a step taken stays.
+      const reason = await table.askReason(Object.keys(values));
+      if (reason === false) return null;
       const take = async () => {
-        // Asked first, as all that may give the move up: a step taken stays.
-        const reason = await table.askReason(Object.keys(values));
-        if (reason === false) return null;
         if (!(await steps.take(known, circuit, step, keep))) return null;
         const left = { tableurdb_status: state };
         // After the step: the state it leaves may let no row be moved.
@@ -360,7 +360,7 @@ export function useCardMoves(
   /** The row of a card dropped, unless someone has moved it meanwhile. */
   const dropped = (rowId: string, target: string, seen: string | undefined) => {
     const row = props.rows.find(({ id }) => id === rowId);
-    return row && !movedSince(seen, placeOf(row), target) ? row : undefined;
+    return movedSince(seen, row && placeOf(row), target) ? undefined : row;
   };
   const nowhere = () => Promise.resolve(undefined);
   return {
@@ -380,8 +380,9 @@ export function useCardMoves(
     // among the cards is the row's, not the field's.
     movable: (row: RowItem) =>
       stepsFrom(row).length > 0 ||
-      written.some((column) => cellLets(row, column, table.states)) ||
-      (onMoveRows !== undefined && rowLets(row, table.states, { fields: [] })),
+      (props.canEdit &&
+        written.some((column) => cellLets(row, column, table.states))) ||
+      mayPlace(row),
     /** What a row added there holds; none where it cannot be put there. */
     valuesIn: (place: string): Record<string, unknown> | null => {
       if (byState && stateIn(place) !== firstState) return null;
@@ -437,12 +438,11 @@ export function useCardMoves(
     /** A card dropped on a lane's name: there, in the stack it is in. */
     toLane: (rowId: string, target: string, seen: string | undefined) => {
       const row = props.rows.find(({ id }) => id === rowId);
-      if (!row) return;
-      const own = partsOf(placeOf(row), laned);
+      const own = row && partsOf(placeOf(row), laned);
       // Its stack is not what is changed: moved to another, it stays there.
       const from = seen === undefined ? seen : partsOf(seen, laned).lane;
-      if (own.lane === target || movedSince(from, own.lane ?? "", target))
-        return;
+      if (movedSince(from, own?.lane, target)) return;
+      if (!row || !own || own.lane === target) return;
       const there = stackIn(target, own.stack);
       void sendTo(row, { stack: there, end: "bottom" });
     },

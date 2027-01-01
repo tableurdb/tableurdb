@@ -188,7 +188,9 @@ first.
 - **Undo takes back the last thing done, though it is still being saved:** after a row added,
   moved or deleted on a slow network, it took back the change before it. What was refused is no
   longer there to undo, and its message gives back what was typed alone, not the name of the
-  column a card was dropped in.
+  column a card was dropped in. Sent elsewhere at once, a card or a row goes there after it.
+- **Each change is asked its reason, one after the other,** where a field wants one: of two
+  that asked at once, on a slow network, the first was lost without a word.
 - **A step of a circuit is not undone, and Undo says so:** it passed over the step, and took
   back the change before it without a word. Asked again, it goes on to that change.
 - **"Previous" and "Next" in a row's panel follow what is drawn** on a kanban and a list:

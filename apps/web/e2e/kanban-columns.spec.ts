@@ -23,8 +23,16 @@ const from = (address: string) => ({
   extraHTTPHeaders: { "x-forwarded-for": address },
 });
 
-/** Presses on one element, carries it over another, and lets go there. */
-async function carry(page: Page, card: Locator, onto: Locator): Promise<void> {
+/**
+ * Presses on one element, carries it over another, and lets go there, once what
+ * happens `meanwhile` has.
+ */
+async function carry(
+  page: Page,
+  card: Locator,
+  onto: Locator,
+  meanwhile?: () => Promise<void>,
+): Promise<void> {
   const start = await card.boundingBox();
   const end = await onto.boundingBox();
   if (!start || !end) throw new Error("nothing to carry, or nowhere");
@@ -33,6 +41,7 @@ async function carry(page: Page, card: Locator, onto: Locator): Promise<void> {
   // A drag starts once the pointer has moved, and a target takes it once
   // it has moved over it.
   await page.mouse.move(start.x + 40, start.y + 20, { steps: 4 });
+  await meanwhile?.();
   await page.mouse.move(end.x + 60, end.y + end.height - 90, { steps: 12 });
   await page.mouse.up();
 }
@@ -1062,6 +1071,42 @@ test("Undo takes back the last thing done on a board while it is still being sav
   await undo.click();
   await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
 
+  // Sent to the wrong column, taken back and sent to another, all before the
+  // first is saved: it ends in the last one, and nobody else is spoken of.
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  letGo = await holdWrites();
+  await carry(page, card(column("To do"), "Cedar"), column("Done"));
+  await expect.poll(() => cards("Done")).toEqual(["Cedar"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await carry(page, card(column("Done"), "Cedar"), column("In progress"));
+  await letGo();
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Cedar"]);
+  await expect(told).toHaveCount(0);
+  await undo.click();
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+  // So it is when it is already held as the undo is saved.
+  letGo = await holdWrites();
+  await carry(page, card(column("To do"), "Cedar"), column("Done"));
+  await expect.poll(() => cards("Done")).toEqual(["Cedar"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await carry(
+    page,
+    card(column("Done"), "Cedar"),
+    column("In progress"),
+    async () => {
+      await letGo();
+      await expect
+        .poll(() => cards("To do"))
+        .toEqual(["Ash", "Birch", "Cedar"]);
+    },
+  );
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Cedar"]);
+  await expect(told).toHaveCount(0);
+  await undo.click();
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+
   // Refused, a move leaves nothing to undo, nor a word nobody typed.
   await expect(undo).toBeDisabled();
   await page.route("**/trpc/rows.updateMany**", (route) => route.abort());
@@ -1364,6 +1409,73 @@ test("cards are typed one after the other in a column", async ({ page }) => {
   await expect(panel.getByRole("heading", { name: /Fern/ })).toBeVisible();
 });
 
+// A field that wants a reason asks for each card, one after the other, though
+// two of them are ready to ask at once.
+test("every card typed is asked its reason, and none is lost", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Reason Board");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", status: "To do" },
+      { name: "Birch", status: "Done" },
+    ],
+  });
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "name",
+    requireReason: true,
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const asked = page.getByRole("dialog");
+  const reason = async (why: string) => {
+    await expect(asked.getByRole("textbox")).toHaveValue("");
+    await asked.getByRole("textbox").fill(why);
+    await asked.getByRole("button", { name: "Confirm" }).click();
+  };
+  let letGo = () => {};
+  const held = new Promise<void>((done) => (letGo = done));
+  await page.route("**/trpc/rows.insertMany**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const type = async (name: string, title: string) => {
+    await column(name).getByRole("button", { name: "Add a card" }).click();
+    await page.keyboard.type(title);
+    await page.keyboard.press("Enter");
+  };
+  await type("To do", "One");
+  await reason("First");
+  await expect(asked).toHaveCount(0);
+  // It waits for the one before it, and another column's asks at once.
+  await column("To do").getByRole("textbox", { name: "Name" }).fill("Two");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await type("Done", "Three");
+  await expect(asked).toBeVisible();
+  const saved = page.waitForResponse(/rows\.insertMany/);
+  letGo();
+  await saved;
+  await page.waitForLoadState("networkidle");
+  await reason("Second");
+  await reason("Third");
+  await expect(asked).toHaveCount(0);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await page.reload();
+  await expect(card(column("To do"), "One")).toBeVisible();
+  await expect(card(column("To do"), "Two")).toBeVisible();
+  await expect(card(column("Done"), "Three")).toBeVisible();
+});
+
 test("a finger finds a card's menu without a pointer over it", async ({
   page,
   browser,
@@ -1402,7 +1514,7 @@ test("a finger finds a card's menu without a pointer over it", async ({
 
   // What says so lies over the foot of the column: a finger that meets it as it
   // comes in would keep it there.
-  await held.getByRole("button", { name: "Close toast" }).tap();
+  await held.getByRole("button", { name: "Close the notice" }).tap();
   await expect(held.getByText("Moved to Done")).toHaveCount(0);
 
   // "Add and open" with nothing typed, where a button pressed takes no focus

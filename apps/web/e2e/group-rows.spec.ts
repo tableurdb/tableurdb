@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import { accessibilityViolations, allSent, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send<Answer>(
@@ -202,6 +202,56 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(group("Done 5")).toBeVisible();
 
+  // Taken back and carried elsewhere before the first move is saved, it ends
+  // in the last place, and nobody else is spoken of. So does a text typed.
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  const holdWrites = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((done) => (letGo = done));
+    await page.route(/\/trpc\/[^?]*rows\.(updateMany|move)/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    return async () => {
+      letGo();
+      await expect.poll(() => allSent(page)).toBe(true);
+      await page.waitForLoadState("networkidle");
+      await page.unrouteAll();
+    };
+  };
+  const before = ["Row 3", "Row 2", "Row 4", "Row 5", "Row 1", "Row 6"];
+  await expect.poll(names).toEqual([...before, "Fresh"]);
+  let letGo = await holdWrites();
+  await carry(page, line("Row 6").getByRole("rowheader"), header("To do 2"));
+  await page.keyboard.press("ControlOrMeta+z");
+  await carry(page, line("Row 6").getByRole("rowheader"), line("Row 4"));
+  await letGo();
+  await expect(group("Done 5")).toBeVisible();
+  await expect
+    .poll(names)
+    .toEqual(["Row 3", "Row 2", "Row 6", "Row 4", "Row 5", "Row 1", "Fresh"]);
+  await expect(told).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual([...before, "Fresh"]);
+  letGo = await holdWrites();
+  const fifth = grid.locator('[role="gridcell"][data-column="name"]').nth(3);
+  for (const typed of ["Wrong", "Right"]) {
+    await fifth.click();
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    if (typed === "Wrong") await page.keyboard.press("ControlOrMeta+z");
+  }
+  await letGo();
+  await expect(fifth).toHaveText("Right");
+  await expect(told).toHaveCount(0);
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: ids[4], values: { name: "Row 5" } }],
+  });
+  await expect(fifth).toHaveText("Row 5");
+
   // Moved by someone else while it is carried, it stays in their group.
   const put = (status: string) =>
     send(page, "rows.updateMany", {
@@ -210,9 +260,6 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
     });
   const stateOf = (name: string) =>
     line(name).locator('[data-column="status"]');
-  const told = page.getByText(
-    /^Someone changed this value while you were changing it/,
-  );
   await carry(
     page,
     line("Row 6").getByRole("rowheader"),

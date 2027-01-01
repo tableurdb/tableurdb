@@ -168,7 +168,10 @@ export function useListMoves(
       place: ListPlace,
       seen: string | undefined,
     ): boolean => {
-      if (movedSince(seen, seenIn(rowId), place.under?.id ?? "")) return false;
+      const now = read.some(({ id }) => id === rowId)
+        ? seenIn(rowId)
+        : undefined;
+      if (movedSince(seen, now, place.under?.id ?? "")) return false;
       void send(rowId, place);
       return true;
     },
