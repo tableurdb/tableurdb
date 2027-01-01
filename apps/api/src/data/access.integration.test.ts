@@ -11,7 +11,7 @@ import { createTestDatabase } from "../test-database.js";
 import cookie from "@fastify/cookie";
 import Fastify from "fastify";
 import { registerAttachmentRoutes, visibleToReader } from "../attachments.js";
-import { uploadSlots, type UploadSlots } from "../upload-slots.js";
+import { uploadSlots } from "../upload-slots.js";
 import { loadBindings } from "../auth/access.js";
 import { createApiToken } from "../auth/tokens.js";
 import { createSession, SESSION_COOKIE } from "../auth/session.js";
@@ -678,19 +678,9 @@ describe("field and row rules on PostgreSQL", () => {
   it("refuses an upload from whoever writes nothing there, and one over the limit in force", async () => {
     const app = Fastify();
     await app.register(cookie);
-    // One slot, given back a moment after the answer has left, as it is
-    // on a busy machine: an upload sent on the heels of another finds it
-    // taken, so each one below waits for it.
-    const slots = uploadSlots(1);
-    const uploads: UploadSlots = {
-      take(holder) {
-        const give = slots.take(holder);
-        return give && (() => void setTimeout(give, 25));
-      },
-      get busy() {
-        return slots.busy;
-      },
-    };
+    // One slot, given back before the answer leaves: an upload sent on the
+    // heels of another finds it free.
+    const uploads = uploadSlots(1);
     await registerAttachmentRoutes(app, {
       db: database,
       files: new DiskStore(filesRoot),
@@ -701,7 +691,6 @@ describe("field and row rules on PostgreSQL", () => {
     // The editor: an owner would first have to enroll a second factor.
     const { token } = await createApiToken(database, editor, "upload");
     const boundary = "----tableurdb-upload";
-    const slotFree = () => expect.poll(() => uploads.busy).toBe(0);
     const send = async (size: number, who: Record<string, string>) => {
       const response = await app.inject({
         method: "POST",
@@ -763,21 +752,16 @@ describe("field and row rules on PostgreSQL", () => {
       expect(file?.size).toBe(1024);
       file?.body.destroy();
       // Every slot taken: refused at once, and taken again once free.
-      await slotFree();
       const held = uploads.take("someone else");
       expect(held).toBeDefined();
       expect(await upload(1024)).toBe(503);
       held?.();
-      await slotFree();
       expect(await upload(1024)).toBe(200);
-      await slotFree();
       expect(await upload(8192)).toBe(413);
       // The environment's ceiling holds (ADR 0083): a setting written
       // past Administration, which refuses it, moves nothing.
       await writeSettings(database, owner, { attachmentMaxBytes: 2048 });
-      await slotFree();
       expect(await upload(3000)).toBe(200);
-      await slotFree();
       expect(await upload(8192)).toBe(413);
     } finally {
       await writeSettings(database, owner, { attachmentMaxBytes: null });

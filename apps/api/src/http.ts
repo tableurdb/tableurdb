@@ -44,6 +44,37 @@ export function logFault(
 }
 
 /**
+ * Runs `work`, gives back all it held (`hold`: a place, a folder, a
+ * clock), whatever came of it, then sends the answer it made. An answer
+ * settles when its client reads it, and for one that has gone may never
+ * do: nothing held waits for that.
+ */
+export async function answerOnceFreed<Sent>(
+  request: LoggedRequest,
+  work: (
+    hold: (giveBack: () => void | Promise<void>) => void,
+  ) => Promise<() => Sent>,
+): Promise<Awaited<Sent>> {
+  const held: (() => void | Promise<void>)[] = [];
+  let answer: () => Sent;
+  try {
+    answer = await work((giveBack) => {
+      held.push(giveBack);
+    });
+  } finally {
+    // Each on its own: one that fails keeps no other, nor the answer.
+    for (const giveBack of held) {
+      try {
+        await giveBack();
+      } catch (error) {
+        logFault(request, error, "what a request held was not given back");
+      }
+    }
+  }
+  return await answer();
+}
+
+/**
  * A failed request in the log: a fault of the server as an error, with
  * its stack; a refused request (4xx: a rate limit, a bad input, a missing
  * right; the instance under maintenance) on one info line, so a client

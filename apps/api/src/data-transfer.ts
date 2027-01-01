@@ -55,6 +55,7 @@ import {
 } from "./attachments.js";
 import {
   cutIdleUpload,
+  sentFile,
   uploadRefusal,
   type UploadSlots,
 } from "./upload-slots.js";
@@ -92,7 +93,12 @@ import { jobFileReadableBy, loadOwnJob } from "./jobs.js";
 import { readerEngine } from "./data/acl.js";
 import { recordExport } from "./data/export-audit.js";
 import type { FileStore } from "./files/index.js";
-import { errorBody, publicErrorBody, logFault } from "./http.js";
+import {
+  answerOnceFreed,
+  errorBody,
+  publicErrorBody,
+  logFault,
+} from "./http.js";
 import { budgetFor } from "./read-budget.js";
 import { onceGone } from "./response-gone.js";
 import { importCeiling, type RowsFixed } from "./row-ceilings.js";
@@ -759,7 +765,8 @@ async function scanFor(
 
 /**
  * Reads a file received for an import once, in a worker, for its columns,
- * its count and a sample, stages it as it came, and answers the preview.
+ * its count and a sample, stages it as it came, and gives what answers the
+ * preview.
  */
 async function answerPreview(
   deps: Deps,
@@ -767,11 +774,11 @@ async function answerPreview(
   reply: FastifyReply,
   userId: string,
   file: { path: string; filename: string; size: number },
-) {
-  if (file.size === 0) return deny(reply, 400, "import_file_empty");
+): Promise<() => FastifyReply> {
+  if (file.size === 0) return () => deny(reply, 400, "import_file_empty");
   try {
     const format = detectImportFormat(file.filename);
-    if (file.size > maxImportBytes(format)) return await deny(reply, 413);
+    if (file.size > maxImportBytes(format)) return () => deny(reply, 413);
     const scanned = await scanFor(deps, request, { format, path: file.path });
     const importId = await stageImport(deps.db, deps.files, {
       userId,
@@ -780,14 +787,15 @@ async function answerPreview(
       size: file.size,
       shape: scanned.shape,
     });
-    return await reply.send({
-      importId,
-      filename: file.filename,
-      format,
-      ...scanned.preview,
-    });
+    return () =>
+      reply.send({
+        importId,
+        filename: file.filename,
+        format,
+        ...scanned.preview,
+      });
   } catch (error) {
-    return await denyPreview(request, reply, error);
+    return () => denyPreview(request, reply, error);
   }
 }
 
@@ -808,7 +816,7 @@ async function newBaseRefusal(
 
 /**
  * Reads a workbook received for a new base once, in a worker, for each of
- * its worksheets, stages it as it came, and answers its sheets.
+ * its worksheets, stages it as it came, and gives what answers its sheets.
  */
 async function answerWorkbook(
   deps: Deps,
@@ -816,11 +824,11 @@ async function answerWorkbook(
   reply: FastifyReply,
   userId: string,
   file: { path: string; filename: string; size: number },
-) {
-  if (file.size === 0) return deny(reply, 400, "import_file_empty");
+): Promise<() => FastifyReply> {
+  if (file.size === 0) return () => deny(reply, 400, "import_file_empty");
   try {
     if (detectImportFormat(file.filename) !== "xlsx") {
-      return await deny(reply, 400, "import_format_unknown");
+      return () => deny(reply, 400, "import_format_unknown");
     }
     const staged = await stageWorkbook(deps.db, deps.files, {
       userId,
@@ -833,28 +841,29 @@ async function answerWorkbook(
         (await madeNamesFor(deps.db, request.headers["accept-language"])).field,
       ),
     });
-    return await reply.send({
-      importId: staged.importId,
-      filename: file.filename,
-      sheets: staged.sheets.map((sheet) => ({
-        sheet: sheet.sheet,
-        name: sheet.name,
-        hidden: sheet.hidden,
-        rows: sheet.total,
-        fields: sheet.headers.length,
-        formulas: sheet.formulas,
-        emptyFormulas: sheet.emptyFormulas,
-      })),
-    });
+    return () =>
+      reply.send({
+        importId: staged.importId,
+        filename: file.filename,
+        sheets: staged.sheets.map((sheet) => ({
+          sheet: sheet.sheet,
+          name: sheet.name,
+          hidden: sheet.hidden,
+          rows: sheet.total,
+          fields: sheet.headers.length,
+          formulas: sheet.formulas,
+          emptyFormulas: sheet.emptyFormulas,
+        })),
+      });
   } catch (error) {
     if (error instanceof AppError && isFileRefusal(error.code)) {
-      return await denyFile(reply, error);
+      return () => denyFile(reply, error);
     }
     if (error instanceof AppError && error.code === "imports_busy") {
-      return await denyBusy(reply, "imports_busy");
+      return () => denyBusy(reply, "imports_busy");
     }
     logFault(request, error, "workbook preview failed");
-    return await deny(reply, 500);
+    return () => deny(reply, 500);
   }
 }
 
@@ -896,44 +905,42 @@ export function registerDataTransferRoutes(
       if (!(await mayImportInto(deps.db, actor, query.data))) {
         return deny(reply, 403);
       }
-      const release = deps.uploads.take(`user:${actor.user.id}`);
-      if (!release) return denyBusy(reply);
-      const received = cutIdleUpload(request.raw, reply.raw);
-      const folder = await localFolder("import");
-      try {
+      return answerOnceFreed(request, async (hold) => {
+        const release = deps.uploads.take(`user:${actor.user.id}`);
+        if (!release) return () => denyBusy(reply);
+        hold(release);
+        const received = cutIdleUpload(request.raw, reply.raw);
+        hold(received);
+        const folder = await localFolder("import");
+        hold(folder.remove);
         const path = join(folder.path, "upload");
         let filename: string;
         let size: number;
         try {
-          const file = await request.file({
-            limits: {
-              fileSize: IMPORT_LIMITS.maxTextBytes,
-              files: 1,
-              fields: 2,
-            },
+          const file = await sentFile(request, {
+            fileSize: IMPORT_LIMITS.maxTextBytes,
+            files: 1,
+            fields: 2,
           });
-          if (!file) return await deny(reply, 400);
+          if (!file) return () => deny(reply, 400);
           filename = cleanFilename(sentName(file));
           await pipeline(
             file.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
           size = (await stat(path)).size;
-          if (file.file.truncated) return await deny(reply, 413);
+          if (file.file.truncated) return () => deny(reply, 413);
         } catch (error) {
-          return await refuseUpload(request, reply, error, "import");
-        } finally {
-          received();
-          release();
+          return () => refuseUpload(request, reply, error, "import");
         }
-        return await answerPreview(deps, request, reply, actor.user.id, {
+        received();
+        release();
+        return answerPreview(deps, request, reply, actor.user.id, {
           path,
           filename,
           size,
         });
-      } finally {
-        await folder.remove();
-      }
+      });
     },
   );
 
@@ -956,10 +963,12 @@ export function registerDataTransferRoutes(
       if (!(await mayImportInto(deps.db, actor, query.data))) {
         return deny(reply, 403);
       }
-      const release = deps.uploads.take(`user:${actor.user.id}`);
-      if (!release) return denyBusy(reply);
-      const folder = await localFolder("import");
-      try {
+      return answerOnceFreed(request, async (hold) => {
+        const release = deps.uploads.take(`user:${actor.user.id}`);
+        if (!release) return () => denyBusy(reply);
+        hold(release);
+        const folder = await localFolder("import");
+        hold(folder.remove);
         const path = join(folder.path, "upload");
         let file: { filename: string; size: number };
         try {
@@ -970,17 +979,14 @@ export function registerDataTransferRoutes(
             maxBytes: IMPORT_LIMITS.maxTextBytes,
           });
         } catch (error) {
-          return await denyLink(request, reply, error);
-        } finally {
-          release();
+          return () => denyLink(request, reply, error);
         }
-        return await answerPreview(deps, request, reply, actor.user.id, {
+        release();
+        return answerPreview(deps, request, reply, actor.user.id, {
           path,
           ...file,
         });
-      } finally {
-        await folder.remove();
-      }
+      });
     },
   );
 
@@ -1002,30 +1008,36 @@ export function registerDataTransferRoutes(
         return deny(reply, 403);
       }
       const { importId, sheet, noHeader } = body.data;
-      const folder = await localFolder("import");
-      try {
-        const path = join(folder.path, "upload");
-        const staged = await loadStagedImport(deps.db, importId, actor.user.id);
-        const { format } = staged.shape;
-        await copyStagedImport(deps.db, deps.files, staged, path);
-        const scanned = await scanFor(
-          deps,
-          request,
-          { format, path },
-          { sheet, noHeader },
-        );
-        await reshapeStagedImport(deps.db, staged, scanned.shape);
-        return await reply.send({
-          importId,
-          filename: staged.filename,
-          format,
-          ...scanned.preview,
-        });
-      } catch (error) {
-        return await denyPreview(request, reply, error);
-      } finally {
-        await folder.remove();
-      }
+      return answerOnceFreed(request, async (hold) => {
+        try {
+          const folder = await localFolder("import");
+          hold(folder.remove);
+          const path = join(folder.path, "upload");
+          const staged = await loadStagedImport(
+            deps.db,
+            importId,
+            actor.user.id,
+          );
+          const { format } = staged.shape;
+          await copyStagedImport(deps.db, deps.files, staged, path);
+          const scanned = await scanFor(
+            deps,
+            request,
+            { format, path },
+            { sheet, noHeader },
+          );
+          await reshapeStagedImport(deps.db, staged, scanned.shape);
+          return () =>
+            reply.send({
+              importId,
+              filename: staged.filename,
+              format,
+              ...scanned.preview,
+            });
+        } catch (error) {
+          return () => denyPreview(request, reply, error);
+        }
+      });
     },
   );
 
@@ -1043,44 +1055,42 @@ export function registerDataTransferRoutes(
       if (!actor) return deny(reply, 401);
       const refused = await newBaseRefusal(deps.db, actor);
       if (refused) return deny(reply, 403, refused);
-      const release = deps.uploads.take(`user:${actor.user.id}`);
-      if (!release) return denyBusy(reply);
-      const received = cutIdleUpload(request.raw, reply.raw);
-      const folder = await localFolder("import");
-      try {
+      return answerOnceFreed(request, async (hold) => {
+        const release = deps.uploads.take(`user:${actor.user.id}`);
+        if (!release) return () => denyBusy(reply);
+        hold(release);
+        const received = cutIdleUpload(request.raw, reply.raw);
+        hold(received);
+        const folder = await localFolder("import");
+        hold(folder.remove);
         const path = join(folder.path, "upload");
         let filename: string;
         let size: number;
         try {
-          const file = await request.file({
-            limits: {
-              fileSize: IMPORT_LIMITS.maxXlsxBytes,
-              files: 1,
-              fields: 2,
-            },
+          const file = await sentFile(request, {
+            fileSize: IMPORT_LIMITS.maxXlsxBytes,
+            files: 1,
+            fields: 2,
           });
-          if (!file) return await deny(reply, 400);
+          if (!file) return () => deny(reply, 400);
           filename = cleanFilename(sentName(file));
           await pipeline(
             file.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
           size = (await stat(path)).size;
-          if (file.file.truncated) return await deny(reply, 413);
+          if (file.file.truncated) return () => deny(reply, 413);
         } catch (error) {
-          return await refuseUpload(request, reply, error, "workbook");
-        } finally {
-          received();
-          release();
+          return () => refuseUpload(request, reply, error, "workbook");
         }
-        return await answerWorkbook(deps, request, reply, actor.user.id, {
+        received();
+        release();
+        return answerWorkbook(deps, request, reply, actor.user.id, {
           path,
           filename,
           size,
         });
-      } finally {
-        await folder.remove();
-      }
+      });
     },
   );
 
@@ -1099,10 +1109,12 @@ export function registerDataTransferRoutes(
       if (!actor) return deny(reply, 401);
       const refused = await newBaseRefusal(deps.db, actor);
       if (refused) return deny(reply, 403, refused);
-      const release = deps.uploads.take(`user:${actor.user.id}`);
-      if (!release) return denyBusy(reply);
-      const folder = await localFolder("import");
-      try {
+      return answerOnceFreed(request, async (hold) => {
+        const release = deps.uploads.take(`user:${actor.user.id}`);
+        if (!release) return () => denyBusy(reply);
+        hold(release);
+        const folder = await localFolder("import");
+        hold(folder.remove);
         const path = join(folder.path, "upload");
         let file: { filename: string; size: number };
         try {
@@ -1113,17 +1125,14 @@ export function registerDataTransferRoutes(
             maxBytes: IMPORT_LIMITS.maxXlsxBytes,
           });
         } catch (error) {
-          return await denyLink(request, reply, error);
-        } finally {
-          release();
+          return () => denyLink(request, reply, error);
         }
-        return await answerWorkbook(deps, request, reply, actor.user.id, {
+        release();
+        return answerWorkbook(deps, request, reply, actor.user.id, {
           path,
           ...file,
         });
-      } finally {
-        await folder.remove();
-      }
+      });
     },
   );
 
@@ -1301,34 +1310,35 @@ export function registerDataTransferRoutes(
       const actor = await actorOf(deps.db, request);
       if (!actor) return deny(reply, 401);
       if (keptFromNewBases(actor)) return deny(reply, 403, "access_denied");
-      const release = deps.uploads.take(`user:${actor.user.id}`);
-      if (!release) return denyBusy(reply);
-      const received = cutIdleUpload(request.raw, reply.raw);
-      const folder = await localFolder("snapshot");
-      try {
+      return answerOnceFreed(request, async (hold) => {
+        const release = deps.uploads.take(`user:${actor.user.id}`);
+        if (!release) return () => denyBusy(reply);
+        hold(release);
+        const received = cutIdleUpload(request.raw, reply.raw);
+        hold(received);
+        const folder = await localFolder("snapshot");
+        hold(folder.remove);
         const path = join(folder.path, "upload");
         let upload: MultipartFile | undefined;
         try {
-          upload = await request.file({
-            limits: {
-              fileSize: MAX_SNAPSHOT_ARCHIVE_BYTES,
-              files: 1,
-              fields: 2,
-            },
+          upload = await sentFile(request, {
+            fileSize: MAX_SNAPSHOT_ARCHIVE_BYTES,
+            files: 1,
+            fields: 2,
           });
-          if (!upload) return await deny(reply, 400, "invalid_snapshot");
+          if (!upload) return () => deny(reply, 400, "invalid_snapshot");
           await pipeline(
             upload.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
         } catch (error) {
-          return await refuseUpload(request, reply, error, "snapshot");
+          return () => refuseUpload(request, reply, error, "snapshot");
         }
         received();
         const { size } = await stat(path);
         if (upload.file.truncated)
-          return await deny(reply, 413, "too_large_snapshot");
-        if (size === 0) return await deny(reply, 400, "invalid_snapshot");
+          return () => deny(reply, 413, "too_large_snapshot");
+        if (size === 0) return () => deny(reply, 400, "invalid_snapshot");
         let staged: Awaited<ReturnType<typeof stageSnapshotFile>>;
         try {
           staged = await stageSnapshotFile(deps.db, deps.files, {
@@ -1344,26 +1354,24 @@ export function registerDataTransferRoutes(
             (error.code === "too_large_snapshot" ||
               error.code === "snapshot_too_many_rows")
           ) {
-            return await deny(reply, 413, error.code);
+            const { code } = error;
+            return () => deny(reply, 413, code);
           }
           if (
             (error instanceof AppError && error.code === "invalid_snapshot") ||
             (error instanceof Error && error.name === "ZodError")
           ) {
-            return await deny(reply, 400, "invalid_snapshot");
+            return () => deny(reply, 400, "invalid_snapshot");
           }
           logFault(request, error, "snapshot upload failed");
-          return await deny(reply, 500);
+          return () => deny(reply, 500);
         }
-        return await reply.send({
+        const sent = {
           snapshotId: staged.snapshotId,
           ...snapshotSummary(staged.snapshot, actor.user.email),
-        });
-      } finally {
-        received();
-        await folder.remove();
-        release();
-      }
+        };
+        return () => reply.send(sent);
+      });
     },
   );
 }

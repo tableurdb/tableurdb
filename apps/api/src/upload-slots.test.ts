@@ -1,7 +1,13 @@
 import { Socket } from "node:net";
 import { PassThrough } from "node:stream";
+import type { FastifyRequest } from "fastify";
 import { describe, expect, it, vi } from "vitest";
-import { cutIdleUpload, uploadRefusal, uploadSlots } from "./upload-slots.js";
+import {
+  cutIdleUpload,
+  sentFile,
+  uploadRefusal,
+  uploadSlots,
+} from "./upload-slots.js";
 
 describe("uploadSlots", () => {
   it("gives slots up to its ceiling, then refuses", () => {
@@ -25,12 +31,10 @@ describe("uploadSlots", () => {
     expect(slots.take("b")).toBeUndefined();
   });
 
-  it("lets someone send one file after another on a small ceiling", () => {
+  it("lets someone send two files at once on a small ceiling", () => {
     const slots = uploadSlots(3);
-    const first = slots.take("sender");
-    const next = slots.take("sender");
-    expect(first).toBeDefined();
-    expect(next).toBeDefined();
+    expect(slots.take("sender")).toBeDefined();
+    expect(slots.take("sender")).toBeDefined();
     expect(slots.take("sender")).toBeUndefined();
   });
 
@@ -43,6 +47,35 @@ describe("uploadSlots", () => {
     expect(slots.take("someone else")).toBeDefined();
     second?.();
     expect(slots.take("greedy")).toBeDefined();
+  });
+});
+
+describe("sentFile", () => {
+  const requestDouble = (destroyed: boolean) => {
+    const file = vi.fn(() => Promise.resolve({ filename: "note.txt" }));
+    return {
+      request: { raw: { destroyed }, file } as unknown as FastifyRequest,
+      file,
+    };
+  };
+
+  it("reads the file under its limits", async () => {
+    const { request, file } = requestDouble(false);
+    const limits = { fileSize: 10, files: 1 };
+    expect(await sentFile(request, limits)).toMatchObject({
+      filename: "note.txt",
+    });
+    expect(file).toHaveBeenCalledWith({ limits });
+  });
+
+  it("waits for nothing from a sender who has left", async () => {
+    const { request, file } = requestDouble(true);
+    const refused = await sentFile(request, { fileSize: 10 }).catch(
+      (error: unknown) => error,
+    );
+    expect(refused).toMatchObject({ code: "request_closed" });
+    expect(uploadRefusal(refused)).toBe(400);
+    expect(file).not.toHaveBeenCalled();
   });
 });
 

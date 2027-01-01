@@ -1,5 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { Duplex } from "node:stream";
+import type { MultipartFile } from "@fastify/multipart";
+import { AppError } from "@tableurdb/core";
+import type { FastifyRequest } from "fastify";
 import { stopReceptionClock } from "./tls/listener.js";
 
 /**
@@ -19,8 +22,7 @@ export type UploadSlots = {
 
 export function uploadSlots(
   ceiling: number,
-  // Two at least: a slot is given back just after its answer, and someone
-  // sending files one after another may already be on the next.
+  // Two at least: someone sends a file in one tab while another still goes.
   perHolder: number = Math.min(ceiling, Math.max(2, Math.floor(ceiling / 4))),
 ): UploadSlots {
   let busy = 0;
@@ -45,6 +47,19 @@ export function uploadSlots(
       return busy;
     },
   };
+}
+
+/**
+ * The file a request sends, read as it arrives, or nothing when its form
+ * holds none. One whose sender has left already is cut on the way like any
+ * other: a request that has closed says nothing more, not even that.
+ */
+export async function sentFile(
+  request: FastifyRequest,
+  limits: { fileSize: number; files?: number; fields?: number },
+): Promise<MultipartFile | undefined> {
+  if (request.raw.destroyed) throw new AppError("request_closed");
+  return request.file({ limits });
 }
 
 /**

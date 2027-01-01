@@ -43,10 +43,11 @@ import { readerEngine } from "./data/acl.js";
 import { readsCommentFile } from "./data/comment-files.js";
 import { fileFieldsIndexed } from "./data/file-indexes.js";
 import { filesShown } from "./data/rows.js";
-import { publicErrorBody, logFault } from "./http.js";
+import { answerOnceFreed, publicErrorBody, logFault } from "./http.js";
 import { readGateSettings } from "./settings.js";
 import {
   cutIdleUpload,
+  sentFile,
   uploadRefusal,
   type UploadSlots,
 } from "./upload-slots.js";
@@ -710,20 +711,23 @@ async function receiveAttachment(
     await readGateSettings(deps.db),
     deps.envMaxBytes,
   );
-  const release = deps.uploads.take(
-    owner.stagedShareId
-      ? `share:${owner.stagedShareId}`
-      : `user:${owner.userId}`,
-  );
-  if (!release) return denyBusy(reply);
-  const received = cutIdleUpload(request.raw, reply.raw);
-  const folder = await localFolder("upload");
-  try {
+  return answerOnceFreed(request, async (hold) => {
+    const release = deps.uploads.take(
+      owner.stagedShareId
+        ? `share:${owner.stagedShareId}`
+        : `user:${owner.userId}`,
+    );
+    if (!release) return () => denyBusy(reply);
+    hold(release);
+    const received = cutIdleUpload(request.raw, reply.raw);
+    hold(received);
+    const folder = await localFolder("upload");
+    hold(folder.remove);
     const path = join(folder.path, "upload");
     let file: MultipartFile | undefined;
     try {
-      file = await request.file({ limits: { fileSize: maxBytes } });
-      if (!file) return await deny(reply, 400);
+      file = await sentFile(request, { fileSize: maxBytes });
+      if (!file) return () => deny(reply, 400);
       await pipeline(
         file.file,
         createWriteStream(path, { flags: "wx", mode: 0o600 }),
@@ -732,12 +736,12 @@ async function receiveAttachment(
       const status = uploadRefusal(error);
       if (status === 500) logFault(request, error, "attachment upload failed");
       else request.log.warn({ err: error }, "attachment upload refused");
-      return await deny(reply, status);
+      return () => deny(reply, status);
     }
     received();
     const { size } = await stat(path);
-    if (file.file.truncated) return await deny(reply, 413);
-    if (size === 0) return await deny(reply, 400, "attachment_empty");
+    if (file.file.truncated) return () => deny(reply, 413);
+    if (size === 0) return () => deny(reply, 400, "attachment_empty");
     let meta: AttachmentMeta;
     try {
       meta = await storeAttachment(deps.db, deps.files, {
@@ -753,14 +757,10 @@ async function receiveAttachment(
       if (failure.status >= 500) {
         logFault(request, error, "attachment upload failed");
       }
-      return await deny(reply, failure.status, failure.code);
+      return () => deny(reply, failure.status, failure.code);
     }
-    return await reply.send(answer(meta));
-  } finally {
-    received();
-    await folder.remove();
-    release();
-  }
+    return () => reply.send(answer(meta));
+  });
 }
 
 const keyParams = z.object({ key: z.string().regex(ATTACHMENT_KEY) });
