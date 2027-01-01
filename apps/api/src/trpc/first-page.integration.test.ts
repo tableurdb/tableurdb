@@ -6,8 +6,8 @@
  * hold.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { statementsOf } from "../sent-statements.test-helpers.js";
 import { withAudit } from "../data/audit-context.js";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 import { asking, t } from "./init.js";
@@ -20,20 +20,6 @@ import {
 } from "./caller.test-helpers.js";
 
 const PASSWORD = "correct horse battery staple";
-
-async function statementsOf(call: () => Promise<unknown>): Promise<string[]> {
-  const sent = vi.spyOn(pg.Client.prototype, "query");
-  try {
-    await call();
-    return sent.mock.calls.map(([first]) =>
-      typeof first === "string"
-        ? first
-        : ((first as { text?: string }).text ?? ""),
-    );
-  } finally {
-    sent.mockRestore();
-  }
-}
 
 describe("a first page's read", () => {
   let world: BaseWorld;

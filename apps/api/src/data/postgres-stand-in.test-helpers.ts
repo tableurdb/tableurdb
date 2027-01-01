@@ -10,6 +10,7 @@
 import { createServer, type Socket } from "node:net";
 import { createDb, type Database } from "@tableurdb/db";
 import { vi } from "vitest";
+import { opensSession } from "../sent-statements.test-helpers.js";
 
 /** What the server does with a statement. */
 export type StandInAnswer =
@@ -159,9 +160,7 @@ export async function postgresStandIn(
         if (type !== "Q" && type !== "P") continue;
         const parts = body.toString("utf8").split("\0");
         const statement = (type === "Q" ? parts[0] : parts[1]) ?? "";
-        (statement.startsWith("set timezone") ? openings : statements).push(
-          statement,
-        );
+        (opensSession(statement) ? openings : statements).push(statement);
         const said = script(statement) ?? { done: true };
         // A cursor's statement can only be ended here, or left unanswered.
         if (type === "P" && !("end" in said) && !("silent" in said)) {

@@ -3,6 +3,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import pg from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { postgresStandIn } from "./data/postgres-stand-in.test-helpers.js";
+import { opensSession } from "./sent-statements.test-helpers.js";
 
 describe("the database pool", () => {
   it("waits for a connection at most its time limit by default", async () => {
@@ -47,7 +48,7 @@ describe("the database pool", () => {
     "gives nobody a connection whose session %s",
     async (_how, said, refused) => {
       const server = await postgresStandIn((statement) =>
-        statement.startsWith("set timezone") ? said : undefined,
+        opensSession(statement) ? said : undefined,
       );
       const { pool, close } = createDb(server.url, { max: 1, waitMs: 200 });
       try {
