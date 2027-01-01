@@ -249,17 +249,6 @@ function SourceForm(props: {
   const [kept] = useState(shown);
   const leave = useLeaveGuard(shown !== kept);
 
-  /**
-   * A test or a save, once the form holds what both need: said under the
-   * field to fill, which takes the keyboard, where two greyed buttons said
-   * nothing of which one was wanting.
-   */
-  async function run(action: () => Promise<void>) {
-    refusal.clear();
-    if (!needs.met(wanted())) return;
-    await send(action);
-  }
-
   /** Asks the server, one thing at a time, and says what it refuses. */
   async function send(action: () => Promise<void>) {
     setBusy(true);
@@ -269,6 +258,17 @@ function SourceForm(props: {
       refusal.say(cause);
     }
     setBusy(false);
+  }
+
+  /**
+   * A test or a save, once the form holds what both need: said under the
+   * field to fill, which takes the keyboard, where two greyed buttons said
+   * nothing of which one was wanting.
+   */
+  async function run(action: () => Promise<void>) {
+    refusal.clear();
+    if (!needs.met(wanted())) return;
+    await send(action);
   }
 
   async function test() {

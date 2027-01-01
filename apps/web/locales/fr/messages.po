@@ -14344,7 +14344,7 @@ msgstr "Introuvable"
 
 #: lib/errors.ts
 msgid "Not found: it may have been deleted"
-msgstr "Introuvable : cet élément a peut-être été supprimé"
+msgstr "Introuvable : cet élément a peut-être été supprimé"
 
 #: lib/errors.ts
 msgid "Not in the form this field takes"
