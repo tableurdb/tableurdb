@@ -7,6 +7,7 @@ import { connect, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { issueAuthority, issueServer } from "./certificate.js";
 import { createListener } from "./listener.js";
+import { proxyInClear, type PlainProxy } from "./plain-proxy.js";
 
 const authority = issueAuthority({
   commonName: "TableurDB test",
@@ -28,7 +29,10 @@ afterEach(() => {
 });
 
 /** A listener that says what it received, and from where it may in clear. */
-async function listening(declares: (address?: string) => boolean) {
+async function listening(
+  declares: (address?: string) => boolean,
+  settled?: PlainProxy,
+) {
   const told: string[] = [];
   const received: string[] = [];
   const server: Http2SecureServer = createListener(
@@ -44,7 +48,7 @@ async function listening(declares: (address?: string) => boolean) {
       });
     },
     { receivedMs: 200 },
-    {
+    settled ?? {
       declares,
       redirected: (why, address) => told.push(`${why} ${address ?? ""}`),
     },
@@ -208,5 +212,44 @@ describe("anyone else in clear", () => {
     expect(told).toEqual(["undeclared 127.0.0.1"]);
     expect(received).toEqual([]);
     expect(seen).toEqual(["127.0.0.1", "127.0.0.1"]);
+  });
+});
+
+describe("the proxies the settings let forward in clear", () => {
+  const settled = async (on: boolean, declared: readonly string[]) => {
+    const log: string[] = [];
+    const proxy = proxyInClear(
+      { PROXY_ALLOW_PLAINTEXT: on, TRUSTED_PROXIES: declared },
+      (address, message) => log.push(`${address ?? ""} ${message}`),
+    );
+    return { log, ...(await listening(() => false, proxy)) };
+  };
+
+  it("are those declared, where the option is on", async () => {
+    const { port, log } = await settled(true, ["127.0.0.1"]);
+    expect(await forwarded(port, { proto: "https" })).toMatchObject({
+      status: 200,
+    });
+    expect(log).toEqual([]);
+    expect(await forwarded(port)).toEqual(redirected);
+    expect(log).toEqual([expect.stringContaining("X-Forwarded-Proto: https")]);
+  });
+
+  it("are none where it is off, and one that does is told which setting it lacks, once", async () => {
+    for (const declared of [[], ["127.0.0.1"]]) {
+      const { port, log, received } = await settled(false, declared);
+      // A browser that typed the port's own address is no proxy.
+      expect(await forwarded(port)).toEqual(redirected);
+      expect(log).toEqual([]);
+      for (let time = 0; time < 3; time++) {
+        expect(await forwarded(port, { proto: "https" })).toEqual(redirected);
+      }
+      expect(log).toEqual([
+        expect.stringMatching(
+          /^127\.0\.0\.1 .*TABLEURDB_PROXY_ALLOW_PLAINTEXT=true/,
+        ),
+      ]);
+      expect(received).toEqual([]);
+    }
   });
 });
