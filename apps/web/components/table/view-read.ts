@@ -190,8 +190,7 @@ export function standingOf(input: {
   /** Kept to those a search finds, or to those of a link or a figure. */
   among: boolean;
 }): Standing {
-  const { config, scope, layout } = input;
-  const across = fieldsWithin(input.columns, input.across);
+  const { config, scope, layout, across } = input;
   const placed = scope ? filterColumnNames(scope) : [];
   const how = rowsFollow(input)
     ? "goes"

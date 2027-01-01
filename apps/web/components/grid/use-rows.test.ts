@@ -42,6 +42,12 @@ async function loaded() {
   return store;
 }
 
+/** Has a store's pages be there from before the changes that follow. */
+async function settled() {
+  vi.useFakeTimers();
+  await vi.advanceTimersByTimeAsync(2_000);
+}
+
 /** A read the test answers when it chooses. */
 function pendingGet() {
   let answer: (value: unknown) => void = () => undefined;
@@ -445,7 +451,7 @@ describe("rows store", () => {
       await vi.waitFor(() => {
         expect(store.rowAt(0)).toBeDefined();
       });
-      vi.useFakeTimers();
+      await settled();
       return store;
     }
     afterEach(() => {
@@ -511,62 +517,263 @@ describe("rows store", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
-    /** Two rows, the second adding up the first. */
-    async function opened() {
-      const told = (score: number) => [
-        { ...row(score), id: "r1" },
-        { ...row(null), id: "r2", total: score },
-      ];
-      read.mockResolvedValue({
-        rows: told(1),
-        total: 2,
-        totalEstimated: false,
-        groups: [],
-      });
+    /** A table whose every row says the score of one, `count` rows long. */
+    async function opened({
+      count = 2,
+      pageSize = 100,
+      ticks = false,
+      of = 0,
+    } = {}) {
       let stored = 1;
+      const told = (at: number) =>
+        ({
+          id: `r${String(at)}`,
+          score: at === of ? stored : null,
+          total: stored,
+          ...(ticks ? { age: Date.now() } : {}),
+        }) as unknown as RowItem;
+      const all = () => Array.from({ length: count }, (_, at) => told(at));
+      read.mockImplementation(
+        ({ offset, limit }: { offset: number; limit: number }) =>
+          Promise.resolve({
+            rows: all().slice(offset, offset + limit),
+            total: count,
+            totalEstimated: false,
+            groups: [],
+          }),
+      );
       get.mockImplementation(({ rowIds }: { rowIds: string[] }) =>
         Promise.resolve({
-          rows: told(stored).filter(({ id }) => rowIds.includes(id)),
+          rows: all().filter(({ id }) => rowIds.includes(id)),
         }),
       );
-      const store = new RowPages("key", "table", {}, 100);
+      const store = new RowPages("key", "table", {}, pageSize);
       store.stand({ by: [], how: "stays", across: ["score"] });
       store.start();
-      await vi.advanceTimersByTimeAsync(0);
-      return { store, write: (score: number) => (stored = score) };
+      await settled();
+      return {
+        store,
+        write: (score: number) => (stored = score),
+        asked: () =>
+          get.mock.calls.map(
+            ([asked]) => (asked as { rowIds: string[] }).rowIds,
+          ),
+      };
     }
+    /** Long enough for what is heard to be looked at, and read after. */
+    const heard = () => vi.advanceTimersByTimeAsync(1_000);
 
     it("reads them again, each in its place, once one that others say has changed", async () => {
       const { store, write } = await opened();
       write(5);
-      store.refetchIdsSoon(["r1"]);
-      await vi.advanceTimersByTimeAsync(1_000);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
       expect(store.rowAt(1)).toMatchObject({ total: 5 });
       // One's own change, at once.
       write(7);
-      store.patchLocal("r1", { score: 7 });
-      await store.readEdited(["r1"]);
+      store.patchLocal("r0", { score: 7 });
+      await store.readEdited(["r0"]);
       await vi.advanceTimersByTimeAsync(0);
       expect(store.rowAt(1)).toMatchObject({ total: 7 });
       // One the pages do not hold may be said by those they do.
       write(9);
       store.refetchIdsSoon(["elsewhere"]);
-      await vi.advanceTimersByTimeAsync(1_000);
+      await heard();
       expect(store.rowAt(1)).toMatchObject({ total: 9 });
       expect(read).toHaveBeenCalledTimes(1);
       store.close();
     });
 
     it("reads the row alone where nothing that others say has changed", async () => {
-      const { store } = await opened();
-      store.patchLocal("r2", { name: "Pruning" });
-      await store.readEdited(["r2"]);
-      store.refetchIdsSoon(["r1"]);
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(get.mock.calls.map(([asked]) => asked.rowIds)).toEqual([
-        ["r2"],
-        ["r1"],
-      ]);
+      const { store, asked } = await opened();
+      store.patchLocal("r1", { name: "Pruning" });
+      await store.readEdited(["r1"]);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
+      expect(asked()).toEqual([["r1"], ["r0"]]);
+      store.close();
+    });
+
+    it("says that something has changed only where a row now says otherwise", async () => {
+      const { store, write } = await opened();
+      const before = store.getSnapshot().version;
+      // Changed elsewhere, in what no row here says.
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().version).toBe(before);
+      write(3);
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(store.getSnapshot().version).toBe(before + 1);
+      store.close();
+    });
+
+    it("ends where a value never reads twice the same", async () => {
+      const { store, write } = await opened({ ticks: true });
+      store.stand({ by: [], how: "stays", across: ["score", "age"] });
+      write(3);
+      store.refetchIdsSoon(["r0"]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(store.rowAt(1)).toMatchObject({ total: 3 });
+      expect(get.mock.calls.length).toBeLessThan(5);
+      store.close();
+    });
+
+    it("reads them once more for a change heard while they are read", async () => {
+      const { store, write, asked } = await opened();
+      const answer = pendingGet();
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(asked()).toEqual([["r0", "r1"]]);
+      // This one has read the rows before what is written now.
+      const before = [store.rowAt(0), store.rowAt(1)] as RowItem[];
+      write(4);
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(get).toHaveBeenCalledTimes(1);
+      answer(before);
+      await heard();
+      expect(store.rowAt(1)).toMatchObject({ total: 4 });
+      store.close();
+    });
+
+    it("asks what the others say of one that came with its page as it changed", async () => {
+      const { store, write, asked } = await opened({ count: 4, pageSize: 2 });
+      // Made before its page is read, heard of after: the page says nothing of it.
+      write(6);
+      store.ensure(0, 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.rowAt(0)).toMatchObject({ total: 1 });
+      store.refetchIdsSoon(["r3"]);
+      await heard();
+      expect(store.rowAt(0)).toMatchObject({ total: 6 });
+      // Its page there for a while, what it was is known: nothing they say.
+      store.refetchIdsSoon(["r0"]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      get.mockClear();
+      store.refetchIdsSoon(["r3"]);
+      await heard();
+      expect(asked()).toEqual([["r3"]]);
+      store.close();
+    });
+
+    it("reads the row open beside the view with them, where no page has it", async () => {
+      const { store, write } = await opened({ count: 300 });
+      store.keep("r250");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getSnapshot().apart?.row).toMatchObject({ total: 1 });
+      write(5);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
+      expect(store.getSnapshot().apart?.row).toMatchObject({ total: 5 });
+      // And where one does, out of sight.
+      store.ensure(200, 299);
+      await vi.advanceTimersByTimeAsync(2_000);
+      store.ensure(0, 10);
+      write(8);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
+      expect(store.rowAt(250)).toMatchObject({ total: 8 });
+      store.close();
+    });
+
+    it("reads all of those in sight, as many at a time as one read takes", async () => {
+      const { store, write, asked } = await opened({ count: 700 });
+      store.ensure(0, 699);
+      await vi.advanceTimersByTimeAsync(2_000);
+      write(5);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
+      expect(asked().map((ids) => ids.length)).toEqual([1, 500, 200]);
+      expect(store.rowAt(699)).toMatchObject({ total: 5 });
+      store.close();
+    });
+
+    it.each(["heard of", "changed here"])(
+      "reads the first again where the next ones had one that changed meanwhile, %s",
+      async (how) => {
+        const { store, write } = await opened({ count: 700, of: 650 });
+        store.ensure(0, 699);
+        await vi.advanceTimersByTimeAsync(2_000);
+        const answer = get.getMockImplementation() as (asked: {
+          rowIds: string[];
+        }) => Promise<unknown>;
+        get.mockImplementationOnce((asked: { rowIds: string[] }) => {
+          const first = answer(asked);
+          write(5);
+          return first;
+        });
+        store.refetchIdsSoon(["elsewhere"]);
+        await heard();
+        expect(store.rowAt(0)).toMatchObject({ total: 1 });
+        expect(store.rowAt(650)).toMatchObject({ score: 5 });
+        // It says by then what is stored: nothing of it would tell the others.
+        if (how === "heard of") store.refetchIdsSoon(["r650"]);
+        else await store.readEdited(["r650"]);
+        await heard();
+        expect(store.rowAt(0)).toMatchObject({ total: 5 });
+        store.close();
+      },
+    );
+
+    it("reads again a page that comes after, asked for before", async () => {
+      const { store, write } = await opened({ count: 4, pageSize: 2 });
+      const slow = pendingRead();
+      store.ensure(0, 3);
+      const before = { id: "r3", score: null, total: 1 } as unknown as RowItem;
+      write(5);
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(store.rowAt(0)).toMatchObject({ total: 5 });
+      slow([{ ...before, id: "r2" }, before]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.rowAt(3)).toMatchObject({ total: 1 });
+      await heard();
+      expect(store.rowAt(3)).toMatchObject({ total: 5 });
+      store.close();
+    });
+
+    it("leaves those out of sight to when they are seen again, or asked for", async () => {
+      const { store, write, asked } = await opened({ count: 400 });
+      store.ensure(0, 399);
+      await vi.advanceTimersByTimeAsync(2_000);
+      store.ensure(0, 50);
+      await vi.advanceTimersByTimeAsync(0);
+      write(5);
+      store.refetchIdsSoon(["r0"]);
+      await heard();
+      expect(asked().map((ids) => ids.length)).toEqual([1, 100]);
+      expect(store.rowAt(150)).toMatchObject({ total: 1 });
+      // The runs a view draws are asked for one by one, in one go.
+      store.ensure(150, 160);
+      store.ensure(220, 230);
+      await heard();
+      expect(store.rowAt(150)).toMatchObject({ total: 5 });
+      expect(store.rowAt(220)).toMatchObject({ total: 5 });
+      expect(store.rowAt(350)).toMatchObject({ total: 1 });
+      // A copy waits for what it takes, wherever that is.
+      await store.waitFor(350, 360);
+      expect(store.rowAt(350)).toMatchObject({ total: 5 });
+      expect(get).toHaveBeenCalledTimes(4);
+      store.close();
+    });
+
+    it("says that they are out of date when they could not be read", async () => {
+      const { store, write } = await opened();
+      const refused = new Error("refused");
+      get.mockRejectedValueOnce(refused);
+      write(5);
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      expect(store.rowAt(1)).toMatchObject({ total: 1 });
+      expect(store.getSnapshot()).toMatchObject({
+        moreError: refused,
+        outdated: true,
+      });
+      await store.readAgain();
+      expect(store.rowAt(1)).toMatchObject({ total: 5 });
+      expect(store.getSnapshot().moreError).toBeNull();
       store.close();
     });
   });
@@ -946,7 +1153,7 @@ describe("rows store", () => {
     async function following() {
       const store = await loaded();
       store.stand({ by: ["score"], how: "goes" });
-      vi.useFakeTimers();
+      await settled();
       return store;
     }
     const page = (...rows: RowItem[]) => ({

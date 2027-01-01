@@ -251,28 +251,21 @@ describe("standingOf", () => {
   });
 
   it("reads again what other rows are worked out from: with the cards, or each line in its place", () => {
-    const hours = {
-      ...columns[0],
-      name: "hours",
-      fieldType: "formula",
-      config: { expr: { op: "col", name: "days" } },
-    } as (typeof columns)[number];
-    const more = { across: ["hours"], columns: [hours] };
-    expect(standing("gallery", "pages", more)).toEqual({
-      by: ["days", "done", "hours", "rank"],
+    const across = ["days"];
+    expect(standing("gallery", "pages", { across })).toEqual({
+      by: ["days", "done", "rank"],
       how: "goes",
     });
-    const across = ["days", "hours"];
     const stays = { by: [], how: "stays", across };
-    expect(standing("grid", "pages", more)).toEqual(stays);
-    expect(standing("list", "onePage", more)).toEqual(stays);
-    expect(standing("grid", "pages", { ...more, among: true })).toEqual(stays);
+    expect(standing("grid", "pages", { across })).toEqual(stays);
+    expect(standing("list", "onePage", { across })).toEqual(stays);
+    expect(standing("grid", "pages", { across, among: true })).toEqual(stays);
     for (const [view, layout, rest] of [
       ["grid", "grouped", {}],
       ["grid", "grouped", { among: true }],
       ["calendar", "onePage", { scope }],
     ] as const) {
-      expect(standing(view, layout, { ...more, ...rest })).toEqual({
+      expect(standing(view, layout, { across, ...rest })).toEqual({
         ...standing(view, layout, rest),
         across,
       });

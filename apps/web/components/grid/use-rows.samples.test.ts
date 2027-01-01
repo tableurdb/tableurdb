@@ -41,15 +41,20 @@ type Kind = Partial<{
   computed: boolean;
   /** Each row says the note of another, which no page may hold. */
   across: boolean;
+  /** The rows in sight are some of them, and others as one scrolls. */
+  scrolls: boolean;
+  /** Answers come sooner than a change is heard of. */
+  quick: boolean;
 }>;
 
 const PAGE = 5;
 const SEQUENCES = 250;
 /**
  * Further on, those that see what the first do not: a row others moved as it is
- * saved, and a link saved in a row that has left the pages meanwhile.
+ * saved, a link saved in a row that has left the pages meanwhile, one read with
+ * its page just after it changed, or brought by another page where it has moved.
  */
-const SEEN = [303, 834, 1167];
+const SEEN = [303, 369, 834, 1102, 1167, 1914, 3491];
 
 const later = (ms: number) =>
   new Promise<void>((done) => {
@@ -81,7 +86,7 @@ function world(
   seed: number,
   how: How,
   together: boolean,
-  { loses = false, computed = false, across = false }: Kind,
+  { loses = false, computed = false, across = false, quick = false }: Kind,
 ) {
   const draw = draws(seed * 7_919 + 13);
   const spread = draws(seed * 104_729 + 7);
@@ -105,7 +110,7 @@ function world(
   };
   const counts = () =>
     [0, 1, 2].map((lane) => shown().filter((row) => row.lane === lane).length);
-  const lag = () => 20 + draw.below(400);
+  const lag = () => (quick ? 5 + draw.below(45) : 20 + draw.below(400));
   const lags = new Map<number, [number, number]>();
   /** Requests made at once go out as one, or each on its own. */
   const way = (): [number, number] => {
@@ -292,12 +297,18 @@ async function play(
   store.start();
   await later(1_500);
   // Changes may begin while the pages further down are on their way.
-  store.ensure(0, 22);
+  const scroll = () => {
+    const first = draw.below(18);
+    store.ensure(first, first + 5);
+  };
+  if (kind.scrolls) scroll();
+  else store.ensure(0, 22);
   await later(draw.below(1_500));
   const edited = new Map<string, number>();
   let release: (() => void) | undefined;
   for (let step = 4 + draw.below(8); step > 0; step -= 1) {
     const what = draw.next();
+    if (kind.scrolls && draw.next() < 0.3) scroll();
     if (holds && what < 0.2) {
       release?.();
       release = release ? undefined : store.holdPlaces();
@@ -328,6 +339,7 @@ async function play(
     await later(draw.below(900));
   }
   release?.();
+  if (kind.scrolls) store.ensure(0, 22);
   await later(9_000);
 
   const wrong: string[] = [];
@@ -384,6 +396,14 @@ const KINDS: [string, Kind][] = [
   [
     "the same, rows added and deleted and requests lost among them",
     { others: true, rows: true, loses: true, holds: true, across: true },
+  ],
+  [
+    "each row saying what another holds, as one scrolls among them",
+    { others: true, again: true, across: true, scrolls: true },
+  ],
+  [
+    "the same, answered sooner than a change is heard of",
+    { others: true, again: true, across: true, scrolls: true, quick: true },
   ],
 ];
 

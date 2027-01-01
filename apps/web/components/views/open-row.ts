@@ -26,10 +26,10 @@ export const OPEN_LINE =
  */
 export function useOpenRowRead(
   openRowId: string | undefined,
-  rows: Pick<RowsState, "apart" | "loading" | "placeOf" | "ensure">,
+  rows: Pick<RowsState, "apart" | "loading" | "placeOf" | "waitFor">,
   paged: boolean,
 ): void {
-  const { apart, loading, placeOf, ensure } = rows;
+  const { apart, loading, placeOf, waitFor } = rows;
   const unread = paged && !loading && apart?.rowId === openRowId;
   const asked = useRef<string>(undefined);
   useEffect(() => {
@@ -37,10 +37,10 @@ export function useOpenRowRead(
     if (!openRowId || !unread || asked.current === openRowId) return;
     asked.current = openRowId;
     void placeOf(openRowId).then((place) => {
-      if (typeof place === "number") ensure(place, place);
+      if (typeof place === "number") void waitFor(place, place);
       else if (asked.current === openRowId) asked.current = undefined;
     });
-  }, [openRowId, unread, placeOf, ensure]);
+  }, [openRowId, unread, placeOf, waitFor]);
 }
 
 /** Whether a gesture is made in the view, and not in the row's panel. */

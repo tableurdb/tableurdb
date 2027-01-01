@@ -60,6 +60,17 @@ describe("fieldsAcross", () => {
     expect(fieldsAcross([], "tasks")).toEqual([]);
   });
 
+  it("finds nothing behind a link seen from both sides: each row names its own", () => {
+    const tasks = [name, link("project", "projects", "id-tasks")];
+    const projects = [name, link("tasks", "tasks", "id-project")];
+    expect(across(["tasks", tasks], ["projects", projects])).toEqual([]);
+    // Named by a field of its project, a task says the others it brings.
+    const beside = rollup("beside", "project", "tasks");
+    expect(
+      across(["tasks", [...tasks, beside]], ["projects", projects]),
+    ).toEqual(["name", "project"]);
+  });
+
   it("names the one a row comes after, and what a whole adds up", () => {
     const tasks = [
       name,
@@ -76,7 +87,7 @@ describe("fieldsAcross", () => {
     ).toEqual(["hours", "name", "paid"]);
   });
 
-  it("goes through another table and back, and through what is worked out there", () => {
+  it("goes through another table and back, to the fields that hold what is worked out there", () => {
     expect(
       across(
         [
@@ -108,18 +119,60 @@ describe("fieldsAcross", () => {
           ],
         ],
       ),
-    ).toEqual(["cost", "hours", "name", "project", "rate"]);
+    ).toEqual(["hours", "project", "rate"]);
   });
 
-  it("goes through a date that follows some fields", () => {
-    const seen = column("seen", {
-      fieldType: "last_modified_time",
-      config: { watch: ["hours"] },
-    });
-    const tasks = [name, column("hours"), seen, link("after", "tasks")];
+  it("names the links a total of totals goes through, and what their rows hold", () => {
+    expect(
+      across([
+        "tasks",
+        [
+          name,
+          column("hours"),
+          link("parts", "tasks"),
+          rollup("total", "parts", "hours"),
+          rollup("whole", "parts", "total"),
+        ],
+      ]),
+    ).toEqual(["hours", "name", "parts"]);
+  });
+
+  it("leaves out what changes with nobody changing its row, and not when its row last changed", () => {
+    const call = (fn: string, ...args: unknown[]) => ({ op: "call", fn, args });
+    const made = { op: "col", name: "made" };
+    const told = (expr: unknown) =>
+      across([
+        "tasks",
+        [
+          name,
+          column("made"),
+          column("age", { fieldType: "formula", config: { expr } }),
+          link("parts", "tasks"),
+          rollup("oldest", "parts", "age"),
+        ],
+      ]);
+    expect(told(call("datetime_diff", call("now"), made))).toEqual([
+      "made",
+      "name",
+    ]);
+    expect(
+      told(call("datetime_diff", call("now"), call("last_modified_time"))),
+    ).toEqual(["name", "tableurdb_updated_at"]);
+  });
+
+  it("goes through a date that follows some fields, and stops at one that follows its row", () => {
+    const seen = (watch?: string[]) =>
+      column("seen", {
+        fieldType: "last_modified_time",
+        config: { ...(watch && { watch }) },
+      });
+    const tasks = [name, column("hours"), link("after", "tasks")];
     const last = rollup("last", "after", "seen");
-    expect(across(["tasks", [...tasks, last]])).toEqual([
+    expect(across(["tasks", [...tasks, seen(["hours"]), last]])).toEqual([
       "hours",
+      "name",
+    ]);
+    expect(across(["tasks", [...tasks, seen(), last]])).toEqual([
       "name",
       "seen",
     ]);
@@ -139,7 +192,7 @@ describe("fieldsAcross", () => {
           rollup("lost", "missing", "hours"),
         ],
       ]),
-    ).toEqual(["name", "parts", "total", "whole"]);
+    ).toEqual(["name", "parts", "whole"]);
   });
 });
 
