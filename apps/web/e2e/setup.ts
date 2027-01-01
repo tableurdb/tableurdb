@@ -198,6 +198,7 @@ export async function holdReplies(
   page: Page,
   held: RegExp,
 ): Promise<() => Promise<void>> {
+  let holding = true;
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -210,7 +211,7 @@ export async function holdReplies(
   };
   const handle = async (route: Route) => {
     const calls = proceduresOf(new URL(route.request().url()));
-    if (!calls.some((call) => held.test(call))) {
+    if (!holding || !calls.some((call) => held.test(call))) {
       await route.fallback();
       return;
     }
@@ -219,11 +220,12 @@ export async function holdReplies(
     await answered;
   };
   await page.route("**/trpc/**", handle);
+  // The route stays, and lets everything by: taken off, it would answer by
+  // itself a call on its way, which is then answered twice.
   return async () => {
+    holding = false;
     release();
-    // A route taken off answers by itself what it still held.
     await Promise.all(waiting);
-    await page.unroute("**/trpc/**", handle);
   };
 }
 
