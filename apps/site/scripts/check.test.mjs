@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { address } from "../address.mjs";
 
 const exec = promisify(execFile);
 const script = fileURLToPath(new URL("check.mjs", import.meta.url));
@@ -50,6 +51,27 @@ test("follows the links inside the site", async () => {
   assert.match(await said("/fr/#top"), /all there/);
   assert.match(await said("/nowhere/"), /\/nowhere\/ is not there/);
   assert.match(await said("/#nowhere"), /no such anchor/);
+});
+
+test("holds what robots are told to the site's own address", async () => {
+  const told = async (map) => {
+    const dist = mkdtempSync(join(tmpdir(), "tableurdb-dist-"));
+    try {
+      writeFileSync(join(dist, "sitemap.xml"), "<urlset></urlset>");
+      writeFileSync(join(dist, "robots.txt"), `Sitemap: ${map}\n`);
+      const { stdout } = await exec("node", [script, dist]);
+      return stdout;
+    } catch (error) {
+      return error.stderr;
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  };
+  assert.match(await told(`${address}/sitemap.xml`), /all there/);
+  assert.match(
+    await told("https://elsewhere.example/sitemap.xml"),
+    /\/robots\.txt: the map of the site is not at its address/,
+  );
 });
 
 test("looks in this tree for the files of the repository", async () => {
