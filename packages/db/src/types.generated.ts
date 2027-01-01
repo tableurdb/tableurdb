@@ -1088,6 +1088,12 @@ export interface PasswordResets {
   userId: string;
 }
 
+export interface OptionRenames {
+  columnId: string;
+  renames: Json;
+  writeOrder: Generated<Int8>;
+}
+
 export interface PersonAttributes {
   claim: string | null;
   createdAt: Generated<Timestamp>;
@@ -1588,6 +1594,7 @@ export interface DB {
   oauthStates: OauthStates;
   passwordHashes: PasswordHashes;
   passwordResets: PasswordResets;
+  optionRenames: OptionRenames;
   personAttributes: PersonAttributes;
   pins: Pins;
   rateWindows: RateWindows;

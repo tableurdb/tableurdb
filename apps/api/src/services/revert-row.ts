@@ -11,9 +11,12 @@ import {
   isDecimalString,
   isWritableType,
   ownValue,
+  readUnderNamesNow,
+  type RenamesSince,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { assertAttachmentKeys } from "../attachments.js";
+import { renamesSince } from "../data/option-renames.js";
 import { readByIds, readWrites } from "../data/rows.js";
 import type { RowScope, RowServiceDeps } from "./rows.js";
 import { replaceLinks, scopeGivingBack, updateRows } from "./rows.js";
@@ -38,6 +41,10 @@ export async function revertRow(
     ? await externalPast(deps.db, scope.table.id, input.recordId, input.eventId)
     : await nativePast(deps.db, scope.table.id, input.recordId, input.eventId);
   const fields = fieldsOf(scope, past, input.field);
+  // The options of a client's field keep their names (ADR 0116).
+  const renames = external
+    ? () => []
+    : await renamesSince(deps.db, [input.eventId]);
   if (fields.length === 0) throw new AppError("revert_unavailable");
   const values: Record<string, CellValue> = {};
   const links: Array<{ column: string; targetIds: string[] }> = [];
@@ -54,7 +61,7 @@ export async function revertRow(
     }
     if (!isWritableType(column.fieldType))
       throw new AppError("revert_unavailable");
-    values[field] = pastCell(column, raw);
+    values[field] = pastCell(column, raw, renames(input.eventId, field));
   }
   if (input.field) {
     if (!Object.hasOwn(input.seen, input.field)) {
@@ -131,14 +138,19 @@ export async function revertRow(
 }
 
 /**
- * A cell as the trail kept it, in its field as it is now. Never a rounded
- * value, nor an empty one for a value the field, since converted, does not
- * hold: what a write cannot hold is not put back.
+ * A cell as the trail kept it, in its field as it is now, `since` being what
+ * its options were renamed meanwhile. Never a rounded value, nor an empty one
+ * for a value the field, since converted, does not hold: what a write cannot
+ * hold is not put back.
  */
-export function pastCell(column: EngineColumn, raw: unknown): CellValue {
-  const cell = cellFromAudit(
-    { ...column, instantDigits: instantDigitsOf(column.physical) },
-    raw,
+export function pastCell(
+  column: EngineColumn,
+  raw: unknown,
+  since: RenamesSince,
+): CellValue {
+  const into = { ...column, instantDigits: instantDigitsOf(column.physical) };
+  const cell = readUnderNamesNow(column, raw, since, (held) =>
+    cellFromAudit(into, held),
   );
   if (
     column.fieldType === "number" &&

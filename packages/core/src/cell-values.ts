@@ -5,7 +5,6 @@ import {
   boundsText,
   fitsTextRules,
   isTimeZone,
-  MAX_RATING,
   selectOptionNames,
   withinBounds,
   withinSpan,
@@ -130,9 +129,6 @@ const MAX_ARRAY_ITEMS = ceilingOf("cell.list_items");
 
 /** The most files one attachment cell holds. */
 export const MAX_CELL_FILES = ceilingOf("cell.files");
-
-/** The most people one cell holds, where its field takes several. */
-const MAX_CELL_PEOPLE = 50;
 
 /** Wire shape of a cell. Arrays hold option names, user ids, or file keys. */
 export const cellValueSchema = z.union([
@@ -698,7 +694,8 @@ const CELL_RULES = {
         typeof value === "number" &&
         Number.isInteger(value) &&
         value >= 0 &&
-        value <= MAX_RATING
+        // The most stars a field may give (`ratingMax`).
+        value <= 10
           ? value
           : undefined,
       (stars, config) => stars <= (config.ratingMax ?? 5),
@@ -779,8 +776,7 @@ const CELL_RULES = {
   user: {
     keeps: limited(
       (value) =>
-        isUniqueStrings(value, MAX_CELL_PEOPLE) &&
-        value.every((id) => UUID.test(id))
+        isUniqueStrings(value, 50) && value.every((id) => UUID.test(id))
           ? value
           : undefined,
       (people, config) => config.multiple === true || people.length <= 1,

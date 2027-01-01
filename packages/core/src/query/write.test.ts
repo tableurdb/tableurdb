@@ -18,6 +18,7 @@ import {
   buildFindLaterWrite,
   buildReadHeldCells,
   buildReadWrites,
+  buildReadCellsHeld,
   buildReadFileHolders,
   buildReadFilesHeld,
   buildReadHolders,
@@ -811,6 +812,24 @@ describe("what a link is built on", () => {
         [other, id, file],
       ],
       [
+        buildReadCellsHeld({
+          tableId: other,
+          client: false,
+          cells: [{ rowId: id, field: "title" }],
+        }),
+        "audit_events",
+        [other, id, "title"],
+      ],
+      [
+        buildReadCellsHeld({
+          tableId: other,
+          client: true,
+          cells: [{ rowId: "K-1", field: "title" }],
+        }),
+        "external_writes",
+        [other, "K-1", "title"],
+      ],
+      [
         buildReadHeldCells({ events: [id], columns: ["title"] }),
         "audit_events",
         [id],
@@ -880,6 +899,19 @@ describe("what a link is built on", () => {
             files: [{ rowId: "1", field: "doc", key: file }],
           }),
         "invalid_row_id",
+      ],
+      [
+        () =>
+          buildReadCellsHeld({
+            tableId: other,
+            client: false,
+            cells: [{ rowId: "K-1", field: "title" }],
+          }),
+        "invalid_row_id",
+      ],
+      [
+        () => buildReadCellsHeld({ tableId: other, client: true, cells: [] }),
+        "invalid_limit",
       ],
       [
         () =>

@@ -10,8 +10,10 @@ import {
   isWritableType,
   ownValue,
   readLongList,
+  type RenamesSince,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { renamesSince } from "../data/option-renames.js";
 import { type KeysHeld, readWrites, type TrailWrite } from "../data/rows.js";
 import { assertFiles, pastCell } from "./revert-row.js";
 import {
@@ -78,7 +80,12 @@ export async function undoWrite(
     };
   }
   const added = rowsOf(writes, "insert");
-  const updates = changesBack(scope, writes, new Set(added));
+  // One call is one transaction: no field changed in the middle of it.
+  const event = writes[0]?.event ?? "";
+  const renames = await renamesSince(deps.db, [event]);
+  const updates = changesBack(scope, writes, new Set(added), (field) =>
+    renames(event, field),
+  );
   for (const { values } of updates) await assertFiles(deps.db, scope, values);
   const held = keysLeft(scope, writes, updates);
   await updateAndDeleteRows(
@@ -159,6 +166,7 @@ function changesBack(
   scope: RowScope,
   writes: readonly TrailWrite[],
   added: ReadonlySet<string>,
+  renamed: (field: string) => RenamesSince,
 ): RowUpdate[] {
   const rows = new Map<
     string,
@@ -175,7 +183,7 @@ function changesBack(
     });
   }
   return [...rows].reverse().flatMap(([rowId, { before, after }]) => {
-    const back = rowBack(scope, before, after);
+    const back = rowBack(scope, before, after, renamed);
     return back ? [{ rowId, ...back }] : [];
   });
 }
@@ -185,6 +193,7 @@ function rowBack(
   scope: RowScope,
   before: Readonly<Record<string, unknown>>,
   after: Readonly<Record<string, unknown>>,
+  renamed: (field: string) => RenamesSince,
 ): Omit<RowUpdate, "rowId"> | undefined {
   const values: Record<string, CellValue> = {};
   const expected: Record<string, CellValue> = {};
@@ -217,8 +226,8 @@ function rowBack(
       continue;
     }
     if (!isWritableType(column.fieldType)) continue;
-    values[name] = pastCell(column, was);
-    expected[name] = pastCell(column, left);
+    values[name] = pastCell(column, was, renamed(name));
+    expected[name] = pastCell(column, left, renamed(name));
   }
   if (Object.keys(values).length + links.length === 0) return undefined;
   return { values, links, expected };

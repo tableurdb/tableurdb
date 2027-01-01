@@ -6,9 +6,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Database, Tx } from "@tableurdb/db";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "../data/audit-context.js";
+import { openStep, settledOrWaiting } from "../data/races.test-helpers.js";
 import { loadTableCircuit, saveTableCircuit } from "../data/status-circuits.js";
 import type { Env } from "../env.js";
 import { createTestDatabase } from "../test-database.js";
@@ -43,55 +44,6 @@ async function applyTemplate(
     circuit: definitionOf(template),
     remap: input.remap,
   });
-}
-
-/**
- * A transaction left open once `work` is done, as a step under way:
- * `release` lets it commit, and `done` ends with it.
- */
-async function openStep(
-  db: Database,
-  context: Parameters<typeof withAudit>[1],
-  work: (tx: Tx) => Promise<unknown>,
-) {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let begun: () => void = () => undefined;
-  const started = new Promise<void>((resolve) => {
-    begun = resolve;
-  });
-  const done = withAudit(db, context, async (tx) => {
-    await work(tx);
-    begun();
-    await held;
-  });
-  await started;
-  return { release, done };
-}
-
-/**
- * Waits until `answer` has come, or until a statement of this database
- * waits on a lock: a save that waits for a step, or one that answered
- * without waiting.
- */
-async function settledOrWaiting(db: Database, answer: Promise<string>) {
-  let settled = false;
-  void answer.then(() => {
-    settled = true;
-  });
-  await vi.waitFor(
-    async () => {
-      if (settled) return;
-      const { rows } = await sql<{ n: number }>`
-        select count(*)::int as n from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock'
-      `.execute(db);
-      expect(rows[0]?.n).toBeGreaterThan(0);
-    },
-    { timeout: 10_000, interval: 50 },
-  );
 }
 
 const suffix = randomBytes(6).toString("hex");

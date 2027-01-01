@@ -9,6 +9,7 @@ import {
   buildCountValues,
   buildDropConversionColumns,
   buildDropConversionGuard,
+  buildLockOutWriters,
   buildRenameOptions,
   convertColumnJobInputSchema,
   isListType,
@@ -130,6 +131,8 @@ async function prepare(
       },
       async (tx) => {
         await sql`set local lock_timeout = '3s'`.execute(tx);
+        // A write under way ends first, or its row would keep a former name.
+        await runRows(tx, buildLockOutWriters(table.physicalName));
         // Written first: the guard refuses any write but the batches'.
         const renamed = buildRenameOptions({
           table: table.physicalName,

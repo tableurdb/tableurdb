@@ -32,6 +32,7 @@ import {
   buildReadHolders,
   buildReadWrites,
   buildRestoreRow,
+  readUnderNamesNow,
   restoredCell,
   buildSetLink,
   buildRowPlaces,
@@ -39,12 +40,14 @@ import {
   buildUpdate,
   cellText,
   type CellValue,
+  type ColumnConfig,
   compareCodeUnits,
   eachRecord,
   ofRecord,
   type EngineCatalog,
   type EngineColumn,
   hasLiveDefault,
+  isListType,
   isTimeZone,
   liveDefaults,
   isStampColumn,
@@ -59,6 +62,7 @@ import {
   type RowPlace,
   sameAsSeen,
   sameCell,
+  selectOptionNames,
   placeTarget,
   rowAfter,
   type WriteColumn,
@@ -117,6 +121,7 @@ import {
   reattachLinks,
   recordKeyReturns,
 } from "./row-links.js";
+import { everRenamed, renamesSince } from "./option-renames.js";
 import { postgresCode } from "./pg-error.js";
 import { keepingStamps, stampsOf } from "./field-stamps.js";
 import { liveColumn } from "./live.js";
@@ -2032,6 +2037,7 @@ async function assertUntouchedSince(
 
 /** A write as the trail holds it, each cell as `buildReadWrites` gives it. */
 export type TrailWrite = {
+  event: string;
   row: string;
   action: string;
   before: Readonly<Record<string, unknown>> | null;
@@ -2079,28 +2085,49 @@ async function placesBeside(
 
 /**
  * A write was checked and built against the fields its engine read, which
- * a conversion may have changed since. With the table's lock held, none
- * can change until it commits: a field no longer of that type refuses it.
+ * a conversion or a renamed option may have changed since. With the table's
+ * lock held, none can change until it commits: a field no longer of that
+ * type refuses it, and so does a value of `written` whose option is not
+ * there any more under that name.
  */
-async function holdFieldTypes(
+async function holdFields(
   tx: AuditTx,
   engine: EngineCatalog,
   context: { tableId: string; physicalName: string },
-  written: readonly string[],
+  fields: readonly string[],
+  written: ReadonlyArray<Readonly<Record<string, CellValue>>>,
 ): Promise<void> {
-  const names = [...new Set(written)];
+  const names = [...new Set(fields)];
   if (names.length === 0) return;
   await runRows(tx, buildLockForRowWrite(context.physicalName));
   const now = await tx
     .selectFrom("dataColumns")
-    .select(["name", "fieldType"])
+    .select(["id", "name", "fieldType", "config"])
     .where("tableId", "=", context.tableId)
     .where("name", "in", names)
     .where(liveColumn())
     .execute();
-  const types = new Map(engine.table.columns.map((c) => [c.name, c.fieldType]));
+  const read = new Map(engine.table.columns.map((c) => [c.name, c]));
   for (const column of now) {
-    if (types.get(column.name) !== column.fieldType) {
+    const before = read.get(column.name);
+    if (before?.fieldType !== column.fieldType) {
+      throw new AppError("field_changed", column.name);
+    }
+    if (!isListType(column.fieldType)) continue;
+    const was = selectOptionNames(before.config);
+    const is = selectOptionNames(column.config as ColumnConfig);
+    const named = new Set(
+      written.flatMap((values) => {
+        const value = ownValue(values, column.name);
+        return Array.isArray(value) ? value : [value];
+      }),
+    );
+    const moved = was.filter((name, at) => named.has(name) && is[at] !== name);
+    if (
+      moved.some((name) => !is.includes(name)) ||
+      // Still there, elsewhere: put in another order, or another's name now.
+      (await everRenamed(tx, column.id, moved))
+    ) {
       throw new AppError("field_changed", column.name);
     }
   }
@@ -2176,11 +2203,12 @@ export async function insertRows(
     ...(kept?.stamps ? { keepRowState: true } : {}),
   };
   const write = async (tx: AuditTx): Promise<string[]> => {
-    await holdFieldTypes(
+    await holdFields(
       tx,
       engine,
       context,
       made.flatMap((row) => Object.keys(row)),
+      made,
     );
     if (context.claim) {
       await claimStagedAttachments(
@@ -2304,11 +2332,12 @@ export async function updateRows(
       : [],
   );
   await withAudit(db, auditContext(context), async (tx) => {
-    await holdFieldTypes(
+    await holdFields(
       tx,
       engine,
       context,
       updates.flatMap((update) => Object.keys(update.values)),
+      updates.map((update) => update.values),
     );
     await lockOpenRows(tx, context, updates);
     await assertStoredNow(tx, engine, context.physicalName, updates);
@@ -2420,10 +2449,13 @@ export async function saveRows(
     changed.map((update) => update.rowId),
   );
   return withAudit(db, auditContext(context), async (tx) => {
-    await holdFieldTypes(tx, engine, context, [
-      keys.column.name,
-      ...written.flatMap((values) => Object.keys(values)),
-    ]);
+    await holdFields(
+      tx,
+      engine,
+      context,
+      [keys.column.name, ...written.flatMap((values) => Object.keys(values))],
+      written,
+    );
     await lockOpenRows(tx, context, updates);
     const statement = buildMatchKeys({ table: context.physicalName, ...keys });
     const now = readMatches(await runRows(tx, statement), keys.values.length);
@@ -2979,11 +3011,13 @@ export async function restoreRows(
       let refused = keys.refused;
       let cleared = 0;
       const touched = new Set<string>();
-      await holdFieldTypes(
+      // What comes back takes the names its options have now (below).
+      await holdFields(
         tx,
         engine,
         context,
         physical.map((column) => column.name),
+        [],
       );
       const heldRows = await runRows(
         tx,
@@ -3001,6 +3035,10 @@ export async function restoreRows(
           >,
         ]),
       );
+      const renames = await renamesSince(
+        tx,
+        snapshots.map((item) => item.eventId),
+      );
       // No row takes a place while these look whether theirs is free.
       await runRows(tx, buildOrderLock(context.physicalName));
       for (const item of snapshots) {
@@ -3013,7 +3051,12 @@ export async function restoreRows(
         for (const column of columns) {
           const value = ownValue(held, column.name) ?? null;
           if (value === null) continue;
-          const back = restoredCell(column, value);
+          const back = readUnderNamesNow(
+            column,
+            value,
+            renames(item.eventId, column.name),
+            (cell) => restoredCell(column, cell),
+          );
           if (back === undefined) cleared += 1;
           values[column.name] = back ?? null;
         }

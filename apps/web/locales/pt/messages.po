@@ -22841,8 +22841,8 @@ msgid "This field does not take that kind of file."
 msgstr "Este campo não aceita esse tipo de ficheiro."
 
 #: lib/errors.ts
-msgid "This field has just changed type: nothing was written, read it again"
-msgstr "Este campo acabou de mudar de tipo: nada foi escrito, leia-o de novo"
+msgid "This field has just changed: nothing was written, read it again"
+msgstr "Este campo acabou de mudar: nada foi escrito, leia-o de novo"
 
 #: lib/errors.ts
 msgid "This field has no steps a funnel can draw: choose a single select, or the row state"

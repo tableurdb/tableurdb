@@ -136,6 +136,12 @@ export type ImportRequest = {
    */
   rowScope?: EngineCatalog;
   /**
+   * That reading made again, once an option is renamed under the import:
+   * their row rule names it by its new name. Without it, an import that a
+   * rule narrows stops there.
+   */
+  rowScopeNow?: () => Promise<EngineCatalog>;
+  /**
    * The importer's roles: a client's foreign key leads to another table,
    * which they must read (`keysOutOfReach`).
    */

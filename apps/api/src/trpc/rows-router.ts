@@ -101,6 +101,7 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { revertRow } from "../services/revert-row.js";
+import { cellsUndone } from "../services/undo-cells.js";
 import {
   announceComments,
   assertCommentReached,
@@ -685,24 +686,25 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
+        const updates = input.updates.map((update) => {
+          const row = splitRowFields(scope.engine, update.values);
+          return {
+            rowId: update.rowId,
+            values: row.values,
+            ...(row.links.length > 0 ? { links: row.links } : {}),
+            ...(update.expected !== undefined
+              ? { expected: update.expected }
+              : {}),
+          };
+        });
+        const written = input.undoes
+          ? await cellsUndone(ctx.db, scope, updates)
+          : { scope, updates };
         const ids = await updateRows(
           serviceDeps(ctx),
-          scope,
-          input.updates.map((update) => {
-            const row = splitRowFields(scope.engine, update.values);
-            return {
-              rowId: update.rowId,
-              values: row.values,
-              ...(row.links.length > 0 ? { links: row.links } : {}),
-              ...(update.expected !== undefined
-                ? { expected: update.expected }
-                : {}),
-            };
-          }),
-          {
-            reason: input.reason,
-            source: "web",
-          },
+          written.scope,
+          written.updates,
+          { reason: input.reason, source: "web" },
         );
         return { ids };
       }),

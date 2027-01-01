@@ -77,6 +77,7 @@ import {
   rollupFitsTarget,
   parseFormula,
   REMOVED_FIELD,
+  newOptionNames,
   renamedOptions,
   type RenamedOptions,
   selectOptionNames,
@@ -127,6 +128,7 @@ import {
   keepingStamps,
   settleStamps,
 } from "./field-stamps.js";
+import { keepRenames } from "./option-renames.js";
 import { ReadMoved } from "./over-others.js";
 import { postgresCode } from "./pg-error.js";
 import { queueSortIndexes } from "./sort-indexes.js";
@@ -2397,8 +2399,9 @@ export async function applyColumnUpdate(
         hasPhysicalColumn(column.fieldType) &&
         isWritableType(fieldType) &&
         !isMetadataConversion(column.fieldType, fieldType);
-      // No write lands between the values read here and the new type.
-      if (rewrites && !filled) {
+      // No write lands between the values read here and the new type, nor
+      // under a name its option is losing (`holdFields`).
+      if ((rewrites && !filled) || newOptionNames(renames).size > 0) {
         await runRows(tx, buildLockOutWriters(table.physicalName));
       }
       if (column.isUnique && (!unique || converting)) {
@@ -2532,6 +2535,7 @@ export async function applyColumnUpdate(
         // As asked, not as planned: a job has renamed the rows' already.
         const asked = input.optionRenames ?? [];
         await renameKeptOptions(tx, table.id, column.name, asked);
+        await keepRenames(tx, column.id, asked);
         const renamed = renamedOptions(
           selectOptionNames(columnConfig(column)),
           selectOptionNames(config),

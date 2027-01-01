@@ -597,7 +597,7 @@ export function buildReadWrites(input: {
       ? `e."id" = ${params.bind(of.event)}::uuid and e."record_id" = ${params.bind(of.row)}::uuid`
       : ofChange(params.bind(of.change), params.bind(of.userId));
   return {
-    text: `select e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${table}::uuid and ${which} order by e."write_order"`,
+    text: `select e."id" as "event", e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${table}::uuid and ${which} order by e."write_order"`,
     values: params.values,
   };
 }
@@ -671,6 +671,37 @@ export function buildReadFilesHeld(input: {
   const table = params.bind(input.tableId);
   return {
     text: `select f."rowId", f."field", f."key" from jsonb_to_recordset(${files}::text::jsonb) as f("rowId" uuid, "field" text, "key" text) where exists (select 1 from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId" and (e."old_value" -> f."field") ? f."key")`,
+    values: params.values,
+  };
+}
+
+/** How many of a cell's earlier values are looked through for one. */
+const CELL_VALUES_READ = 50;
+
+/**
+ * What these cells held before each of their latest writes, the last first,
+ * by the trail of the table or, for a `client`'s, of what was written there
+ * through TableurDB. A cell is given as `buildReadHeldCells` gives it.
+ */
+export function buildReadCellsHeld(input: {
+  tableId: string;
+  client: boolean;
+  cells: ReadonlyArray<{ rowId: string; field: string }>;
+}): ParameterizedSql {
+  assertRowId(input.tableId);
+  if (input.cells.length < 1) throw new AppError("invalid_limit");
+  for (const { rowId, field } of input.cells) {
+    if (!input.client) assertRowId(rowId);
+    assertIdentifier(field, "column name");
+  }
+  const params = new SqlParams();
+  const cells = params.bind(JSON.stringify(input.cells));
+  const table = params.bind(input.tableId);
+  const writes = input.client
+    ? `"external_writes" e where e."table_id" = ${table}::uuid and e."row_id" = f."rowId" and not exists (select 1 from "external_write_steps" s where s."write_id" = e."id" and s."step" = 'abandoned')`
+    : `"audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId"::uuid`;
+  return {
+    text: `select f."rowId", f."field", h."event", (select ${HELD_CELL} from (values (h."held")) c(v)) as "held" from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text) cross join lateral (select e."id" as "event", e."write_order", e."old_value" -> f."field" as "held" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
     values: params.values,
   };
 }

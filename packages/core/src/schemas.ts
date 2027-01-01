@@ -550,6 +550,11 @@ export const updateRowsInputSchema = z.object({
   tableId: z.uuid(),
   updates: z.array(rowUpdateSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * An undo or a redo in the grid: what its cells held before, by the trail,
+   * goes back past a limit their fields were given since.
+   */
+  undoes: z.boolean().optional(),
 });
 export const deleteRowsInputSchema = z.object({
   tableId: z.uuid(),

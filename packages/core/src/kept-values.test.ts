@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CellColumn } from "./cell-values";
-import { canKeepValue, keptOptionRenamed } from "./kept-values";
+import {
+  canKeepValue,
+  keptOptionRenamed,
+  readUnderNamesNow,
+  renamesBack,
+} from "./kept-values";
 
 const field = (name: string, fieldType: CellColumn["fieldType"]) => ({
   name,
@@ -54,5 +59,103 @@ describe("keptOptionRenamed", () => {
   it("touches nothing that names no option", () => {
     expect(keptOptionRenamed(3, renames)).toBe(3);
     expect(keptOptionRenamed(null, renames)).toBe(null);
+  });
+});
+
+describe("readUnderNamesNow", () => {
+  const select = field("state", "single_select");
+  const list = field("tags", "multi_select");
+  const since = [
+    [{ from: "Waiting", to: "On hold" }],
+    // Two names change hands later.
+    [
+      { from: "On hold", to: "Open" },
+      { from: "Open", to: "On hold" },
+    ],
+  ];
+  const asHeld = (held: unknown) => held as string | string[] | null;
+
+  it("follows each change in turn, the first made first", () => {
+    expect(readUnderNamesNow(select, "Waiting", since, asHeld)).toBe("Open");
+    expect(readUnderNamesNow(select, "Open", since, asHeld)).toBe("On hold");
+    expect(
+      readUnderNamesNow(list, ["Open", "Waiting", "Done"], since, asHeld),
+    ).toEqual(["On hold", "Open", "Done"]);
+  });
+
+  it("leaves alone what was never renamed, what is empty and what does not fit", () => {
+    expect(readUnderNamesNow(select, "Done", since, asHeld)).toBe("Done");
+    expect(readUnderNamesNow(select, "Waiting", [], asHeld)).toBe("Waiting");
+    expect(readUnderNamesNow(select, null, since, asHeld)).toBeNull();
+    expect(
+      readUnderNamesNow(select, "Waiting", since, () => undefined),
+    ).toBeUndefined();
+  });
+
+  it("names whole options: a text read as a list, a list read as a text", () => {
+    expect(
+      readUnderNamesNow(list, "Waiting, Done", since, (held) =>
+        held.split(", "),
+      ),
+    ).toEqual(["Open", "Done"]);
+    expect(
+      readUnderNamesNow(
+        field("note", "text"),
+        ["Waiting", "Done"],
+        since,
+        (held) => held.join(", "),
+      ),
+    ).toBe("Open, Done");
+  });
+});
+
+describe("renamesBack", () => {
+  const since = [[{ from: "Waiting", to: "On hold" }]];
+
+  it("gives an option the name it had, whatever it was called in between", () => {
+    expect(
+      renamesBack(
+        ["Open", "Waiting"],
+        [...since, [{ from: "On hold", to: "Paused" }]],
+        ["Open", "Paused"],
+      ),
+    ).toEqual([{ from: "Paused", to: "Waiting" }]);
+    expect(renamesBack(["Open", "Waiting"], [], ["Open"])).toEqual([]);
+  });
+
+  it("gives back two names that changed hands", () => {
+    expect(
+      renamesBack(
+        ["A", "B"],
+        [
+          [
+            { from: "A", to: "B" },
+            { from: "B", to: "A" },
+          ],
+        ],
+        ["B", "A"],
+      ),
+    ).toEqual([
+      { from: "B", to: "A" },
+      { from: "A", to: "B" },
+    ]);
+  });
+
+  it("parts no two options that became one, nor takes another's name", () => {
+    expect(
+      renamesBack(
+        ["Open", "Waiting", "Late"],
+        [
+          [
+            { from: "Waiting", to: "Open" },
+            { from: "Late", to: "Overdue" },
+          ],
+        ],
+        ["Open", "Overdue"],
+      ),
+    ).toEqual([{ from: "Overdue", to: "Late" }]);
+    expect(
+      renamesBack(["Open", "Waiting"], since, ["Open", "On hold", "Waiting"]),
+    ).toEqual([]);
   });
 });

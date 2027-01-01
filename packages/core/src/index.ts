@@ -908,6 +908,9 @@ export {
   canKeepValue,
   type KeptValues,
   keptOptionRenamed,
+  readUnderNamesNow,
+  type RenamesSince,
+  renamesBack,
   keptValuesSchema,
 } from "./kept-values";
 
@@ -1386,6 +1389,7 @@ export {
   buildNonNullValues,
   buildReadJunction,
   buildReadFileHolders,
+  buildReadCellsHeld,
   buildReadFilesHeld,
   buildReadHolders,
   buildReadJunctionRows,

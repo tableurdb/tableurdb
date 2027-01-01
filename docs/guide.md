@@ -733,7 +733,8 @@ days unless an administrator chose another. Each takes the room of the whole
 base, files included.
 
 To put back a single row or a cell, open its history instead; what was deleted
-is in the trash.
+is in the trash. What was there comes back as it was, whatever limits its field
+was given since, and under the name its option has now.
 
 Before a field is deleted, the dialog names what uses it: the views and forms,
 the automations that will not run without it, the dashboards, the webhooks, the

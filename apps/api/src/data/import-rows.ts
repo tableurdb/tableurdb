@@ -18,7 +18,11 @@ import type { Database } from "@tableurdb/db";
 import { cellsNotTaking, refusedFileCells } from "../attachments.js";
 import type { SheetRow } from "../import-file.js";
 import { fileCellsOf, keysOutOfReach, linkIds } from "../services/rows.js";
-import type { ImportColumns, ImportKey } from "./import-columns.js";
+import {
+  type ImportColumns,
+  type ImportKey,
+  namedNow,
+} from "./import-columns.js";
 import { unguardedCell } from "./import-options.js";
 import type { ImportReport, KeyedLine, Refusal } from "./import-report.js";
 import type { ImportRequest } from "./import-request.js";
@@ -472,10 +476,11 @@ async function refuseKeys(
  */
 async function leaveUnchanged(
   db: Database,
-  { writer, importable }: ImportColumns,
+  columns: ImportColumns,
   rows: ImportRows,
   report: ImportReport,
 ): Promise<ImportRows> {
+  const { writer, importable } = columns;
   const fields = [
     ...new Set(rows.updates.flatMap((item) => Object.keys(item.values))),
   ];
@@ -493,7 +498,7 @@ async function leaveUnchanged(
     const row = held.get(rowId);
     return (
       !row ||
-      Object.entries(values).some(
+      Object.entries(namedNow(columns, values)).some(
         ([name, value]) =>
           !sameAsSeen(
             importable.get(name)?.fieldType ?? "text",
