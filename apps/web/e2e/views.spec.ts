@@ -2702,9 +2702,13 @@ test("the rows without a date are listed, and dropped on a day", async ({
     const box = await counted(name).boundingBox();
     return box && Math.round(box.y + box.height / 2);
   };
-  const line = await middle("Next month");
-  expect(await middle("2 without a date")).toBe(line);
-  expect(await middle("Subscribe")).toBe(line);
+  const lines = async () =>
+    new Set([
+      await middle("Next month"),
+      await middle("2 without a date"),
+      await middle("Subscribe"),
+    ]).size;
+  await expect.poll(lines).toBe(1);
   expect(await accessibilityViolations(page)).toEqual([]);
   await counted("2 without a date").click();
   await expect(day(12)).toBeVisible();
