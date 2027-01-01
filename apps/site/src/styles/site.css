@@ -370,7 +370,8 @@ ins {
   font-weight: 500;
 }
 
-.chip-signed {
+.chip-signed,
+.chip-latest {
   background: var(--tdb-accent);
   color: var(--tdb-accent-foreground);
 }
@@ -605,6 +606,29 @@ figcaption {
   font-size: 15px;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+/* The list of versions: the latest says so beside its number. A link the
+   template ends on a space keeps its line under its words alone. */
+.entry-link h2 a:has(+ .chip),
+.terms a {
+  display: inline-block;
+}
+
+.entry h2 .chip {
+  margin-left: 4px;
+  letter-spacing: 0;
+  vertical-align: 2px;
+}
+
+.page-head .released {
+  margin: 12px 0 0;
+  color: var(--tdb-muted-foreground);
+  font-size: 15px;
+}
+
+.page-head .terms {
+  margin-top: 16px;
 }
 
 @media (min-width: 900px) {

@@ -47,6 +47,14 @@ export const collections = {
       base: "src/generated/releases",
       generateId: id,
     }),
-    schema: z.object({ tag: z.string(), date: z.string(), url: z.url() }),
+    schema: z.object({
+      tag: z.string(),
+      date: z.string(),
+      /** The moment it was published, when GitHub gave it. */
+      published: z.iso.datetime().optional(),
+      url: z.url(),
+      /** What the version brings, in the first sentences of its notes. */
+      summary: z.string().default(""),
+    }),
   }),
 };

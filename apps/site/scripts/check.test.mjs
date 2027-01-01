@@ -73,3 +73,81 @@ test("asks the other sites only when told to", async () => {
   assert.match(await said(link), /1 addresses outside, not asked/);
   assert.match(await said(link, "--outside"), /nowhere\.invalid\/page \(/);
 });
+
+/**
+ * What the check says of a built site, given as its files: a path to the
+ * title of its page and, if it has one, the address its link names.
+ */
+async function saidOfFiles(files, ...options) {
+  const page = ([title, link = "/"]) =>
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+<title>${title}</title>
+<meta name="description" content="A page made up to be checked.">
+<h1>${title}</h1><a href="${link}">a link</a>`;
+  const dist = mkdtempSync(join(tmpdir(), "tableurdb-dist-"));
+  try {
+    const all = {
+      "index.html": ["Home"],
+      "fr/index.html": ["Accueil"],
+      "sitemap.xml": "<urlset></urlset>",
+      ...files,
+    };
+    for (const [path, holds] of Object.entries(all)) {
+      mkdirSync(join(dist, path, ".."), { recursive: true });
+      writeFileSync(
+        join(dist, path),
+        typeof holds === "string" ? holds : page(holds),
+      );
+    }
+    const { stdout } = await exec("node", [script, ...options, dist]);
+    return stdout;
+  } catch (error) {
+    return error.stderr;
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+}
+
+test("asks the other language of every page but a version's notes", async () => {
+  assert.match(
+    await saidOfFiles({ "releases/0.32.0/index.html": ["Version 0.32.0"] }),
+    /3 pages, .* all there/,
+  );
+  assert.match(
+    await saidOfFiles({ "releases/index.html": ["Releases"] }),
+    /\/releases\/: \/fr\/releases\/ is missing/,
+  );
+});
+
+test("follows the pages the feed of the versions names", async () => {
+  const feed = (address) =>
+    `<feed><id>https://tableurdb.github.io/</id><entry><link rel="alternate" href="${address}"/></entry></feed>`;
+  assert.match(
+    await saidOfFiles({
+      "releases/feed.xml": feed("https://tableurdb.github.io/fr/"),
+    }),
+    /all there/,
+  );
+  assert.match(
+    await saidOfFiles({
+      "releases/feed.xml": feed("https://tableurdb.github.io/releases/0.1.0/"),
+    }),
+    /\/releases\/feed\.xml: .*\/releases\/0\.1\.0\/ is not there/,
+  );
+});
+
+test("asks nobody of a release whose notes the site holds", async () => {
+  const release = (number) => `${repository}/releases/tag/v${number}`;
+  const notes = ["Version 0.32.0", release("0.32.0")];
+  assert.match(
+    await saidOfFiles({ "releases/0.32.0/index.html": notes }, "--outside"),
+    /0 addresses outside, all there/,
+  );
+  // A release the site knows nothing of is another site's page, to be asked.
+  assert.match(
+    await saidOfFiles({
+      "releases/0.32.0/index.html": ["Version 0.32.0", release("0.31.0")],
+    }),
+    /1 addresses outside, not asked/,
+  );
+});

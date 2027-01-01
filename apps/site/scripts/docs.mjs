@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import GithubSlugger from "github-slugger";
 
 export const repository = "tableurdb/tableurdb";
+/** The most releases GitHub gives in one answer. */
+const PER_PAGE = 100;
 
 /**
  * Each guide and where it goes. One that is `cut` gives a page for each part,
@@ -104,6 +106,39 @@ function describe(lines) {
   // Cut at the last space: the text holds single ones alone.
   const start = text.slice(0, 155);
   return `${start.slice(0, start.lastIndexOf(" "))}…`;
+}
+
+/** Plain text with the quotes a page of the notes draws. */
+const curled = (text) =>
+  text
+    .replace(/(^|[\s([{])"/g, "$1“")
+    .replaceAll('"', "”")
+    .replace(/(^|[\s([{])'/g, "$1‘")
+    .replaceAll("'", "’");
+
+/**
+ * A version's notes open on a few sentences that say what it brings: its
+ * summary, on one line. The rest is the notes themselves. Notes that open on
+ * a heading, a list, or the image the release adds under them have none.
+ */
+export function opening(notes) {
+  const lines = notes.split("\n");
+  const start = lines.findIndex((line) => line.trim() !== "");
+  if (start === -1) return { summary: "", rest: "" };
+  const after = lines.findIndex(
+    (line, index) => index > start && line.trim() === "",
+  );
+  const end = after === -1 ? lines.length : after;
+  const first = lines.slice(start, end);
+  const block =
+    /^\s*(#{1,6}\s|[-*+]\s|>|\||\d+[.)]\s|`{3,}|~{3,}|-{3,}$|Image: )/;
+  if (first.some((line) => block.test(line))) {
+    return { summary: "", rest: notes };
+  }
+  return {
+    summary: curled(plain(first.join(" ")).replace(/\s+/g, " ")),
+    rest: lines.slice(end).join("\n"),
+  };
 }
 
 /**
@@ -202,6 +237,7 @@ export async function assemble({
     const file = join(out, path);
     mkdirSync(dirname(file), { recursive: true });
     const head = Object.entries(front)
+      .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
       .join("\n");
     writeFileSync(file, `---\n${head}\n---\n\n${body.trim()}\n`);
@@ -252,15 +288,17 @@ export async function assemble({
   mkdirSync(join(out, "releases"), { recursive: true });
   for (const { body, ...front } of releases) {
     // The notes' own title would be a second one on the page. They are a tag's
-    // message, plain text: a kind of change alone on its line is a heading.
+    // message, plain text: a kind of change alone on its line is a heading,
+    // and so is the line that says which version an upgrade starts from.
     const notes = body
       .replaceAll("\r\n", "\n")
       .replace(/^(?:# .*|TableurDB [\d.]+)\n+/, "")
       .replace(
-        /^(Breaking|Security|Added|Changed|Deprecated|Removed|Fixed)\n/gm,
+        /^(Breaking|Security|Added|Changed|Deprecated|Removed|Fixed|Upgrading from \d+(?:\.\d+)*)\n/gm,
         "\n## $1\n\n",
       );
-    write(`releases/${front.tag}.md`, front, notes);
+    const { summary, rest } = opening(notes);
+    write(`releases/${front.tag}.md`, { ...front, summary }, rest);
   }
   writeFileSync(join(out, "source.json"), `${JSON.stringify({ ref })}\n`);
   return {
@@ -310,28 +348,41 @@ function fromGitHub(ref) {
   };
 }
 
-/** The versions of TableurDB: 0.32.0 is the first under this name. */
+/**
+ * The versions of TableurDB: 0.32.0 is the first under this name. One that is
+ * marked as not ready is none, as it is not the latest for GitHub either.
+ */
 export function versionsOf(releases) {
   const number = (tag) =>
     /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag)?.slice(1).map(Number) ?? null;
   return releases
     .filter((release) => {
       const at = number(release.tag_name);
-      return !release.draft && at && (at[0] > 0 || at[1] >= 32);
+      if (release.draft || release.prerelease) return false;
+      return at && (at[0] > 0 || at[1] >= 32);
     })
     .map((release) => ({
       tag: release.tag_name,
       date: release.published_at.slice(0, 10),
+      published: release.published_at,
       url: release.html_url,
       body: release.body ?? "",
     }));
 }
 
-async function githubReleases() {
+/** GitHub lists releases a hundred at a time: every page of them is read. */
+export async function githubReleases(read = ask) {
   const api = `https://api.github.com/repos/${repository}`;
-  const answer = await ask(`${api}/releases?per_page=100`);
-  if (!answer) throw new Error("the releases of the product are not there");
-  return versionsOf(await answer.json());
+  const all = [];
+  for (let page = 1; ; page += 1) {
+    const answer = await read(
+      `${api}/releases?per_page=${PER_PAGE}&page=${page}`,
+    );
+    if (!answer) throw new Error("the releases of the product are not there");
+    const listed = await answer.json();
+    all.push(...listed);
+    if (listed.length < PER_PAGE) return versionsOf(all);
+  }
 }
 
 /** A release's guides when TABLEURDB_REF names it; else those of this tree. */
@@ -339,7 +390,13 @@ export async function build(env = process.env) {
   const named = env.TABLEURDB_REF;
   let releases = [];
   if (env.TABLEURDB_RELEASES) releases = JSON.parse(env.TABLEURDB_RELEASES);
-  else if (named) releases = await githubReleases();
+  else if (named) {
+    releases = await githubReleases();
+    // A list that lacks the version published would take pages away.
+    if (!releases.some(({ tag }) => tag === named)) {
+      throw new Error(`${named} is not in the list of releases`);
+    }
+  }
   const io = named
     ? fromGitHub(named)
     : fromDisk(env.TABLEURDB_ROOT ?? defaultRoot);

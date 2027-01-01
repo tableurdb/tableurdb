@@ -36,6 +36,7 @@ export const WORDS = {
       "PostgreSQL, MySQL, MariaDB, Microsoft SQL Server, Oracle, and the other product names on this site belong to their owners. They are used only to say what TableurDB works with. TableurDB is not affiliated with any of them.",
     next: "Next",
     onMadeUpData: "Every picture shows made-up data.",
+    feed: "TableurDB releases",
   },
   fr: {
     language: "Français",
@@ -62,5 +63,6 @@ export const WORDS = {
       "PostgreSQL, MySQL, MariaDB, Microsoft SQL Server, Oracle et les autres noms de produits cités ici appartiennent à leurs propriétaires. Ils servent seulement à dire avec quoi TableurDB fonctionne. TableurDB n’est affilié à aucun d’eux.",
     next: "Suite",
     onMadeUpData: "Toutes les images montrent des données inventées.",
+    feed: "Versions de TableurDB",
   },
 } as const satisfies Record<Language, Record<string, string>>;
