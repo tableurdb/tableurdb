@@ -1,3 +1,4 @@
+import { sameDocument } from "@tableurdb/core";
 import { worthAsking } from "./errors";
 
 /**
@@ -43,5 +44,38 @@ export class Unheard<Change> {
   /** The thing was saved whole since: what was sent before is past. */
   settle(thing: string): void {
     this.changes.delete(thing);
+  }
+}
+
+/**
+ * What a page saves whole, in place of what its editor was opened on: over
+ * what the page itself saved since with no answer, and nobody else's.
+ */
+export class Wholes<Now, Sent = Now> {
+  private readonly unheard = new Unheard<{ opened: Now; sent: Sent }>();
+
+  constructor(private readonly is: (sent: Sent, now: Now) => boolean) {}
+
+  async save<Answer>(
+    thing: string,
+    whole: {
+      opened: Now;
+      sent: Sent;
+      /** What is saved now, whoever saved it. */
+      read: () => Promise<Now>;
+      write: (opened: Now) => Promise<Answer>;
+    },
+  ): Promise<Answer> {
+    const { opened, sent } = whole;
+    const made = await this.unheard.made(
+      thing,
+      whole.read,
+      (one, now) => sameDocument(one.opened, opened) && this.is(one.sent, now),
+    );
+    const answer = await this.unheard.send(thing, { opened, sent }, () =>
+      whole.write(made ? made.now : opened),
+    );
+    this.unheard.settle(thing);
+    return answer;
   }
 }

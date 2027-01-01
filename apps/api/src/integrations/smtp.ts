@@ -3,7 +3,12 @@
  * with AUTH_ENCRYPTION_KEY and never returned to the client.
  */
 import type { KeyRing } from "../auth/key-ring.js";
-import { AppError, hostSchema, pemCertificateSchema } from "@tableurdb/core";
+import {
+  AppError,
+  hostSchema,
+  pemCertificateSchema,
+  sameDocument,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import { decryptSecret, encryptSecret } from "../auth/crypto.js";
@@ -11,6 +16,8 @@ import { recordAuthEvent } from "../auth/auth-events.js";
 import type { SmtpConfig } from "../mail.js";
 import { senderOf, smtpReady, verifySmtp } from "../mail.js";
 import { assertCertificates } from "../tls/certificate.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 
 const CACHE_TTL_MS = 5_000;
 
@@ -60,6 +67,7 @@ export const smtpUpdateSchema = z
      * forgets it. Verification stays on (ADR 0139).
      */
     tlsCa: pemCertificateSchema.nullable().optional(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -231,6 +239,11 @@ export async function saveSmtp(
     SMTP_TLS_CA: tlsCa ?? undefined,
   };
 
+  assertOpenedAt(
+    existing,
+    input.opened,
+    existing !== undefined && sameDocument(rowToConfig(existing, key), config),
+  );
   // Nothing is saved that the relay refuses.
   await verifySmtp(config);
 
@@ -247,24 +260,26 @@ export async function saveSmtp(
     updatedAt: new Date(),
   };
 
-  const saved = await db
-    .insertInto("instanceSmtp")
-    .values(row)
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({
-        host: row.host,
-        port: row.port,
-        username: row.username,
-        fromAddress: row.fromAddress,
-        passwordCiphertext: row.passwordCiphertext,
-        passwordNonce: row.passwordNonce,
-        tlsCa: row.tlsCa,
-        updatedBy: row.updatedBy,
-        updatedAt: row.updatedAt,
-      }),
-    )
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  const saved = await writeConnection(db, "instanceSmtp", existing, (tx) =>
+    tx
+      .insertInto("instanceSmtp")
+      .values(row)
+      .onConflict((conflict) =>
+        conflict.column("id").doUpdateSet({
+          host: row.host,
+          port: row.port,
+          username: row.username,
+          fromAddress: row.fromAddress,
+          passwordCiphertext: row.passwordCiphertext,
+          passwordNonce: row.passwordNonce,
+          tlsCa: row.tlsCa,
+          updatedBy: row.updatedBy,
+          updatedAt: row.updatedAt,
+        }),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 
   clearSmtpCache(db);
   await recordAuthEvent(db, {

@@ -22,7 +22,6 @@ export function NotificationDefaultsSection() {
       <ChannelChoices
         label={t`Person notification defaults`}
         read={defaults}
-        known={() => queryClient.getQueryData(queryKey)?.events}
         save={async (event, channels) => {
           await trpc.admin.notificationDefaults.set.mutate({ event, channels });
           await queryClient.invalidateQueries({ queryKey });

@@ -42,7 +42,8 @@ export const createLocalGroupInputSchema = z
 export const updateLocalGroupInputSchema = z
   .object({
     groupId: z.uuid(),
-    displayName: labelSchema,
+    /** Left out, each stays as it is, whoever set it (ADR 0311). */
+    displayName: labelSchema.optional(),
     description: descriptionSchema,
   })
   .strict()
@@ -383,8 +384,12 @@ export async function updateLocalGroup(
       await tx
         .updateTable("groups")
         .set({
-          displayName: input.displayName,
-          description: input.description ?? null,
+          ...(input.displayName === undefined
+            ? {}
+            : { displayName: input.displayName }),
+          ...(input.description === undefined
+            ? {}
+            : { description: input.description }),
           updatedAt: new Date(),
         })
         .where("id", "=", input.groupId)

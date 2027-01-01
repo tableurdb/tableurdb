@@ -720,6 +720,17 @@ export const limitValuesSchema = z
 
 export type LimitValues = z.output<typeof limitValuesSchema>;
 
+/** A change of some limits: each one's value, or `null` for the catalogue's. */
+export const limitChangeSchema = z
+  .object(
+    Object.fromEntries(
+      SETTABLE_LIMITS.map((id) => [id, limitValuesSchema.shape[id].nullable()]),
+    ) as Record<SettableLimitId, z.ZodNullable<z.ZodOptional<z.ZodInt>>>,
+  )
+  .strict();
+
+export type LimitChange = z.output<typeof limitChangeSchema>;
+
 /** A bounded limit's least and most, as a settings schema takes them. */
 export function boundsOf(
   id:

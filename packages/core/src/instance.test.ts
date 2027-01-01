@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LOCALES } from "./locales";
 import { WEEK_STARTS } from "./week";
 import { ATTACHMENT_REFUSABLE_KINDS } from "./attachment-types";
+import { AppError } from "./errors";
 import {
   ADMIN_LOCK_MINUTES,
   ATTACHMENT_MAX_BYTES_CEILING,
@@ -13,9 +14,11 @@ import {
   fillMapTileUrl,
   inactivityDates,
   INSTANCE_DEFAULTS,
+  instanceSettingsChangeSchema,
   instanceSettingsPatchSchema,
   MAIL_INVITATION_KEYS,
   MAIL_SIGNATURE_KEYS,
+  type InstanceSettings,
   instanceSettingsSchema,
   lockState,
   mapTileOrigin,
@@ -25,6 +28,7 @@ import {
   POLICY_BOUNDS,
   resolveAttachmentMaxBytes,
   sessionWindows,
+  settingsPatch,
   signupAllowed,
 } from "./instance";
 
@@ -401,6 +405,78 @@ describe("a setting, said once", () => {
     expect(
       instanceSettingsPatchSchema.safeParse({ maintenance: "yes" }).success,
     ).toBe(false);
+  });
+});
+
+describe("a change of a setting that holds several things", () => {
+  const made = (current: Partial<InstanceSettings>, change: object) =>
+    settingsPatch(
+      { ...INSTANCE_DEFAULTS, ...current },
+      instanceSettingsChangeSchema.parse(change),
+    );
+
+  it("leaves what it does not name as someone else set it", () => {
+    expect(
+      made(
+        { limits: { "rate.auth": 40, "rate.api": 900 } },
+        { limits: { "rate.api": null, "rate.share": 60 } },
+      ),
+    ).toEqual({ limits: { "rate.auth": 40, "rate.share": 60 } });
+    expect(
+      made(
+        { attachmentRefusedKinds: ["page"], signInAllowlist: ["192.0.2.7"] },
+        {
+          attachmentRefusedKinds: { page: null, script: true },
+          signInAllowlist: { "198.51.100.0/24": true },
+        },
+      ),
+    ).toEqual({
+      attachmentRefusedKinds: ["script"],
+      signInAllowlist: ["192.0.2.7", "198.51.100.0/24"],
+    });
+    expect(
+      made(
+        { attachmentRefusedExtensions: [".exe"] },
+        { attachmentRefusedExtensions: { BAT: true } },
+      ),
+    ).toEqual({ attachmentRefusedExtensions: [".exe", ".bat"] });
+  });
+
+  it("empties it with its last one, and takes it whole from who gives it", () => {
+    expect(
+      made(
+        { limits: { "rate.auth": 40 }, signupDomains: ["a.example"] },
+        { limits: { "rate.auth": null }, signupDomains: { "a.example": null } },
+      ),
+    ).toEqual({ limits: {}, signupDomains: [] });
+    expect(
+      made({ signupDomains: ["a.example"] }, { signupDomains: ["b.example"] }),
+    ).toEqual({ signupDomains: ["b.example"] });
+    expect(made({}, { maintenance: true, banner: null })).toEqual({
+      maintenance: true,
+      banner: null,
+    });
+  });
+
+  it("refuses more than it holds, and a name that is none", () => {
+    const full = Array.from({ length: 100 }, (_, at) => `.x${at}`);
+    expect(() =>
+      made(
+        { attachmentRefusedExtensions: full },
+        { attachmentRefusedExtensions: { ".one": true } },
+      ),
+    ).toThrow(new AppError("invalid_arguments"));
+    for (const change of [
+      { limits: { nowhere: 1 } },
+      { limits: { "rate.auth": 1 } },
+      { attachmentRefusedKinds: { nothing: true } },
+      { signInAllowlist: { "not an address": true } },
+      { signupDomains: { "a.example": false } },
+    ]) {
+      expect(instanceSettingsChangeSchema.safeParse(change).success).toBe(
+        false,
+      );
+    }
   });
 });
 

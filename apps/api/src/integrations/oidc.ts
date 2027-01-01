@@ -19,6 +19,8 @@ import { z } from "zod";
 import { decryptSecret, encryptSecret } from "../auth/crypto.js";
 import { recordAuthEvent } from "../auth/auth-events.js";
 import { assertCertificates } from "../tls/certificate.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 import {
   assertProviderRemains,
   type ProviderEnvironment,
@@ -92,6 +94,7 @@ export const oidcUpdateSchema = z
      * keeps the one saved; null forgets it. Verification stays on.
      */
     tlsCa: pemCertificateSchema.nullable().optional(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -332,6 +335,23 @@ export async function saveOidc(
   if (input.tlsCa) assertCertificates(input.tlsCa);
   const tlsCa =
     input.tlsCa === undefined ? (existing?.tlsCa ?? null) : input.tlsCa;
+  const trustsAddresses =
+    input.trustsAddresses ?? existing?.trustsAddresses ?? false;
+  const already =
+    existing !== undefined &&
+    existing.issuer === input.issuer &&
+    existing.clientId === input.clientId &&
+    existing.trustsAddresses === trustsAddresses &&
+    existing.tlsCa === tlsCa &&
+    (input.clientSecret === undefined ||
+      input.clientSecret ===
+        decryptSecret(
+          existing.clientSecretCiphertext,
+          existing.clientSecretNonce,
+          key,
+          "oidc",
+        ));
+  assertOpenedAt(existing, input.opened, already);
   await proveOidcIssuer(input.issuer, { fetch: options.fetch, ca: tlsCa });
 
   let ciphertext = existing?.clientSecretCiphertext;
@@ -351,30 +371,31 @@ export async function saveOidc(
     clientId: input.clientId,
     clientSecretCiphertext: ciphertext,
     clientSecretNonce: nonce,
-    trustsAddresses:
-      input.trustsAddresses ?? existing?.trustsAddresses ?? false,
+    trustsAddresses,
     tlsCa,
     updatedBy: userId,
     updatedAt: new Date(),
   };
 
-  const saved = await db
-    .insertInto("instanceOidc")
-    .values(row)
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({
-        issuer: row.issuer,
-        clientId: row.clientId,
-        clientSecretCiphertext: row.clientSecretCiphertext,
-        clientSecretNonce: row.clientSecretNonce,
-        trustsAddresses: row.trustsAddresses,
-        tlsCa: row.tlsCa,
-        updatedBy: row.updatedBy,
-        updatedAt: row.updatedAt,
-      }),
-    )
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  const saved = await writeConnection(db, "instanceOidc", existing, (tx) =>
+    tx
+      .insertInto("instanceOidc")
+      .values(row)
+      .onConflict((conflict) =>
+        conflict.column("id").doUpdateSet({
+          issuer: row.issuer,
+          clientId: row.clientId,
+          clientSecretCiphertext: row.clientSecretCiphertext,
+          clientSecretNonce: row.clientSecretNonce,
+          trustsAddresses: row.trustsAddresses,
+          tlsCa: row.tlsCa,
+          updatedBy: row.updatedBy,
+          updatedAt: row.updatedAt,
+        }),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 
   clearOidcCache(db);
   await recordAuthEvent(db, {

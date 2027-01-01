@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   narrowable,
   ruledMembers,
+  ruleOf,
   ruleSubjects,
   ruleToSave,
+  sameRule,
   storedAccess,
   storedFieldRows,
   subjectInput,
@@ -115,6 +117,33 @@ describe("subjectShown", () => {
 
   it("is nobody while the list is empty", () => {
     expect(subjectShown([], "person:ada")).toBe("");
+  });
+});
+
+describe("the rule someone is given", () => {
+  const pay = { column: "pay", access: "hide" as const };
+  const name = { column: "name", access: "read" as const, rows: own };
+  const rule = { rowFilter: own, columns: [name, pay], viewIds: ["v1"] };
+
+  it("is the one listed for them, or none that limits nothing", () => {
+    const rules = [{ userId: "ann", ...rule }];
+    expect(ruleOf(rules, "person:ann")).toEqual(rule);
+    const none = { rowFilter: null, columns: [], viewIds: null };
+    expect(ruleOf(rules, "group:ann")).toEqual(none);
+    expect(ruleOf([], "person:ann")).toEqual(none);
+  });
+
+  it("says the same in another order of its fields, and not otherwise", () => {
+    expect(sameRule(rule, { ...rule, columns: [pay, name] })).toBe(true);
+    for (const other of [
+      { ...rule, rowFilter: null },
+      { ...rule, viewIds: null },
+      { ...rule, columns: [name] },
+      { ...rule, columns: [name, { ...pay, access: "read" as const }] },
+      { ...rule, columns: [pay, { column: "name", access: "read" as const }] },
+    ]) {
+      expect(sameRule(rule, other)).toBe(false);
+    }
   });
 });
 

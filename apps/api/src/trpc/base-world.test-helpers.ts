@@ -12,7 +12,7 @@ import {
   type TestBrowser,
 } from "./caller.test-helpers.js";
 
-const PASSWORD = "correct horse battery staple";
+export const PASSWORD = "correct horse battery staple";
 
 /** A migrated database with a base, its owner, and a viewer of it. */
 export type BaseWorld = {

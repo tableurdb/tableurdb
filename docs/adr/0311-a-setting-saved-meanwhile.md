@@ -66,3 +66,36 @@ show on it again.
 - **Merging two versions of an automation.** Steps read what those before them give: two halves
   that each worked may make a whole that nobody wrote.
 - **A lock while someone edits.** It is held by whoever left their page open.
+
+## Amendment, 2027-01-01: every other setting
+
+Every mutation the server answers was read for what it writes from a page's copy. The same two
+ways hold each of those that could lose something.
+
+**Sent part by part,** written into what is stored, one save after the other:
+
+| What                                                                   | Its parts                                                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| The limits of the instance                                             | each limit; `null` puts the shipped value back                                                         |
+| The other settings of the instance                                     | each setting; each address, domain or application of a list, each text of the mail and of the identity |
+| A made role                                                            | its name, its description, each permission; the role they make together is checked whole               |
+| The channels of one's own notices, and those a new account starts with | each channel of each kind                                                                              |
+| An account, a group                                                    | its name, its address; its name, its description                                                       |
+| A model of row                                                         | its name, each field; empty takes the field out                                                        |
+| What a client database's table lets be written                         | each of the three rights                                                                               |
+
+**Saved whole, and named by what its editor was opened on,** since its parts only mean something
+together:
+
+| What                                                                      | Named by                                                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The rules of a table for a person or a group, taken off too               | the rules as the page was given them                                                            |
+| The mail relay, each identity provider, each collector, a client database | when it was last saved: a secret kept goes with the address it was typed for, and with no other |
+| A channel of the instance's notices                                       | what the page was given of it: its deliveries touch it too                                      |
+
+**Left as they are,** because there is nothing in them to lose:
+
+- One choice, made in one gesture, which the next one replaces: a role given and its last day, a
+  switch, a language, an attribute of a person, a schedule, the logo, the order of a list.
+- What is taken away by its name, once confirmed: whatever it has become is taken away.
+- What its author alone sets: their own comment, their calendar's address, their pins.

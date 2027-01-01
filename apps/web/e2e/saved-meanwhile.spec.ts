@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from "./journey";
 import {
-  accessibilityViolations,
+  fitsAPhone,
   formAsking,
   holdReplies,
   loseReplies,
   makingAs,
+  SAVED_MEANWHILE as SAVED,
   signUpWithTable,
 } from "./setup.ts";
 
@@ -57,24 +58,8 @@ const slowly = (page: Page, procedure: string) =>
     { times: 1 },
   );
 
-/** What an editor says once someone else saved the same thing meanwhile. */
-const SAVED = "Someone else saved this meanwhile: your change is not saved";
 /** What it says when no answer came. */
 const LOST = "The server could not be reached.";
-
-/** On a phone, nothing to scroll sideways and nothing a check complains of. */
-async function fitsAPhone(page: Page) {
-  await page.setViewportSize({ width: 390, height: 800 });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  expect(await accessibilityViolations(page)).toEqual([]);
-  // The check opened a page of its own, which took the keyboard.
-  await page.bringToFront();
-  await page.setViewportSize({ width: 1280, height: 720 });
-}
 
 test("a text of a form left alone keeps what a colleague wrote", async ({
   page,

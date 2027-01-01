@@ -2,7 +2,7 @@ import { Button, Input, Loading, Select, SkeletonText } from "@tableurdb/ui";
 import {
   type BackupFailure,
   type InstanceSettings,
-  type InstanceSettingsPatch,
+  type InstanceSettingsChange,
   isAgeRecipient,
 } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
@@ -55,7 +55,7 @@ export function BackupsSection() {
         queryClient.invalidateQueries({ queryKey: procedure.queryKey() }),
       ),
     );
-  const save = (patch: InstanceSettingsPatch) =>
+  const save = (patch: InstanceSettingsChange) =>
     saving.save("backups", async () => {
       await trpc.admin.updateSettings.mutate(patch);
       await refresh();
@@ -166,7 +166,7 @@ function BackupChoices({
     "backupSchedule" | "backupKeepDays" | "backupRecipient"
   >;
   service: Service;
-  onSave: (patch: InstanceSettingsPatch) => Promise<unknown>;
+  onSave: (patch: InstanceSettingsChange) => Promise<unknown>;
 }) {
   const { t } = useLingui();
   const [schedule, choose] = useLastChoice(
@@ -235,7 +235,7 @@ function RecipientChoice({
 }: {
   recipient: string | null;
   fixed: string | null;
-  onSave: (patch: InstanceSettingsPatch) => void;
+  onSave: (patch: InstanceSettingsChange) => void;
 }) {
   const { t } = useLingui();
   const [typed, setTyped] = useState(recipient ?? "");

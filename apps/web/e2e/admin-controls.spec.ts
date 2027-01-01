@@ -9,13 +9,16 @@ import {
   enableTotp,
   failReads,
   findAccount,
+  fitsAPhone,
   loseWrites,
   mailedLink,
   mailedMessage,
   MAKE_ADMINISTRATOR,
+  makingAs,
   openAdmin,
   openBaseSettings,
   proveItIsYou,
+  SAVED_MEANWHILE,
   savedHere,
   signIn,
   signUp,
@@ -690,6 +693,9 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await page.reload();
     await expect(reports).toHaveValue("60");
     await reports.fill("30");
+    // What another administrator set since the page opened stays.
+    const others = makingAs(page);
+    await others("admin.updateSettings", { limits: { "rate.share": 700 } });
     // Disabled while it saves too: the answer says it is done.
     const putBack = page.waitForResponse(
       (response) =>
@@ -699,6 +705,10 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await putBack;
     await page.reload();
     await expect(reports).toHaveValue("30");
+    await expect(
+      page.getByLabel("Public links, forms and feeds", { exact: true }),
+    ).toHaveValue("700");
+    await others("admin.updateSettings", { limits: { "rate.share": null } });
     // The rows of a file too, while the environment fixes none: set, read
     // again, then emptied back to the shipped value.
     // Jobs, connections and an automation's pace are set here too.
@@ -2499,6 +2509,15 @@ test("an administrator makes a role, and whoever holds it does what it gives", a
   await page.goto("/admin/people/roles");
   await page.getByRole("button", { name: `Change the role ${name}` }).click();
   await page.getByLabel("Export", { exact: true }).check();
+  // Another administrator, whose page is opened on it too, lets them comment.
+  const listed = await page.request.get("/trpc/admin.roles.list");
+  const held = (await listed.json()) as {
+    result: { data: { made: Array<{ id: string; name: string }> } };
+  };
+  await makingAs(page)("admin.roles.update", {
+    id: held.result.data.made.find((role) => role.name === name)?.id,
+    permissions: { "rows.comment": true },
+  });
   const roleChanged = answered(page, "admin.roles.update");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await roleChanged;
@@ -2548,6 +2567,7 @@ test("an administrator makes a role, and whoever holds it does what it gives", a
   await expect(exported.locator("xpath=following-sibling::dd[1]")).toHaveText(
     `${name} · own role`,
   );
+  await expect(page.locator("dt", { hasText: /^Comment$/ })).toBeVisible();
   await expect(page.locator("dt", { hasText: /^Import$/ })).toHaveCount(0);
   expect(await accessibilityViolations(page)).toEqual([]);
 
@@ -2772,6 +2792,29 @@ test("an administrator adds an email channel, tests it, and removes it", async (
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "Night desk",
   );
+
+  // Someone else names it otherwise meanwhile: the form says so, and reads
+  // theirs, the keyboard kept in it.
+  const listing = await page.request.get("/trpc/admin.notify.list");
+  const { result } = (await listing.json()) as {
+    result: { data: Array<{ id: string; name: string }> };
+  };
+  const { id } = result.data.find((row) => row.name === "Night desk") ?? {};
+  await makingAs(page)("admin.notify.update", { id, name: "Day desk" });
+  await form.getByLabel("Name", { exact: true }).fill("Desk");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form.getByRole("alert")).toHaveText(SAVED_MEANWHILE);
+  await fitsAPhone(page);
+  await form
+    .getByRole("button", { name: "Drop mine and read theirs" })
+    .press("Enter");
+  await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
+    "Day desk",
+  );
+  await expect(form.getByLabel("Name", { exact: true })).toBeFocused();
+  await form.getByLabel("Name", { exact: true }).fill("Night desk");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(channel).toBeVisible();
 
   // Removed once confirmed: the list says it holds none.
   await menu.click();

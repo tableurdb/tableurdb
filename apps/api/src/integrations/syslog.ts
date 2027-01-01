@@ -11,7 +11,7 @@
  * allowed private networks.
  */
 import { isIP, type LookupFunction } from "node:net";
-import { AppError, ceilingOf } from "@tableurdb/core";
+import { AppError, ceilingOf, sameDocument } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import { recordAuthEvent } from "../auth/auth-events.js";
@@ -24,6 +24,8 @@ import {
 import { sendTlsFrame } from "../outbound/tls-frame.js";
 import { type CollectorPayload } from "./siem.js";
 import { relaxationAllows } from "../relaxations.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 
 /** Connecting, the handshake and the write, together. */
 const SEND_TIMEOUT_MS = ceilingOf("timeout.syslog_ms");
@@ -108,6 +110,7 @@ export const syslogUpdateSchema = z
      * forgets it.
      */
     ca: z.string().trim().max(65_536).regex(PEM).nullable().optional(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -119,7 +122,7 @@ type NamedCollector = {
   source: "environment" | "administration";
 };
 
-type PublicSyslog =
+type PublicSyslog = { updatedAt: string | null } & (
   | { configured: false; saved: boolean }
   | {
       configured: true;
@@ -130,16 +133,26 @@ type PublicSyslog =
       ownAuthority: boolean;
       /** A collector is saved in Administration, in force or not. */
       saved: boolean;
-    };
+    }
+);
 
-async function loadSyslogRow(db: Database): Promise<SyslogCollector | null> {
+type SavedSyslog = { collector: SyslogCollector; updatedAt: Date };
+
+async function loadSyslogRow(db: Database): Promise<SavedSyslog | null> {
   const row = await db
     .selectFrom("instanceSyslog")
-    .select(["host", "port", "ca"])
+    .select(["host", "port", "ca", "updatedAt"])
     .where("id", "=", true)
     .executeTakeFirst();
   if (!row) return null;
-  return { host: row.host, port: row.port, ...(row.ca ? { ca: row.ca } : {}) };
+  return {
+    collector: {
+      host: row.host,
+      port: row.port,
+      ...(row.ca ? { ca: row.ca } : {}),
+    },
+    updatedAt: row.updatedAt,
+  };
 }
 
 /**
@@ -154,7 +167,9 @@ async function resolveSyslog(
     return { collector: env.SYSLOG, source: "environment" };
   }
   const saved = await loadSyslogRow(db);
-  return saved ? { collector: saved, source: "administration" } : null;
+  return saved
+    ? { collector: saved.collector, source: "administration" }
+    : null;
 }
 
 /** What Administration shows of the collector: never a certificate. */
@@ -162,10 +177,13 @@ export async function publicSyslog(
   db: Database,
   env: SyslogEnv,
 ): Promise<PublicSyslog> {
-  const saved = (await loadSyslogRow(db)) !== null;
+  const row = await loadSyslogRow(db);
+  const saved = row !== null;
+  const updatedAt = row?.updatedAt.toISOString() ?? null;
   const named = await resolveSyslog(db, env);
-  if (!named) return { configured: false, saved };
+  if (!named) return { configured: false, saved, updatedAt };
   return {
+    updatedAt: named.source === "environment" ? null : updatedAt,
     configured: true,
     source: named.source,
     host: named.collector.host,
@@ -263,12 +281,18 @@ export async function saveSyslog(
   options: { ip?: string; reach?: SyslogReach } = {},
 ): Promise<PublicSyslog> {
   if (env.SYSLOG) throw new AppError("set_by_environment");
-  const ca = input.ca === undefined ? (await loadSyslogRow(db))?.ca : input.ca;
+  const existing = await loadSyslogRow(db);
+  const ca = input.ca === undefined ? existing?.collector.ca : input.ca;
   const collector: SyslogCollector = {
     host: input.host,
     port: input.port,
     ...(ca ? { ca } : {}),
   };
+  assertOpenedAt(
+    existing,
+    input.opened,
+    sameDocument(existing?.collector, collector),
+  );
   try {
     await sendToCollector(
       db,
@@ -288,19 +312,21 @@ export async function saveSyslog(
     updatedBy: userId,
     updatedAt: new Date(),
   };
-  await db
-    .insertInto("instanceSyslog")
-    .values(row)
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({
-        host: row.host,
-        port: row.port,
-        ca: row.ca,
-        updatedBy: row.updatedBy,
-        updatedAt: row.updatedAt,
-      }),
-    )
-    .execute();
+  await writeConnection(db, "instanceSyslog", existing, (tx) =>
+    tx
+      .insertInto("instanceSyslog")
+      .values(row)
+      .onConflict((conflict) =>
+        conflict.column("id").doUpdateSet({
+          host: row.host,
+          port: row.port,
+          ca: row.ca,
+          updatedBy: row.updatedBy,
+          updatedAt: row.updatedAt,
+        }),
+      )
+      .execute(),
+  );
   await recordAuthEvent(db, {
     action: "settings_changed",
     actorId: userId,

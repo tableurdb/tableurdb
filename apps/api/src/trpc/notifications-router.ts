@@ -2,7 +2,7 @@ import {
   type Binding,
   effectiveTableRole,
   PERSON_EVENT_CATALOG,
-  personChannelsSchema,
+  personChannelsChangeSchema,
   personEventSchema,
   roleFor,
 } from "@tableurdb/core";
@@ -119,7 +119,7 @@ export const notificationsRouter = t.router({
     .input(
       z.object({
         event: personEventSchema,
-        channels: personChannelsSchema,
+        channels: personChannelsChangeSchema,
       }),
     )
     .mutation(({ ctx, input }) =>

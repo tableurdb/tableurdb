@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Unheard } from "./unheard";
+import { Unheard, Wholes } from "./unheard";
 
 const lost = () => Promise.reject(new TypeError("Failed to fetch"));
 const refused = () =>
@@ -35,4 +35,28 @@ it("finds what was sent with no answer, once it is what is saved", async () => {
 
   unheard.settle("a");
   await expect(unheard.made("a", read, is)).resolves.toBeUndefined();
+});
+
+it("saves a whole over what it was opened on, or over its own sent unheard", async () => {
+  const wholes = new Wholes<string>((sent, now) => sent === now);
+  const over: string[] = [];
+  const save = (sent: string, opened: string, stored: string, answer = true) =>
+    wholes.save("a", {
+      opened,
+      sent,
+      read: () => Promise.resolve(stored),
+      write: (from) => {
+        over.push(from);
+        return answer ? Promise.resolve() : lost();
+      },
+    });
+  await save("One", "None", "None");
+  await expect(save("Two", "One", "One", false)).rejects.toThrow("fetch");
+  // Saved all the same: the next one replaces it.
+  await save("Three", "One", "Two");
+  await expect(save("Four", "Three", "Three", false)).rejects.toThrow("fetch");
+  // Someone else's since, or an editor opened on another: what it says it is.
+  await expect(save("Five", "Three", "Theirs", false)).rejects.toThrow("fetch");
+  await save("Six", "Theirs", "Five");
+  expect(over).toEqual(["None", "One", "Two", "Three", "Three", "Theirs"]);
 });

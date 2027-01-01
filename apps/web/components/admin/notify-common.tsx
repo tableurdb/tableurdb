@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { ConfirmDialog } from "../shell/dialogs";
-import { splitFields, type Provider } from "./notify-model";
+import { type Integration, splitFields, type Provider } from "./notify-model";
 
 type Field = Provider["fields"][number];
 type TestResult = RouterOutputs["admin"]["notify"]["test"];
@@ -20,6 +20,8 @@ type TestResult = RouterOutputs["admin"]["notify"]["test"];
 /** Adds an integration, or changes the one named, with its fields as typed. */
 export function saveIntegration(input: {
   id: string | null;
+  /** The one its form was opened on; left out, it is saved over any. */
+  opened: Integration | null;
   provider: Provider;
   name: string;
   events: InstanceEventType[];
@@ -34,8 +36,22 @@ export function saveIntegration(input: {
     config,
     secrets,
   };
-  return input.id
-    ? trpc.admin.notify.update.mutate({ id: input.id, ...sent })
+  const { id, opened } = input;
+  return id
+    ? trpc.admin.notify.update.mutate({
+        id,
+        ...sent,
+        ...(opened
+          ? {
+              opened: {
+                name: opened.name,
+                events: opened.events,
+                schedules: opened.schedules,
+                config: opened.config,
+              },
+            }
+          : {}),
+      })
     : trpc.admin.notify.create.mutate({ provider: input.provider.id, ...sent });
 }
 

@@ -84,6 +84,8 @@ export function fieldTexts(
 export type IntegrationDraft = {
   /** The integration being changed; null adds one. */
   editing: string | null;
+  /** It, as it was when the form opened on it. */
+  opened: Integration | null;
   /** The provider chosen; null takes the first offered. */
   providerId: string | null;
   name: string;
@@ -97,6 +99,7 @@ export type IntegrationDraft = {
 export function newDraft(): IntegrationDraft {
   return {
     editing: null,
+    opened: null,
     providerId: null,
     name: "",
     values: {},
@@ -114,6 +117,7 @@ export function draftOf(
   const provider = providers.find((item) => item.id === row.provider);
   return {
     editing: row.id,
+    opened: row,
     providerId: row.provider,
     name: row.name,
     values: fieldTexts(provider?.fields ?? [], row),

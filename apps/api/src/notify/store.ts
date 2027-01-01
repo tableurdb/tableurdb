@@ -6,6 +6,7 @@ import {
   parseProviderConfig,
   type DeliveredEvent,
   type InstanceEventType,
+  sameDocument,
 } from "@tableurdb/core";
 import type { Database, Json } from "@tableurdb/db";
 import type { KeyRing } from "../auth/key-ring.js";
@@ -18,6 +19,7 @@ import { ntfyTargets } from "./providers/ntfy.js";
 import { alertmanagerTargets, matrixTargets } from "./providers/rooms.js";
 import { webhookTargets } from "./providers/webhook.js";
 import { relaxationAllows } from "../relaxations.js";
+import { assertAsOpened, assertAsRead } from "../data/over-others.js";
 
 const NAME = /^\P{Cc}{1,80}$/u;
 
@@ -496,6 +498,30 @@ export async function createIntegration(
   return present(row, parsed.secrets, schedules);
 }
 
+/** A channel as its form shows it: all but its secrets. */
+type Shown = {
+  name: string;
+  events: readonly string[];
+  schedules: readonly string[];
+  config: Record<string, unknown>;
+};
+
+/** Two lists of the same choices are the same, whatever their order. */
+const shown = (channel: Shown): Shown => ({
+  ...channel,
+  events: [...channel.events].sort(),
+  schedules: [...channel.schedules].sort(),
+});
+
+async function schedulesOf(db: Database, id: string): Promise<string[]> {
+  const links = await db
+    .selectFrom("integrationSchedules")
+    .select("schedule")
+    .where("integrationId", "=", id)
+    .execute();
+  return links.map((link) => link.schedule);
+}
+
 export async function updateIntegration(
   db: Database,
   ring: KeyRing,
@@ -507,6 +533,7 @@ export async function updateIntegration(
     schedules?: readonly string[];
     config?: Record<string, unknown>;
     secrets?: Record<string, unknown>;
+    opened?: Shown;
   },
   ip?: string,
 ): Promise<PublicIntegration> {
@@ -543,11 +570,37 @@ export async function updateIntegration(
   const events = provider.subscribes
     ? [...new Set(input.events ?? asEvents(current.events))]
     : [];
+  const kept = await schedulesOf(db, input.id);
+  const now = {
+    name: current.name,
+    events: asEvents(current.events),
+    schedules: kept,
+    config: asRecord(current.config),
+  };
+  const asked = {
+    name: input.name ?? current.name,
+    events,
+    schedules: schedules ?? kept,
+    config: asRecord(parsed.config),
+  };
+  assertAsOpened(
+    shown(now),
+    input.opened && shown(input.opened),
+    sameDocument(secrets, previous) ? shown(asked) : undefined,
+  );
   const row = await db.transaction().execute(async (tx) => {
+    const held = await tx
+      .selectFrom("instanceIntegrations")
+      .select("updatedAt")
+      .where("id", "=", input.id)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!held) throw new AppError("unknown_integration");
+    assertAsRead(held, current);
     const changed = await tx
       .updateTable("instanceIntegrations")
       .set({
-        name: input.name ?? current.name,
+        name: asked.name,
         config: parsed.config as Json,
         events: events as unknown as Json,
         ...sealed,
@@ -570,7 +623,7 @@ export async function updateIntegration(
     if (schedules) await replaceSchedules(tx, changed.id, schedules);
     return changed;
   });
-  return present(row, parsed.secrets, [...(input.schedules ?? [])]);
+  return present(row, parsed.secrets, [...asked.schedules]);
 }
 
 export async function setIntegrationEnabled(

@@ -1,10 +1,14 @@
-import type { PersonChannel, PersonEvent } from "@tableurdb/core";
+import type {
+  PersonChannel,
+  PersonChannelsChange,
+  PersonEvent,
+} from "@tableurdb/core";
 import { PERSON_CHANNELS } from "@tableurdb/core";
 import { Checkbox, Loading, SkeletonRows, TableScroll } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { useErrorText } from "../../lib/errors";
-import { inTurn, withChoice } from "../../lib/in-turn";
+import { inTurn } from "../../lib/in-turn";
 import { LoadFailed } from "../shell/load-failed";
 import { usePersonEventLabels } from "./person-event-labels";
 import { sayAndReport } from "../../lib/act";
@@ -25,10 +29,11 @@ export function ChannelChoices(props: {
     data: { events: readonly ChannelEvent[] } | undefined;
     error: unknown;
   };
-  /** The events as they are known when a choice's turn comes. */
-  known: () => readonly ChannelEvent[] | undefined;
-  /** Saves an event's channels, and reads them again. */
-  save: (event: PersonEvent, channels: PersonChannel[]) => Promise<unknown>;
+  /** Saves the channels chosen or left for an event, and reads them again. */
+  save: (
+    event: PersonEvent,
+    channels: PersonChannelsChange,
+  ) => Promise<unknown>;
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();
@@ -37,11 +42,7 @@ export function ChannelChoices(props: {
 
   async function choose(id: PersonEvent, channel: PersonChannel, on: boolean) {
     try {
-      await run(async () => {
-        const event = props.known()?.find((item) => item.id === id);
-        if (event)
-          await props.save(id, withChoice(event.channels, channel, on));
-      });
+      await run(() => props.save(id, { [channel]: on || null }));
     } catch (cause) {
       sayAndReport(cause, errorText);
     }

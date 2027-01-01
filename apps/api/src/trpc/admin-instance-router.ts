@@ -7,10 +7,10 @@ import {
   adminListSortSchema,
   AppError,
   instanceLogoInputSchema,
-  instanceSettingsPatchSchema,
+  instanceSettingsChangeSchema,
   JOB_STATUSES,
   PERSON_EVENT_CATALOG,
-  personChannelsSchema,
+  personChannelsChangeSchema,
   personEventSchema,
 } from "@tableurdb/core";
 import { z } from "zod";
@@ -178,7 +178,7 @@ export const adminInstanceProcedures = {
     }),
   ),
   updateSettings: asking({ asks: ["settings.manage"] })
-    .input(instanceSettingsPatchSchema)
+    .input(instanceSettingsChangeSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
@@ -370,7 +370,7 @@ export const adminInstanceProcedures = {
       .input(
         z.object({
           event: personEventSchema,
-          channels: personChannelsSchema,
+          channels: personChannelsChangeSchema,
         }),
       )
       .mutation(({ ctx, input }) =>

@@ -479,6 +479,7 @@ describe("sign-in with a GitHub account", () => {
       clientId?: string;
       clientSecret?: string;
       organization?: string;
+      opened?: string | null;
     }) =>
       saveGithub(
         db,
@@ -502,7 +503,17 @@ describe("sign-in with a GitHub account", () => {
       await db.selectFrom("instanceGithub").selectAll().executeTakeFirst(),
     ).toEqual(row);
     // The secret left out is the one kept.
-    expect((await change({})).organization).toBeNull();
+    const { updatedAt: opened, ...left } = await change({});
+    expect(left.organization).toBeNull();
+    // A page opened before someone else named the organization keeps it.
+    const { login } = ORGANIZATION;
+    await change({ organization: login, opened });
+    await expect(change({ opened })).rejects.toMatchObject({
+      code: "saved_meanwhile",
+    });
+    expect((await change({ organization: login, opened })).organization).toBe(
+      login,
+    );
     await clearGithub(db, env, adminId);
     await expect(change({})).rejects.toMatchObject({
       code: "github_client_unknown",

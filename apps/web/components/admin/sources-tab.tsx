@@ -814,7 +814,6 @@ function TableWrites(props: {
     await run(() =>
       trpc.admin.sources.setWrites.mutate({
         tableId: exposure.tableId,
-        ...writes,
         [key]: value,
       }),
     );

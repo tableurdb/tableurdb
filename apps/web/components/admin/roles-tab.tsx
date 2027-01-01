@@ -1,4 +1,4 @@
-import type { Permission } from "@tableurdb/core";
+import { namesChanged, type Permission } from "@tableurdb/core";
 import {
   Button,
   Checkbox,
@@ -96,14 +96,17 @@ export function RolesTab() {
   async function save(current: RoleDraft) {
     setBusy(true);
     try {
-      const input = {
-        name: current.name.trim(),
-        permissions: current.permissions,
-      };
-      if (current.id) {
-        await trpc.admin.roles.update.mutate({ id: current.id, ...input });
+      const name = current.name.trim();
+      const { permissions } = current;
+      if (current.id && opened) {
+        // What was not touched is not sent: someone else may have set it since.
+        await trpc.admin.roles.update.mutate({
+          id: current.id,
+          ...(name === opened.name ? {} : { name }),
+          permissions: namesChanged(opened.permissions, permissions),
+        });
       } else {
-        await trpc.admin.roles.create.mutate(input);
+        await trpc.admin.roles.create.mutate({ name, permissions });
       }
       setDraft(null);
       setBusy(false);

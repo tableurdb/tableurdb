@@ -112,6 +112,7 @@ describe("a saved integration opened in the form", () => {
     });
     expect(draftOf(row, [provider("webhook", WEBHOOK_FIELDS)])).toEqual({
       editing: "i1",
+      opened: row,
       providerId: "webhook",
       name: "Alerts",
       values: {

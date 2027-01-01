@@ -76,6 +76,7 @@ import {
 } from "./group-keys.js";
 import type { PersonNamed } from "./people-named.js";
 import { type PivotTable, readPivot } from "./pivot.js";
+import { assertAsOpened } from "./over-others.js";
 import { isUniqueViolation } from "./schema-ops.js";
 import { placesMoved } from "./whole-order.js";
 
@@ -333,14 +334,7 @@ export async function updateDashboard(
       if (filters) {
         const board = await heldDashboard(tx, input.dashboardId);
         const shown = await filtersShown(tx, board, reader);
-        // Sent again, its answer lost, a save finds what it saved.
-        if (
-          opened &&
-          !sameDocument(shown, opened) &&
-          !sameDocument(shown, filters)
-        ) {
-          throw new AppError("saved_meanwhile");
-        }
+        assertAsOpened(shown, opened, filters);
         await assertFieldsFiltered(tx, board, filters);
       }
       return tx

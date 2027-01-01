@@ -10,9 +10,13 @@ import {
   madeNames,
   type MadeNames,
   parseInstanceSettings,
+  sameDocument,
+  settingsParted,
 } from "@tableurdb/core";
 import type { Database, Tx } from "@tableurdb/db";
+import { sql } from "kysely";
 import { recordAuthEvent } from "./auth/auth-events.js";
+import { ReadMoved } from "./data/over-others.js";
 import { mailVoice, type MailLocale, type MailVoice } from "./mail-i18n.js";
 
 export async function readSettings(
@@ -124,45 +128,67 @@ export async function writeSettings(
   ip?: string,
   /** From Administration's page, or with a token of its API (ADR 0086). */
   method: "admin" | "admin_token" = "admin",
+  /**
+   * The settings the patch was worked out from: one that holds several
+   * things is not written once it is no longer as it was there (ADR 0311).
+   */
+  from?: InstanceSettings,
 ): Promise<Array<keyof InstanceSettings>> {
-  const current = await readSettings(db);
-  const changed: Array<keyof InstanceSettings> = [];
-  // A JSON patch may still carry undefined keys at runtime.
-  for (const [key, value] of Object.entries(patch) as Array<
-    [keyof InstanceSettings, unknown]
-  >) {
-    if (value === undefined) continue;
-    if (JSON.stringify(current[key]) !== JSON.stringify(value)) {
-      changed.push(key);
+  const changed = await db.transaction().execute(async (tx) => {
+    // One change after another: a setting never saved has no row to hold.
+    await sql`select pg_advisory_xact_lock(hashtext('instance_settings'))`.execute(
+      tx,
+    );
+    const current = await readSettings(tx);
+    const keys: Array<keyof InstanceSettings> = [];
+    // A JSON patch may still carry undefined keys at runtime.
+    for (const [key, value] of Object.entries(patch) as Array<
+      [keyof InstanceSettings, unknown]
+    >) {
+      if (value === undefined) continue;
+      if (
+        from &&
+        settingsParted(key) &&
+        !sameDocument(current[key], from[key])
+      ) {
+        throw new ReadMoved();
+      }
+      if (JSON.stringify(current[key]) !== JSON.stringify(value)) {
+        keys.push(key);
+      }
+      if (value === null) {
+        // A cleared setting (the banner) falls back to its default.
+        await tx
+          .deleteFrom("instanceSettings")
+          .where("key", "=", key)
+          .execute();
+        continue;
+      }
+      // JSON text, cast by PostgreSQL: a bare string ("invite") is not JSON.
+      const json = JSON.stringify(value);
+      await tx
+        .insertInto("instanceSettings")
+        .values({ key, value: json, updatedBy: userId })
+        .onConflict((conflict) =>
+          conflict.column("key").doUpdateSet({
+            value: json,
+            updatedBy: userId,
+            updatedAt: new Date(),
+          }),
+        )
+        .execute();
     }
-    if (value === null) {
-      // A cleared setting (the banner) falls back to its default.
-      await db.deleteFrom("instanceSettings").where("key", "=", key).execute();
-      continue;
+    for (const key of keys) {
+      await recordAuthEvent(tx, {
+        action: "settings_changed",
+        actorId: userId,
+        method,
+        detail: key,
+        ip,
+      });
     }
-    // JSON text, cast by PostgreSQL: a bare string ("invite") is not JSON.
-    const json = JSON.stringify(value);
-    await db
-      .insertInto("instanceSettings")
-      .values({ key, value: json, updatedBy: userId })
-      .onConflict((conflict) =>
-        conflict.column("key").doUpdateSet({
-          value: json,
-          updatedBy: userId,
-          updatedAt: new Date(),
-        }),
-      )
-      .execute();
-  }
+    return keys;
+  });
   gateCache.delete(db);
-  for (const key of changed) {
-    await recordAuthEvent(db, {
-      action: "settings_changed",
-      actorId: userId,
-      method,
-      detail: key,
-      ip,
-    });
-  }
   return changed;
 }

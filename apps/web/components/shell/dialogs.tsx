@@ -73,38 +73,66 @@ export function Refusal(props: { text: string | null; className?: string }) {
  * typed stays; where someone else saved the thing since the editor opened,
  * whoever is typing says which of the two is kept.
  */
-export function SavedMeanwhile(props: {
+export function SavedMeanwhile({
+  refusal,
+  className,
+  ...choice
+}: {
   refusal: ReturnType<typeof useRefusal>;
-  busy: boolean;
-  onMine: () => void;
-  onTheirs: () => void;
   className?: string;
+} & Parameters<typeof MineOrTheirs>[0]) {
+  return (
+    <div className={className}>
+      <Refusal text={refusal.text} />
+      {refusal.meanwhile ? <MineOrTheirs {...choice} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Which of the two is kept, what was typed or what someone else saved. On a
+ * page, the button pressed goes with its answer: the keyboard returns to the
+ * first control beside it, or it would begin again from the page's top. A
+ * dialog keeps it by itself (`backToDialog`).
+ */
+export function MineOrTheirs(props: {
+  busy: boolean;
+  onMine: () => unknown;
+  onTheirs: () => unknown;
 }) {
   const { t } = useLingui();
-  const { text, meanwhile } = props.refusal;
+  const choose = (button: HTMLElement, answer: unknown) => {
+    const beside = button.closest("form, section");
+    if (!(answer instanceof Promise) || !beside) return;
+    void answer.then(() => {
+      setTimeout(() => {
+        if (document.activeElement !== document.body) return;
+        beside
+          .querySelector<HTMLElement>(
+            "select:enabled, input:enabled, textarea:enabled, button:enabled",
+          )
+          ?.focus();
+      }, 50);
+    });
+  };
   return (
-    <div className={props.className}>
-      <Refusal text={text} />
-      {meanwhile ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={props.busy}
-            onClick={props.onMine}
-          >
-            {t`Save mine over it`}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={props.busy}
-            onClick={props.onTheirs}
-          >
-            {t`Drop mine and read theirs`}
-          </Button>
-        </div>
-      ) : null}
+    <div className="mt-2 flex flex-wrap gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={props.busy}
+        onClick={(event) => choose(event.currentTarget, props.onMine())}
+      >
+        {t`Save mine over it`}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={props.busy}
+        onClick={(event) => choose(event.currentTarget, props.onTheirs())}
+      >
+        {t`Drop mine and read theirs`}
+      </Button>
     </div>
   );
 }

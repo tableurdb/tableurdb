@@ -11,6 +11,8 @@ export type SaveMark = {
   at: Date | null;
   /** What the server refused, in the reader's words. */
   refusal: string | null;
+  /** Refused since someone else saved it since the page read it. */
+  meanwhile?: boolean;
 };
 
 /** The marks of a page, each under the controls that asked. */
@@ -37,6 +39,11 @@ export function ended(
 ): SaveMarks {
   if (end.status !== "error" && marks.get(from.key) !== from) return marks;
   return new Map(marks).set(end.key, end);
+}
+
+/** The page's marks once what `key`'s controls were refused is dropped. */
+export function dropped(marks: SaveMarks, key: string): SaveMarks {
+  return new Map([...marks].filter(([of]) => of !== key));
 }
 
 /** Whether a save of the page is still on its way. */

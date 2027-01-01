@@ -28,7 +28,6 @@ export function NotificationPreferences() {
         <ChannelChoices
           label={t`Notifications`}
           read={preferences}
-          known={() => queryClient.getQueryData(queryKey)?.events}
           save={async (event, channels) => {
             await trpc.notifications.setPreference.mutate({ event, channels });
             await queryClient.invalidateQueries({ queryKey });

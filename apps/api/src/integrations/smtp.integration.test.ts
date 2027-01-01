@@ -109,6 +109,27 @@ describe("operator SMTP", () => {
     expect(JSON.stringify(got)).not.toMatch(/ciphertext|SMTP_PASSWORD/i);
   });
 
+  it("keeps the relay someone else saved since a page was opened", async () => {
+    const save = (fromAddress: string, opened?: string | null) =>
+      errorCode(
+        admin.call().admin.smtp.update({
+          host: "127.0.0.1",
+          port: smtp.port,
+          fromAddress,
+          opened,
+        }),
+      );
+    const { updatedAt: opened } = await admin.call().admin.smtp.get();
+    expect(await save("theirs@example.org", opened)).toBe("ok");
+    expect(await save("mine@example.org", opened)).toBe("saved_meanwhile");
+    // Its answer lost, theirs is sent again as it was.
+    expect(await save("theirs@example.org", opened)).toBe("ok");
+    expect(await admin.call().admin.smtp.get()).toMatchObject({
+      fromAddress: "theirs@example.org",
+    });
+    expect(await save("grid@example.org")).toBe("ok");
+  });
+
   it("saves nothing a relay refuses", async () => {
     // A port nothing listens on: the one a server just gave back.
     const gone = createServer();

@@ -15,7 +15,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Mail, Shield } from "lucide-react";
-import { Fragment, useState, type ReactNode, type SubmitEvent } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { sayAndReport, useAct } from "../../lib/act";
 import { useErrorText } from "../../lib/errors";
@@ -136,11 +136,20 @@ function SmtpSection() {
   const fromValue = fromAddress ?? smtp.data.fromAddress ?? "";
   const certificateValue = certificate ?? smtp.data.tlsCa ?? "";
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  function forget() {
+    setPassword("");
+    setCertificate(null);
+    setHost(null);
+    setPort(null);
+    setUsername(null);
+    setFromAddress(null);
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
     setBusy(true);
     await saving.save("email", async () => {
       await trpc.admin.smtp.update.mutate({
+        ...(over ? {} : { opened: smtp.data?.updatedAt }),
         host: hostValue.trim(),
         port: Number(portValue) || 587,
         username: usernameValue.trim() || null,
@@ -148,12 +157,7 @@ function SmtpSection() {
         ...(password ? { password } : {}),
         tlsCa: certificateValue.trim() || null,
       });
-      setPassword("");
-      setCertificate(null);
-      setHost(null);
-      setPort(null);
-      setUsername(null);
-      setFromAddress(null);
+      forget();
       await refresh();
     });
     setBusy(false);
@@ -197,7 +201,19 @@ function SmtpSection() {
   return (
     <RuledSection
       id="connection-smtp"
-      status={<SavedHere saving={saving} at="email" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="email"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await smtp.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title={t`Email (SMTP)`}
       description={sourceLabel(smtp.data.source)}
     >
@@ -216,7 +232,13 @@ function SmtpSection() {
           {clearSaved}
         </HeldByEnvironment>
       ) : (
-        <form className="flex max-w-lg flex-col gap-3" onSubmit={save}>
+        <form
+          className="flex max-w-lg flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
           <div className="flex flex-col gap-1">
             <Label htmlFor="smtp-host">{t`Host`}</Label>
             <Input
@@ -371,6 +393,31 @@ function OidcSection() {
   const certificateValue = certificate ?? oidc.data.tlsCa ?? "";
   const tenantMissing = needsTenant(issuerValue);
 
+  function forget() {
+    setClientSecret("");
+    setIssuer(null);
+    setClientId(null);
+    setTrustsAddresses(null);
+    setCertificate(null);
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("oidc", async () => {
+      await trpc.admin.oidc.update.mutate({
+        ...(over ? {} : { opened: oidc.data?.updatedAt }),
+        issuer: issuerValue.trim(),
+        clientId: clientIdValue.trim(),
+        ...(clientSecret ? { clientSecret } : {}),
+        trustsAddresses: trustsValue,
+        tlsCa: certificateValue.trim() || null,
+      });
+      forget();
+      await refresh();
+    });
+    setBusy(false);
+  }
+
   const clearSaved = oidc.data.configured ? (
     <Button
       type="button"
@@ -386,7 +433,19 @@ function OidcSection() {
   return (
     <RuledSection
       id="connection-oidc"
-      status={<SavedHere saving={saving} at="oidc" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="oidc"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await oidc.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title={t`OpenID Connect`}
       description={sourceLabel(oidc.data.source)}
     >
@@ -414,25 +473,7 @@ function OidcSection() {
           className="flex max-w-lg flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void (async () => {
-              setBusy(true);
-              await saving.save("oidc", async () => {
-                await trpc.admin.oidc.update.mutate({
-                  issuer: issuerValue.trim(),
-                  clientId: clientIdValue.trim(),
-                  ...(clientSecret ? { clientSecret } : {}),
-                  trustsAddresses: trustsValue,
-                  tlsCa: certificateValue.trim() || null,
-                });
-                setClientSecret("");
-                setIssuer(null);
-                setClientId(null);
-                setTrustsAddresses(null);
-                setCertificate(null);
-                await refresh();
-              });
-              setBusy(false);
-            })();
+            void save();
           }}
         >
           <ProviderStep title={t`To give the provider`}>
@@ -653,6 +694,34 @@ function SamlSection() {
   // The certificate saved is never sent back: the field starts empty.
   const certValue = idpCert ?? "";
 
+  function forget() {
+    setIdpCert(null);
+    setEntryPoint(null);
+    setIssuer(null);
+    setTrustsAddresses(null);
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("saml", async () => {
+      const cert = certValue.trim();
+      if (!cert && !saml.data?.hasIdpCert) {
+        toast.error(t`Paste the identity provider certificate`);
+        return;
+      }
+      await trpc.admin.saml.update.mutate({
+        ...(over ? {} : { opened: saml.data?.updatedAt }),
+        entryPoint: entryValue.trim(),
+        issuer: issuerValue.trim(),
+        ...(cert ? { idpCert: cert } : {}),
+        trustsAddresses: trustsValue,
+      });
+      forget();
+      await refresh();
+    });
+    setBusy(false);
+  }
+
   const clearSaved = saml.data.configured ? (
     <Button
       type="button"
@@ -668,7 +737,19 @@ function SamlSection() {
   return (
     <RuledSection
       id="connection-saml"
-      status={<SavedHere saving={saving} at="saml" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="saml"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await saml.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title={t`SAML`}
       description={sourceLabel(saml.data.source)}
     >
@@ -694,28 +775,7 @@ function SamlSection() {
           className="flex max-w-lg flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void (async () => {
-              setBusy(true);
-              await saving.save("saml", async () => {
-                const cert = certValue.trim();
-                if (!cert && !saml.data.hasIdpCert) {
-                  toast.error(t`Paste the identity provider certificate`);
-                  return;
-                }
-                await trpc.admin.saml.update.mutate({
-                  entryPoint: entryValue.trim(),
-                  issuer: issuerValue.trim(),
-                  ...(cert ? { idpCert: cert } : {}),
-                  trustsAddresses: trustsValue,
-                });
-                setIdpCert(null);
-                setEntryPoint(null);
-                setIssuer(null);
-                setTrustsAddresses(null);
-                await refresh();
-              });
-              setBusy(false);
-            })();
+            void save();
           }}
         >
           <ProviderStep title={t`To give the provider`}>
@@ -919,10 +979,42 @@ function SyslogSection() {
   const portValue = port ?? savedPort;
   const keepsAuthority = data.configured && !held && data.ownAuthority;
 
+  function forget() {
+    setHost(null);
+    setPort(null);
+    setAuthority("");
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  const save = (over = false) =>
+    run(async () => {
+      await saving.save("syslog", async () => {
+        await trpc.admin.syslog.update.mutate({
+          ...(over ? {} : { opened: data.updatedAt }),
+          host: hostValue.trim(),
+          port: Number(portValue),
+          ...(authority.trim() ? { ca: authority.trim() } : {}),
+        });
+        forget();
+        await refresh();
+      });
+    });
+
   return (
     <RuledSection
       id="connection-syslog"
-      status={<SavedHere saving={saving} at="syslog" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="syslog"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await syslog.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title={t`Syslog collector`}
       description={t`The same events, as syslog over TLS, to a collector of your network.`}
     >
@@ -949,19 +1041,7 @@ function SyslogSection() {
           className="flex max-w-lg flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(async () => {
-              await saving.save("syslog", async () => {
-                await trpc.admin.syslog.update.mutate({
-                  host: hostValue.trim(),
-                  port: Number(portValue),
-                  ...(authority.trim() ? { ca: authority.trim() } : {}),
-                });
-                setHost(null);
-                setPort(null);
-                setAuthority("");
-                await refresh();
-              });
-            });
+            void save();
           }}
         >
           <div className="flex flex-col gap-1">
@@ -1065,10 +1145,41 @@ function SiemSection() {
 
   const urlValue = url ?? siem.data.url ?? "";
 
+  function forget() {
+    setSecret("");
+    setUrl(null);
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("siem", async () => {
+      await trpc.admin.siem.update.mutate({
+        ...(over ? {} : { opened: siem.data?.updatedAt }),
+        url: urlValue.trim(),
+        ...(secret ? { secret } : {}),
+      });
+      forget();
+      await refresh();
+    });
+    setBusy(false);
+  }
+
   return (
     <RuledSection
       id="connection-siem"
-      status={<SavedHere saving={saving} at="siem" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="siem"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await siem.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title={t`SIEM webhook`}
       description={t`Optional HTTPS endpoint that receives selected sign-in and administration events. The body never includes an email, password, or token. An address of a private network is refused unless private networks are allowed, under Notifications.`}
     >
@@ -1077,19 +1188,7 @@ function SiemSection() {
         className="flex max-w-lg flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void (async () => {
-            setBusy(true);
-            await saving.save("siem", async () => {
-              await trpc.admin.siem.update.mutate({
-                url: urlValue.trim(),
-                ...(secret ? { secret } : {}),
-              });
-              setSecret("");
-              setUrl(null);
-              await refresh();
-            });
-            setBusy(false);
-          })();
+          void save();
         }}
       >
         <div className="flex flex-col gap-1">

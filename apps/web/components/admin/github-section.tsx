@@ -58,9 +58,42 @@ export function GithubSection() {
   const clientIdValue = clientId ?? github.data.clientId ?? "";
   const organizationValue = organization ?? github.data.organization ?? "";
 
+  function forget() {
+    setClientSecret("");
+    setClientId(null);
+    setOrganization(null);
+  }
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("github", async () => {
+      await trpc.admin.github.update.mutate({
+        ...(over ? {} : { opened: github.data?.updatedAt }),
+        clientId: clientIdValue.trim(),
+        ...(clientSecret ? { clientSecret } : {}),
+        organization: organizationValue.trim() || null,
+      });
+      forget();
+      await refresh();
+    });
+    setBusy(false);
+  }
+
   return (
     <RuledSection
-      status={<SavedHere saving={saving} at="github" />}
+      status={
+        <SavedHere
+          saving={saving}
+          at="github"
+          whole={{
+            onMine: () => save(true),
+            onTheirs: async () => {
+              await github.refetch({ throwOnError: true });
+              forget();
+            },
+          }}
+        />
+      }
       title="GitHub"
       description={sourceLabel(configured ? "database" : "none")}
     >
@@ -69,21 +102,7 @@ export function GithubSection() {
         className="flex max-w-lg flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
-          void (async () => {
-            setBusy(true);
-            await saving.save("github", async () => {
-              await trpc.admin.github.update.mutate({
-                clientId: clientIdValue.trim(),
-                ...(clientSecret ? { clientSecret } : {}),
-                organization: organizationValue.trim() || null,
-              });
-              setClientSecret("");
-              setClientId(null);
-              setOrganization(null);
-              await refresh();
-            });
-            setBusy(false);
-          })();
+          void save();
         }}
       >
         <ProviderStep title={t`To give GitHub`}>

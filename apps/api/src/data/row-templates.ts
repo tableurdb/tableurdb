@@ -160,8 +160,8 @@ function addRowTemplate(
 }
 
 /**
- * Changes a template's name or values. What it puts in a field its writer
- * does not see stays: they would otherwise take it out without knowing.
+ * Changes a template's name or values. What it puts in a field that is not
+ * named stays: someone else set it meanwhile, or its writer does not see it.
  */
 export async function updateRowTemplate(
   db: Database,
@@ -169,8 +169,8 @@ export async function updateRowTemplate(
   input: { templateId: string; name?: string; values?: RowTemplateValues },
   fields: Fields,
 ): Promise<void> {
-  const seen = seenBy(fields);
-  const values = input.values && assertTemplateValues(seen, input.values);
+  const named = input.values ?? {};
+  const values = assertTemplateValues(seenBy(fields), named);
   await withAudit(db, { userId, source: "web" }, async (tx) => {
     const current = await tx
       .selectFrom("rowTemplates")
@@ -179,18 +179,14 @@ export async function updateRowTemplate(
       .forUpdate()
       .executeTakeFirst();
     if (!current) throw new AppError("unknown_row_template");
-    if (input.name === undefined && !values) return;
-    const names = new Set(seen.map((column) => column.name));
-    const unseen = Object.entries(stored(current.fieldValues)).filter(
-      ([name]) => !names.has(name),
+    const others = Object.entries(stored(current.fieldValues)).filter(
+      ([name]) => !Object.hasOwn(named, name),
     );
     await tx
       .updateTable("rowTemplates")
       .set({
         ...(input.name === undefined ? {} : { name: input.name }),
-        ...(values
-          ? { fieldValues: { ...Object.fromEntries(unseen), ...values } }
-          : {}),
+        fieldValues: { ...Object.fromEntries(others), ...values },
       })
       .where("id", "=", input.templateId)
       .execute();

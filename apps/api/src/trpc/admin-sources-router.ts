@@ -36,6 +36,7 @@ import { publishCatalog } from "../realtime/channels.js";
 import { relaxationAllows } from "../relaxations.js";
 import { loadBindings } from "../auth/access.js";
 import type { Context } from "./context.js";
+import { overOthers } from "../data/over-others.js";
 import { handle } from "./guard.js";
 import { requestNames, t } from "./init.js";
 import { asking, requireInstance } from "./admin-procedure.js";
@@ -198,7 +199,9 @@ export const sourcesRouter = t.router({
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
         await assertMayRelax(ctx, admin, input.allowPlaintext, input.id);
-        return updateSource(sourceDeps(ctx), admin.id, input, ctx.req.ip);
+        return overOthers(() =>
+          updateSource(sourceDeps(ctx), admin.id, input, ctx.req.ip),
+        );
       }),
     ),
   // As `test`, for a source saved before: the password nobody typed again
@@ -268,9 +271,9 @@ export const sourcesRouter = t.router({
     .input(
       z.object({
         tableId: z.uuid(),
-        update: z.boolean(),
-        insert: z.boolean(),
-        delete: z.boolean(),
+        update: z.boolean().optional(),
+        insert: z.boolean().optional(),
+        delete: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) =>

@@ -40,6 +40,7 @@ import {
 } from "./view-config";
 import { AppError, eachRecord } from "./errors";
 import { type RowsBehind, rowsBehindSchema } from "./rows-behind";
+import { namesChange } from "./setting-parts";
 
 const fieldTypeSchema = z.enum(FIELD_TYPES);
 
@@ -881,6 +882,20 @@ export const madeRoleInputSchema = z.object({
   name: z.string().trim().min(1).max(60),
   permissions: z.array(z.enum(PERMISSIONS)).min(1).max(PERMISSIONS.length),
 });
+
+/** What is changed of one: its name, and the permissions given or taken out. */
+export const madeRoleChangeSchema = z
+  .object({
+    id: z.uuid(),
+    name: madeRoleInputSchema.shape.name.optional(),
+    permissions: namesChange(
+      madeRoleInputSchema.shape.permissions,
+      z.enum(PERMISSIONS),
+    ).optional(),
+  })
+  .strict();
+
+export type MadeRoleChange = z.infer<typeof madeRoleChangeSchema>;
 
 /**
  * The reason a change is recorded with: the one given, whether a field asks
