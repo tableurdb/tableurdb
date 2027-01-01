@@ -562,6 +562,47 @@ test("rows pasted past the last one are of the view, or said not to be", async (
   ).toHaveCount(1);
 });
 
+test("a cell chosen while a paste is being saved stays the one chosen", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Chloe Meanwhile");
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: [{ name: "Alpha" }, { name: "Bravo" }],
+  });
+  await page.reload();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  const chosen = page.locator('[role="gridcell"][aria-selected="true"]');
+  await expect(drawn).toHaveText(["Alpha", "Bravo"]);
+
+  // Two lines on the last row: it is written, then one is added under it.
+  let add = () => {};
+  const held = new Promise<void>((resolve) => {
+    add = resolve;
+  });
+  await page.route("**/trpc/rows.insertMany**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await drawn.nth(1).click();
+  const asked = page.waitForRequest(/rows\.insertMany/);
+  await paste(page, { text: "Bravo two\nCharlie" });
+  await asked;
+  await drawn.nth(0).click();
+  await expect(chosen).toHaveAccessibleName("Name: Alpha");
+  const read = page.waitForResponse(/rows\.read/);
+  add();
+  await read;
+  await expect(drawn).toHaveText(["Alpha", "Bravo two", "Charlie"]);
+  // What the paste has left to do follows the read.
+  await page.evaluate(async () => {
+    for (let turn = 0; turn < 2; turn += 1)
+      await new Promise((next) => setTimeout(next));
+  });
+  await expect(chosen).toHaveCount(1);
+  await expect(chosen).toHaveAccessibleName("Name: Alpha");
+});
+
 test("rows pasted among those a link names are linked too", async ({
   page,
 }) => {
