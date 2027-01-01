@@ -230,6 +230,33 @@ first.
   says it, as an added row, for whoever keeps a copy of the table.
 - **A failed run is in the history whatever its message holds:** one cut in the middle of an
   emoji left no trace of it, and its author was not told.
+- **What follows "Update the row" tells the row as it is then.** The mails, notices, calls,
+  scripts and new rows that came after it still said the values from before, while a condition
+  placed there read the new ones. They now read the row again, its formulas, its files and the
+  people it names included, in a loop too and on a table of a connected database; so they do
+  after a script that wrote it, or a row made that leads to it. An action that tells the values
+  from before, or writes to an address that the update empties, goes before the update. When
+  the row is no longer there by then, or may no longer be read, the run ends as after a wait.
+- **A run goes on with a row of a connected table whose key it changes.** What came after was
+  not done, for want of a row under the former key, and a loop could still say that it had
+  succeeded. What follows now finds the row by its new key, in a loop, from a script, and once
+  what was left of a run that failed is taken up; the run's line leads to it.
+- **A change of the key of a connected table's row is followed by what it leaves:** the values
+  that TableurDB keeps for the row and that are written with the key are found beside it, its
+  history says the change, which was left as unverified under the former key, and the watch of
+  the table no longer tells it as another program's. The public API answers with the new
+  identifier.
+- **A trial tells the values an update would have written:** the texts after it said those from
+  before. What only the write works out is shown by its name, as `{{total}}`: a formula that
+  reads them, a field that brings them through a link, a column that a connected database
+  computes, the people that a notice would go to. A script of a trial works with what was last
+  read of those.
+- **The author of an automation is told of a run that started by itself, for a row or at its
+  time for instance, and that a stop of the instance cut,** in the application and by mail, as
+  of any run that fails: once a day at most for each automation, or each time to whoever had
+  started by hand a run that had gone on. Its history alone said so, and it is not run again.
+  A run that somebody waited for, by **Run now**, a button or a call that is answered, leaves
+  no line when it is cut: whoever waited gets no answer.
 - **The earlier versions of an automation name what it used:** a dashboard, a form and another
   automation were told by their identifiers, and a field written in another table by the
   label this one gives to a field of that name.
