@@ -72,6 +72,9 @@ export function useCellPointer(input: {
     const { active, anchor, editing } = selection.getState();
     const onActive = active?.r === cell.r && active.c === cell.c;
     onChosen.current = !event.shiftKey && anchor === null && onActive;
+    // Two clicks are counted from press to press, however long the second one
+    // is held: the link waits no longer than this press.
+    if (onActive) window.clearTimeout(opening.current);
     input.scroller.current?.focus({ preventScroll: true });
     // A row kept drawn for its edit, which the view no longer holds.
     if (cell.r < 0) {
