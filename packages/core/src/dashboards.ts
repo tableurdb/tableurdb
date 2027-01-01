@@ -606,6 +606,11 @@ export const upsertWidgetInputSchema = z
   .object({
     dashboardId: z.uuid(),
     widgetId: z.uuid().optional(),
+    /**
+     * The id a new one takes, as its page named it: sent again, its answer
+     * lost, it is the one already there (ADR 0311).
+     */
+    id: z.uuid().optional(),
     ...widgetMade,
     /**
      * The widget its editor was opened on, as `dashboards.get` gave it. What

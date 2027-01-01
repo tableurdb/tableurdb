@@ -37,7 +37,8 @@ export function useRefusal() {
     /** Someone else saved it since the editor opened (`SavedMeanwhile`). */
     meanwhile: meanwhile && text !== null,
     say: (cause: unknown) => {
-      setMeanwhile(refusedAs(cause, "saved_meanwhile"));
+      // Theirs could not be read: which of the two is kept is still asked.
+      setMeanwhile((was) => was || refusedAs(cause, "saved_meanwhile"));
       if (cause instanceof Refused) {
         setText(cause.message);
         return;
@@ -50,7 +51,10 @@ export function useRefusal() {
       setMeanwhile(false);
       setText(message);
     },
-    clear: () => setText(null),
+    clear: () => {
+      setMeanwhile(false);
+      setText(null);
+    },
   };
 }
 

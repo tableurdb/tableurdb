@@ -134,6 +134,7 @@ import {
 import { ValuesEditor } from "./values-editor";
 import { Offered, WithValues } from "./with-values";
 import { RunsList } from "./automation-runs";
+import { AutomationSaves } from "./automation-saves";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
 import { TemplateKeys } from "../views/template-keys";
@@ -1610,26 +1611,18 @@ function toName(): void {
   );
 }
 
-/** When the one opened was last saved, its own switch used here included. */
-function since(
-  opened: string | undefined,
-  switched: ReadonlyMap<string, string>,
-): string | undefined {
-  let at = opened;
-  for (const [was, now] of switched) if (was === at) at = now;
-  return at;
-}
-
 function AutomationEditor(props: {
   initial: Automation | null;
   /** The one a new automation is copied from, under the copy's name. */
   copied?: Automation | undefined;
   /** Once it is saved: what it is now called by. */
   onSaved: (automationId: string) => Promise<void>;
+  /** The one on screen, as it now is. */
+  readNow: () => Promise<Automation | undefined>;
   /** Reads it again as it now is, in place of what is on screen. */
   onRead: () => Promise<void>;
-  /** Its own switch in the list, used here: when it was saved by then. */
-  switched: ReadonlyMap<string, string>;
+  /** What this page saves and switches, one after another. */
+  saves: AutomationSaves;
   onCancel: () => void;
   /** Whether its earlier versions are shown: to whoever sees every field. */
   earlier: boolean;
@@ -1811,18 +1804,24 @@ function AutomationEditor(props: {
       : document.activeElement;
     setBusy("save");
     try {
-      const saved = props.initial
-        ? await trpc.automations.update.mutate({
-            automationId: props.initial.id,
-            ...body,
-            ...(over ? {} : { opened: since(opened, props.switched) }),
-          })
-        : await trpc.automations.create.mutate({
-            id: newId,
-            tableId: table.table.id,
-            ...body,
-            enabled: switchedOn,
-          });
+      const whole = props.initial && {
+        automationId: props.initial.id,
+        ...body,
+      };
+      const saved =
+        whole && opened
+          ? await props.saves.save(whole, opened, props.readNow, (from) =>
+              trpc.automations.update.mutate({
+                ...whole,
+                ...(over ? {} : { opened: from }),
+              }),
+            )
+          : await trpc.automations.create.mutate({
+              id: newId,
+              tableId: table.table.id,
+              ...body,
+              enabled: switchedOn,
+            });
       setOpened(saved.updatedAt);
       setKept(draft);
       setProofKept(callProofOf(body.trigger)?.secret);
@@ -2118,7 +2117,7 @@ function AutomationEditor(props: {
             refusal={refusal}
             busy={busy !== null}
             onMine={() => send((body) => save(body, true))}
-            onTheirs={() => void props.onRead().then(toName)}
+            onTheirs={() => void props.onRead().then(toName, refusal.say)}
           />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <SaveState
@@ -2178,7 +2177,7 @@ function AutomationEditor(props: {
                 trigger: props.initial?.trigger,
                 actions: props.initial?.actions,
               })}
-              onReverted={() => void props.onRead()}
+              onReverted={() => void props.onRead().catch(refusal.say)}
             />
           ) : null}
         </div>
@@ -2243,16 +2242,18 @@ export function AutomationsPage(props: {
   const [removing, setRemoving] = useState<Automation | null>(null);
   // Bumped to read the one open anew: an earlier version, or a colleague's.
   const [version, setVersion] = useState(0);
-  // What this page switched on or off: when each was saved before, and since.
-  const [switched, setSwitched] = useState<ReadonlyMap<string, string>>(
-    new Map(),
-  );
+  const [saves] = useState(() => new AutomationSaves());
   // An automation run by hand, one at a time: the server answers once it
   // ran, and a second click would send its mail and its calls again.
   const runs = useSubmitGuard();
   const [runningId, setRunningId] = useState<string | null>(null);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: options.queryKey });
+  /** One of them as it now is; refused when it cannot be read. */
+  async function readNow(id: string | undefined) {
+    const now = await queryClient.query({ ...options, staleTime: 0 });
+    return now.automations.find((automation) => automation.id === id);
+  }
   const at = (automationId?: string, runs = false) =>
     navigate({
       to: "/b/$baseId/t/$tableId/automations/{-$automationId}",
@@ -2318,8 +2319,9 @@ export function AutomationsPage(props: {
             await refresh();
             await at(automationId);
           }}
+          readNow={() => Promise.resolve(undefined)}
           onRead={() => Promise.resolve()}
-          switched={switched}
+          saves={saves}
           onCancel={() => void at()}
           earlier={false}
         />
@@ -2361,11 +2363,12 @@ export function AutomationsPage(props: {
             key={`${opened.id}:${version}`}
             initial={opened}
             onSaved={() => refresh()}
+            readNow={() => readNow(opened.id)}
             onRead={async () => {
-              await refresh();
+              await readNow(opened.id);
               setVersion((count) => count + 1);
             }}
-            switched={switched}
+            saves={saves}
             onCancel={() => void at()}
             earlier={list.data?.earlier === true}
           />
@@ -2431,16 +2434,17 @@ export function AutomationsPage(props: {
                   className="mt-0.5"
                   aria-label={t`Active: ${{ name: automation.name }}`}
                   checked={automation.enabled}
-                  onChange={(event) =>
-                    void act(async () => {
-                      const { was, updatedAt } =
-                        await trpc.automations.setEnabled.mutate({
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    void act(() =>
+                      saves.switch(automation, () =>
+                        trpc.automations.setEnabled.mutate({
                           automationId: automation.id,
-                          enabled: event.target.checked,
-                        });
-                      setSwitched((now) => new Map(now).set(was, updatedAt));
-                    })
-                  }
+                          enabled,
+                        }),
+                      ),
+                    );
+                  }}
                 />
                 <div className="min-w-0 flex-1">
                   <Link

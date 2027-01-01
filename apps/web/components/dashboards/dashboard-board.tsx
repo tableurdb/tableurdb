@@ -58,6 +58,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
+import { saveQueue } from "../table/view-patch";
 import { trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { useWeekStart } from "../../lib/week";
 import { grants } from "../../lib/types";
@@ -139,7 +140,11 @@ type WidgetModel = {
   config: Record<string, unknown>;
 };
 
-type OpenForm = { mode: "add" } | { mode: "edit"; widget: WidgetModel };
+/** A new one is named as its form opens: saved again, it is the same one. */
+type OpenForm =
+  { mode: "add"; id: string } | { mode: "edit"; widget: WidgetModel };
+
+const newWidget = (): OpenForm => ({ mode: "add", id: crypto.randomUUID() });
 
 /** What a widget's form opens on, and what is saved whole from it. */
 function draftOf(widget: Pick<WidgetModel, "title" | "kind" | "config">) {
@@ -240,6 +245,7 @@ function DashboardEditor(props: BoardProps) {
   const [copied, setCopied] = useState("");
   const undo = useUndo({ keepFailed: worthAsking });
   const [history] = useState(() => new DashboardHistory(undo));
+  const [arranging] = useState(() => saveQueue());
   const undoLast = undo.undo;
   const redoLast = undo.redo;
 
@@ -251,20 +257,23 @@ function DashboardEditor(props: BoardProps) {
         }),
       });
     };
+    const read = () =>
+      queryClient.query({
+        ...api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
+        staleTime: 0,
+      });
     history.setWrites({
-      create: async (body) => {
-        const created = await trpc.dashboards.upsertWidget.mutate({
-          dashboardId: props.dashboardId,
-          title: body.title,
-          kind: body.kind,
-          x: body.x,
-          y: body.y,
-          w: body.w,
-          h: body.h,
-          config: body.config,
-        });
-        await refresh();
-        return { id: created.id };
+      widget: async (id) => {
+        const { widgets: now } = await read();
+        const found = now.find((widget) => widget.id === id);
+        if (!found) throw new Refused(t`Widget not found`);
+        return draftOf(found);
+      },
+      storedFilters: async () => (await read()).dashboard.filters,
+      create: async (id, body) => {
+        await trpc.dashboards.upsertWidget
+          .mutate({ dashboardId: props.dashboardId, id, ...body })
+          .finally(refresh);
       },
       update: async (id, body, opened) => {
         const saved = await trpc.dashboards.upsertWidget
@@ -322,7 +331,7 @@ function DashboardEditor(props: BoardProps) {
           .finally(refresh);
       },
     });
-  }, [api, history, props.baseId, props.dashboardId, queryClient]);
+  }, [api, history, props.baseId, props.dashboardId, queryClient, t]);
 
   // Ctrl Z and Ctrl Y (or Ctrl Shift Z) undo this dashboard's changes,
   // as the Undo button beside Edit does once editing is done. Text being
@@ -395,7 +404,7 @@ function DashboardEditor(props: BoardProps) {
     sayAndReport(cause, errorText);
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<unknown>) {
     try {
       await action();
     } catch (cause) {
@@ -403,40 +412,45 @@ function DashboardEditor(props: BoardProps) {
     }
   }
 
-  /** Saves the places that changed: the others may have since, elsewhere. */
-  async function commitLayout(layout: readonly WidgetModel[], label: string) {
-    const before = widgets.map(placeOf);
-    const after = layout
-      .map(placeOf)
-      .filter((place) => !before.some((other) => sameDocument(place, other)));
-    const moved = new Set(after.map(({ id }) => id));
-    await history.move(
-      before.filter(({ id }) => moved.has(id)),
-      after,
-      label,
-    );
-  }
-
-  /** The dashboard as it is now, whoever changed it. */
-  const readBoard = () =>
-    queryClient.query({
-      ...api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
-      staleTime: 0,
+  /**
+   * Lays the widgets out, one change after another: each from the places the
+   * one before it left. Only those that changed are saved, since the others
+   * may have elsewhere. Gives back the new layout, or null for none.
+   */
+  function arrange(
+    by: (now: readonly WidgetModel[]) => WidgetModel[] | null,
+    label: string,
+  ): Promise<WidgetModel[] | null> {
+    return arranging(async () => {
+      // Read again by the one before it, or here when that could not be.
+      const { widgets: now } = await queryClient.query({
+        ...api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
+        staleTime: Infinity,
+      });
+      const layout = by(now);
+      if (!layout) return null;
+      const before = now.map(placeOf);
+      const after = layout
+        .map(placeOf)
+        .filter((place) => !before.some((other) => sameDocument(place, other)));
+      const moved = new Set(after.map(({ id }) => id));
+      await history.move(
+        before.filter(({ id }) => moved.has(id)),
+        after,
+        label,
+      );
+      return layout;
     });
-
-  async function readWidget(id: string): Promise<WidgetDraft> {
-    const { widgets: now } = await readBoard();
-    const found = now.find((widget) => widget.id === id);
-    if (!found) throw new Refused(t`Widget not found`);
-    return draftOf(found);
   }
 
   /** One step of a widget's size, said once it is kept: nothing else says it. */
   async function resize(widget: WidgetModel, step: WidgetStep) {
-    const layout = resizeWidget(widgets, widget.id, step);
+    const layout = await arrange(
+      (now) => resizeWidget(now, widget.id, step),
+      t`Resize`,
+    );
     const sized = layout?.find((item) => item.id === widget.id);
-    if (!layout || !sized) return;
-    await commitLayout(layout, t`Resize`);
+    if (!sized) return;
     const name = widget.title;
     const columns = String(sized.w);
     const rows = sized.h;
@@ -447,8 +461,10 @@ function DashboardEditor(props: BoardProps) {
 
   async function saveWidget(draft: WidgetDraft, opened: WidgetDraft | null) {
     const title = draft.title.trim();
-    if (form?.mode === "edit" && opened) {
-      await history.edit(form.widget.id, opened, { ...draft, title }, t`Edit`);
+    if (!form) return;
+    if (form.mode === "edit") {
+      const { id } = form.widget;
+      if (opened) await history.edit(id, opened, { ...draft, title }, t`Edit`);
       return;
     }
     const size =
@@ -460,6 +476,7 @@ function DashboardEditor(props: BoardProps) {
         : widgetSize(draft);
     const spot = firstFreeSpot(widgets, size);
     await history.add(
+      form.id,
       {
         title,
         kind: draft.kind,
@@ -481,7 +498,9 @@ function DashboardEditor(props: BoardProps) {
       NAME_CHARS,
     );
     const spot = firstFreeSpot(widgets, body);
-    setCopied(await history.add({ ...body, ...spot, title }, t`Duplicate`));
+    const id = crypto.randomUUID();
+    await history.add(id, { ...body, ...spot, title }, t`Duplicate`);
+    setCopied(id);
   }
 
   async function removeWidget(widget: WidgetModel) {
@@ -579,7 +598,7 @@ function DashboardEditor(props: BoardProps) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setForm({ mode: "add" })}
+              onClick={() => setForm(newWidget())}
             >
               <Plus className="h-4 w-4" aria-hidden />
               {t`Add a widget`}
@@ -624,11 +643,11 @@ function DashboardEditor(props: BoardProps) {
               editing={modifying}
               first={index === 0}
               last={index === ordered.length - 1}
-              onMove={(by) => {
-                const layout = moveWidget(widgets, widget.id, by);
-                if (!layout) return;
-                void run(() => commitLayout(layout, t`Move`));
-              }}
+              onMove={(by) =>
+                void run(() =>
+                  arrange((now) => moveWidget(now, widget.id, by), t`Move`),
+                )
+              }
               onResize={(step) => void run(() => resize(widget, step))}
               onEdit={() => setForm({ mode: "edit", widget })}
               onCopy={() => void run(() => copyWidget(widget))}
@@ -636,11 +655,21 @@ function DashboardEditor(props: BoardProps) {
               onReverted={() => void reread(widget.id)}
               onOutdated={() => void reread()}
               onDelete={() => void run(() => removeWidget(widget))}
-              onDropWidget={(draggedId) => {
-                const layout = placeWidget(widgets, draggedId, index);
-                if (!layout) return;
-                void run(() => commitLayout(layout, t`Move`));
-              }}
+              onDropWidget={(draggedId) =>
+                void run(() =>
+                  arrange(
+                    (now) => {
+                      const order = readingOrder(now).map(({ id }) => id);
+                      return placeWidget(
+                        now,
+                        draggedId,
+                        order.indexOf(widget.id),
+                      );
+                    },
+                    t`Move`,
+                  ),
+                )
+              }
             />
           ))}
         </div>
@@ -657,7 +686,7 @@ function DashboardEditor(props: BoardProps) {
               size="sm"
               onClick={() => {
                 setEditing(true);
-                setForm({ mode: "add" });
+                setForm(newWidget());
               }}
             >
               <Plus className="h-4 w-4" aria-hidden />
@@ -688,7 +717,7 @@ function DashboardEditor(props: BoardProps) {
                 setForm(null);
               }}
               onRead={async () =>
-                form.mode === "edit" ? readWidget(form.widget.id) : null
+                form.mode === "edit" ? history.widget(form.widget.id) : null
               }
             />
           ) : null}
@@ -704,7 +733,7 @@ function DashboardEditor(props: BoardProps) {
               await history.filters(opened, filters, t`Filters`);
               setFiltering(false);
             }}
-            onRead={async () => (await readBoard()).dashboard.filters}
+            onRead={() => history.storedFilters()}
             onCancel={() => setFiltering(false)}
           />
         </DialogContent>

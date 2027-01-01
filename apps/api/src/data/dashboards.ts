@@ -648,6 +648,8 @@ async function addWidget(
   dashboardId: string,
   fields: WidgetFields,
   place: Pick<WidgetMade, "x" | "y" | "w" | "h">,
+  /** The id it takes; without it, one is made for it. */
+  id?: string,
 ): Promise<WidgetRow> {
   const shipped = widgetSize(fields);
   const size = { w: place.w ?? shipped.w, h: place.h ?? shipped.h };
@@ -659,17 +661,22 @@ async function addWidget(
     asked && !others.some((other) => widgetsOverlap(asked, other))
       ? asked
       : firstFreeSpot(others, size);
-  return tx
+  const made = await tx
     .insertInto("dashboardWidgets")
     .values({
+      ...(id ? { id } : {}),
       dashboardId,
       ...fields,
       ...size,
       x: spot.x,
       y: spot.y,
     })
+    // Another dashboard's: refused like any that cannot be used.
+    .onConflict((conflict) => conflict.column("id").doNothing())
     .returningAll()
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
+  if (!made) throw new AppError("unknown_widget");
+  return made;
 }
 
 export async function upsertWidget(
@@ -681,76 +688,73 @@ export async function upsertWidget(
   reader?: DashboardReader,
 ) {
   const fields = await widgetFieldsOf(db, baseId, input);
-  const { dashboardId, opened } = input;
-
-  if (input.widgetId) {
-    const widgetId = input.widgetId;
-    const updated = await withAudit(db, { userId, source }, async (tx) => {
-      await heldDashboard(tx, dashboardId);
-      const before = await tx
+  const { dashboardId, widgetId, opened } = input;
+  const named = widgetId ?? input.id;
+  const saved = await withAudit(db, { userId, source }, async (tx) => {
+    await heldDashboard(tx, dashboardId);
+    const before =
+      named &&
+      (await tx
         .selectFrom("dashboardWidgets")
         .selectAll()
-        .where("id", "=", widgetId)
-        .where("dashboardId", "=", input.dashboardId)
+        .where("id", "=", named)
+        .where("dashboardId", "=", dashboardId)
         .forUpdate()
-        .executeTakeFirst();
-      if (!before) throw new AppError("unknown_widget");
-      // Nothing chosen for a text serves a figure, nor the other way round.
-      if ((before.kind === "text") !== (input.kind === "text")) {
-        throw new AppError("invalid_arguments");
-      }
-      const redrawn = !opened || !sameDrawing(fields, opened);
-      if (opened && redrawn) {
-        const shown = await widgetShown(tx, baseId, before, reader);
-        // Sent again, its answer lost, a save finds what it saved.
-        if (!sameDrawing(shown, opened) && !sameDrawing(shown, fields)) {
-          throw new AppError("saved_meanwhile");
-        }
-      }
-      // What the caller said of the place and the size, and nothing else.
-      const place = {
-        ...(input.x === undefined ? {} : { x: input.x }),
-        ...(input.y === undefined ? {} : { y: input.y }),
-        ...(input.w === undefined ? {} : { w: input.w }),
-        ...(input.h === undefined ? {} : { h: input.h }),
-      };
-      const change = {
-        ...place,
-        // What its editor left as it found it is nobody's change.
-        ...(opened?.title === fields.title ? {} : { title: fields.title }),
-        ...(redrawn ? { kind: fields.kind, config: fields.config } : {}),
-      };
-      if (Object.keys(change).length === 0) return before;
-      const row = await tx
-        .updateTable("dashboardWidgets")
-        .set(change)
-        .where("id", "=", widgetId)
-        .returningAll()
-        .executeTakeFirstOrThrow();
-      if (Object.keys(place).length > 0) {
-        await setAside(tx, dashboardId, new Set([widgetId]));
-      }
-      await tx
+        .executeTakeFirst());
+    const touch = () =>
+      tx
         .updateTable("dashboards")
         .set({ updatedAt: new Date() })
-        .where("id", "=", input.dashboardId)
+        .where("id", "=", dashboardId)
         .execute();
-      return row;
-    });
-    return widgetShown(db, baseId, updated, reader);
-  }
-
-  const created = await withAudit(db, { userId, source }, async (tx) => {
-    await heldDashboard(tx, dashboardId);
-    const row = await addWidget(tx, input.dashboardId, fields, input);
-    await tx
-      .updateTable("dashboards")
-      .set({ updatedAt: new Date() })
-      .where("id", "=", input.dashboardId)
-      .execute();
+    if (!before) {
+      if (widgetId) throw new AppError("unknown_widget");
+      const made = await addWidget(tx, dashboardId, fields, input, input.id);
+      await touch();
+      return made;
+    }
+    // Nothing chosen for a text serves a figure, nor the other way round.
+    if ((before.kind === "text") !== (input.kind === "text")) {
+      throw new AppError("invalid_arguments");
+    }
+    // As it was sent: what is kept of it may be worded otherwise.
+    const redrawn = !opened || !sameDrawing(input, opened);
+    if (opened && redrawn) {
+      const shown = await widgetShown(tx, baseId, before, reader);
+      // Sent again, its answer lost, a save finds what it saved.
+      if (!sameDrawing(shown, opened) && !sameDrawing(shown, fields)) {
+        throw new AppError("saved_meanwhile");
+      }
+    }
+    // What the caller said of the place and the size, and nothing else; one
+    // made already stands where it was put.
+    const { x, y, w, h }: Partial<UpsertWidgetInput> = widgetId ? input : {};
+    const place = {
+      ...(x === undefined ? {} : { x }),
+      ...(y === undefined ? {} : { y }),
+      ...(w === undefined ? {} : { w }),
+      ...(h === undefined ? {} : { h }),
+    };
+    const change = {
+      ...place,
+      // What its editor left as it found it is nobody's change.
+      ...(opened?.title === fields.title ? {} : { title: fields.title }),
+      ...(redrawn ? { kind: fields.kind, config: fields.config } : {}),
+    };
+    if (Object.keys(change).length === 0) return before;
+    const row = await tx
+      .updateTable("dashboardWidgets")
+      .set(change)
+      .where("id", "=", before.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    if (Object.keys(place).length > 0) {
+      await setAside(tx, dashboardId, new Set([before.id]));
+    }
+    await touch();
     return row;
   });
-  return created;
+  return widgetShown(db, baseId, saved, reader);
 }
 
 /**

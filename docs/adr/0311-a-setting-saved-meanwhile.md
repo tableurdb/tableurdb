@@ -18,7 +18,11 @@ show on it again.
 
 - **A save sends only what its author changed.** The settings of a view go one by one, and those
   that hold several (a form's texts, the width of each column, the figure under each, the fields
-  hidden) go part by part: `null` takes a part out. So a name, a place and a switch go alone.
+  hidden) go part by part: `null` takes a part out. What a form asks and how it ends are lists
+  whose items have a key each (the field, the section, the ending): a change names the items, and
+  what it changes of each, under `items`, and their `order` apart, only where it moved one. An
+  item added meanwhile stays after the one it followed, and one taken out is not brought back by a
+  change of its words. So a name, a place and a switch go alone too.
 - **A view is written only as it was read.** What is written is worked out from the view stored,
   and begun again, the rights asked included, when someone else wrote it in between. Nobody is
   refused: what each of them set is kept.
@@ -28,22 +32,29 @@ show on it again.
   saves, so that nothing is told of a field hidden from them. When it is no longer so, it refuses
   (`saved_meanwhile`, 409) and writes nothing. A save sent again, its answer lost, finds what it
   saved and is not refused. An undo and an earlier version put back name what they replace too.
+- **Nobody is told that someone else did what they did themselves.** An editor's save waits for the
+  switch of the same automation, and goes on from what it left. The page remembers what it sent
+  with no answer: where that is what is stored, the next save, whatever it says, replaces it.
+- **Arrangements of a dashboard go one at a time,** each worked out from the places the one before
+  left.
 - **Whoever is refused chooses.** What they typed stays on screen, beside two buttons: save theirs
   over the other, or drop it and read the other.
 - **A name or a place is never a reason to refuse.** Dashboards are arranged together: a widget
   that someone's arrangement covers, because their page did not know of it, goes to the first free
   place.
 - **A caller that does not say what it was opened on is not refused,** as for a row's write.
-- **The page names what it makes.** An automation takes an `id` as its editor opens, a comment as it
-  is sent. Sent again because its answer was lost, it is the one already there, by the same author
-  and in the same place: the automation is saved as it now is, its webhook at a new address since
-  the first was shown to nobody; the comment is given back, and nobody is told of it twice. An id
+- **The page names what it makes.** An automation and a widget take an `id` as their editor opens,
+  a comment as it is sent. Sent again because its answer was lost, it is the one already there, by
+  the same author and in the same place: the automation is saved as it now is, its webhook at a new
+  address since the first was shown to nobody; the widget is drawn as it was last sent, and stays
+  where it was put; the comment is given back, and nobody is told of it twice. An id
   that is someone else's is refused like any that cannot be used.
 
 ## Consequences
 
-- A list whose order counts (the fields a form asks, a sort, a filter, the rules of colours) is one
-  setting: two people who change the same one at once still leave the last.
+- A list whose items have no key of their own (a sort, a filter, the rules of colours) is one
+  setting, and so is the order of what a form asks: two people who change the same one at once
+  still leave the last. So do two who word the same text.
 - Two people who change two widgets of one dashboard, or its filters and a widget, never meet. Two
   who change one automation do, whatever part each changed: its steps only mean something together.
 - An automation switched on or off meanwhile counts as changed: someone who paused it may have had

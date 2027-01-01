@@ -136,10 +136,17 @@ export function WidgetForm(props: {
       refusal.show(t`Invalid view`);
       return;
     }
+    const written = { kind, config: widgetConfig(choice, shown, columns) };
+    // What the form reads the same is left as it was written: a period left
+    // out is a day. Renamed alone, a widget is then no one's to refuse.
+    const reads = (widget: WidgetDraft) =>
+      startOn({ ...widget, title: "" }).choice;
+    const was = opened.widget;
     const draft = {
       title: choice.title.trim() || suggested,
-      kind,
-      config: widgetConfig(choice, shown, columns),
+      ...(was && sameDocument(reads({ ...was, ...written }), reads(was))
+        ? { kind: was.kind, config: was.config }
+        : written),
     };
     void ask(async () =>
       props.onSubmit(draft, over ? await props.onRead() : opened.widget),
