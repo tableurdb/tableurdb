@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Block, steadyTop } from "./steady-scroll";
+import { type Block, heldTop, steadyTop } from "./steady-scroll";
 
 /** Blocks one under the other, by their names and heights. */
 function under(heights: Record<string, number>): Block<string>[] {
@@ -46,5 +46,19 @@ describe("steadyTop", () => {
     expect(steadyTop(drawn, more, -4)).toBe(-4);
     expect(steadyTop(drawn, under({ white: 90 }), 250)).toBe(250);
     expect(steadyTop([], drawn, 250)).toBe(250);
+  });
+});
+
+describe("heldTop", () => {
+  const block = { top: 400, height: 38 };
+
+  it("leaves a block at its offset from the top of the view", () => {
+    expect(heldTop(block, 48)).toBe(352);
+    expect(heldTop(block, -30)).toBe(430);
+  });
+
+  it("shows from its top one folded to less than it was past", () => {
+    expect(heldTop(block, -100)).toBe(400);
+    expect(heldTop(block, -38)).toBe(400);
   });
 });

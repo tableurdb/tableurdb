@@ -95,35 +95,38 @@ export function showCard(
 }
 
 /**
- * Brings into sight a column by its width, and what it holds by its height,
- * in all that scrolls around it. `scrollIntoView` would also move the part of
- * the page one has zoomed into with two fingers, away from what they look at.
+ * Brings a column into sight in all that scrolls around it, and where it is
+ * taller than what shows it, what one looks for in it. `scrollIntoView` would
+ * also move the part of the page one has zoomed into with two fingers, away
+ * from what they look at.
  */
-export function bringIntoSight(column: Element, part: Element): void {
+export function bringIntoSight(column: Element, part?: Element | null): void {
   for (let one = column.parentElement; one; one = one.parentElement) {
     // The page's own box goes with what it scrolls: its window does not.
     const window = one.parentElement ? one.getBoundingClientRect() : undefined;
     const { scrollPaddingTop } = getComputedStyle(one);
     const clear = Number.parseFloat(scrollPaddingTop) || 0;
-    const down = part.getBoundingClientRect();
+    const height = one.clientHeight - clear;
+    const whole = column.getBoundingClientRect();
+    const down =
+      part && whole.height > height ? part.getBoundingClientRect() : whole;
     const top =
       one.scrollTop - (window ? window.top + one.clientTop + clear : 0);
+    const left = one.scrollLeft - (window ? window.left + one.clientLeft : 0);
     put(
       one,
       "scrollTop",
-      placeToShow(one.scrollTop, one.clientHeight - clear, {
+      placeToShow(one.scrollTop, height, {
         start: down.top + top,
         end: down.bottom + top,
       }),
     );
-    const across = column.getBoundingClientRect();
-    const left = one.scrollLeft - (window ? window.left + one.clientLeft : 0);
     put(
       one,
       "scrollLeft",
       placeToShow(one.scrollLeft, one.clientWidth, {
-        start: across.left + left,
-        end: across.right + left,
+        start: whole.left + left,
+        end: whole.right + left,
       }),
     );
   }

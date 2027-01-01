@@ -5,9 +5,8 @@ export type Block<Key> = { key: Key; top: number; height: number };
 
 /**
  * Where a scroller goes for what it shows to stay in its place once its
- * blocks have changed: the first in sight that is still there does not move.
- * One that would then be out of sight, folded from its middle, is shown from
- * its top. A view at its very top stays there.
+ * blocks have changed: the first in sight that is still there does not move
+ * (`heldTop`). A view at its very top stays there.
  */
 export function steadyTop<Key>(
   before: readonly Block<Key>[],
@@ -20,10 +19,21 @@ export function steadyTop<Key>(
     const there = now.get(key);
     // A place is rounded to the screen's own pixels, a height is not.
     if (!there || top + height < from + 1) continue;
-    const to = there.top + from - top;
-    return to > there.top + there.height - 1 ? there.top : to;
+    return heldTop(there, top - from);
   }
   return from;
+}
+
+/**
+ * Where a scroller goes for a block to be at an offset from the top of the
+ * view. One that would then be out of sight, folded since, is shown from its
+ * top.
+ */
+export function heldTop(
+  { top, height }: Pick<Block<unknown>, "top" | "height">,
+  offset: number,
+): number {
+  return offset < 1 - height ? top : top - offset;
 }
 
 /** What keeps the blocks of a scroller in their place. */
@@ -80,7 +90,9 @@ function steadyView(
       top > end + 1 && node.scrollTop > end - 1 ? top : node.scrollTop;
     if (Math.abs(from - top) > 1) held = undefined;
     const aim = now.find(({ key }) => key === held?.block);
-    goTo(aim && held ? aim.top - held.offset : steadyTop(blocks, now, from));
+    goTo(
+      aim && held ? heldTop(aim, held.offset) : steadyTop(blocks, now, from),
+    );
     blocks = now;
     watch();
   }
@@ -90,7 +102,7 @@ function steadyView(
     const aim = blocks.find(({ key }) => key === block);
     if (!aim) return;
     held = { block, offset: offset ?? aim.top - top };
-    goTo(aim.top - held.offset);
+    goTo(heldTop(aim, held.offset));
     watch();
   }
   const letGo = () => {

@@ -184,14 +184,14 @@ export function KanbanBoard({
     if (sought) return atGesture(() => setSought(undefined));
   }, [sought]);
   const bringStack = (section: HTMLElement) => {
-    // A stack may be taller than a board of lanes: the card is what is shown.
-    const card = laned
-      ? section
-          .querySelector("[data-opens-card][aria-current]")
-          ?.closest("[data-card]")
-      : undefined;
-    // A board is wider than its screen: its column too comes into view.
-    bringIntoSight(section, card ?? section);
+    // A board is wider than its screen: its column too comes into view. One of
+    // lanes may have a stack taller than itself: its card is then what does.
+    bringIntoSight(
+      section,
+      section
+        .querySelector("[data-opens-card][aria-current]")
+        ?.closest("[data-card]"),
+    );
     if (!laned) return;
     holdLane(laneAround(section));
   };
