@@ -110,11 +110,13 @@ export function SavedMeanwhile(props: {
  * button that had it waited, disabled or gone since, and lost it: left on
  * the page, which is inert behind a dialog, neither Escape nor Tab reached
  * the dialog again. It returns to what held it when that takes it back,
- * or to the dialog on top.
+ * or to the dialog on top; whoever went on to something else keeps it there.
  */
 export function backToDialog(held: Element | null = null): void {
   setTimeout(() => {
-    if (document.activeElement !== document.body) return;
+    // While the answer is awaited, the dialog itself may have taken it.
+    const now = document.activeElement;
+    if (now !== document.body && !(held && now?.contains(held))) return;
     if (held instanceof HTMLElement && held.isConnected) held.focus();
     if (document.activeElement !== document.body) return;
     const open = document.querySelectorAll<HTMLElement>('[role="dialog"]');

@@ -45,6 +45,17 @@ async function act(page: Page, title: string, what: string) {
   await page.getByRole("menuitem", { name: what, exact: true }).click();
 }
 
+/** The page's next call of this procedure is answered after a while. */
+const slowly = (page: Page, procedure: string) =>
+  page.route(
+    `**/trpc/${procedure}`,
+    async (route) => {
+      await new Promise((go) => setTimeout(go, 700));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
 /** What an editor says once someone else saved the same thing meanwhile. */
 const SAVED = "Someone else saved this meanwhile: your change is not saved";
 
@@ -164,6 +175,7 @@ test("a widget and the filters of a dashboard are not saved over a colleague's",
   await measure.selectOption("max");
   await theirs("weight");
   const save = form.getByRole("button", { name: "Save", exact: true });
+  await slowly(page, "dashboards.upsertWidget");
   await save.focus();
   await page.keyboard.press("Enter");
   await expect(form.getByRole("alert")).toHaveText(SAVED);
@@ -332,6 +344,7 @@ test("an automation is not saved over a colleague's, and its switch is its own",
 
   await value.fill("Mine again");
   await theirs("Theirs");
+  await slowly(page, "automations.update");
   await save.focus();
   await page.keyboard.press("Enter");
   await expect(main.getByRole("alert")).toHaveText(SAVED);
