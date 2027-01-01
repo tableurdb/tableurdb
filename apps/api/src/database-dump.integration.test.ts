@@ -17,9 +17,9 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const exec = promisify(execFile);
-const helper = fileURLToPath(
-  new URL("../../../scripts/database-dump.sh", import.meta.url),
-);
+const pathOf = (name: string) =>
+  fileURLToPath(new URL(`../../../scripts/${name}`, import.meta.url));
+const helper = pathOf("database-dump.sh");
 
 /** A name made to read as another entry of the dump's list. */
 const FORGED = "notes\n9; 9 9 EXTENSION - pg_trgm ";
@@ -46,6 +46,7 @@ ${script}`,
         env: {
           ...process.env,
           HELPER: helper,
+          RESTORE: pathOf("restore.sh"),
           CONTAINER: container.getId(),
           DUMP: join(folder, "database.dump"),
         },
@@ -238,6 +239,45 @@ docker exec "$CONTAINER" sh -c 'ls -d /tmp/tableurdb-dump-lists 2>/dev/null || e
         "select (select count(*) from pg_event_trigger), (select count(*) from pg_publication), (select count(*) from pg_foreign_server)",
       ),
     ).toBe("0|0|0");
+  });
+
+  it("tells a switch nobody used from one that was served, by what the databases keep", async () => {
+    /** `switch_state` of scripts/restore.sh, the application not healthy. */
+    const stands = (healthy = "false") =>
+      bash(`POSTGRES_DB=live POSTGRES_USER=tableurdb old_db=replaced
+in_db() { stack exec -T db psql -X -q -v ON_ERROR_STOP=1 -U "$admin" -d postgres "$@"; }
+app_healthy() { ${healthy}; }
+eval "$(sed -n '/^switch_state() {$/,/^}$/p' "$RESTORE")"
+switch_state`);
+    const settings = (sql: string) => ask("live", `set role tableurdb; ${sql}`);
+    await ask("postgres", "create database live owner tableurdb");
+    expect(await stands()).toBe("none");
+    await ask("postgres", "create database replaced owner tableurdb");
+    await ask(
+      "postgres",
+      "alter database replaced with allow_connections false",
+    );
+    await ask("postgres", "revoke connect on database live from public");
+    // Not in place yet: nothing asked of the application would tell more.
+    expect(await stands("true")).toBe("begun");
+    await ask("postgres", "grant connect on database live to public");
+    expect(await stands()).toBe("unused");
+    await settings(
+      "create table instance_settings (key text primary key, value text)",
+    );
+    expect(await stands()).toBe("unused");
+    expect(await stands("true")).toBe("used");
+    await settings("insert into instance_settings values ('servedSince', '')");
+    expect(await stands()).toBe("used");
+    // The script of the version before, which closed nothing and left the
+    // mark the backup held: the rights given before a start tell.
+    await ask(
+      "postgres",
+      "alter database replaced with allow_connections true",
+    );
+    expect(await stands()).toBe("unused");
+    await settings("grant select on instance_settings to tableurdb_backup");
+    expect(await stands()).toBe("used");
   });
 
   it("names the extensions the server lacks, before anything is restored", async () => {

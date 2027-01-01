@@ -20,8 +20,11 @@
 # the dump restores whole into a temporary database, and the key in place
 # opens what the backup sealed. Then the application stops, the new data
 # takes the place of the old by renaming, and the old is removed once the
-# application has started healthy. Any failure before that puts back what
-# was there and starts it again.
+# application has started healthy. A failure before the application has
+# served the new data puts back what was there and starts it again; once it
+# has, people may have written in it, and nothing is undone. A run that was
+# cut, killed or with the machine, is settled by the next one, by the same
+# rule.
 #
 #   --in-place          When there is no room for two copies: the same
 #                       checks of the files and of the key, then the data is
@@ -30,14 +33,25 @@
 #                       stack that runs one: the files it has now stay.
 #
 # Exits 3 when the key in place does not open the backup, 4 when there is
-# no room for two copies, 1 on any other refusal or failure. Those options
-# come before the folder or right after it; what follows goes to `docker
-# compose` as it is. Settings come from docker/.env, or the file ENV_FILE
-# names. A backup encrypted with age (BACKUP_AGE_RECIPIENT) needs
-# BACKUP_AGE_IDENTITY, the path of the matching identity file.
-# RESTORE_START_SECONDS is how long the application is given to start
-# healthy (600 by default).
+# no room for two copies, 129, 130 or 143 when a signal stopped it (HUP,
+# INT, TERM), 1 on any other refusal or failure. Those options come before
+# the folder or right after it; what follows goes to `docker compose` as it
+# is. Settings come from docker/.env, or the file ENV_FILE names. A backup
+# encrypted with age (BACKUP_AGE_RECIPIENT) needs BACKUP_AGE_IDENTITY, the
+# path of the matching identity file. RESTORE_START_SECONDS is how long the
+# application is given to start healthy (600 by default).
 set -euo pipefail
+
+# The code to end on, once this script has said which: a command that failed
+# ends on a code of its own, psql on 3, which is not what 3 says here.
+decided=""
+trap 'exit "${decided:-1}"' EXIT
+stop_on_signals() {
+  trap 'decided=129; exit 129' HUP
+  trap 'decided=130; exit 130' INT
+  trap 'decided=143; exit 143' TERM
+}
+stop_on_signals
 
 usage() {
   echo "usage: scripts/restore.sh <backup folder> [--in-place] [--keep-store-files] [compose options]" >&2
@@ -88,7 +102,8 @@ project="$("${compose[@]}" config | sed -n 's/^name: *"\{0,1\}\([^"]*\)"\{0,1\} 
 
 # The temporary database, the one it replaced until the application has
 # started, and that one once it is no longer needed. While the second
-# exists a switch is under way: it is what a later run goes by.
+# exists a switch is under way, and a later run goes by what the two say of
+# it (`switch_state`).
 new_db=tableurdb_restore_new
 old_db=tableurdb_restore_old
 spent_db=tableurdb_restore_spent
@@ -105,7 +120,8 @@ proof_volume="${project}_restore_tls"
 say() { printf '== %s\n' "$*"; }
 refuse() {
   echo "$1" >&2
-  exit "${2:-1}"
+  decided="${2:-1}"
+  exit "$decided"
 }
 
 # What the environment or a container says is taken for a number only once
@@ -228,6 +244,7 @@ if is_running app; then app_ran=yes; fi
 if is_running db; then db_ran=yes; fi
 
 stage=proving
+unchanged="Nothing was changed."
 in_db() {
   "${compose[@]}" exec -T db psql -X -q -v ON_ERROR_STOP=1 -U "$db_admin" -d "$maintenance" "$@"
 }
@@ -241,13 +258,29 @@ SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"name" WITH (FORCE);
 SQL
 }
+# The containers this script runs beside the stack carry its project's name:
+# one left by a run that was cut holds a volume, and may still write in it.
+helper_label="tableurdb.restore=$project"
+helper() {
+  docker run --rm -i --network none --label "$helper_label" "$@"
+}
 in_volume() {
-  docker run --rm -i --network none -v "${project}_$1:/volume" docker.io/library/postgres:18 sh -c "$2"
+  helper -v "${project}_$1:/volume" docker.io/library/postgres:18 sh -c "$2"
+}
+# Those of a version before have no label: the volume the key is checked
+# with names the one of them that stops a later run.
+remove_helpers() {
+  local id
+  for id in $(docker ps -aq --filter "label=$helper_label") \
+    $(docker ps -aq --filter "volume=$proof_volume"); do
+    docker rm -f "$id" >/dev/null 2>&1 || true
+  done
+  docker volume rm -f "$proof_volume" >/dev/null 2>&1 || true
 }
 
-# Back as they were, from what the volume holds: an interrupted run comes
-# here too. `.tableurdb-restore-moved` says everything old has left the root, so
-# what is there now came from the backup.
+# Back as they were, from what the volume holds: one cut on the way comes
+# here too. `.tableurdb-restore-moved` says everything old has left the root,
+# so what is there now came from the backup.
 # shellcheck disable=SC2016 # run in the container, where it expands
 VOLUME_BACK='set -e
 cd /volume
@@ -284,44 +317,150 @@ start_database() {
   "${compose[@]}" up -d --wait ${alone[@]+"${alone[@]}"} db
 }
 
+# Whether the application runs, and says it is healthy.
+app_healthy() {
+  local id
+  id="$("${compose[@]}" ps -q app 2>/dev/null </dev/null | head -n 1)" || return 1
+  [[ -n "$id" ]] &&
+    [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy* ]]
+}
+
+# Where a switch stands, in a word, by what the databases themselves keep:
+#   none    there is no old database: it was not made, or it is over
+#   begun   the files were not all in place, or are being put back: the
+#           application's role may not sign in to the new database yet
+#   unused  all is in place, and the application has not served it
+#   used    the application serves it, or has: it writes `servedSince` among
+#           the instance's settings before it answers anyone
+# A version before this one left the old database open to sessions, and the
+# mark as the backup held it, which says nothing. What it switched to counts
+# as used once the application's role was given its rights there, the step
+# before it starts: what may hold someone's work is kept.
+switch_state() {
+  local state
+  state="$(in_db -At --set=db="$POSTGRES_DB" --set=old="$old_db" <<'SQL'
+SELECT CASE
+  WHEN old_open IS NULL THEN 'none'
+  WHEN NOT let_in THEN 'begun'
+  WHEN old_open THEN 'from before'
+  ELSE 'unused' END
+  FROM (SELECT
+    (SELECT datallowconn FROM pg_database WHERE datname = :'old') AS old_open,
+    (SELECT has_database_privilege('public', oid, 'CONNECT')
+       FROM pg_database WHERE datname = :'db') AS let_in) AS kept;
+SQL
+  )" || return 1
+  case "$state" in
+    none | begun)
+      echo "$state"
+      return 0
+      ;;
+    unused | 'from before') ;;
+    *) return 1 ;;
+  esac
+  if app_healthy; then
+    echo used
+    return 0
+  fi
+  # As the tables' owner, never as the superuser: the backup made them.
+  "${compose[@]}" exec -T db psql -X -q -At -v ON_ERROR_STOP=1 \
+    -U "$POSTGRES_USER" -d "$POSTGRES_DB" --set=state="$state" <<'SQL'
+SELECT to_regclass('public.instance_settings') IS NOT NULL AS made \gset
+\if :made
+  SELECT CASE WHEN CASE :'state'
+      WHEN 'from before' THEN
+        (SELECT relacl IS NOT NULL FROM pg_class
+          WHERE oid = 'public.instance_settings'::regclass)
+      ELSE EXISTS (SELECT FROM public.instance_settings WHERE key = 'servedSince')
+      END
+    THEN 'used' ELSE 'unused' END;
+\else
+  SELECT 'unused';
+\endif
+SQL
+}
+
+# The same, with nothing left running that could make `unused` untrue: the
+# application may have begun to serve since it was asked.
+settled_state() {
+  local state
+  state="$(switch_state)" || return 1
+  if [[ "$state" = unused ]]; then
+    stop_services "${served[@]}" >/dev/null 2>&1
+    state="$(switch_state)" || return 1
+    if [[ "$state" = used ]]; then "${compose[@]}" up -d "${served[@]}" >/dev/null 2>&1; fi
+  fi
+  echo "$state"
+}
+
+# Puts back what the switch replaced. The application's role is shut out of
+# the new database first: whoever starts it meanwhile, after a run cut here,
+# serves nothing of what is about to go.
 put_back() {
-  local volume failed="" back="$VOLUME_BACK" held
+  local volume failed=""
   stop_services "${served[@]}" >/dev/null 2>&1
   if [[ -n "$store" ]]; then stop_services rustfs >/dev/null 2>&1; fi
-  start_database >/dev/null 2>&1
-  if ! held="$("${compose[@]}" exec -T db psql -X -At -U "$db_admin" -d "$maintenance" \
-    -c "select count(*) from pg_database where datname = '$old_db'" </dev/null)"; then
+  if ! in_db --set=db="$POSTGRES_DB" >/dev/null <<'SQL'; then
+REVOKE CONNECT ON DATABASE :"db" FROM PUBLIC;
+SQL
     echo "The database cannot be reached to put things back. Nothing more was changed: run this script again once it answers." >&2
     return 1
   fi
-  # No old database: the switch was not made, or it is over. Either way
-  # the old files are not to come back.
-  if [[ "$held" = 0 ]]; then back='rm -rf /volume/.tableurdb-restore-new'; fi
   for volume in files_data tls_data ${store:+rustfs_data}; do
     if docker volume inspect "${project}_${volume}" >/dev/null 2>&1; then
-      in_volume "$volume" "$back" </dev/null || failed="$failed ${project}_${volume}"
+      in_volume "$volume" "$VOLUME_BACK" </dev/null || failed="$failed ${project}_${volume}"
     fi
   done
   if [[ -n "$failed" ]]; then
     echo "Could not put back the volumes:$failed. What they held is in their .tableurdb-restore-old folder, and the database in $old_db. Run this script again to finish putting them back." >&2
     return 1
   fi
-  if [[ "$held" = 1 ]]; then
-    if ! in_db --set=db="$POSTGRES_DB" --set=old="$old_db" --set=new="$new_db" >/dev/null <<'SQL'; then
+  if ! in_db --set=db="$POSTGRES_DB" --set=old="$old_db" --set=new="$new_db" >/dev/null <<'SQL'; then
 SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"new" WITH (FORCE);
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity
  WHERE datname IN (:'db', :'old') AND pid <> pg_backend_pid();
 BEGIN;
 ALTER DATABASE :"db" RENAME TO :"new";
+ALTER DATABASE :"old" WITH ALLOW_CONNECTIONS true;
 ALTER DATABASE :"old" RENAME TO :"db";
 COMMIT;
 SQL
-      echo "Could not put the database back: it is kept as $old_db. Run this script again to finish." >&2
-      return 1
-    fi
+    echo "Could not put the database back: it is kept as $old_db. Run this script again to finish." >&2
+    return 1
   fi
   drop_database "$new_db" || true
+}
+
+# What a switch or a run that was cut left in the volumes.
+forget_old_files() {
+  local volume status=0
+  for volume in files_data tls_data ${store:+rustfs_data}; do
+    if docker volume inspect "${project}_${volume}" >/dev/null 2>&1; then
+      in_volume "$volume" 'cd /volume && rm -rf .tableurdb-restore-new .tableurdb-restore-old .tableurdb-restore-moved .tableurdb-restore-root' </dev/null || {
+        echo "Could not remove the old files of ${project}_${volume}: its .tableurdb-restore-old folder can go." >&2
+        status=1
+      }
+    fi
+  done
+  return "$status"
+}
+
+# Ends a switch whose data has been served. The old database changes name
+# first: nothing is put back from then on, and its files can go.
+end_switch() {
+  if ! in_db --set=old="$old_db" --set=spent="$spent_db" >/dev/null <<'SQL'; then
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'old';
+ALTER DATABASE :"old" RENAME TO :"spent";
+SQL
+    echo "Could not set aside the database that was replaced: it is kept as $old_db, with its files. The next restore removes them." >&2
+    return 1
+  fi
+  forget_old_files || return 1
+  drop_database "$spent_db" || {
+    echo "Could not remove the old database: $spent_db can go." >&2
+    return 1
+  }
 }
 
 # Up to `RESTORE_START_SECONDS`, until the application says it is healthy.
@@ -363,25 +502,42 @@ start_what_ran() {
 }
 
 finish() {
-  local status=$?
+  local status="${decided:-1}" state
   trap - EXIT HUP INT TERM
   set +e
-  # The bash of macOS (3.2) says 0 here when a value was missing.
-  if [[ "$stage" != "done" ]] && [[ "$status" -eq 0 ]]; then status=1; fi
-  docker volume rm -f "$proof_volume" >/dev/null 2>&1
+  if [[ "$stage" = "done" ]]; then status=0; fi
+  remove_helpers
   if [[ -n "${db_admin:-}" ]]; then forget_dump; fi
   case "$stage" in
     proving)
       if [[ -n "${db_admin:-}" ]]; then drop_database "$new_db" >/dev/null 2>&1; fi
       if [[ -z "$db_ran" ]] && [[ -z "$app_ran" ]]; then stop_services db >/dev/null 2>&1; fi
-      if [[ "$status" -ne 0 ]]; then echo "Nothing was changed." >&2; fi
+      echo "$unchanged" >&2
       ;;
     switching)
-      echo "== Putting back what was there" >&2
-      if put_back; then
+      start_database >/dev/null 2>&1
+      if ! state="$(settled_state)"; then
+        echo "The database cannot be reached to say whether the restored data was served. Nothing more was changed: run this script again once it answers." >&2
+      elif [[ "$state" = used ]] && RESTORE_START_SECONDS=30 wait_for_app; then
+        # Cut as it started, the application may have a check to pass yet.
+        end_switch
+        echo "TableurDB already serves what this restore gave: it is finished, and nothing was undone." >&2
+      elif [[ "$state" = used ]]; then
+        echo "TableurDB has served what this restore gave, and is not healthy now. Nothing was undone, for what may have been written since: read what its services say (docker compose logs). What was there before is kept, the database as $old_db, until the next restore." >&2
+      else
+        echo "== Putting back what was there" >&2
+        if [[ "$state" = none ]]; then
+          forget_old_files
+          drop_database "$new_db"
+        else
+          put_back || exit "$status"
+        fi
         start_what_ran
         echo "This restore failed: the instance holds what it held before." >&2
       fi
+      ;;
+    recovering)
+      echo "What the restore before this one left is not settled: run this script again to finish." >&2
       ;;
     in-place)
       echo "The restore in place failed. TableurDB is left stopped, its data partly replaced: restore a sound backup." >&2
@@ -393,9 +549,6 @@ finish() {
   exit "$status"
 }
 trap finish EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 say "Checking ${backup}"
 if [[ -n "$suffix" ]]; then
@@ -410,29 +563,39 @@ db_admin="$("${compose[@]}" exec -T db psql -X -At -U "$POSTGRES_USER" -d "$main
   -c "$SUPERUSER_SQL" </dev/null)"
 : "${db_admin:?could not find a superuser in the database}"
 
-# A run that stopped midway, killed or with the machine: its old database
-# is still there, so its switch never finished. What it held comes back
-# first. Once that database is gone, what it left is only to be removed.
-if database_exists "$old_db"; then
-  echo "An earlier restore stopped midway: putting back what was there before it." >&2
-  stage=recovering
-  # The run that stopped had stopped the application for its switch.
-  app_ran=yes
-  put_back
-  start_what_ran
-  stage=proving
-fi
+# An earlier run that was cut, killed or with the machine: what it left
+# running is stopped first, and its switch settled. Nobody has used what was
+# not served: what was there comes back. What was served stays, with what
+# was written in it since.
+remove_helpers
+state="$(settled_state)" ||
+  refuse "The database does not say where the restore before this one stands. Run this script again once it answers."
+case "$state" in
+  begun | unused)
+    echo "An earlier restore stopped midway, before TableurDB served what it gave: putting back what was there before it." >&2
+    stage=recovering
+    # The run that stopped had stopped the application for its switch.
+    app_ran=yes
+    put_back || exit 1
+    unchanged="This restore changed nothing. The one before it, which stopped midway, was undone: the instance holds what it held before that one."
+    stage=proving
+    start_what_ran
+    ;;
+  used)
+    echo "An earlier restore stopped midway, once TableurDB had served what it gave: finishing it. What was written since stays." >&2
+    stage=recovering
+    end_switch || exit 1
+    unchanged="This restore changed nothing. The one before it, which stopped midway, is finished: the instance holds what it gave, and what was written since."
+    stage=proving
+    ;;
+esac
 # Stopped before its switch, it may have left the application stopped on
 # data it never touched.
 stopped_early=""
 if [[ -z "$app_ran" ]] && database_exists "$new_db"; then stopped_early=yes; fi
 drop_database "$new_db"
 drop_database "$spent_db"
-for volume in files_data tls_data ${store:+rustfs_data}; do
-  if docker volume inspect "${project}_${volume}" >/dev/null 2>&1; then
-    in_volume "$volume" 'cd /volume && rm -rf .tableurdb-restore-new .tableurdb-restore-old .tableurdb-restore-moved .tableurdb-restore-root' </dev/null
-  fi
-done
+forget_old_files || exit 1
 if [[ -n "$stopped_early" ]]; then
   echo "An earlier restore stopped before its switch: starting TableurDB again." >&2
   app_ran=yes
@@ -449,7 +612,7 @@ pg_restore -f - | wc -c'
 archive_sizes=()
 for volume in "${volumes[@]}"; do
   if ! listed="$(read_back "$backup/${volume}.tar.gz" |
-    docker run --rm -i --network none docker.io/library/postgres:18 bash -c "$ARCHIVE_SIZE" 2>/dev/null)"; then
+    helper docker.io/library/postgres:18 bash -c "$ARCHIVE_SIZE" 2>/dev/null)"; then
     refuse "${volume}.tar.gz cannot be read to its end: this backup is damaged."
   fi
   archive_sizes+=("$listed")
@@ -457,7 +620,7 @@ done
 # The whole dump, every table's data included: its table of contents alone
 # is at its start, and a dump cut further on would pass.
 if ! dump_bytes="$(read_back "$backup/database.dump" |
-  docker run --rm -i --network none docker.io/library/postgres:18 bash -c "$DUMP_SIZE" 2>/dev/null)"; then
+  helper docker.io/library/postgres:18 bash -c "$DUMP_SIZE" 2>/dev/null)"; then
   refuse "database.dump cannot be read to its end: this backup is damaged."
 fi
 dump_bytes="${dump_bytes//[!0-9]/}"
@@ -520,13 +683,13 @@ fi
 prove_key() {
   local said address
   docker volume create "$proof_volume" >/dev/null
-  read_back "$backup/tls_data.tar.gz" | docker run --rm -i --network none \
+  read_back "$backup/tls_data.tar.gz" | helper \
     -v "$proof_volume:/tls" docker.io/library/postgres:18 sh -c 'tar -C /tls -xzf - && chown -R 1000:1000 /tls'
   address="postgres://$(url_encode "$POSTGRES_USER"):$(url_encode "${POSTGRES_PASSWORD:-}")@db:5432/$(url_encode "$new_db")"
   address="$address?sslmode=verify-full&sslrootcert=/certs/internal-authority.crt"
   # By name, from this process: an address on the command line would show
   # the password to anyone who lists the host's processes.
-  if ! said="$(DATABASE_URL="$address" "${compose[@]}" run --rm --no-deps -T \
+  if ! said="$(DATABASE_URL="$address" "${compose[@]}" run --rm --no-deps -T --label "$helper_label" \
     -e DATABASE_URL -e DATABASE_URL_FILE= -e DATABASE_PASSWORD= -e DATABASE_PASSWORD_FILE= -e TLS_DIR=/restored-tls \
     -v "$proof_volume:/restored-tls:ro" app tableurdb keys status 2>&1 </dev/null)"; then
     printf '%s\n' "$said" | tail -n 4 >&2
@@ -609,6 +772,14 @@ say "Database: the backup restored whole beside the one in service"
 create_new_database
 restore_dump "$db_admin" "$POSTGRES_USER" "$new_db"
 left_out="$(say_left_out)"
+# A backup is taken of an instance that serves: the mark it carries is that
+# one's (`switch_state`).
+"${compose[@]}" exec -T db psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$new_db" >/dev/null <<'SQL'
+SELECT to_regclass('public.instance_settings') IS NOT NULL AS made \gset
+\if :made
+  DELETE FROM public.instance_settings WHERE key = 'servedSince';
+\endif
+SQL
 
 say "Checking AUTH_ENCRYPTION_KEY against the backup"
 prove_key
@@ -626,14 +797,18 @@ done
 
 say "Switching to the restored data"
 # Renames take no time and need the database to themselves. Together in a
-# transaction: the instance's name is never without a database.
+# transaction: the instance's name is never without a database. The old one
+# is closed to every session, which would keep it from being removed, and
+# the application's role is let in to the new one once its files are there.
 switched=""
 for _ in 1 2 3 4 5; do
   if in_db --set=db="$POSTGRES_DB" --set=old="$old_db" --set=new="$new_db" >/dev/null <<'SQL'; then
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity
  WHERE datname IN (:'db', :'new') AND pid <> pg_backend_pid();
 BEGIN;
+REVOKE CONNECT ON DATABASE :"new" FROM PUBLIC;
 ALTER DATABASE :"db" RENAME TO :"old";
+ALTER DATABASE :"old" WITH ALLOW_CONNECTIONS false;
 ALTER DATABASE :"new" RENAME TO :"db";
 COMMIT;
 SQL
@@ -657,6 +832,9 @@ find .tableurdb-restore-new -mindepth 1 -maxdepth 1 -exec mv -t . -- {} +
 chown --reference=.tableurdb-restore-new .
 chmod --reference=.tableurdb-restore-new .' </dev/null
 done
+in_db --set=db="$POSTGRES_DB" >/dev/null <<'SQL'
+GRANT CONNECT ON DATABASE :"db" TO PUBLIC;
+SQL
 
 # The services' certificates come from the authority just restored: the
 # database starts again with the ones `certs` issues from it, or a stack
@@ -670,20 +848,10 @@ wait_for_app || refuse "TableurDB did not start healthy on the restored data."
 # From here the restore has succeeded: what remains is only to remove the
 # old copy, and a failure at it changes nothing that matters.
 trap '' HUP INT TERM
-in_db --set=old="$old_db" --set=spent="$spent_db" >/dev/null <<'SQL'
-ALTER DATABASE :"old" RENAME TO :"spent";
-SQL
 # shellcheck disable=SC1010 # the name of the stage
 stage=done
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-for volume in "${volumes[@]}"; do
-  in_volume "$volume" 'cd /volume && rm -rf .tableurdb-restore-new .tableurdb-restore-old .tableurdb-restore-moved .tableurdb-restore-root' </dev/null ||
-    echo "Could not remove the old files of ${project}_${volume}: its .tableurdb-restore-old folder can go." >&2
-done
-drop_database "$spent_db" ||
-  echo "Could not remove the old database: $spent_db can go." >&2
+end_switch || true
+stop_on_signals
 echo
 if [[ -n "$left_out" ]]; then printf '%s\n\n' "$left_out"; fi
 echo "Restored from $backup."

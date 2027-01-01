@@ -5,6 +5,7 @@
  */
 import {
   assertKnownMigrations,
+  type Database,
   knownMigrations,
   migrateDb,
 } from "@tableurdb/db";
@@ -160,6 +161,21 @@ export async function assertPrepared(
   ) {
     throw new DatabaseNotPrepared();
   }
+}
+
+/**
+ * Writes down, before the process answers anyone, that this database is
+ * served. `scripts/restore.sh` takes the row out of what it restores and
+ * goes by it when it was cut: a database with no such row was used by
+ * nobody, and one that has it may hold someone's work. Written first: what
+ * anyone writes after it is never kept without it.
+ */
+export async function markServed(db: Database, now: Date): Promise<void> {
+  await db
+    .insertInto("instanceSettings")
+    .values({ key: "servedSince", value: JSON.stringify(now.toISOString()) })
+    .onConflict((conflict) => conflict.column("key").doNothing())
+    .execute();
 }
 
 /** The migrations and the queue's schema: the owner's work. */

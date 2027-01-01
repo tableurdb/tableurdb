@@ -1361,10 +1361,19 @@ On a new machine, put the same release's `docker/` and `scripts/` and the
 
 Checks sums → decrypt → room for two copies → restore to temp DB →
 `keys status` → cut over; previous data removed only when healthy. Exit 3 =
-key mismatch, 4 = no room, 1 = other. `--in-place` when disk cannot hold two
+key mismatch, 4 = no room, 129, 130 or 143 = stopped by a signal (HUP, INT,
+TERM), 1 = other. `--in-place` when disk cannot hold two
 copies (failure not undoable; the key is first tried and the structure
 restored, empty, beside the database in service). `--keep-store-files` for
 backups without object-store files. `RESTORE_START_SECONDS` default 600.
+
+A restore that fails before TableurDB has served what it gave puts back what
+was there. Once it has served it, people may have written in it: nothing is
+undone, and the message says so. A restore that was cut (a session closed, a
+process killed, a machine that stopped) is settled by the next one, by the
+same rule, before it does its own work, even when it is then refused: run
+the script again. Until then TableurDB may be stopped, or refuse to start on
+data put back by half (`no connection to its database (42501)`).
 
 What the backup held as still to come is done once more, though it was done
 since: the runs an automation had waiting, a mail or a delivery in the queue.
