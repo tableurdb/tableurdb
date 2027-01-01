@@ -536,6 +536,29 @@ describe("a link that completes a row", () => {
     ).toBe("invalid_attachment");
   });
 
+  it("is listed on its row with the others once its form is in the trash", async () => {
+    const { id: viewId } = await catalog().createView({
+      tableId,
+      name: "A passing form",
+      viewType: "form",
+    });
+    const made = [
+      await makeLink(),
+      await catalog().createRowShare({ viewId, rowId }),
+    ];
+    const ids = made.map(({ id }) => id);
+    await catalog().deleteView({ viewId });
+    const { shares } = await catalog().rowShares({ tableId, rowId });
+    const listed = shares.filter(({ id }) => ids.includes(id));
+    expect(listed.map(({ form }) => form).sort()).toEqual([
+      "A passing form",
+      "Your details",
+    ]);
+    // Nobody opens it: no field is said to wait for it.
+    expect(listed.find(({ id }) => id === made[1]?.id)?.waiting).toEqual([]);
+    await catalog().revokeShare({ shareId: ids[0] ?? "" });
+  });
+
   it("is listed on its row, with its last answer, and not on its form", async () => {
     const { id, token } = await makeLink();
     const listed = async () =>

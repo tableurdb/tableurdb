@@ -1218,6 +1218,7 @@ async function linksTo(
       "a.lastUsedAt",
       "u.displayName as createdBy",
       "v.name as viewName",
+      "v.deletedAt as viewDeletedAt",
     ])
     .where("a.kind", "=", "link")
     .where((eb) =>
@@ -1255,7 +1256,8 @@ async function linksTo(
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
     knownFields: row.knownFields ?? [],
-    viewId: row.viewId,
+    /** The view it opens: none while that view is in the trash. */
+    viewId: row.viewDeletedAt ? null : row.viewId,
     /** Of a link that completes a row: its form, and its last answer. */
     form: row.viewName ?? "",
     answeredAt: row.lastUsedAt?.toISOString() ?? null,

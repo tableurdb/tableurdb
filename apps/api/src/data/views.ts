@@ -418,6 +418,34 @@ function withFirstField(
   return config;
 }
 
+/**
+ * Has the lists that nest their rows by the first link of their table, nobody
+ * having chosen one, keep it when it is the field about to be deleted: they
+ * would nest by the next. Whether there were any.
+ */
+export async function keepLinkAbove(
+  tx: AuditTx,
+  engine: EngineCatalog,
+  name: string,
+): Promise<boolean> {
+  const [above] = linksAbove(
+    drawnColumns(engine, () => true),
+    engine.table.id,
+  );
+  if (above?.name !== name) return false;
+  const kept = await tx
+    .updateTable("views")
+    .set({
+      config: sqlTag`config || ${JSON.stringify({ parentColumn: name })}::jsonb`,
+    })
+    .where("tableId", "=", engine.table.id)
+    .where("viewType", "=", "list")
+    .where(sqlTag<boolean>`not config ? 'parentColumn'`)
+    .returning("id")
+    .execute();
+  return kept.length > 0;
+}
+
 export async function createView(
   db: Database,
   engine: EngineCatalog,

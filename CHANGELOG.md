@@ -541,9 +541,9 @@ first.
 - **A notice's close button is named in the language the app is read in,** and so is the
   region a screen reader finds the notices in: both were in English.
 - **A list whose "Rows under" field is deleted nests by nothing,** and no longer by another
-  link of the table, which nobody had chosen. The field restored, its rows nest as before. A
-  new list keeps the link it nests by from the start; one made before, where nobody chose
-  it, still goes by the first of its table until someone does.
+  link of the table, which nobody had chosen. The field restored, its rows nest as before.
+  Where nobody chose the field, it is the first link of the table, and stays that one once
+  deleted.
 - **The dialog "Have this row completed" says which fields of the table its links leave out**
   because they were added since, and shows them when asked, as "Share" does on a form.
 - **Each mark of the people who have the table open is a target of 24 pixels:** once two were
