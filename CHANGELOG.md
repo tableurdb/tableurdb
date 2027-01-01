@@ -268,9 +268,9 @@ first.
 - **A fill, a copy or a replacement over rows that moved while they were being read** writes
   nothing, and says so. A fill under way when they move is given up, and so is a series asked
   for by "Continue the series…", which says so: it went on from the one cell left selected.
-- **A range is drawn from a link or a picture as from any cell:** the browser carried the link
-  away instead, and the grid, believing the button still held, chose every cell the pointer
-  went over afterwards.
+- **A range is drawn from a link as from any cell:** the browser carried the link away instead,
+  and the grid, believing the button still held, chose every cell the pointer went over
+  afterwards.
 - **The line that shows where a field will fall is on the right side of it:** dragged to the
   right, a field falls after the one it is dropped on, and the line was before it. Where it
   would not move, no line is drawn.
