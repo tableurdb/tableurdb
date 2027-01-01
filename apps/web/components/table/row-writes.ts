@@ -1,4 +1,4 @@
-import { cellValueSchema, MAX_LINKS_WRITTEN } from "@tableurdb/core";
+import { cellValueSchema, MAX_LINKS_WRITTEN, ownValue } from "@tableurdb/core";
 import { reasonOf } from "../../lib/errors";
 import { isLinkArray, type LinkValue, toWriteValue } from "../../lib/format";
 import type { RowPlace } from "../../lib/row-place";
@@ -100,6 +100,27 @@ export function sentValues(
       isLinkArray(value) ? value.map((item) => item.id) : value,
     ]),
   );
+}
+
+/** Whether a cell pasted holds nothing at all. */
+const holdsNothing = (value: HeldValue | undefined) =>
+  value === undefined ||
+  value === null ||
+  value === "" ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * What a row pasted past the last one holds: what was pasted, and, where
+ * nothing was, what any row added here takes to be one of the rows shown.
+ */
+export function pastedRow(
+  pasted: Readonly<Record<string, HeldValue>>,
+  asked: Readonly<Record<string, CellValue>>,
+): Record<string, CellValue> {
+  const given = Object.entries(asked).filter(([field]) =>
+    holdsNothing(ownValue(pasted, field)),
+  );
+  return { ...sentValues(pasted), ...Object.fromEntries(given) };
 }
 
 /** The fields a batch of updates changes, each named once. */

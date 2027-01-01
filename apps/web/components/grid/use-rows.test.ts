@@ -88,6 +88,39 @@ describe("rows store", () => {
     await expect(asked).resolves.toBeUndefined();
   });
 
+  it("counts which of some rows the view shows, a read at a time", async () => {
+    const store = await loaded();
+    const ids = Array.from({ length: 1_001 }, (_, at) => String(at));
+    const counted = (total: number, more = {}) => ({
+      rows: [],
+      total,
+      totalEstimated: false,
+      groups: [],
+      ...more,
+    });
+    read.mockClear();
+    read.mockResolvedValueOnce(counted(997)).mockResolvedValueOnce(counted(1));
+    await expect(store.shownAmong(ids)).resolves.toBe(998);
+    expect(
+      read.mock.calls.map(([asked]) => (asked as { rowIds: string[] }).rowIds),
+    ).toEqual([ids.slice(0, 1_000), ["1000"]]);
+    // Nothing is said of rows that could not be counted, whatever the reason.
+    for (const unknown of [
+      { totalEstimated: true },
+      { viewFilterBroken: "gone" },
+    ]) {
+      read.mockResolvedValueOnce(counted(0, unknown));
+      await expect(store.shownAmong(["r1"])).resolves.toBeUndefined();
+    }
+    read.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.shownAmong(["r1"])).resolves.toBeUndefined();
+    // Another search began: these are not the rows it shows.
+    read.mockResolvedValueOnce(counted(1));
+    const asked = store.shownAmong(["r1"]);
+    store.close();
+    await expect(asked).resolves.toBeUndefined();
+  });
+
   it("says whether a row still exists, and nothing when it cannot tell", async () => {
     const store = await loaded();
     get.mockResolvedValueOnce({ rows: [row(null)] });

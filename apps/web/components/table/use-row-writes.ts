@@ -3,7 +3,7 @@ import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Additions } from "../../lib/additions";
 import { useCopy } from "../../lib/clipboard";
@@ -25,6 +25,7 @@ import { RowsInOrder } from "./rows-in-order";
 import {
   fieldsIn,
   lastInOrder,
+  pastedRow,
   linkChange,
   linkedIds,
   rowCopies,
@@ -726,29 +727,40 @@ export function useRowWrites(input: {
     ],
   );
 
+  // What a row added takes to be one of those the page shows.
+  const { filter, linked } = input;
+  const asked = useMemo(
+    () => ({
+      ...prefillFromFilter(filter, columns, people.members),
+      ...linked,
+    }),
+    [filter, linked, columns, people.members],
+  );
+
   /**
    * A paste: the cells it writes over, then the rows it adds past the last
    * one, asked for one reason and kept as one step to undo. Rows added to a
    * client's table are out of it: they have no trash to come back from. A
-   * paste whose cells were not all saved adds no row. `firstNumber` is the
-   * number the first row added takes in the view.
+   * paste whose cells were not all saved adds no row, and gives null; saved,
+   * it gives the rows it added. `firstNumber` is the number the first of them
+   * takes in the view.
    */
   const pasteCells = useCallback(
     async (
       given: CellUpdate[],
-      list: Array<Record<string, CellValue>>,
+      pasted: Array<Record<string, HeldValue>>,
       firstNumber: number,
-    ): Promise<boolean> => {
+    ): Promise<string[] | null> => {
+      const list = pasted.map((values) => pastedRow(values, asked));
       if (external || given.length === 0 || list.length === 0) {
-        if (!(await updateCells(given))) return false;
-        if (list.length > 0) await insertRows(list, { firstNumber });
-        return true;
+        if (!(await updateCells(given))) return null;
+        return list.length > 0 ? await insertRows(list, { firstNumber }) : [];
       }
       const updates = writeValues(given, columns);
       const reason = await ask([...touchedFields(updates), ...fieldsIn(list)]);
-      if (reason === false) return false;
+      if (reason === false) return null;
       const ids: string[] = [];
-      return keepCells(updates, given, reason, {
+      const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
           ids.push(...(await addRows(list, why, undefined, firstNumber)));
@@ -756,8 +768,10 @@ export function useRowWrites(input: {
         undo: (why) => removeAsStep(ids, why),
         redo: (why) => restoreAsStep(ids, why),
       });
+      return saved ? ids : null;
     },
     [
+      asked,
       columns,
       ask,
       updateCells,
@@ -871,18 +885,12 @@ export function useRowWrites(input: {
       how: HowAdded = {},
     ): Promise<string | undefined> => {
       const ids = await insertRows(
-        [
-          {
-            ...prefillFromFilter(input.filter, columns, people.members),
-            ...input.linked,
-            ...sentValues(values as Record<string, HeldValue>),
-          },
-        ],
+        [{ ...asked, ...sentValues(values as Record<string, HeldValue>) }],
         how,
       );
       return ids[0];
     },
-    [insertRows, input.filter, input.linked, columns, people.members],
+    [insertRows, asked],
   );
 
   /** Puts rows beside another, and says beside which the first of them was. */

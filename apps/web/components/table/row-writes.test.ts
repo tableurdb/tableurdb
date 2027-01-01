@@ -4,6 +4,7 @@ import {
   lastInOrder,
   linkChange,
   linkedIds,
+  pastedRow,
   refusedPlace,
   rowCopies,
   touchedFields,
@@ -229,6 +230,47 @@ describe("valuesSeen", () => {
       typed,
     );
     expect(seen).toEqual([{}]);
+  });
+});
+
+describe("a row pasted past the last one", () => {
+  const asked = { status: "To do", tags: ["a"], project: ["p1"], due: null };
+
+  it("takes what the page asks of a row added where nothing was pasted", () => {
+    expect(pastedRow({ name: "Al" }, asked)).toEqual({ name: "Al", ...asked });
+    expect(
+      pastedRow({ name: "Al", status: null, tags: [], project: [] }, asked),
+    ).toEqual({ name: "Al", ...asked });
+    expect(pastedRow({ status: "" }, asked)).toEqual(asked);
+  });
+
+  it("keeps a value pasted, which wins over it", () => {
+    expect(
+      pastedRow(
+        {
+          status: "Done",
+          tags: ["b"],
+          project: [{ id: "p2", label: "Other" }],
+          due: "2026-03-10",
+        },
+        asked,
+      ),
+    ).toEqual({
+      status: "Done",
+      tags: ["b"],
+      project: ["p2"],
+      due: "2026-03-10",
+    });
+    expect(
+      pastedRow({ paid: false, hours: 0 }, { paid: true, hours: 8 }),
+    ).toEqual({ paid: false, hours: 0 });
+  });
+
+  it("is as it was pasted where the page asks for nothing", () => {
+    expect(pastedRow({ name: "Al", tags: [] }, {})).toEqual({
+      name: "Al",
+      tags: [],
+    });
   });
 });
 

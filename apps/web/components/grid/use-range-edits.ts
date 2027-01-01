@@ -10,8 +10,8 @@ import { filesPasted } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField } from "../fields/field-meta";
 import type { NewOptions } from "../fields/new-options";
-import { sentValues, type CellUpdate } from "../table/row-writes";
-import { useTable, type CellValue } from "../table/table-context";
+import type { CellUpdate, HeldValue } from "../table/row-writes";
+import { useTable } from "../table/table-context";
 import { copyBuffer } from "./copy-buffer";
 import {
   copiedCells,
@@ -37,13 +37,16 @@ import type { Cell, GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
 
-/** Writes a paste over cells, then the rows it adds; says if it was saved. */
+/**
+ * Writes a paste over cells, then the rows it adds, which it gives; null when
+ * its cells were not all saved.
+ */
 export type PasteCells = (
   updates: CellUpdate[],
-  added: Array<Record<string, CellValue>>,
+  added: Array<Record<string, HeldValue>>,
   /** The number the view gives the first row added. */
   firstNumber: number,
-) => Promise<boolean>;
+) => Promise<string[] | null>;
 
 /** How many rows of a long selection are read at once, ten pages. */
 const READ_AT_ONCE = 1_000;
@@ -453,12 +456,12 @@ export function useRangeEdits(input: {
     }
     // One step, however many rows: undone at once, and asked for one
     // reason. Refused, or its reason not given, it adds no row below.
-    const saved = await input.onPasteCells(
+    const added = await input.onPasteCells(
       plan.updates,
-      plan.inserts.map(sentValues),
+      plan.inserts,
       start.r + loadedRows.length + 1,
     );
-    if (!saved) return;
+    if (!added) return;
     // What the paste before could not do gives way to this one's.
     if (refusalShown.current !== null) toast.dismiss(refusalShown.current);
     refusalShown.current = null;
@@ -471,14 +474,63 @@ export function useRangeEdits(input: {
       });
       if (notice.stays) refusalShown.current = shown;
     }
-    // What was pasted becomes the selection.
-    selection.updateIfStill(held, {
-      anchor: start,
-      active: {
-        r: start.r + Math.max(matrix.length, 1) - 1,
-        c: Math.min(columns.length - 1, start.c + (matrix[0]?.length ?? 1) - 1),
-      },
-    });
+    // What was pasted becomes the selection: the rows that were there, then
+    // those added too, once they are read, where they come right after.
+    const below = start.r + loadedRows.length;
+    const choose = (before: typeof held, r: number) => {
+      selection.updateIfStill(before, {
+        anchor: start,
+        active: {
+          r,
+          c: Math.min(
+            columns.length - 1,
+            start.c + (matrix[0]?.length ?? 1) - 1,
+          ),
+        },
+      });
+      return selection.getState();
+    };
+    const over = choose(held, below - 1);
+    if (added.length === 0) return;
+    void sayLeftOut(added);
+    if (await standFrom(below, added)) choose(over, below + added.length - 1);
+  }
+
+  /** Says how many of the rows a paste added the view does not show. */
+  async function sayLeftOut(added: readonly string[]) {
+    const shown = await input.rows.shownAmong(added);
+    if (shown === undefined || shown >= added.length) return;
+    const [only, ...more] = added;
+    toast.info(
+      plural(added.length - shown, {
+        one: "# row added, but this view does not show it",
+        other: "# rows added, but this view does not show them",
+      }),
+      only !== undefined && more.length === 0
+        ? {
+            action: { label: t`Open`, onClick: () => table.openRecord(only) },
+          }
+        : {},
+    );
+  }
+
+  /**
+   * Whether rows just added stand one after the other from a place of the
+   * view: its order, or a row of someone else's, may put them elsewhere.
+   */
+  async function standFrom(place: number, added: readonly string[]) {
+    const { rows } = input;
+    await rows.readsEnd();
+    const ends = await Promise.all(
+      [added[0], added.at(-1)].map((id) => id && rows.placeOf(id)),
+    );
+    return (
+      ends[0] === place &&
+      ends[1] === place + added.length - 1 &&
+      added.every(
+        (id, at) => (rows.indexOfRow(id) ?? place + at) === place + at,
+      )
+    );
   }
 
   return {

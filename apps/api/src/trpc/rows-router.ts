@@ -308,6 +308,7 @@ async function readSpec(
     fields?: readonly string[];
     offset?: number;
     limit: number;
+    rowIds?: readonly string[];
     timeZone?: string;
     ignoreViewFilter?: boolean;
   } & RowsKept,
@@ -360,6 +361,7 @@ async function readSpec(
     fields,
     offset: input.offset ?? 0,
     limit: input.limit,
+    ...(input.rowIds ? { rowIds: input.rowIds } : {}),
     timeZone: safeTimeZone(input.timeZone),
     me,
   };

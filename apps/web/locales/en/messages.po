@@ -692,6 +692,11 @@ msgstr "{0, plural, one {# point} other {# points}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 
+#. placeholder {0}: added.length - shown
+#: components/grid/use-range-edits.ts
+msgid "{0, plural, one {# row added, but this view does not show it} other {# rows added, but this view does not show them}}"
+msgstr "{0, plural, one {# row added, but this view does not show it} other {# rows added, but this view does not show them}}"
+
 #. placeholder {0}: updates.length
 #: components/grid/grid-view.tsx
 msgid "{0, plural, one {# row changed} other {# rows changed}}"
@@ -15012,6 +15017,7 @@ msgstr "Only with a password"
 msgid "Only you see it. Others keep the shared views."
 msgstr "Only you see it. Others keep the shared views."
 
+#: components/grid/use-range-edits.ts
 #: components/public/share-access.tsx
 #: components/settings/restore-points.tsx
 #: components/shell/base-activity.tsx

@@ -23,6 +23,8 @@ const RELOAD_SPREAD_MS = 200;
 const ROWS_DELAY_MS = 150;
 /** More changed rows than one read takes: the loaded pages are re-read. */
 const MAX_ROWS_PER_READ = 500;
+/** As many rows as a read can be kept to (`rowsReadInputSchema`). */
+const MAX_ROWS_NAMED = 1_000;
 
 type ReadInput = RouterInputs["rows"]["read"];
 
@@ -185,6 +187,11 @@ export type RowsState = Snapshot & {
    * else by then, or that cannot be told.
    */
   placeOf: (rowId: string) => Promise<number | null | undefined>;
+  /**
+   * How many of these rows the view shows, the others being left out by its
+   * filter or by what is searched; undefined as above.
+   */
+  shownAmong: (rowIds: readonly string[]) => Promise<number | undefined>;
   /** Whether the row still exists; undefined when that cannot be told. */
   rowExists: (rowId: string) => Promise<boolean | undefined>;
   /** Counts a large client table's rows exactly. */
@@ -1089,6 +1096,32 @@ export class RowPages {
     }
   };
 
+  readonly shownAmong = async (
+    rowIds: readonly string[],
+  ): Promise<number | undefined> => {
+    let shown = 0;
+    try {
+      for (let from = 0; from < rowIds.length; from += MAX_ROWS_NAMED) {
+        const read = await trpc.rows.read.query({
+          ...this.query,
+          tableId: this.tableId,
+          rowIds: rowIds.slice(from, from + MAX_ROWS_NAMED),
+          limit: 1,
+          timeZone: TIME_ZONE,
+          withTotal: true,
+          withGroups: "none",
+        });
+        if (this.closed() || read.viewFilterBroken || read.totalEstimated)
+          return undefined;
+        shown += read.total ?? 0;
+      }
+    } catch {
+      // Not known: nothing is said of them.
+      return undefined;
+    }
+    return shown;
+  };
+
   readonly rowExists = async (rowId: string): Promise<boolean | undefined> => {
     try {
       const { rows } = await trpc.rows.get.query({
@@ -1199,6 +1232,7 @@ export function useRows(
       keep: store.keep,
       indexOfRow: store.indexOfRow,
       placeOf: store.placeOf,
+      shownAmong: store.shownAmong,
       rowExists: store.rowExists,
       countExactly: store.countExactly,
     }),

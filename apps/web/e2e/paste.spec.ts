@@ -274,3 +274,87 @@ test("files pasted or dropped on a cell join those it holds", async ({
   await expect(panel.getByText("phone.txt").first()).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
 });
+
+test("rows pasted past the last one are of the view, or said not to be", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Petra Past");
+  const tableId = tableOf(page);
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Alpha", status: "To do" },
+      { name: "Hidden", status: "Done" },
+    ],
+  });
+  await call(page, "catalog.createView", {
+    tableId,
+    name: "Open ones",
+    viewType: "grid",
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "status", op: "is", value: "To do" }],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Open ones", exact: true }).click();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  await expect(drawn).toHaveText(["Alpha"]);
+
+  // They take what the view asks for, and are chosen with the one over them.
+  await drawn.first().click();
+  await paste(page, { text: "Alpha\nBravo\nCharlie" });
+  await expect(drawn).toHaveText(["Alpha", "Bravo", "Charlie"]);
+  await expect(
+    page.locator('[role="gridcell"][aria-selected="true"]'),
+  ).toHaveCount(3);
+  expect(await held(page, "status")).toEqual([
+    "To do",
+    "Done",
+    "To do",
+    "To do",
+  ]);
+  const leftOut = page.getByText(/added, but this view does not show/);
+  await expect(leftOut).toHaveCount(0);
+  // One step takes them back.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(drawn).toHaveText(["Alpha"]);
+
+  // A value pasted wins over the view's, an empty cell does not: the one the
+  // view leaves out is counted, and opens from there when it is alone.
+  await drawn.first().click();
+  await paste(page, {
+    text: "Alpha\t\tTo do\nDelta\t\tDone\nEcho\t\t\nFoxtrot\t\tIn progress",
+  });
+  await expect(drawn).toHaveText(["Alpha", "Echo"]);
+  await expect(
+    page.getByText("2 rows added, but this view does not show them"),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await readRows(page)).map(({ name, status }) => [name, status]),
+    )
+    .toEqual([
+      ["Alpha", "To do"],
+      ["Hidden", "Done"],
+      ["Delta", "Done"],
+      ["Echo", "To do"],
+      ["Foxtrot", "In progress"],
+    ]);
+  await drawn.last().click();
+  await paste(page, { text: "Echo\t\tTo do\nGolf\t\tDone" });
+  const alone = page
+    .getByRole("listitem")
+    .filter({ hasText: "1 row added, but this view does not show it" });
+  await expect(alone).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await alone.getByRole("button", { name: "Open" }).click();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Row details" })
+      .getByText("Golf")
+      .first(),
+  ).toBeVisible();
+});
