@@ -36,14 +36,17 @@ minimumReleaseAge: 10080
 
 # Versions under an advisory, wherever they come from, are lifted
 # to the first fixed line, whose API is the same:
-# - glob 9 to 14.0.5 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c), asked by
-#   @fastify/static and, through testcontainers, archiver-utils 5;
+# - glob 9 to 15.0.13 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c,
+#   GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v, GHSA-ph72-6qx5-m2gq,
+#   GHSA-w4g8-mp59-hhc3), asked by @fastify/static and, through
+#   testcontainers, archiver-utils 5;
 # - glob 7 (GHSA-c6wh-w8c3-cv3g), asked by archiver-utils 2 and 3 under
 #   exceljs: 14 changed glob's API, but they call `glob.sync` alone, which
-#   14 keeps;
-# - minimatch 7 to 11.0.9 (GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w), asked
+#   15 keeps;
+# - minimatch 7 to 11.0.24 (GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w,
+#   GHSA-2mvf-44v5-7m6v, GHSA-49wm-jrhm-7jr8, GHSA-p9q2-3w37-w9wr), asked
 #   by the lint tooling and, through glob, by the static files' server and
-#   the zip library above, at a version the glob above takes (11.0.5 or
+#   the zip library above, at a version the glob above takes (11.0.26 or
 #   later);
 # - uuid 8 asked by exceljs; 11 keeps `v4`;
 # - unzipper 0.10 asked by exceljs brings `binary` and, through it,
@@ -77,9 +80,9 @@ minimumReleaseAge: 10080
 #   GHSA-9j36-46c5-8qff), and css-select above already takes it.
 # Older lines outside the advisories (minimatch 3 and 5) stay.
 overrides:
-  "glob@>=9.0.0 <14.0.6": "14.0.6"
-  "archiver-utils>glob": "14.0.6"
-  "minimatch@>=7.0.0 <11.0.10": "11.0.10"
+  "glob@>=9.0.0 <15.0.14": "15.0.14"
+  "archiver-utils>glob": "15.0.14"
+  "minimatch@>=7.0.0 <11.0.26": "11.0.26"
   "exceljs>uuid": "11.1.1"
   "exceljs>unzipper": "0.12.5"
   "@hono/node-server@>=2.0.0 <2.1.6": "2.1.6"
