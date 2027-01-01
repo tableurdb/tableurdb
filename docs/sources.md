@@ -384,7 +384,8 @@ Keep the retention longer than TableurDB may be stopped.
 TableurDB's own writes are not told twice: each reads the column back before
 it commits, and under Change Tracking its statements carry the context
 `0x7461626c6575726462` (`tableurdb`). A change made after one of them is
-told. A row dated ahead of the engine's clock is told once, and the page
+told, and one made beside an edit the database refused; one found while
+TableurDB writes the same row is told once that write has ended. A row dated ahead of the engine's clock is told once, and the page
 warns when it is more than a day ahead.
 
 ## Read a copy instead
