@@ -592,7 +592,7 @@ export function ColorControl(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={() => props.onColor(null)}>
-          {t`None`}
+          {t({ message: "None", context: "colour" })}
         </DropdownMenuItem>
         {selectable.length > 0 ? (
           <DropdownMenuSection title={t`By field`}>

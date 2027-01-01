@@ -20,6 +20,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
+import { useNeeds } from "../../lib/form-needs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { circuitWord } from "../record/circuit-labels";
 import { Refusal, useRefusal } from "../shell/dialogs";
@@ -93,6 +94,10 @@ export function CircuitPage() {
 
 type Saved = Parameters<typeof definitionOf>[0];
 
+/** The boxes of a state's and of a step's name, by their place. */
+const stateNameId = (index: number) => `circuit-state-${index}-name`;
+const stepNameId = (index: number) => `circuit-step-${index}-name`;
+
 function CircuitForm(props: {
   tableId: string;
   saved: Saved;
@@ -103,6 +108,7 @@ function CircuitForm(props: {
   const queryClient = useQueryClient();
   const table = useTableFrame();
   const refusal = useRefusal();
+  const needs = useNeeds();
   const templates = useQuery(api.catalog.listCircuitTemplates.queryOptions({}));
   const made = useQuery(api.catalog.madeRoles.queryOptions());
   const [draft, setDraft] = useState<CircuitDefinition>(() =>
@@ -165,6 +171,24 @@ function CircuitForm(props: {
   async function save(event: SubmitEvent) {
     event.preventDefault();
     refusal.clear();
+    const named = needs.met(
+      [
+        { field: "circuit-name", name: draft.name },
+        ...draft.states.map((state, index) => ({
+          field: stateNameId(index),
+          name: circuitWord(i18n, "state", state),
+        })),
+        ...draft.steps.map((step, index) => ({
+          field: stepNameId(index),
+          name: circuitWord(i18n, "transition", step),
+        })),
+      ].map(({ field, name }) => ({
+        missing: !name.trim(),
+        say: t`This cannot be empty.`,
+        field,
+      })),
+    );
+    if (!named) return;
     setBusy(true);
     const remap = Object.fromEntries(
       toMove.flatMap((state) => {
@@ -222,6 +246,8 @@ function CircuitForm(props: {
           <Label htmlFor="circuit-name">{t`Name`}</Label>
           <Input
             id="circuit-name"
+            aria-required
+            aria-invalid={needs.invalid("circuit-name")}
             value={draft.name}
             maxLength={60}
             onChange={(event) =>
@@ -247,7 +273,10 @@ function CircuitForm(props: {
             className="flex flex-wrap items-center gap-3 rounded-md border border-border px-2 py-1.5 text-sm"
           >
             <Input
+              id={stateNameId(index)}
               aria-label={t`Name of state ${{ n: index + 1 }}`}
+              aria-required
+              aria-invalid={needs.invalid(stateNameId(index))}
               className="h-8 w-44"
               value={circuitWord(i18n, "state", state)}
               maxLength={100}
@@ -346,7 +375,10 @@ function CircuitForm(props: {
           >
             <div className="flex flex-wrap items-center gap-2">
               <Input
+                id={stepNameId(index)}
                 aria-label={t`Name of step ${{ n: index + 1 }}`}
+                aria-required
+                aria-invalid={needs.invalid(stepNameId(index))}
                 className="h-8 w-44"
                 value={circuitWord(i18n, "transition", step)}
                 maxLength={100}
@@ -579,7 +611,7 @@ function CircuitForm(props: {
         </fieldset>
       ) : null}
 
-      <Refusal text={refusal.text} />
+      <Refusal text={needs.said ?? refusal.text} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <SaveState
           status={busy ? "saving" : savedAt ? "saved" : "idle"}

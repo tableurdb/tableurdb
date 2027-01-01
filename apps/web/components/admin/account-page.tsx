@@ -215,7 +215,7 @@ export function AccountAdminPage({ userId }: { userId: string }) {
           <Fact label={t`Second factor`}>
             {account.factors.length > 0
               ? account.factors.map(labels.method).join(", ")
-              : t`None`}
+              : t({ message: "None", context: "second factor" })}
           </Fact>
         )}
         <Fact label={t`Created`}>{date(account.createdAt)}</Fact>

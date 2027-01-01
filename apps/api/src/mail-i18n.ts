@@ -507,7 +507,7 @@ export function automationMessage(
 export function unsubscribeLine(locale: MailLocale, url: string): string {
   return phrase(locale, {
     en: `Stop immediate email for this kind of notice: ${url}`,
-    fr: `Pour ne plus recevoir ce type de message par e-mail immédiat\u00a0: ${url}`,
+    fr: `Pour ne plus recevoir ce type de message par email immédiat\u00a0: ${url}`,
     de: `Keine sofortigen E-Mails mehr für diese Art von Hinweis: ${url}`,
     es: `No recibir más correos inmediatos para este tipo de aviso: ${url}`,
     pt: `Deixar de receber e-mails imediatos para este tipo de aviso: ${url}`,
@@ -1197,7 +1197,7 @@ export function securityMailBody(
     case "address_changed":
       return phrase(locale, {
         en: `The address of your ${name} account was just changed to another: this one no longer signs you in, and no longer gets its mail.\n\nIf you did not expect it, tell your administrator at once.`,
-        fr: `L’adresse de votre compte ${name} vient d’être remplacée par une autre\u00a0: celle-ci n’ouvre plus le compte et n’en reçoit plus les mails.\n\nSi vous ne vous y attendiez pas, prévenez votre administrateur sans attendre.`,
+        fr: `L’adresse de votre compte ${name} vient d’être remplacée par une autre\u00a0: celle-ci n’ouvre plus le compte et n’en reçoit plus les emails.\n\nSi vous ne vous y attendiez pas, prévenez votre administrateur sans attendre.`,
         de: `Die Adresse Ihres Kontos bei ${name} wurde gerade durch eine andere ersetzt: Diese hier öffnet das Konto nicht mehr und erhält keine E-Mails mehr dazu.\n\nWenn Sie das nicht erwartet haben, informieren Sie umgehend Ihren Administrator.`,
         es: `La dirección de su cuenta de ${name} acaba de sustituirse por otra: esta ya no abre la cuenta ni recibe sus correos.\n\nSi no lo esperaba, avise a su administrador de inmediato.`,
         pt: `O endereço da sua conta em ${name} acabou de ser substituído por outro: este já não abre a conta nem recebe os seus e-mails.\n\nSe não o esperava, avise já o administrador.`,

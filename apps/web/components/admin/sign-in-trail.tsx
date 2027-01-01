@@ -113,7 +113,7 @@ export function SignInTrail({
               );
             }}
           >
-            <option value="">{t`All`}</option>
+            <option value="">{t({ message: "All", context: "events" })}</option>
             {SIGN_IN_ACTIONS.map((value) => (
               <option key={value} value={value}>
                 {labels.action(value)}

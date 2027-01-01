@@ -698,12 +698,14 @@ export async function listPendingInvitations(db: Database) {
     .selectFrom("invitations as i")
     .innerJoin("bases as b", "b.id", "i.baseId")
     .leftJoin("users as u", "u.id", "i.invitedBy")
+    .leftJoin("madeRoles as m", "m.id", "i.madeRoleId")
     .select([
       "i.id",
       "i.baseId",
       "b.name as baseName",
       "i.email",
       "i.role",
+      "m.name as madeName",
       "u.displayName as invitedByName",
       "i.createdAt",
       "i.expiresAt",

@@ -2062,6 +2062,10 @@ msgstr "{unmet, plural, one {# row does not meet the button’s condition: it st
 msgid "{unprotectedCount, plural, one {administrator without a second factor} other {administrators without a second factor}}"
 msgstr "{unprotectedCount, plural, one {administrator without a second factor} other {administrators without a second factor}}"
 
+#: components/shell/notification-bell.tsx
+msgid "{unread, plural, one {Notifications, # unread} other {Notifications, # unread}}"
+msgstr "{unread, plural, one {Notifications, # unread} other {Notifications, # unread}}"
+
 #: components/admin/health-tab.tsx
 msgid "{usedPercent}% used, {freeSpace} free"
 msgstr "{usedPercent}% used, {freeSpace} free"
@@ -4039,8 +4043,8 @@ msgid "Add an ending"
 msgstr "Add an ending"
 
 #: components/admin/permission-labels.ts
-msgid "Add and change rows, submit a draft, press a button."
-msgstr "Add and change rows, submit a draft, press a button."
+msgid "Add and change rows, press a button. To submit a draft, “{steps}” is needed too."
+msgstr "Add and change rows, press a button. To submit a draft, “{steps}” is needed too."
 
 #: components/views/title-form.tsx
 msgid "Add and open"
@@ -4325,20 +4329,38 @@ msgstr "Alert: storage nearly full"
 msgid "Alerts"
 msgstr "Alerts"
 
-#: components/admin/sign-in-trail.tsx
-#: components/admin/support-tab.tsx
-#: components/admin/trails.tsx
-#: components/reviews/review-lines.tsx
-msgid "All"
-msgstr "All"
-
 #: components/dashboards/dashboard-filter-bar.tsx
 msgctxt "a dashboard"
 msgid "All"
 msgstr "All"
 
+#: components/reviews/review-lines.tsx
+msgctxt "accesses under review"
+msgid "All"
+msgstr "All"
+
 #: components/admin/accounts-tab.tsx
 msgctxt "accounts"
+msgid "All"
+msgstr "All"
+
+#: components/admin/trails.tsx
+msgctxt "actions"
+msgid "All"
+msgstr "All"
+
+#: components/admin/sign-in-trail.tsx
+msgctxt "events"
+msgid "All"
+msgstr "All"
+
+#: components/admin/support-tab.tsx
+msgctxt "senders"
+msgid "All"
+msgstr "All"
+
+#: components/admin/support-tab.tsx
+msgctxt "statuses"
 msgid "All"
 msgstr "All"
 
@@ -12393,8 +12415,8 @@ msgid "Lock view"
 msgstr "Lock view"
 
 #: components/admin/permission-labels.ts
-msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners."
-msgstr "Lock, sign and unlock rows, and take the steps a status circuit gives owners."
+msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners. “{steps}” is needed too."
+msgstr "Lock, sign and unlock rows, and take the steps a status circuit gives owners. “{steps}” is needed too."
 
 #: components/record/row-history.tsx
 msgid "locked"
@@ -14232,19 +14254,50 @@ msgstr "nobody: the row names no one"
 msgid "Node.js, up for"
 msgstr "Node.js, up for"
 
-#: components/admin/account-page.tsx
-#: components/admin/health-tab.tsx
-#: components/admin/sources-tab.tsx
-#: components/dashboards/widget-form.tsx
-#: components/fields/field-settings.tsx
-#: components/grid/grid-footer.tsx
 #: components/table/view-tools.tsx
-#: components/views/stack-figures.tsx
+msgctxt "colour"
 msgid "None"
 msgstr "None"
 
+#: components/admin/health-tab.tsx
+msgctxt "errors"
+msgid "None"
+msgstr "None"
+
+#: components/dashboards/widget-form.tsx
 #: components/views/view-common.tsx
 msgctxt "field"
+msgid "None"
+msgstr "None"
+
+#: components/grid/grid-footer.tsx
+#: components/views/stack-figures.tsx
+msgctxt "figure"
+msgid "None"
+msgstr "None"
+
+#: components/fields/field-settings.tsx
+msgctxt "limit"
+msgid "None"
+msgstr "None"
+
+#: components/dashboards/widget-form.tsx
+msgctxt "measure"
+msgid "None"
+msgstr "None"
+
+#: components/admin/sources-tab.tsx
+msgctxt "replica"
+msgid "None"
+msgstr "None"
+
+#: components/admin/account-page.tsx
+msgctxt "second factor"
+msgid "None"
+msgstr "None"
+
+#: components/fields/field-settings.tsx
+msgctxt "value"
 msgid "None"
 msgstr "None"
 
@@ -22278,6 +22331,7 @@ msgid "This cannot be done to this account"
 msgstr "This cannot be done to this account"
 
 #: components/shell/dialogs.tsx
+#: components/table/circuit-editor.tsx
 msgid "This cannot be empty."
 msgstr "This cannot be empty."
 

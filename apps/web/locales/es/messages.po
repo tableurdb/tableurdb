@@ -2062,6 +2062,10 @@ msgstr "{unmet, plural, one {# fila no cumple la condición del botón: se queda
 msgid "{unprotectedCount, plural, one {administrator without a second factor} other {administrators without a second factor}}"
 msgstr "{unprotectedCount, plural, one {administrador sin segundo factor} other {administradores sin segundo factor}}"
 
+#: components/shell/notification-bell.tsx
+msgid "{unread, plural, one {Notifications, # unread} other {Notifications, # unread}}"
+msgstr "{unread, plural, one {Notificaciones, # sin leer} other {Notificaciones, # sin leer}}"
+
 #: components/admin/health-tab.tsx
 msgid "{usedPercent}% used, {freeSpace} free"
 msgstr "{usedPercent} % usado, {freeSpace} libres"
@@ -4039,8 +4043,8 @@ msgid "Add an ending"
 msgstr "Añadir un final"
 
 #: components/admin/permission-labels.ts
-msgid "Add and change rows, submit a draft, press a button."
-msgstr "Añadir y modificar filas, enviar un borrador, pulsar un botón."
+msgid "Add and change rows, press a button. To submit a draft, “{steps}” is needed too."
+msgstr "Añadir y modificar filas, pulsar un botón. Para enviar un borrador hace falta también «{steps}»."
 
 #: components/views/title-form.tsx
 msgid "Add and open"
@@ -4325,22 +4329,40 @@ msgstr "Alerta: almacenamiento casi lleno"
 msgid "Alerts"
 msgstr "Alertas"
 
-#: components/admin/sign-in-trail.tsx
-#: components/admin/support-tab.tsx
-#: components/admin/trails.tsx
-#: components/reviews/review-lines.tsx
-msgid "All"
-msgstr "Todo"
-
 #: components/dashboards/dashboard-filter-bar.tsx
 msgctxt "a dashboard"
 msgid "All"
 msgstr "Todo"
 
+#: components/reviews/review-lines.tsx
+msgctxt "accesses under review"
+msgid "All"
+msgstr "Todos"
+
 #: components/admin/accounts-tab.tsx
 msgctxt "accounts"
 msgid "All"
 msgstr "Todas"
+
+#: components/admin/trails.tsx
+msgctxt "actions"
+msgid "All"
+msgstr "Todas"
+
+#: components/admin/sign-in-trail.tsx
+msgctxt "events"
+msgid "All"
+msgstr "Todos"
+
+#: components/admin/support-tab.tsx
+msgctxt "senders"
+msgid "All"
+msgstr "Todos"
+
+#: components/admin/support-tab.tsx
+msgctxt "statuses"
+msgid "All"
+msgstr "Todos"
 
 #: components/admin/support-tab.tsx
 msgid "All active accounts"
@@ -12393,8 +12415,8 @@ msgid "Lock view"
 msgstr "Bloquear la vista"
 
 #: components/admin/permission-labels.ts
-msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners."
-msgstr "Bloquear, firmar y desbloquear filas, y dar los pasos que un circuito de estados concede a los propietarios."
+msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners. “{steps}” is needed too."
+msgstr "Bloquear, firmar y desbloquear filas, y dar los pasos que un circuito de estados concede a los propietarios. Hace falta también «{steps}»."
 
 #: components/record/row-history.tsx
 msgid "locked"
@@ -14232,19 +14254,50 @@ msgstr "nadie: la fila no nombra a nadie"
 msgid "Node.js, up for"
 msgstr "Node.js, en marcha desde hace"
 
-#: components/admin/account-page.tsx
-#: components/admin/health-tab.tsx
-#: components/admin/sources-tab.tsx
-#: components/dashboards/widget-form.tsx
-#: components/fields/field-settings.tsx
-#: components/grid/grid-footer.tsx
 #: components/table/view-tools.tsx
-#: components/views/stack-figures.tsx
+msgctxt "colour"
 msgid "None"
 msgstr "Ninguno"
 
+#: components/admin/health-tab.tsx
+msgctxt "errors"
+msgid "None"
+msgstr "Ninguno"
+
+#: components/dashboards/widget-form.tsx
 #: components/views/view-common.tsx
 msgctxt "field"
+msgid "None"
+msgstr "Ninguno"
+
+#: components/grid/grid-footer.tsx
+#: components/views/stack-figures.tsx
+msgctxt "figure"
+msgid "None"
+msgstr "Ninguna"
+
+#: components/fields/field-settings.tsx
+msgctxt "limit"
+msgid "None"
+msgstr "Ninguno"
+
+#: components/dashboards/widget-form.tsx
+msgctxt "measure"
+msgid "None"
+msgstr "Ninguna"
+
+#: components/admin/sources-tab.tsx
+msgctxt "replica"
+msgid "None"
+msgstr "Ninguna"
+
+#: components/admin/account-page.tsx
+msgctxt "second factor"
+msgid "None"
+msgstr "Ninguno"
+
+#: components/fields/field-settings.tsx
+msgctxt "value"
 msgid "None"
 msgstr "Ninguno"
 
@@ -22278,6 +22331,7 @@ msgid "This cannot be done to this account"
 msgstr "Esto no se puede hacer con esta cuenta"
 
 #: components/shell/dialogs.tsx
+#: components/table/circuit-editor.tsx
 msgid "This cannot be empty."
 msgstr "Este campo no puede estar vacío."
 

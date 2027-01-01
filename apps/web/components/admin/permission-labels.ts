@@ -14,6 +14,8 @@ export function usePermissionFamilies(): ReadonlyArray<{
   }>;
 }> {
   const { t } = useLingui();
+  // Without it, every step is refused, whatever else the role allows.
+  const steps = t`Take a circuit's steps`;
   return [
     {
       label: t`Rows`,
@@ -31,7 +33,7 @@ export function usePermissionFamilies(): ReadonlyArray<{
         {
           permission: "rows.write",
           label: t`Edit rows`,
-          hint: t`Add and change rows, submit a draft, press a button.`,
+          hint: t`Add and change rows, press a button. To submit a draft, “${{ steps }}” is needed too.`,
         },
         {
           permission: "rows.delete",
@@ -41,11 +43,11 @@ export function usePermissionFamilies(): ReadonlyArray<{
         {
           permission: "rows.lock",
           label: t`Lock and sign rows`,
-          hint: t`Lock, sign and unlock rows, and take the steps a status circuit gives owners.`,
+          hint: t`Lock, sign and unlock rows, and take the steps a status circuit gives owners. “${{ steps }}” is needed too.`,
         },
         {
           permission: "rows.transition",
-          label: t`Take a circuit's steps`,
+          label: steps,
           hint: t`Take the steps of a table's circuit that name this role, or the role of owners or editors it stands for. Validating needs no right to edit or lock.`,
         },
       ],

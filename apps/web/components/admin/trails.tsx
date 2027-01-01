@@ -190,7 +190,9 @@ export function ChangesTrail({
               );
             }}
           >
-            <option value="">{t`All`}</option>
+            <option value="">
+              {t({ message: "All", context: "actions" })}
+            </option>
             {CHANGE_ACTIONS.map((value) => (
               <option key={value} value={value}>
                 {actionLabel(value)}

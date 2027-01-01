@@ -337,7 +337,7 @@ export function HealthTab() {
           <dt className="text-muted-foreground">{t`Integration errors`}</dt>
           <dd>
             {data.integrationErrors.length === 0 ? (
-              t`None`
+              t({ message: "None", context: "errors" })
             ) : (
               <ul className="flex flex-col gap-1">
                 {data.integrationErrors.map((row) => (

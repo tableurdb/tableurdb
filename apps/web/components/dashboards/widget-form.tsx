@@ -494,7 +494,7 @@ function SecondMeasureFields(props: { shown: WidgetShown; choose: Choose }) {
           aria-describedby="chart-second-hint"
           onChange={(event) => choose({ secondFn: event.target.value })}
         >
-          <option value="">{t`None`}</option>
+          <option value="">{t({ message: "None", context: "measure" })}</option>
           <MeasureOptions chosen={shown.second} />
         </Select>
         <p id="chart-second-hint" className="text-xs text-muted-foreground">
@@ -978,7 +978,9 @@ function FieldSelect(props: {
         aria-describedby={props.hint ? hintId : undefined}
         onChange={(event) => props.onChange(event.target.value)}
       >
-        {props.none ? <option value="">{t`None`}</option> : null}
+        {props.none ? (
+          <option value="">{t({ message: "None", context: "field" })}</option>
+        ) : null}
         {props.fields.map((item) => (
           <option key={item.name} value={item.name}>
             {item.label}

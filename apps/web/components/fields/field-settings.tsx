@@ -458,7 +458,7 @@ export function NumberSettings({ draft, set, problems }: SettingsProps) {
           <Input
             id={DRAFT_SPOT_CONTROLS.numberMin}
             inputMode="decimal"
-            placeholder={t`None`}
+            placeholder={t({ message: "None", context: "value" })}
             value={draft.numberMin}
             onChange={(event) => set({ numberMin: event.target.value })}
             {...missingProps(
@@ -484,7 +484,7 @@ export function NumberSettings({ draft, set, problems }: SettingsProps) {
           <Input
             id={DRAFT_SPOT_CONTROLS.numberMax}
             inputMode="decimal"
-            placeholder={t`None`}
+            placeholder={t({ message: "None", context: "value" })}
             value={draft.numberMax}
             onChange={(event) => set({ numberMax: event.target.value })}
             {...missingProps(
@@ -531,7 +531,7 @@ export function TextRulesSettings({ draft, set, problems }: SettingsProps) {
           <Input
             id={DRAFT_SPOT_CONTROLS.textMaxLength}
             inputMode="numeric"
-            placeholder={t`None`}
+            placeholder={t({ message: "None", context: "limit" })}
             value={draft.textMaxLength}
             onChange={(event) => set({ textMaxLength: event.target.value })}
             {...missingProps(
@@ -911,13 +911,15 @@ export function DefaultSettings({ draft, set, problems }: SettingsProps) {
           {...(fieldType === "number"
             ? { inputMode: "decimal" as const }
             : { maxLength: 4_000 })}
-          placeholder={t`None`}
+          placeholder={t({ message: "None", context: "value" })}
           {...missingProps(id, wrong)}
         />
       ) : (
         <Select {...shared}>
           <option value="">
-            {fieldType === "boolean" ? t`Not ticked` : t`None`}
+            {fieldType === "boolean"
+              ? t`Not ticked`
+              : t({ message: "None", context: "value" })}
           </option>
           {choices.map(({ value, label }) => (
             <option key={value} value={value}>

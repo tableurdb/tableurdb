@@ -3600,7 +3600,22 @@ test("a table takes another status circuit, and a row moves along it", async ({
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Reviews");
   expect(await accessibilityViolations(page)).toEqual([]);
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  // A name left empty is said in words, where it is: the keyboard goes there.
+  const save = editor.getByRole("button", { name: "Save", exact: true });
+  for (const [name, word] of [
+    ["Name of state 2", "In review"],
+    ["Name of step 1", "Submit"],
+  ] as const) {
+    const box = editor.getByLabel(name);
+    await expect(box).toHaveValue(word);
+    await box.fill("");
+    await save.click();
+    await expect(editor.getByRole("alert")).toHaveText("This cannot be empty.");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("aria-invalid", "true");
+    await box.fill(word);
+  }
+  await save.click();
   await expect(savedHere(editor)).toBeVisible();
 
   await page.goto(`${base}/t/${tableId}`);
