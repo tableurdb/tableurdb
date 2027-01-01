@@ -724,9 +724,10 @@ export async function findAccount(page: Page, email: string): Promise<void> {
 }
 
 /**
- * Whether the page may be left: it asks while something is being saved. Once
- * it has been quiet, `networkidle` waits for nothing, and a page loaded again
- * too soon sends none of what is left.
+ * Whether the page may be left: it asks while a change would be lost with
+ * it. One that has gone is not written yet: what a journey then reads from
+ * the server is polled. Once the page has been quiet, `networkidle` waits for
+ * nothing, and a page loaded again too soon sends none of what is left.
  */
 export const allSent = (page: Page): Promise<boolean> =>
   page.evaluate(() =>

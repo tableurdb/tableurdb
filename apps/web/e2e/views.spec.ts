@@ -191,7 +191,7 @@ test.describe("a kanban by the row's state", () => {
       await new Promise<void>((go) => held.push(go));
       await route.continue();
     });
-    expect(await allSent(page)).toBe(true);
+    await expect.poll(() => allSent(page)).toBe(true);
     const saved = placedThere();
     await carry(
       page,

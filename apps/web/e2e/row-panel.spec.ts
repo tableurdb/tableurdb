@@ -154,11 +154,15 @@ test("a long text is written where it is clicked, and given back on Escape", asy
   await page.keyboard.type(" The end.");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(edit(panel, "Notes")).toBeFocused();
-  await expect.poll(() => allSent(page)).toBe(true);
-  const read = await page.request.get(
-    `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
-  );
-  expect(await read.text()).toContain(JSON.stringify(`${NOTES} The end.`));
+  // The page may be left once the change has gone, before it is written.
+  await expect
+    .poll(async () => {
+      const read = await page.request.get(
+        `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+      );
+      return read.text();
+    })
+    .toContain(JSON.stringify(`${NOTES} The end.`));
 
   // A value of one line is chosen whole, to be typed over.
   await panel.getByText("Alpha", { exact: true }).click();
