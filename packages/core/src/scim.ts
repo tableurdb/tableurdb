@@ -443,9 +443,9 @@ export function patchScimUser(
   operations: readonly ScimPatchOperation[],
 ): ScimUserState {
   const next = { ...current };
-  // An address that is none, refused once all have run: an account is closed
-  // whatever comes with that.
-  let unfit = false;
+  // Whether the address set is one, asked once all have run: an account is
+  // closed whatever comes with that.
+  const address = { fit: true };
   // Name parts an operation set, put together once all have run.
   const names: {
     display?: string;
@@ -502,7 +502,7 @@ export function patchScimUser(
         return;
       }
       const email = addressIn([(main ?? emails[0])?.value], current);
-      unfit = email === null;
+      address.fit = email !== null;
       next.email = email ?? current.email;
       return;
     }
@@ -563,7 +563,7 @@ export function patchScimUser(
       throw invalid("An operation needs a path or an object value", "noTarget");
     }
   }
-  if (unfit && next.active) throw invalid("Invalid email");
+  if (!address.fit && next.active) throw invalid("Invalid email");
   const partChanged = names.given !== undefined || names.family !== undefined;
   if (partChanged) {
     const held = heldParts(current);
