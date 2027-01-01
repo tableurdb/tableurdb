@@ -24,9 +24,11 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useRefusedText } from "../../lib/cell-reading";
 import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { timeZonesWith } from "../../lib/time-zones";
 import type { CatalogColumn } from "../../lib/types";
+import { goalRefusal } from "../dashboards/figure-goal";
 import { FilterBuilder } from "../table/filter-builder";
 import { useTable } from "../table/table-context";
 import {
@@ -68,6 +70,17 @@ export function missingProps(control: string, missing: boolean) {
         "aria-describedby": `${control}-problem`,
       }
     : {};
+}
+
+/** Why a number typed here is not taken: that it reads two ways, if it does. */
+function useNumberProblem({ locale }: FieldDraft) {
+  const refusedText = useRefusedText();
+  return (label: string, typed: string, otherwise: string): string => {
+    const refused = goalRefusal(typed, false, locale);
+    return refused?.code === "ambiguous_point"
+      ? refusedText(label, refused)
+      : otherwise;
+  };
 }
 
 /** A place up or down, for an option that has one. */
@@ -392,6 +405,7 @@ export function CheckboxSettings({ draft, set }: SettingsProps) {
 /** How a number is written, and whether it may go under zero. */
 export function NumberSettings({ draft, set, problems }: SettingsProps) {
   const { t } = useLingui();
+  const problem = useNumberProblem(draft);
   return (
     <>
       <div className="grid grid-cols-3 gap-2">
@@ -455,7 +469,11 @@ export function NumberSettings({ draft, set, problems }: SettingsProps) {
           {problems?.has("numberMin") ? (
             <Missing
               control={DRAFT_SPOT_CONTROLS.numberMin}
-              text={t`Write a number, or leave it empty.`}
+              text={problem(
+                t`Smallest value`,
+                draft.numberMin,
+                t`Write a number, or leave it empty.`,
+              )}
             />
           ) : null}
         </div>
@@ -478,8 +496,12 @@ export function NumberSettings({ draft, set, problems }: SettingsProps) {
             <Missing
               control={DRAFT_SPOT_CONTROLS.numberMax}
               text={
-                typedBound(draft.numberMax) === undefined
-                  ? t`Write a number, or leave it empty.`
+                typedBound(draft.numberMax, draft.locale) === undefined
+                  ? problem(
+                      t`Largest value`,
+                      draft.numberMax,
+                      t`Write a number, or leave it empty.`,
+                    )
                   : t`The largest value is below the smallest.`
               }
             />
@@ -856,6 +878,7 @@ export function FilesSettings({ draft, set }: SettingsProps) {
 /** What a new row takes in this field when nobody says anything (ADR 0254). */
 export function DefaultSettings({ draft, set, problems }: SettingsProps) {
   const { t } = useLingui();
+  const problem = useNumberProblem(draft);
   const id = DRAFT_SPOT_CONTROLS.defaultValue;
   const { fieldType } = draft;
   const wrong = problems?.has("defaultValue") === true;
@@ -908,7 +931,11 @@ export function DefaultSettings({ draft, set, problems }: SettingsProps) {
           control={id}
           text={
             fieldType === "number"
-              ? t`Write a number the field takes, or leave it empty.`
+              ? problem(
+                  t`Default value`,
+                  draft.defaultValue,
+                  t`Write a number the field takes, or leave it empty.`,
+                )
               : t`This text does not follow the field’s own rules.`
           }
         />

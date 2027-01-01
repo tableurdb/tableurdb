@@ -2,14 +2,13 @@ import {
   Button,
   ListPicker,
   Loading,
-  Select,
   SkeletonText,
   type PickerOption,
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { RoleOptions } from "../settings/role-options";
+import { RoleSelect } from "../settings/role-options";
 import { AccountName, useAccountChoices } from "./account-choices";
 import { BaseName, useBaseChoices } from "./base-choices";
 
@@ -134,15 +133,14 @@ function GiveRole<Choice extends { id: string; program?: boolean }>({
       {chosen ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">{shown(chosen)}</span>
-          <Select
+          <RoleSelect
             aria-label={roleFor(chosen)}
             className="w-36"
             autoFocus // NOSONAR: the list the keyboard was in is gone
             value={role}
             onChange={(event) => setRole(event.target.value)}
-          >
-            <RoleOptions program={program === true || chosen.program} />
-          </Select>
+            program={program === true || chosen.program}
+          />
         </div>
       ) : (
         <ListPicker

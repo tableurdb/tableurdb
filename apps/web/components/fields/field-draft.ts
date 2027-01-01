@@ -22,6 +22,7 @@ import {
   isTimeZone,
   LIVE_DEFAULTS,
   type LinkSelection,
+  type Locale,
   MULTI_SELECT_APPEARANCES,
   OPTION_COLORS,
   type ROLLUP_FNS,
@@ -29,13 +30,13 @@ import {
   SINGLE_SELECT_APPEARANCES,
   TEXT_APPEARANCES,
   numberToDecimal,
-  toDecimalString,
   withinBounds,
   isListType,
   type ListType,
 } from "@tableurdb/core";
 import type { RouterInputs } from "../../lib/trpc";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
+import { goalText, typedGoal } from "../dashboards/figure-goal";
 import { countConditions } from "../table/filter-builder";
 import { CODE_FIELD_TYPES } from "./field-appearance";
 import { FIELD_GROUPS } from "./field-meta";
@@ -68,6 +69,8 @@ export type FieldEditorTarget =
  * shows it. Only the settings of the type chosen are sent.
  */
 export type FieldDraft = {
+  /** The language its numbers are typed in, as a cell's are. */
+  locale: Locale;
   label: string;
   /** The type chosen; a link to make or to change is `link`. */
   fieldType: string;
@@ -182,6 +185,8 @@ export function draftOf(
   editing: CatalogColumn | null,
   table: CatalogTable,
   tables: readonly CatalogTable[],
+  /** The language its numbers are shown and typed in. */
+  locale: Locale,
   /** The type a new field starts on, when what opened the dialog needs one. */
   starts?: FieldType,
 ): FieldDraft {
@@ -201,6 +206,7 @@ export function draftOf(
     confirm?: string;
   };
   return {
+    locale,
     label: editing?.label ?? "",
     fieldType: editing
       ? editing.fieldType.startsWith("relation")
@@ -219,11 +225,12 @@ export function draftOf(
       (option) => ({ ...option, original: option.name, id: option.name }),
     ),
     defaultValue:
-      typeof config.defaultValue === "string" ||
-      typeof config.defaultValue === "number" ||
-      config.defaultValue === true
-        ? String(config.defaultValue)
-        : "",
+      typeof config.defaultValue === "number"
+        ? goalText(numberToDecimal(config.defaultValue) ?? "", false, locale)
+        : typeof config.defaultValue === "string" ||
+            config.defaultValue === true
+          ? String(config.defaultValue)
+          : "",
     appearance: (config.appearance as string | undefined) ?? "",
     formatted: config.richText === true,
     precision: number.precision === undefined ? "" : String(number.precision),
@@ -233,11 +240,11 @@ export function draftOf(
       (number.style === "currency" ? "EUR" : currencyAmong(table, tables)),
     numberMin:
       editing?.fieldType === "number" && typeof config.min === "string"
-        ? config.min
+        ? goalText(config.min, false, locale)
         : "",
     numberMax:
       editing?.fieldType === "number" && typeof config.max === "string"
-        ? config.max
+        ? goalText(config.max, false, locale)
         : "",
     dateMin:
       (editing?.fieldType === "date" || editing?.fieldType === "datetime") &&
@@ -422,22 +429,23 @@ const dated: Settings = (draft, stored) => {
 };
 
 /**
- * A bound as typed, as the exact decimal the server keeps: a comma may
- * stand for the decimal point. `null` when the box is empty, undefined
- * when it holds no number.
+ * A bound as typed, as the exact decimal the server keeps: read as a cell of
+ * this language is. `null` when the box is empty, undefined when it holds no
+ * number, or one that reads two ways.
  */
-export function typedBound(text: string): string | null | undefined {
-  const trimmed = text.trim();
-  if (trimmed === "") return null;
-  const written =
-    trimmed.includes(",") && !trimmed.includes(".")
-      ? trimmed.replace(",", ".")
-      : trimmed;
-  return toDecimalString(written);
+export function typedBound(
+  text: string,
+  locale: Locale,
+): string | null | undefined {
+  return typedGoal(text, false, locale);
 }
 
-function boundOf(key: "min" | "max", text: string): Record<string, string> {
-  const bound = typedBound(text);
+function boundOf(
+  key: "min" | "max",
+  text: string,
+  locale: Locale,
+): Record<string, string> {
+  const bound = typedBound(text, locale);
   return typeof bound === "string" ? { [key]: bound } : {};
 }
 
@@ -450,15 +458,18 @@ const textDefault: Settings = ({ defaultValue }, stored) =>
  * when the box is empty, undefined when it holds no number, or one with more
  * digits than a default has.
  */
-export function typedDefault(text: string): number | null | undefined {
-  const typed = typedBound(text);
+export function typedDefault(
+  text: string,
+  locale: Locale,
+): number | null | undefined {
+  const typed = typedBound(text, locale);
   if (typeof typed !== "string") return typed;
   const value = Number(typed);
   return numberToDecimal(value) === typed ? value : undefined;
 }
 
 function numberDefault(draft: FieldDraft): { defaultValue?: number } {
-  const value = typedDefault(draft.defaultValue);
+  const value = typedDefault(draft.defaultValue, draft.locale);
   return typeof value === "number" ? { defaultValue: value } : {};
 }
 
@@ -495,8 +506,8 @@ const SETTINGS: Record<FieldType, Settings> = {
       style: draft.numberStyle,
       ...(draft.numberStyle === "currency" ? { currency: draft.currency } : {}),
     },
-    ...boundOf("min", draft.numberMin),
-    ...boundOf("max", draft.numberMax),
+    ...boundOf("min", draft.numberMin, draft.locale),
+    ...boundOf("max", draft.numberMax, draft.locale),
     ...numberDefault(draft),
   }),
   boolean: (draft, stored) => ({
@@ -1030,8 +1041,8 @@ const linkMissing: Problems = (draft, isNew) =>
 
 /** A number's bounds: each a number, the largest not below the smallest. */
 const boundsWrong: Problems = (draft) => {
-  const min = typedBound(draft.numberMin);
-  const max = typedBound(draft.numberMax);
+  const min = typedBound(draft.numberMin, draft.locale);
+  const max = typedBound(draft.numberMax, draft.locale);
   return [
     ...(min === undefined ? (["numberMin"] as const) : []),
     ...(max === undefined ||
@@ -1040,23 +1051,21 @@ const boundsWrong: Problems = (draft) => {
       compareDecimals(min, max) > 0)
       ? (["numberMax"] as const)
       : []),
-    ...(defaultWithin(draft.defaultValue, min, max)
-      ? []
-      : (["defaultValue"] as const)),
+    ...(defaultWithin(draft, min, max) ? [] : (["defaultValue"] as const)),
   ];
 };
 
 /** Whether a number's default is one its bounds take, or there is none. */
 function defaultWithin(
-  text: string,
+  { defaultValue: text, locale }: FieldDraft,
   min: string | null | undefined,
   max: string | null | undefined,
 ): boolean {
-  const value = typedDefault(text);
+  const value = typedDefault(text, locale);
   if (value === undefined) return false;
   return (
     value === null ||
-    withinBounds(typedBound(text) ?? "0", {
+    withinBounds(typedBound(text, locale) ?? "0", {
       ...(typeof min === "string" ? { min } : {}),
       ...(typeof max === "string" ? { max } : {}),
     })

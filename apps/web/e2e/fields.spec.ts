@@ -498,8 +498,16 @@ test("a new row takes the values its fields give it", async ({ page }) => {
   await byDefault.fill("FR-01");
   await create();
   await newField("Hours", "Number");
-  await byDefault.fill("7,5");
+  await dialog.getByLabel("Largest value").fill("1,500");
+  await byDefault.fill("7.5");
   await create();
+  // Kept as it was read: fifteen hundred, in English.
+  await page.getByRole("button", { name: "Hours field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(dialog.getByLabel("Largest value")).toHaveValue("1500");
+  await expect(byDefault).toHaveValue("7.5");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await newField("Due", "Date");
   await byDefault.selectOption({ label: "The day the row is added" });
   await create();

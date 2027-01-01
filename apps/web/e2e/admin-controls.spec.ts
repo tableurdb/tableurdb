@@ -2530,6 +2530,17 @@ test("an administrator makes a role, and whoever holds it does what it gives", a
   await openAdmin(page, "People", "Accounts");
   await findAccount(page, holderEmail);
   await page.getByRole("link", { name: `Holder ${stamp}` }).click();
+  // Their role is the one the lists show, on pages opened by their address.
+  const held = page.getByLabel("Role on Lab", { exact: true });
+  await expect(held).toBeVisible();
+  await page.reload();
+  await expect(held.locator("option:checked")).toHaveText(name);
+  const account = page.url();
+  await page.goto(`/admin/bases/${base.slice("/b/".length)}`);
+  await expect(
+    page.getByLabel(`Role for Holder ${stamp}`).locator("option:checked"),
+  ).toHaveText(name);
+  await page.goto(account);
   await page.getByRole("button", { name: "Lab", exact: true }).click();
   await page.getByText("Permissions on the base, and what gives each").click();
   const exported = page.locator("dt", { hasText: /^Export$/ });

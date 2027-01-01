@@ -3009,6 +3009,10 @@ msgstr "Un rôle porte déjà ce nom"
 msgid "A role given on a table, to someone or to a group, adds to what the base gives, and never takes from it. Whoever holds a role on a table and none on the base may then be narrowed there: to some rows, and field by field."
 msgstr "Un rôle donné sur une table, à une personne ou à un groupe, s’ajoute à ce que donne la base, et ne lui retire jamais rien. Qui a un rôle sur une table et aucun sur la base peut alors y être restreint : à certaines lignes, et champ par champ."
 
+#: components/settings/role-options.tsx
+msgid "A role made in Administration"
+msgstr "Un rôle créé dans l’administration"
+
 #: lib/errors.ts
 msgid "A role reads rows, and gives only the permissions listed"
 msgstr "Un rôle lit les lignes, et ne donne que les permissions de la liste"

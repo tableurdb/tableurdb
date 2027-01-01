@@ -28,6 +28,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useLocale } from "../../lib/i18n";
 import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
@@ -121,6 +122,7 @@ export function FieldEditor({
   const refusal = useRefusal();
   const api = useTRPC();
   const queryClient = useQueryClient();
+  const { locale } = useLocale();
   const editing = target.mode === "edit" ? target.column : null;
   const isNew = target.mode === "create";
   const [opened] = useState(() =>
@@ -128,6 +130,7 @@ export function FieldEditor({
       editing,
       table,
       tables,
+      locale,
       target.mode === "create" ? target.fieldType : undefined,
     ),
   );

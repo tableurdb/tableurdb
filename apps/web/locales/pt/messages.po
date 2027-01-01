@@ -3009,6 +3009,10 @@ msgstr "Já existe um papel com este nome"
 msgid "A role given on a table, to someone or to a group, adds to what the base gives, and never takes from it. Whoever holds a role on a table and none on the base may then be narrowed there: to some rows, and field by field."
 msgstr "Um papel atribuído numa tabela, a alguém ou a um grupo, acrescenta ao que a base dá e nunca lhe retira nada. Quem tem um papel numa tabela e nenhum na base pode então ser restringido aí: a algumas linhas e campo a campo."
 
+#: components/settings/role-options.tsx
+msgid "A role made in Administration"
+msgstr "Um papel criado na Administração"
+
 #: lib/errors.ts
 msgid "A role reads rows, and gives only the permissions listed"
 msgstr "Um papel lê as linhas e só dá as permissões listadas"

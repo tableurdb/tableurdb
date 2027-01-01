@@ -3009,6 +3009,10 @@ msgstr "Ya hay un rol con este nombre"
 msgid "A role given on a table, to someone or to a group, adds to what the base gives, and never takes from it. Whoever holds a role on a table and none on the base may then be narrowed there: to some rows, and field by field."
 msgstr "Un rol dado en una tabla, a una persona o a un grupo, se suma a lo que da la base y nunca le resta nada. A quien tiene un rol en una tabla y ninguno en la base se le puede restringir allí: a algunas filas y campo por campo."
 
+#: components/settings/role-options.tsx
+msgid "A role made in Administration"
+msgstr "Un rol creado en Administración"
+
 #: lib/errors.ts
 msgid "A role reads rows, and gives only the permissions listed"
 msgstr "Un rol lee filas, y solo da los permisos enumerados"

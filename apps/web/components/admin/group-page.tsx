@@ -7,7 +7,6 @@ import {
   Loading,
   partHeading,
   ReadOnly,
-  Select,
   SkeletonSections,
   SkeletonText,
   Textarea,
@@ -26,7 +25,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 
 import { givenValue, useRoleLabel } from "../settings/role-label";
 import { RoleEnd, RoleEndText } from "../settings/role-end";
-import { RoleOptions } from "../settings/role-options";
+import { RoleSelect } from "../settings/role-options";
 import { ConfirmDialog, Refusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useEntityTab } from "./entity-tab";
@@ -335,7 +334,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
                     {row.baseName}
                   </Link>
                   <span className="flex flex-wrap items-center gap-1">
-                    <Select
+                    <RoleSelect
                       aria-label={t`Role on ${{ base: row.baseName }}`}
                       className="w-36"
                       value={givenValue(row.role)}
@@ -350,9 +349,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
                           }),
                         );
                       }}
-                    >
-                      <RoleOptions />
-                    </Select>
+                    />
                     {givenValue(row.role) !== "owner" ? (
                       <RoleEnd
                         save={(endsAt) =>

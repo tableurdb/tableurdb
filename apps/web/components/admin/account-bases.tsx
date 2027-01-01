@@ -1,4 +1,4 @@
-import { Button, partHeading, Select } from "@tableurdb/ui";
+import { Button, partHeading } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { trpc } from "../../lib/trpc";
 import type { Given } from "../../lib/types";
 import { givenValue, useRoleLabel } from "../settings/role-label";
 import { RoleEnd, RoleEndText } from "../settings/role-end";
-import { RoleOptions } from "../settings/role-options";
+import { RoleSelect } from "../settings/role-options";
 import { ConfirmDialog } from "../shell/dialogs";
 import { useGiveBaseRole } from "./give-base-role";
 import { GiveRoleOnBase } from "./give-role";
@@ -132,7 +132,7 @@ export function AccountBases({
                     </span>
                   ) : canChange ? (
                     <span className="flex flex-wrap items-center gap-1">
-                      <Select
+                      <RoleSelect
                         aria-label={t`Role on ${{ base: base.name }}`}
                         className="w-36"
                         value={givenValue(base.role)}
@@ -141,9 +141,8 @@ export function AccountBases({
                           const next = event.target.value;
                           void setOn(base.id, next);
                         }}
-                      >
-                        <RoleOptions program={program} />
-                      </Select>
+                        program={program}
+                      />
                       {givenValue(base.role) !== "owner" ? (
                         <RoleEnd
                           save={(endsAt) =>
