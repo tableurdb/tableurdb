@@ -193,6 +193,20 @@ describe("valuesToMove", () => {
     ).toEqual({});
   });
 
+  it("holds back no row that stays in a group no hand can set", () => {
+    const by = levelsOf("total", "status");
+    const held = row({ total: "1", status: "To do" });
+    expect(valuesToMove(held, ["1", "Done"], by, columns)).toEqual({
+      status: "Done",
+    });
+    expect(valuesToMove(held, ["1", "To do"], by, columns)).toEqual({});
+    expect(valuesToMove(held, ["2", "To do"], by, columns)).toBeNull();
+    const under = levelsOf("status", "total");
+    expect(valuesToMove(held, ["Done", "1"], under, columns)).toEqual({
+      status: "Done",
+    });
+  });
+
   it("moves no row into a group no hand can set", () => {
     expect(
       valuesToMove(row({ total: "1" }), ["2"], levelsOf("total"), columns),

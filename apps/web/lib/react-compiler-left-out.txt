@@ -54,7 +54,7 @@ components/table/script-code-editor.tsx ScriptCodeEditor
 components/views/calendar-feed.tsx CalendarFeedButton
 components/views/form-view.tsx FormView
 components/views/gallery-view.tsx GalleryView
-components/views/kanban-view.tsx Stack
+components/views/kanban-stack.tsx Stack
 components/views/list-view.tsx ListView
 components/views/row-cards.tsx RowCards
 components/views/timeline-parts.tsx useLinesInSight

@@ -38,6 +38,7 @@ const PART_OF: Record<Setting, SettingPart | null> = {
   format: "colours",
   aggregations: "totals",
   stackColumn: "layout",
+  laneColumn: "layout",
   hideEmptyStacks: "layout",
   collapsedStacks: "layout",
   coverColumn: "layout",

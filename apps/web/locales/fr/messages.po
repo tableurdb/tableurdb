@@ -172,6 +172,10 @@ msgstr "« {name} » affiche tous les champs, dans l’ordre de la table."
 msgid "“{name}” was not kept. {reason}"
 msgstr "« {name} » n’a pas été conservé. {reason}"
 
+#: components/views/use-card-moves.ts
+msgid "“{step}” needs a value in {field}: change its lane first."
+msgstr "« {step} » demande une valeur dans {field} : changez d’abord la ligne de couloir."
+
 #: components/dashboards/share-dashboard.tsx
 msgid "“{title}”: {why}"
 msgstr "« {title} » : {why}"
@@ -3048,6 +3052,10 @@ msgstr "Une ligne est modifiée"
 msgid "A row meets a condition"
 msgstr "Une ligne remplit une condition"
 
+#: components/views/use-card-moves.ts
+msgid "A row no longer changes lanes once it is {state}: change its lane first."
+msgstr "Une ligne ne change plus de couloir une fois à l’état « {state} » : changez-la de couloir d’abord."
+
 #: components/fields/link-selection.tsx
 msgid "A row outside this selection cannot be linked; links already in place stay."
 msgstr "Une ligne hors de cette sélection ne peut pas être liée ; les liens déjà en place restent."
@@ -3406,6 +3414,7 @@ msgstr "Une valeur"
 msgid "A value cannot go in the address of a call: it is empty, or it would call another address"
 msgstr "Une valeur ne peut pas entrer dans l’adresse d’un appel : elle est vide, ou elle appellerait une autre adresse"
 
+#: components/views/use-card-moves.ts
 #: lib/errors.ts
 msgid "A value is required"
 msgstr "Une valeur est obligatoire"
@@ -5808,7 +5817,7 @@ msgid "Card fields"
 msgstr "Champs de carte"
 
 #: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
+#: components/views/kanban-bar.tsx
 msgid "Card title"
 msgstr "Titre des cartes"
 
@@ -6472,7 +6481,7 @@ msgstr "Replier {name}"
 
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
-#: components/views/kanban-view.tsx
+#: components/views/kanban-bar.tsx
 #: components/views/timeline-parts.tsx
 msgid "Collapse all"
 msgstr "Tout replier"
@@ -6564,7 +6573,7 @@ msgid "Columns a kanban draws"
 msgstr "Colonnes affichées par un kanban"
 
 #: components/history/setting-words.ts
-#: components/views/kanban-view.tsx
+#: components/views/kanban-bar.tsx
 msgid "Columns by"
 msgstr "Colonnes selon"
 
@@ -8708,7 +8717,7 @@ msgstr "Toutes les bases"
 msgid "Every base of its author"
 msgstr "Toutes les bases de son auteur"
 
-#: components/views/kanban-view.tsx
+#: components/views/kanban-board.tsx
 msgid "Every column is empty."
 msgstr "Toutes les colonnes sont vides."
 
@@ -8900,7 +8909,7 @@ msgstr "Déplier {name}"
 
 #: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
-#: components/views/kanban-view.tsx
+#: components/views/kanban-bar.tsx
 #: components/views/timeline-parts.tsx
 msgid "Expand all"
 msgstr "Tout déplier"
@@ -10522,9 +10531,13 @@ msgid "Hide all"
 msgstr "Tout masquer"
 
 #: components/history/setting-words.ts
-#: components/views/kanban-view.tsx
+#: components/views/kanban-bar.tsx
 msgid "Hide empty columns"
 msgstr "Masquer les colonnes vides"
+
+#: components/views/kanban-bar.tsx
+msgid "Hide empty columns and lanes"
+msgstr "Masquer les colonnes et les couloirs vides"
 
 #: components/shell/jobs-menu.tsx
 msgid "Hide finished"
@@ -11171,6 +11184,7 @@ msgstr "Secret TOTP invalide"
 msgid "Invalid unit"
 msgstr "Unité invalide"
 
+#: components/views/use-card-moves.ts
 #: lib/errors.ts
 msgid "Invalid value"
 msgstr "Valeur invalide"
@@ -11824,6 +11838,15 @@ msgstr "Libellé"
 #: components/views/form-view.tsx
 msgid "Label for {field}"
 msgstr "Libellé de {field}"
+
+#: components/views/kanban-lane.tsx
+msgid "Lane {name}"
+msgstr "Couloir {name}"
+
+#: components/history/setting-words.ts
+#: components/views/kanban-bar.tsx
+msgid "Lanes by"
+msgstr "Couloirs selon"
 
 #: components/admin/identity-tab.tsx
 #: components/history/setting-words.ts
@@ -12859,7 +12882,7 @@ msgstr "Monter {field}"
 
 #: components/dashboards/dashboard-board.tsx
 #: components/views/gallery-view.tsx
-#: components/views/kanban-view.tsx
+#: components/views/kanban-stack.tsx
 msgid "Move {name}"
 msgstr "Déplacer {name}"
 
@@ -12998,6 +13021,10 @@ msgid "Move to the bottom"
 msgstr "Placer tout en bas"
 
 #: components/views/card-menu.tsx
+msgid "Move to the lane"
+msgstr "Déplacer vers le couloir"
+
+#: components/views/card-menu.tsx
 msgid "Move to the top"
 msgstr "Placer tout en haut"
 
@@ -13040,7 +13067,7 @@ msgstr "a changé l’état de la ligne"
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "a changé l’état de la ligne en modifiant le circuit d’état de la table"
 
-#: components/views/kanban-view.tsx
+#: components/views/use-card-moves.ts
 msgid "Moved to {name}"
 msgstr "Déplacé vers {name}"
 
@@ -14048,7 +14075,7 @@ msgstr "Aucune opération de source enregistrée sur cette période."
 msgid "No source yet. Add one to show its tables in a base, read and written where they live."
 msgstr "Aucune source pour l’instant. Ajoutez-en une pour afficher ses tables dans une base, lues et écrites là où elles se trouvent."
 
-#: components/views/kanban-view.tsx
+#: components/views/use-card-moves.ts
 msgid "No step you may take leads from {from} to {to}."
 msgstr "Aucune étape que vous pouvez franchir ne mène de {from} à {to}."
 
@@ -14107,9 +14134,11 @@ msgstr "Aucune notification non lue"
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
 #: components/views/card-menu.tsx
+#: components/views/kanban-board.tsx
+#: components/views/kanban-lane.tsx
 #: components/views/kanban-parts.tsx
-#: components/views/kanban-view.tsx
 #: components/views/stack-menu.tsx
+#: components/views/use-card-moves.ts
 msgid "No value"
 msgstr "Sans valeur"
 
@@ -22138,6 +22167,10 @@ msgstr "Cette base n’est pas disponible."
 msgid "This base keeps as many restore points as it may: delete one to make another"
 msgstr "Cette base garde déjà autant de points de restauration qu’elle le peut : supprimez-en un pour en créer un autre"
 
+#: components/views/kanban-parts.tsx
+msgid "This board has more lanes than are drawn: filter the view to see the others."
+msgstr "Ce tableau a plus de couloirs qu’il n’en affiche : filtrez la vue pour voir les autres."
+
 #: components/fields/field-settings.tsx
 #: lib/errors.ts
 msgid "This button acts under a condition on what is kept from you: someone it is not kept from changes it."
@@ -22317,7 +22350,7 @@ msgstr "Ce champ est conservé dans TableurDB : il ne peut pas trier ni grouper
 msgid "This field is kept in TableurDB: on a live client table it filters only a view, with conditions joined by AND"
 msgstr "Ce champ est conservé dans TableurDB : sur une table client lue en direct, il ne filtre qu’une vue, avec des conditions reliées par ET"
 
-#: components/views/kanban-view.tsx
+#: components/views/use-card-moves.ts
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "Ce champ est en lecture seule"

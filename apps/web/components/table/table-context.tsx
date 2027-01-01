@@ -12,6 +12,7 @@ import type {
 import type { RowStateChoice } from "../fields/use-row-states";
 import type { PanelTab } from "../record/panel-tab";
 import type { People } from "../../lib/people";
+import type { ReasonAnswer } from "./use-reason";
 
 export type CellValue = string | number | boolean | null | string[];
 
@@ -52,14 +53,18 @@ export type TableContextValue = {
   /**
    * Carries a row to another group or stack of the view, by the values that
    * put it there, then beside a row where one is named: one step to undo.
-   * `seen` is as in `updateCells`. Whether its values were taken.
+   * `seen` is as in `updateCells`, and `reason` what `askReason` was told, if
+   * it was asked already. Whether its values were taken.
    */
   carryRow: (
     rowId: string,
     values: Record<string, CellValue | LinkValue[]>,
     to?: CarriedPlace,
     seen?: Record<string, CellValue>,
+    reason?: string,
   ) => Promise<boolean>;
+  /** Asks why these fields change, where one of them wants to be told. */
+  askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
   /** Sets a link cell's rows. Resolves once the server took them. */
   setLinks: (
     rowId: string,

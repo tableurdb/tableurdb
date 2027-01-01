@@ -97,7 +97,6 @@ import { usePeople } from "../../lib/use-people";
 
 /** A table not read yet has no field: one list, the same every time. */
 const NO_COLUMNS: readonly CatalogColumn[] = [];
-const NO_GROUPS: never[] = [];
 
 /**
  * A table's page, for a table the reader's catalog holds. One that is
@@ -378,14 +377,12 @@ function OpenTable({
     tableId,
     query: read.query,
     config,
-    // A stack's own field says nothing of it.
-    columns: visible.filter((column) => column.name !== read.stack),
+    // A stack's own field, or its lane's, says nothing of it.
+    columns: visible.filter(
+      ({ name }) => !read.stackedBy.some(({ column }) => column === name),
+    ),
     ofEveryRow: isGrid && !narrow,
-    groupBy: read.stack
-      ? [{ column: read.stack, direction: "asc" }]
-      : isGrid
-        ? groupBy
-        : NO_GROUPS,
+    groupBy: isGrid ? groupBy : read.stackedBy,
     version: rows.version,
   });
 
@@ -630,6 +627,7 @@ function OpenTable({
     search,
     updateCells: writes.updateCells,
     carryRow: writes.carryRow,
+    askReason: reason.ask,
     setLinks: (row, column, targetIds) =>
       writes.setLinks(row, column, targetIds),
     addOptions: rights.manage ? addOptions : undefined,

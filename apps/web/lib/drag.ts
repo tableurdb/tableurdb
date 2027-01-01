@@ -56,6 +56,11 @@ const drag: {
   pointed: boolean;
 } = { row: null, pointed: false };
 
+/** Whether a row is being carried: what it was taken from has to stay. */
+export function isCarryingRow(): boolean {
+  return drag.row !== null;
+}
+
 /** Where the pointer is over a target, or the top of the row it carries. */
 function pointOf(event: { x: number; y: number }): DropPoint {
   return {
