@@ -1919,8 +1919,9 @@ test.describe("a gallery, a timeline, a kanban, and a map past their first page"
     await expect(page.getByText("No rows in this period.")).toBeVisible();
     // The table still has rows: the period being empty is not an empty table.
     await expect(page.getByText("No rows yet.")).toHaveCount(0);
+    // Back on today's, one is at the rows one had gone to.
     await page.getByRole("button", { name: "Today" }).click();
-    await expect(card("c0001").first()).toBeVisible();
+    await expect(card("c1100").first()).toBeInViewport();
 
     // A kanban's stack reads every card it counts, as it scrolls; a card
     // changed elsewhere moves to its new stack.

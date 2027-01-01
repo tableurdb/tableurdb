@@ -254,6 +254,7 @@ function OpenTable({
     view: activeView,
     role,
     bound: views.data?.bound ?? false,
+    columns: table?.columns,
     whole:
       figure.state === "waiting"
         ? undefined

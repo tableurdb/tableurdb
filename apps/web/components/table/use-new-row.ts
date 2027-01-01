@@ -14,6 +14,7 @@ export function useNewRow(input: {
   addRow: (
     values?: Record<string, unknown>,
     place?: RowPlace,
+    again?: () => void,
   ) => Promise<string | undefined>;
   /** Opens a row's panel. */
   openRecord: (rowId: string) => void;
@@ -71,13 +72,16 @@ export function useNewRow(input: {
    * a calendar.
    */
   const addWith = useCallback(
-    (known: Record<string, unknown> = {}): Promise<string | undefined> => {
+    (
+      known: Record<string, unknown> = {},
+      again?: () => void,
+    ): Promise<string | undefined> => {
       if (fillFirst) {
         setPlace(undefined);
         setValues(known);
         return Promise.resolve(undefined);
       }
-      return addRow(known);
+      return addRow(known, undefined, undefined, again);
     },
     [fillFirst, addRow],
   );
@@ -88,10 +92,13 @@ export function useNewRow(input: {
    * before what the view gives any row: a group of a timeline, not its day.
    */
   const addOne = useCallback(
-    async (known: Record<string, unknown>): Promise<string | undefined> => {
+    async (
+      known: Record<string, unknown>,
+      again?: () => void,
+    ): Promise<string | undefined> => {
       let made: string | undefined;
       await opening.run(async () => {
-        made = await addWith({ ...start(), ...known });
+        made = await addWith({ ...start(), ...known }, again);
       });
       return made;
     },

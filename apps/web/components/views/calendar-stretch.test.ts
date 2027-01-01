@@ -65,6 +65,15 @@ describe("a row's end dragged to another day", () => {
       expect(daysOf(row, start, end)).toEqual({ from: "2026-11-16", to: day });
       edge = day;
     }
+    // Whole days from the Sunday of 23 hours, as from any other.
+    row = { start: "2027-03-27T23:00:00Z", due: "2027-03-28T22:00:00Z" };
+    edge = "2027-03-29";
+    for (const day of ["2027-03-30", "2027-03-29"]) {
+      const [start, end] = dates;
+      row = { ...row, ...stretchedToDay({ row, day, edge, start, end }) };
+      expect(daysOf(row, start, end)).toEqual({ from: "2027-03-28", to: day });
+      edge = day;
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import {
   daysBetween,
   daysOf,
   minuteOf,
+  minutesShown,
   onlyEnds,
   type DatedRow,
   type DayField,
@@ -117,7 +118,8 @@ export type HourSpan = { from: number; until: number };
 /**
  * The part of a day a row takes by the hour. Null for one that stands over
  * the hours: its field keeps none, it ends on a day without an hour, or it
- * lasts a day or more. A row that ends at midnight takes its day to the end.
+ * lasts a day or more by the clock, which 23 hours are on one Sunday a year. A
+ * row that ends at midnight takes its day to the end.
  */
 function hoursOn(
   row: DatedRow,
@@ -133,7 +135,7 @@ function hoursOn(
     const at = minuteOf(value, start);
     return days.to > days.from ? null : { from: at, until: at };
   }
-  if (Date.parse(ends) - Date.parse(value) >= WHOLE_DAY * 60_000) return null;
+  if (end && minutesShown(value, start, ends, end) >= WHOLE_DAY) return null;
   return {
     from: day === days.from ? minuteOf(value, start) : 0,
     until:

@@ -258,10 +258,15 @@ describe("daysOf", () => {
         to: "2026-03-07",
       });
     }
-    // Whole days kept at midnight: the last one counts.
+    // Whole days kept at midnight: the last one counts, after the Sunday of 23
+    // hours too.
     expect(days("2026-03-05T23:00:00Z", "2026-03-07T23:00:00Z")).toEqual({
       from: "2026-03-06",
       to: "2026-03-08",
+    });
+    expect(days("2027-03-27T23:00:00Z", "2027-03-28T22:00:00Z")).toEqual({
+      from: "2027-03-28",
+      to: "2027-03-29",
     });
   });
 

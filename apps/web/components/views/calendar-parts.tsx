@@ -136,7 +136,7 @@ export function ScalePicker({
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       {t`Scale`}
       <Select
-        className="h-7 w-24 text-xs"
+        className="h-7 w-auto text-xs"
         value={scale}
         onChange={(event) => onScale(calendarScale(event.target.value))}
       >

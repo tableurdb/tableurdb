@@ -10,12 +10,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import {
   type ComponentProps,
+  type Dispatch,
   type PointerEvent,
+  type SetStateAction,
   useRef,
   useState,
 } from "react";
 import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
+import { type InOrder, useInOrder } from "../../lib/in-order";
+import { useKeptPlace } from "../../lib/kept-places";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import { useWeekStart } from "../../lib/week";
@@ -41,6 +45,7 @@ import { CalendarFeedButton } from "./calendar-feed";
 import { cardColumns } from "./card-fields";
 import { intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
+import { useOpenRowDays } from "./open-row";
 import { tracedDates } from "./calendar-trace";
 import {
   type Along,
@@ -476,6 +481,38 @@ function HoursColumn({
   );
 }
 
+/** What adding a row to its days takes of the view. */
+type Adding = {
+  add: ViewProps["onCreate"];
+  /** Changes which rows are marked on their days. */
+  mark: Dispatch<SetStateAction<readonly Record<string, string>[]>>;
+  open: (rowId: string) => void;
+  read: ViewProps["readsEnd"];
+  inTurn: InOrder["run"];
+};
+
+/**
+ * Adds a row, its days marked until it is read there. One that was `drawn`, or
+ * is asked for again, waits for those before it.
+ */
+async function addMarked(
+  values: Record<string, string>,
+  adding: Adding,
+  drawn = false,
+): Promise<void> {
+  const add = () =>
+    adding.add(values, () => void addMarked(values, adding, true));
+  adding.mark((rows) => [...rows, values]);
+  try {
+    const id = await (drawn ? adding.inTurn(add) : add());
+    if (!id) return;
+    adding.open(id);
+    await adding.read?.();
+  } finally {
+    adding.mark((rows) => rows.filter((row) => row !== values));
+  }
+}
+
 export function CalendarView(
   props: ViewProps & {
     /** The period's rows are being read: its days wait for them. */
@@ -543,9 +580,35 @@ export function CalendarView(
       void table.updateCells([{ rowId: row.id, values, seen }]);
     },
   });
-  const createWith = async (values: Record<string, string>) => {
-    const id = await props.onCreate(values);
-    if (id) table.openRecord(id);
+  // One comes back where one was: to the weeks in sight of each month, and to
+  // the hours, which stay from one week to the next.
+  useKeptPlace({
+    at: squares
+      ? props.placeOf
+      : props.placeOf && { view: props.placeOf.view, reading: "hours" },
+    scroller: pageRef,
+    topLine: () => Math.round(pageRef.current?.scrollTop ?? 0),
+    goTo: (top) => {
+      if (props.loading) return false;
+      pageRef.current?.scrollTo({ top });
+      return true;
+    },
+    opensItself: !squares,
+  });
+  useOpenRowDays(
+    period.drawn,
+    (row) => (placing ? daysOf(row, placing, endDay) : null),
+    (day) => props.onFocus(openedOn(day, scale, props.today, weekStart)),
+  );
+  // The rows asked for on their days, marked there until they are read.
+  const [coming, setComing] = useState<readonly Record<string, string>[]>([]);
+  const inTurn = useInOrder();
+  const adding: Adding = {
+    add: props.onCreate,
+    mark: setComing,
+    open: table.openRecord,
+    read: props.readsEnd,
+    inTurn,
   };
   const tracedOn = (
     what: { from: PagePoint; along: Along },
@@ -558,7 +621,7 @@ export function CalendarView(
   // Drawn on free days or down free hours, a row is added with both dates.
   const trace = usePageDrag<{ from: PagePoint; along: Along }>((what, at) => {
     const values = tracedOn(what, at);
-    if (values) void createWith(values);
+    if (values) void addMarked(values, adding, true);
     return values !== null;
   });
   if (!start || !placing) {
@@ -641,7 +704,9 @@ export function CalendarView(
   }
   function move(rowId: string, day: string, from: string | undefined) {
     const row = props.rows.find((item) => item.id === rowId);
-    if (!row) {
+    // Emptied here, a row is among those read until the view reads again: it
+    // is one of the list.
+    if (!row || !daysOf(row, startDay, endDay)) {
       const waiting = undated.rows.find((item) => item.id === rowId);
       if (waiting && start && datable(waiting)) {
         void undated.place(waiting, {
@@ -707,12 +772,19 @@ export function CalendarView(
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full" });
   const createOn = (day: string) =>
     addable
-      ? () => void createWith({ [start.name]: dayValue(day, startDay, null) })
+      ? () =>
+          void addMarked(
+            { [start.name]: dayValue(day, startDay, null) },
+            adding,
+          )
       : undefined;
   const createAt = (day: string) =>
     addable
       ? (minute: number) =>
-          void createWith({ [start.name]: instantAt(day, minute, startDay) })
+          void addMarked(
+            { [start.name]: instantAt(day, minute, startDay) },
+            adding,
+          )
       : undefined;
   // A calendar without an end has nothing to draw: a row is of one day.
   const onTrace =
@@ -722,16 +794,25 @@ export function CalendarView(
           if (from) trace.take({ from, along });
         }
       : undefined;
-  const drawn = trace.held && tracedOn(trace.held.what, trace.held.at);
-  const drawnDays = drawn && daysOf(drawn, startDay, endDay);
-  /** Where the row being drawn stands along a day's hours, if it does. */
-  const drawnAlong = (day: string) =>
-    drawn && drawnDays && holdsDay(drawnDays, day)
-      ? dayHours([drawn], day, startDay, endDay, { over: 1, beside: 1 })
-          .timed[0]
-      : undefined;
-  const drawnOver = (day: string) =>
-    drawnDays !== null && holdsDay(drawnDays, day) && !drawnAlong(day);
+  // The row being drawn, and those on their way.
+  const drawing = trace.held && tracedOn(trace.held.what, trace.held.at);
+  const drawn = drawing ? [...coming, drawing] : coming;
+  const drawnOn = (day: string) =>
+    drawn.filter((row) => {
+      const days = daysOf(row, startDay, endDay);
+      return days !== null && holdsDay(days, day);
+    });
+  /** Where each stands along a day's hours, or that it stands over them. */
+  const drawnAlong = (day: string) => {
+    const placed = drawnOn(day).map(
+      (row) =>
+        dayHours([row], day, startDay, endDay, { over: 1, beside: 1 }).timed[0],
+    );
+    return {
+      along: placed.filter((row) => row !== undefined),
+      over: placed.includes(undefined),
+    };
+  };
   const hour = new Intl.DateTimeFormat(intl, {
     timeStyle: "short",
     timeZone: startDay.zone,
@@ -959,7 +1040,7 @@ export function CalendarView(
                         onCreate={createOn(key)}
                         pressedTwice={pressedTwice}
                         onTrace={onTrace}
-                        traced={drawnDays !== null && holdsDay(drawnDays, key)}
+                        traced={drawnOn(key).length > 0}
                       >
                         {narrow ? (
                           <DayCount
@@ -991,7 +1072,7 @@ export function CalendarView(
                 {days.map((key, index) => {
                   const { whole, timed, drawn } = hoursOf(key);
                   const endLine = endsAt(key);
-                  const ghost = drawnAlong(key);
+                  const ghosts = drawnAlong(key);
                   return (
                     <HoursColumn
                       {...stopOf(key, index)}
@@ -1006,7 +1087,7 @@ export function CalendarView(
                       onCreateAt={createAt(key)}
                       pressedTwice={pressedTwice}
                       onTrace={onTrace}
-                      traced={drawnOver(key)}
+                      traced={ghosts.over}
                       landsAt={({ down, byTop, carried }) =>
                         landsAt({
                           row: props.rows.find(
@@ -1049,12 +1130,13 @@ export function CalendarView(
                           </div>
                         );
                       })}
-                      {ghost ? (
+                      {ghosts.along.map((ghost, nth) => (
                         <NewRowHours
+                          key={nth}
                           placed={ghost}
                           time={hoursText(ghost.row, true)}
                         />
-                      ) : null}
+                      ))}
                       {key === todayKey ? <NowLine kept={startDay} /> : null}
                       {endLine === null ? null : (
                         <LandingLine minute={endLine} />

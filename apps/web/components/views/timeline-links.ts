@@ -222,16 +222,19 @@ export function arrowsBetween(input: {
 
 /**
  * An arrow's path: out of the earlier bar's end, down or up to the later
- * row's line, and into its bar's start, with square corners.
+ * row's line, and into its bar's start, with square corners. `line` is the
+ * height of a line.
  */
-export function arrowPath(arrow: Arrow, gap = 6): string {
+export function arrowPath(arrow: Arrow, line: number, gap = 6): string {
   const out = arrow.from.x + gap;
   const into = arrow.to.x - gap;
   if (into >= out) {
     return `M ${arrow.from.x} ${arrow.from.y} H ${out} V ${arrow.to.y} H ${arrow.to.x}`;
   }
-  // The later bar starts before the earlier ends: around, between lines.
-  const between = (arrow.from.y + arrow.to.y) / 2;
+  // The later bar starts before the earlier ends: around, along the edge of
+  // its line. Halfway, the line of another row may stand, and its name.
+  const between =
+    arrow.to.y - (Math.sign(arrow.to.y - arrow.from.y) * line) / 2;
   return `M ${arrow.from.x} ${arrow.from.y} H ${out} V ${between} H ${into} V ${arrow.to.y} H ${arrow.to.x}`;
 }
 

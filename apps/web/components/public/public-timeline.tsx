@@ -286,10 +286,7 @@ function TimelineLines({
   useEffect(() => {
     axis.current?.scrollTo({ top: 0 });
   }, [axis, period.from, period.to]);
-  const { lines: inSight, height } = useLinesInSight(
-    panes.axis.ref,
-    items.length,
-  );
+  const { lines: inSight, height } = useLinesInSight(panes, items.length);
   const lines = inSight.map(({ index, top }) => {
     const item = items[index];
     return {

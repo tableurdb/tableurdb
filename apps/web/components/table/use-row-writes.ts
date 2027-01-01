@@ -533,14 +533,34 @@ export function useRowWrites(input: {
 
   /**
    * Says why rows were refused, and how many went before them. `numberOf`
-   * gives the number of the one a refusal names, where it has one.
+   * gives the number of the one a refusal names, where it has one; `again`
+   * sends them anew, offered when the server could not be reached.
    */
   const sayRefused = useCallback(
     (
       outcome: { written: number; cause: unknown },
       numberOf: (place: number) => number | undefined = () => undefined,
+      again?: () => void,
     ) => {
       const { written, cause } = outcome;
+      const action =
+        again && unreached(cause)
+          ? {
+              label: t`Try again`,
+              onClick: () => {
+                // A notice left takes the keyboard back to where it was: let go
+                // of first, for the row it opens to have it.
+                const held = document.activeElement;
+                if (
+                  held instanceof HTMLElement &&
+                  held.closest("[data-sonner-toast]")
+                ) {
+                  held.blur();
+                }
+                again();
+              },
+            }
+          : undefined;
       const place = refusedPlace(outcome);
       setSaveStatus("error");
       sayAndReport(cause, errorText, (said) =>
@@ -553,10 +573,13 @@ export function useRowWrites(input: {
                 other: "Done for the first # rows, not for the others.",
               }),
           ),
+          // Something to act on stays until the person does, or closes it.
+          duration: action ? Number.POSITIVE_INFINITY : undefined,
+          action,
         }),
       );
     },
-    [errorText],
+    [errorText, t],
   );
 
   const removeRows = useCallback(
@@ -616,6 +639,7 @@ export function useRowWrites(input: {
       place?: RowPlace,
       /** The number the view gives the first of them, when it does. */
       firstNumber?: number,
+      again?: () => void,
     ): Promise<string[]> => {
       const ids: string[] = [];
       const outcome = await inParts(list, async (part) => {
@@ -634,8 +658,10 @@ export function useRowWrites(input: {
         ids.push(...created.ids);
       });
       if (outcome.refused) {
-        sayRefused(outcome, (at) =>
-          firstNumber === undefined ? undefined : firstNumber + at,
+        sayRefused(
+          outcome,
+          (at) => (firstNumber === undefined ? undefined : firstNumber + at),
+          again,
         );
       } else {
         setSavedAt(new Date());
@@ -654,15 +680,23 @@ export function useRowWrites(input: {
         place?: RowPlace | undefined;
         firstNumber?: number;
         keep?: Keep | undefined;
+        /** Asks for them again, from the notice of a refusal. */
+        again?: (() => void) | undefined;
       } = {},
     ): Promise<string[]> =>
       within(how.keep, async (keep) => {
         const reason = await ask(fieldsIn(list)).catch((cause: unknown) => {
-          sayRefused({ written: 0, cause });
+          sayRefused({ written: 0, cause }, undefined, how.again);
           return false as const;
         });
         if (reason === false) return [];
-        const ids = await addRows(list, reason, how.place, how.firstNumber);
+        const ids = await addRows(
+          list,
+          reason,
+          how.place,
+          how.firstNumber,
+          how.again,
+        );
         // A client's row has no trash to come back from: no undo there.
         if (!external && ids.length > 0) {
           keep({
@@ -829,6 +863,7 @@ export function useRowWrites(input: {
       values: Record<string, unknown> = {},
       place?: RowPlace,
       keep?: Keep,
+      again?: () => void,
     ): Promise<string | undefined> => {
       const ids = await insertRows(
         [
@@ -838,7 +873,7 @@ export function useRowWrites(input: {
             ...sentValues(values as Record<string, HeldValue>),
           },
         ],
-        { place, keep },
+        { place, keep, again },
       );
       return ids[0];
     },

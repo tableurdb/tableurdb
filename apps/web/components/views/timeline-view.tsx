@@ -10,6 +10,7 @@ import {
 import { useRowDrop } from "../../lib/drag";
 import { intlLocale } from "../../lib/format";
 import { useWhen } from "../../lib/i18n";
+import { useKeptPlace } from "../../lib/kept-places";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useWeekStart } from "../../lib/week";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -25,7 +26,7 @@ import { whenSaid } from "./calendar-hours";
 import { cardColumns } from "./card-fields";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable, type CellValue } from "../table/table-context";
-import { useOpenRowInView } from "./open-row";
+import { useOpenRowDays, useOpenRowInView } from "./open-row";
 import { RowSays } from "./row-says";
 import {
   barTarget,
@@ -82,6 +83,7 @@ import {
 import { datesMayGo, datesOff } from "./undated-rows-model";
 import {
   dayDate,
+  daysOf,
   dayValue,
   onlyEnds,
   thisDay,
@@ -145,6 +147,17 @@ export function TimelineView(
     view.filtersDisabled !== true && (view.filter?.conditions.length ?? 0) > 0;
   const scale = timelineScale(props.config.timelineScale);
   const period = timelinePeriod(props.focus, scale, useWeekStart());
+  // The moment "Today" asked for: its axis then opens on today, wherever one
+  // had left it.
+  const [todayAsked, setTodayAsked] = useState<Date>();
+  useOpenRowDays(
+    period,
+    (row) =>
+      startColumn
+        ? daysOf(row, dayField(startColumn), endColumn && dayField(endColumn))
+        : null,
+    (day) => props.onFocus(dayDate(day)),
+  );
   const moves = barMoves(props.canEdit, startColumn, endColumn, table.states);
   const offerFollowers = useFollowers({
     dependency,
@@ -206,7 +219,11 @@ export function TimelineView(
           period={period}
           scale={scale}
           onStep={step}
-          onToday={() => props.onFocus(thisDay())}
+          onToday={() => {
+            const today = thisDay();
+            setTodayAsked(today);
+            props.onFocus(today);
+          }}
         />
         <ViewChoices>
           <ColumnPicker
@@ -280,6 +297,7 @@ export function TimelineView(
                 dependency={dependency}
                 scale={scale}
                 period={period}
+                toToday={props.focus === todayAsked}
                 onPlace={undated.open && written ? place : undefined}
                 moves={moves}
                 onLater={(rowId) => void offerFollowers(rowId)}
@@ -381,7 +399,7 @@ type Joins = (row: RowItem) => Record<string, HeldValue> | null;
 
 /**
  * The lines of a period, under the bar that chooses it. They are drawn anew
- * for each period, from the first: what was scrolled was the one before.
+ * for each period, from the first, or from where one was in it.
  */
 function TimelineLines(
   props: ViewProps & {
@@ -393,6 +411,8 @@ function TimelineLines(
     period: ReturnType<typeof timelinePeriod>;
     /** The moment asked for: asked again, the axis goes back to today. */
     focus: Date;
+    /** It was asked for by "Today". */
+    toToday: boolean;
     /** The list of the rows without a date, a place to carry a bar to. */
     beside: Beside;
     /** A row of the list beside was dropped on a day, in a group or not. */
@@ -465,8 +485,8 @@ function TimelineLines(
   // is another once rows above it come or go.
   const [heldRow, setHeldRow] = useState<string | null>(null);
   // Every row of the period has its line, read as it comes into view.
-  const { lines, height, bring } = useLinesInSight(
-    panes.axis.ref,
+  const { lines, height, top, bring } = useLinesInSight(
+    panes,
     grouped ? items.length : props.total,
     () => {
       const at = heldRow === null ? undefined : props.indexOfRow?.(heldRow);
@@ -502,8 +522,26 @@ function TimelineLines(
     },
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
-  useOpenRowInView(props.indexOfRow, (place) => {
+  useKeptPlace({
+    at: props.placeOf,
+    scroller: panes.axis.ref,
+    topLine: top,
+    goTo: (line) => {
+      if (!panes.measured) return false;
+      bring(line, "start");
+      return true;
+    },
+    opensItself: true,
+    onBack: () => {
+      if (props.toToday) panes.reopen();
+    },
+  });
+  useOpenRowInView(panes.measured ? props.indexOfRow : undefined, (place) => {
     bring(lineOf(place));
+    const row = props.rowAt(place);
+    const span = row && barSpan(row, start, end);
+    const bar = span && barPlace(span, panes);
+    if (bar) panes.bringBar(bar);
   });
   const foldedAt = (line: number): GroupLine | undefined => {
     const item = itemAt(line);

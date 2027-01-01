@@ -165,6 +165,24 @@ describe("dayHours", () => {
     ).toEqual([dated]);
   });
 
+  it("counts a day by the clock the two Sundays it changes", () => {
+    const kept = { withTime: true, zone: "Europe/Paris" };
+    const [from, to] = [
+      { ...kept, name: "starts" },
+      { ...kept, name: "ends" },
+    ];
+    const on = (day: string, starts: string, ends: string) =>
+      dayHours([{ id: "a", starts, ends }], day, from, to, dayRoom(7, true));
+    // From midnight to midnight, 23 hours: a whole day, as any other.
+    expect(
+      on("2027-03-28", "2027-03-27T23:00:00Z", "2027-03-28T22:00:00Z").whole,
+    ).toHaveLength(1);
+    // From midnight to half past eleven in the evening, 24 hours and a half.
+    expect(
+      on("2027-10-31", "2027-10-30T22:00:00Z", "2027-10-31T22:30:00Z").timed[0],
+    ).toMatchObject({ from: 0, until: 23 * 60 + 30 });
+  });
+
   it("draws at its start a row whose end comes before it", () => {
     expect(
       placed([row("back", at(2, 9), at(1, 9))], "2026-07-02").timed[0],

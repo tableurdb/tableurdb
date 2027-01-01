@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KeptMoments, KeptPlaces, searchCourse } from "./kept-places";
+import { KeptDays, KeptPlaces, searchCourse } from "./kept-places";
 import type { SearchMemory } from "./remembered-search";
 
 /** A tab's store, which can be read again by the page drawn next. */
@@ -44,6 +44,9 @@ describe("the place kept in each view", () => {
     expect(places.of(orders)).toEqual({ line: 357, left: 80, cell });
     places.note(orders, { line: 0, left: 0, cell: undefined });
     expect(places.of(orders)).toBeNull();
+    // One that opens elsewhere is found at its top again.
+    places.note(orders, { line: 0, left: 0 }, true);
+    expect(places.of(orders)).toEqual({ line: 0, left: 0 });
   });
 
   it("is found by the page drawn next, which reads no word of a search", () => {
@@ -100,19 +103,37 @@ describe("the place kept in each view", () => {
   });
 });
 
-describe("the moment a table's timeline shows", () => {
-  it("is found again, and follows the days when it is the current one", () => {
-    let now = new Date(2030, 0, 1);
-    const moments = new KeptMoments(() => now);
-    expect(moments.of("a")).toEqual(now);
-    moments.note("a", new Date(2029, 5, 1));
-    moments.note("b", new Date(2030, 0, 1));
-    expect(moments.of("a")).toEqual(new Date(2029, 5, 1));
-    now = new Date(2030, 0, 2);
-    expect(moments.of("b")).toEqual(now);
-    moments.note("a", now);
-    now = new Date(2030, 0, 3);
-    expect(moments.of("a")).toEqual(now);
+describe("the day a table's calendar or timeline is on", () => {
+  it("is found again, by the page drawn next too, and today is not kept", () => {
+    const held: Record<string, string> = {};
+    const days = new KeptDays(tab(held));
+    expect(days.of("timeline:a")).toBeUndefined();
+    days.note("timeline:a", "2029-06-01");
+    days.note("calendar:a", "2029-07-01");
+    expect(days.of("timeline:a")).toBe("2029-06-01");
+    const next = new KeptDays(tab(held));
+    expect(next.of("timeline:a")).toBe("2029-06-01");
+    // Back on today.
+    next.note("timeline:a", undefined);
+    expect(new KeptDays(tab(held)).of("timeline:a")).toBeUndefined();
+    expect(new KeptDays(tab(held)).of("calendar:a")).toBe("2029-07-01");
+    next.forget();
+    expect(next.of("calendar:a")).toBeUndefined();
+    expect(new KeptDays(tab(held)).of("calendar:a")).toBeUndefined();
+  });
+
+  it("is today's when the store holds something else, or refuses", () => {
+    for (const raw of ["not json", "{}", '[["calendar:a","some day"]]']) {
+      const days = new KeptDays(tab({ tableurdb_days: raw }));
+      expect(days.of("calendar:a")).toBeUndefined();
+    }
+    const refused = tab();
+    refused.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    const days = new KeptDays(refused);
+    days.note("calendar:a", "2029-07-01");
+    expect(days.of("calendar:a")).toBe("2029-07-01");
   });
 });
 

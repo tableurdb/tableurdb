@@ -7,7 +7,7 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -126,7 +126,7 @@ export function TimelineScaleChoice({
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       {t`Scale`}
       <Select
-        className="h-7 w-28 text-xs"
+        className="h-7 w-auto text-xs"
         value={scale}
         onChange={(event) => onScale(timelineScale(event.target.value))}
       >
@@ -162,6 +162,13 @@ export function followPane(
   brought.set(other, other.scrollTop);
 }
 
+/** Opens the axis on a day of its period, or on its first. */
+function openOn(pane: HTMLElement | null, day: number | null, perDay: number) {
+  if (!pane) return;
+  const shown = pane.clientWidth;
+  pane.scrollLeft = openingScroll({ today: day, perDay, shown });
+}
+
 /**
  * The two panes of a timeline, the names and the axis, which scroll down
  * together. The axis stretches a short period to its width, and opens on
@@ -193,15 +200,10 @@ export function useTimelinePanes({
   });
   const min = utcDay(period.first);
   const todayIn = daysBetween(period.from, todayKey);
+  const opensOn = todayIn >= 0 && todayIn < period.days ? todayIn : null;
   useEffect(() => {
-    const pane = axis.current;
-    if (!pane) return;
-    pane.scrollLeft = openingScroll({
-      today: todayIn >= 0 && todayIn < period.days ? todayIn : null,
-      perDay,
-      shown: pane.clientWidth,
-    });
-  }, [min, period.days, todayIn, perDay, focus]);
+    openOn(axis.current, opensOn, perDay);
+  }, [min, period.days, opensOn, perDay, focus]);
   useEffect(() => {
     const pane = axis.current;
     if (!pane) return;
@@ -235,6 +237,19 @@ export function useTimelinePanes({
     todayIn,
     /** The height the axis's own scrollbar takes. */
     bar: shown.bar,
+    /** The axis has its width, and opened by it. */
+    measured: shown.width > 0,
+    /** Goes back to where it opened. */
+    reopen: () => openOn(axis.current, opensOn, perDay),
+    /** Brings a bar in sight across the axis, if none of it is. */
+    bringBar: ({ left, width }: { left: number; width: number }) => {
+      const pane = axis.current;
+      if (!pane) return;
+      const from = pane.scrollLeft;
+      if (left + width <= from || left >= from + pane.clientWidth) {
+        openOn(pane, left / perDay, perDay);
+      }
+    },
   };
 }
 
@@ -244,7 +259,7 @@ export function useTimelinePanes({
  * Compiler leaves this hook as written; what it gives is plain.
  */
 export function useLinesInSight(
-  pane: RefObject<HTMLDivElement | null>,
+  { axis, bar }: Pick<ReturnType<typeof useTimelinePanes>, "axis" | "bar">,
   count: number,
   /**
    * A line drawn wherever it is, as a pointer holds what it shows. Asked at
@@ -255,9 +270,12 @@ export function useLinesInSight(
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count,
-    getScrollElement: () => pane.current,
+    getScrollElement: () => axis.ref.current,
     estimateSize: () => ROW,
     overscan: 10,
+    // The axis stands over the lines, and its scrollbar under them: a line
+    // gone to is under neither.
+    scrollPaddingEnd: HEADER + bar,
     rangeExtractor: (range) => {
       const drawn = defaultRangeExtractor(range);
       const line = kept?.();
@@ -273,9 +291,13 @@ export function useLinesInSight(
       .map(({ index, start }) => ({ index, top: HEADER + start })),
     /** The height of them all, the axis over them included. */
     height: HEADER + virtualizer.getTotalSize(),
-    /** Brings a line in sight, if it is not. */
-    bring: (index: number) =>
-      virtualizer.scrollToIndex(index, { align: "auto" }),
+    /** The first line in sight. */
+    top: () =>
+      virtualizer.getVirtualItemForOffset(axis.ref.current?.scrollTop ?? 0)
+        ?.index ?? 0,
+    /** Brings a line in sight, if it is not; or to the top. */
+    bring: (index: number, align: "auto" | "start" = "auto") =>
+      virtualizer.scrollToIndex(index, { align }),
   };
 }
 
@@ -528,7 +550,7 @@ export function TimelineArrows({
       {arrows.map((arrow) => (
         <g key={arrow.key}>
           <path
-            d={arrowPath(arrow)}
+            d={arrowPath(arrow, ROW)}
             fill="none"
             strokeWidth={arrow.early ? 2 : 1.5}
             className={

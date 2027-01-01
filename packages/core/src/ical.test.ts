@@ -198,6 +198,41 @@ describe("a calendar feed, line by line", () => {
     expect(endLikeStart(time, { date: "soon" }, zones)).toBeUndefined();
   });
 
+  it("ends whole days kept at midnight with the last of them, as a calendar draws it", () => {
+    const paris = { start: "Europe/Paris", end: "Europe/Paris" };
+    const until = (from: string, to: string, zones = paris) =>
+      endLikeStart({ instant: from }, { instant: to }, zones);
+    // From the 5th to the 7th: until the 8th begins.
+    expect(until("2027-10-04T22:00:00Z", "2027-10-06T22:00:00Z")).toEqual({
+      instant: "2027-10-07T22:00:00.000Z",
+    });
+    // The Sunday of 23 hours, then the one of 25.
+    expect(until("2027-03-27T23:00:00Z", "2027-03-28T22:00:00Z")).toEqual({
+      instant: "2027-03-29T22:00:00.000Z",
+    });
+    expect(until("2027-10-30T22:00:00Z", "2027-10-31T23:00:00Z")).toEqual({
+      instant: "2027-11-01T23:00:00.000Z",
+    });
+    // Each by the clock its own cell shows.
+    expect(
+      until("2027-10-04T22:00:00Z", "2027-10-06T15:00:00Z", {
+        start: "Europe/Paris",
+        end: "Asia/Tokyo",
+      }),
+    ).toEqual({ instant: "2027-10-07T15:00:00.000Z" });
+    // An evening until midnight ends with its day, and a day with no end of
+    // its own, or none that reads, is left as it is.
+    for (const [from, to] of [
+      ["2027-10-05T18:00:00Z", "2027-10-05T22:00:00Z"],
+      ["2027-10-04T22:00:00Z", "2027-10-05T16:00:00Z"],
+      ["2027-10-04T22:00:00Z", "2027-10-04T22:00:00Z"],
+      ["2027-10-04T22:00:00Z", "soon"],
+      ["soon", "2027-10-06T22:00:00Z"],
+    ] as const) {
+      expect(until(from, to)).toEqual({ instant: to });
+    }
+  });
+
   it("ends a time's event at its own end when it comes after, an hour later otherwise", () => {
     const start = { instant: "2026-01-10T09:30:00Z" };
     expect(ends({ start, end: { instant: "2026-01-10T11:00:00+01:00" } })).toBe(
