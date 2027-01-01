@@ -125,6 +125,15 @@ first.
 - **A comment of the API is sent again without fear:** `Idempotency-Key` on
   `POST …/records/{recordId}/comments`, as for records. The same request under the same key is
   answered the comment of the first, and whoever it names is told once.
+- **A row is filled from the keyboard in its panel:** Tab keeps what was typed and opens the
+  next field you may change, Shift+Tab the one before, as in a grid. Computed, hidden and
+  folded fields are passed over, and a box waits to be ticked. A field that asks for a
+  reason asks for it first. Past the last field the keyboard goes on in the page; after
+  Escape too, which leaves the value as it was.
+- **Files dropped on their field in a row's panel are added to it,** its editor open or not.
+  Dropped beside it, they do nothing, and the page stays with what is being typed.
+- **An address written in a comment opens** in a tab of its own: a page of the web, or a
+  mailbox.
 
 ### Changed
 
@@ -252,6 +261,29 @@ first.
   the pointer carried the picture away in place of selecting the cells it passed over.
 - **"Saved" is said once everything is:** with two changes on their way, the bar of the view
   said it at the first answer. It says "Saving…" until the last one.
+- **A click on a long text no longer chooses all of it:** in a row's panel and in a cell, the
+  next key replaced the whole text, and leaving the field saved that. The caret goes where
+  you click, in a formatted text too, or to the end from the keyboard. A value of one line is
+  still chosen whole, to be typed over.
+- **Escape no longer throws away a long text being written:** what was typed is offered back,
+  to copy. Left as it was, the text closes without a word.
+- **The editor of a long text is as tall as its text,** where it showed eight lines: up to half
+  the window in a row's panel, where the next fields go down as it grows, and nearly all of
+  it once the panel is enlarged.
+- **A field left as it was saves nothing:** passed through while someone else changed it, it
+  was sent as a change of yours, refused, and a notice gave back a text you had not typed.
+- **A right click in a cell being written is the browser's,** to paste or to mend a word. It
+  opened the grid's menu over the editor, and closed it.
+- **A comment begun is not lost with the page:** the browser asks before a reload or a closed
+  tab takes a comment, an answer or a correction not sent yet. A correction left for another
+  comment, another row or the panel's other tabs is offered back, and so is a comment begun
+  on a row you then delete.
+- **A linked row is made in a table that requires other fields:** "Create", in a link's list,
+  was refused there. It now opens the form of a new row, with the name typed, and links the
+  row once it is added. Closed, it adds nothing. Asked for again after the connection was
+  lost, the row is made once.
+- **Everyone on a table is counted:** past the sixth, its header left the others out. It now
+  says "+2", and who they are when it is pointed at or reached from the keyboard.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
