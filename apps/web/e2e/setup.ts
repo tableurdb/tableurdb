@@ -1,6 +1,13 @@
 import { randomBytes } from "node:crypto";
+import { buffer } from "node:stream/consumers";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  type Download,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { decodeBase32, totpCode } from "../../api/src/auth/totp-code.ts";
 import { journeysDatabaseUrl } from "./database-url";
 
@@ -28,6 +35,16 @@ export function watchPolicy(page: Page): string[] {
       blocked.push(message.text());
   });
   return blocked;
+}
+
+/** What was downloaded, wherever the browser runs: a path is its own disk's. */
+export async function downloadedBytes(download: Download): Promise<Buffer> {
+  return buffer(await download.createReadStream());
+}
+
+/** The text of what was downloaded. */
+export async function downloadedText(download: Download): Promise<string> {
+  return (await downloadedBytes(download)).toString("utf8");
 }
 
 /** The procedures a call to `/trpc/` names, one or a batch's. */

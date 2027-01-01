@@ -195,5 +195,10 @@ test("a grid of thousands of groups keeps the counts a new count does not reach"
   await page.keyboard.press("Enter");
   await counted;
   await expect(grid.getByText("Elsewhere", { exact: true })).toBeVisible();
-  expect((await heads()).slice(1)).toEqual(before.slice(1));
+  // The row stays under the header it had until the rows are read again, which
+  // a page does soon after it opens: that header is there, or gone.
+  const others = (await heads()).filter(
+    (head) => !head.startsWith("Client 3999"),
+  );
+  expect(others).toEqual(before.slice(1));
 });
