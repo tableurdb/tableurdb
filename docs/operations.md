@@ -1397,22 +1397,24 @@ COMPOSE_FILE=compose.managed.yml
 and `docker compose up -d`.
 
 - PostgreSQL ≥ 16 (17/18 recommended); no extension.
-- The server's own address, or a pooler's in session mode. A pooler that
-  lends a server for each transaction (PgBouncer in transaction mode, a
-  provider's pooled address) is refused at the start and by `prepare`:
-  it breaks the bus and the locks the queue and the migrations hold
-  (ADR 0172).
+- The server's own address, or a pooler's in session mode, which must lend
+  the connections counted below (PgBouncer's `default_pool_size` is 20). A
+  pooler that lends a server for each transaction (PgBouncer in transaction
+  mode, a provider's pooled address) is refused at the start and by
+  `prepare`: it breaks the bus and the locks the queue and the migrations
+  hold (ADR 0172).
 - TLS: `sslmode=verify-full` (or `verify-ca` / `require` / `ssl=true`
   without `uselibpqcompat=true`). Refused otherwise (ADR 0030).
 - The server's, the database's or the role's settings (`postgresql.conf`,
   `ALTER DATABASE … SET`) change nothing TableurDB reads or writes: each
   connection sets its own zone (UTC), date style (ISO), string escapes
   (`standard_conforming_strings`), isolation (read committed), search
-  path (`public`) and `jit = off` at sign-in. A schema of the role's name, as PostgreSQL
-  advises for a role's own objects, takes none of TableurDB's.
+  path (`public`) and `jit = off` before its first statement. A schema of
+  the role's name, as PostgreSQL advises for a role's own objects, takes
+  none of TableurDB's.
 - Account owns the DB; creates tables + `graphile_worker` / `tableurdb_sync`. Alone
   it signs the app in as table owner (warned in log/Health).
-- ~22 connections per process default (`DATABASE_POOL_MAX` 4–64, default 10).
+- Up to 25 connections a process by default: `DATABASE_POOL_MAX` (4–64, default 10) for what people ask, 13 for the queue, one to listen, one for its lock.
   A base's export, copy or restore point holds one of them while it reads
   the base at one instant, and an automation while it imports the file it
   follows: keep `JOB_CONCURRENCY` below it.

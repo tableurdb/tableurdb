@@ -24,11 +24,11 @@ import {
   type SortIndex,
 } from "@tableurdb/core";
 import {
+  connectSession,
   type Database,
   type Executor,
   KEEP_ALIVE,
   runStatement,
-  SESSION_OPTIONS,
 } from "@tableurdb/db";
 import { sql } from "kysely";
 import pg from "pg";
@@ -371,9 +371,7 @@ export async function buildSortIndexes(
   const client = new pg.Client({
     connectionString,
     application_name: "tableurdb-sort-indexes",
-    options: SESSION_OPTIONS,
     connectionTimeoutMillis: CONNECT_MS,
-    statement_timeout: BUILD_MS,
     // A build says nothing until it ends: the system checks meanwhile
     // that its server is still there.
     ...KEEP_ALIVE,
@@ -381,7 +379,7 @@ export async function buildSortIndexes(
   client.on("error", (error: Error) => {
     log.error({ err: error }, "sort index connection failed");
   });
-  await client.connect();
+  await connectSession(client, { statementMs: BUILD_MS });
   try {
     let got = false;
     for (let tries = 0; tries < LOCK_TRIES && !got; tries += 1) {

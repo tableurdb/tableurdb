@@ -92,6 +92,23 @@ describe("what a process checks of its database at the start", () => {
     await expect(assertPrepared(application)).resolves.toBeUndefined();
   });
 
+  it("gives the pool no connection whose limits the migrations lifted", async () => {
+    const { pool, close: end } = createDb(ownerUrl, { max: 1 });
+    try {
+      const limits = async () =>
+        (
+          await pool.query<{ limits: string }>(
+            "select concat_ws(' ', current_setting('statement_timeout'), current_setting('lock_timeout')) as limits",
+          )
+        ).rows[0]?.limits;
+      expect(await limits()).toBe("1min 15s");
+      await migrateDb(pool);
+      expect(await limits()).toBe("1min 15s");
+    } finally {
+      await end();
+    }
+  });
+
   it("refuses one a migration behind, and says what to run", async () => {
     const { rows } = await owner.query<{ name: string; checksum: string }>(
       "delete from schema_migrations where name = (select max(name) from schema_migrations) returning name, checksum",

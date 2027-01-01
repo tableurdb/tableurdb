@@ -53,6 +53,7 @@ describe("the queue's pool", () => {
     const pool = openQueuePool(
       `postgres://grid:grid@127.0.0.1:${String(port)}/grid`,
       { max: 1 },
+      undefined,
       200,
     );
     pool.on("error", () => undefined);

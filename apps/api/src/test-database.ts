@@ -5,7 +5,7 @@
  * (ADR 0119); `owner` is for what a test does in a migration's place.
  */
 import { randomBytes } from "node:crypto";
-import { createDb, SESSION_OPTIONS } from "@tableurdb/db";
+import { createDb, sessionPool } from "@tableurdb/db";
 import pg from "pg";
 import { inject } from "vitest";
 
@@ -48,11 +48,7 @@ export async function createTestDatabase(prefix: string) {
  * TableurDB's (`postgres-global.ts`).
  */
 export function applicationPool(url: string, max: number): pg.Pool {
-  const pool = new pg.Pool({
-    connectionString: url,
-    max,
-    options: SESSION_OPTIONS,
-  });
+  const pool = sessionPool({ connectionString: url, max });
   pool.on("error", () => undefined);
   return pool;
 }
