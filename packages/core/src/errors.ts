@@ -620,6 +620,7 @@ export const ERRORS = {
   invalid_delivery: [BAD, "Invalid delivery"],
   /** What it failed to send is sent again once it is on. */
   webhook_switched_off: [BAD, "The webhook is switched off"],
+  channel_switched_off: [BAD, "The notification channel is switched off"],
   /** The syslog collector refused, or did not answer, a test event. */
   syslog_unreachable: [BAD, "Syslog collector unreachable"],
   invalid_syslog_target: [BAD, "Syslog collector not allowed"],

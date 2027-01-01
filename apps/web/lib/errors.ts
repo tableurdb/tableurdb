@@ -383,6 +383,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   notify_needs_mail: msg`Configure the mail relay under Connections before this channel can send.`,
   invalid_delivery: msg`This delivery cannot be sent again`,
   webhook_switched_off: msg`This webhook is turned off: turn it on, then send again`,
+  channel_switched_off: msg`This channel is turned off: turn it on, then send again`,
   syslog_unreachable: msg`The syslog collector did not take the event: check its address, its port, and the certificate it presents`,
   invalid_syslog_target: msg`This address is not allowed for a collector. One of a private network stays blocked unless private networks are allowed, under Notifications.`,
   invalid_automation: msg`Invalid automation`,
@@ -548,6 +549,7 @@ const SAID_OF_INPUT: Readonly<Record<string, MessageDescriptor>> = {
   issuer: msg`Issuer URL: a whole address, such as https://id.example.org`,
   entryPoint: msg`Entry point: a whole address, such as https://idp.example.org/sso`,
   email: msg`Email: a whole address, such as ada@example.org`,
+  target: msg`Target: a whole address, of 500 characters at most`,
   displayName: msg`A display name takes at most 80 characters, with a letter or a digit among them.`,
 };
 

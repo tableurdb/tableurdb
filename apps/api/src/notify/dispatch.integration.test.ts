@@ -510,6 +510,68 @@ describe("notification channels", () => {
     expect(JSON.stringify(listed)).not.toContain(SECRET);
   });
 
+  it("calls a channel switched off no more, the tries that waited included", async () => {
+    const saved = await admin.call().admin.notify.create({
+      provider: "webhook",
+      name: "Wrong address",
+      events: ["job.failed"],
+      config: { url: "https://203.0.113.11/hook" },
+      secrets: { secret: SECRET },
+    });
+    await notifyJobOutcome(db, () => undefined, {
+      id: "33333333-3333-4333-8333-333333333333",
+      kind: "export",
+      status: "failed",
+      errorCode: "internal_error",
+    });
+    const { id } = await db
+      .selectFrom("deliveries")
+      .select("id")
+      .where("integrationId", "=", saved.id)
+      .executeTakeFirstOrThrow();
+    let calls = 0;
+    const attempt = async (status: number) => {
+      const runtime: NotifyRuntime = {
+        db,
+        key: env.AUTH_ENCRYPTION_KEY,
+        log: () => undefined,
+        send: () => {
+          calls += 1;
+          return Promise.resolve({ status, body: "" });
+        },
+      };
+      await runIntegrationDelivery(runtime, id);
+      return db
+        .selectFrom("deliveries")
+        .select(["status", "attempts", "error"])
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+    };
+    expect(await attempt(500)).toEqual({
+      status: "pending",
+      attempts: 1,
+      error: "HTTP 500",
+    });
+    await admin.call().admin.notify.setEnabled({
+      id: saved.id,
+      enabled: false,
+    });
+    expect(await attempt(204)).toEqual({
+      status: "failed",
+      attempts: 1,
+      error: "Channel disabled",
+    });
+    expect(calls).toBe(1);
+    // Nor by hand: it would be given up again.
+    const again = () => admin.call().admin.retryDelivery({ deliveryId: id });
+    expect(await errorCode(again())).toBe("channel_switched_off");
+    await admin.call().admin.notify.setEnabled({ id: saved.id, enabled: true });
+    await again();
+    expect(await attempt(204)).toMatchObject({ status: "success" });
+    expect(calls).toBe(2);
+    await admin.call().admin.notify.delete({ id: saved.id });
+  });
+
   it("tells a failed migration at once from a process that can, and queues it from one that cannot", async () => {
     const saved = await admin.call().admin.notify.create({
       provider: "webhook",

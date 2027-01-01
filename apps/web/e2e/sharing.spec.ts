@@ -3575,10 +3575,35 @@ test("a table leads to its webhooks, whose signing secret is copied, then made a
   await page.keyboard.press("Tab");
   await expect(own.getByRole("button", { name: "New webhook" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByLabel("Target").fill("https://1.1.1.1/orders");
+  // What its address is to be is said under it, then what is wrong with one.
+  const form = page.getByRole("form", { name: "New webhook" });
+  const target = form.getByLabel("Target");
+  await expect(target).toHaveAccessibleDescription(/^HTTPS only\. Example/);
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("catalog.createWebhook"))
+      asked.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const wrong of [
+    "http://1.1.1.1/orders",
+    "https://desk:made-up@1.1.1.1/orders",
+  ]) {
+    await target.fill(wrong);
+    await target.press("Enter");
+    await expect(target).toHaveAccessibleDescription(
+      /^Give a whole address that starts with https:\/\//,
+    );
+    await expect(target).toHaveAttribute("aria-invalid", "true");
+    await expect(target).toBeFocused();
+    await expect(form.getByRole("alert")).toHaveCount(1);
+  }
+  expect(await accessibilityViolations(page)).toEqual([]);
+  expect(asked).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await target.fill("https://1.1.1.1/orders");
   // Its calls carry as many headers as it is given; one the instance sets
   // itself is refused on its own line.
-  const form = page.getByRole("form", { name: "New webhook" });
   const named = form.getByRole("textbox", { name: "HTTP header" });
   const valued = form.getByLabel("Header value");
   for (const [at, [name, value]] of [

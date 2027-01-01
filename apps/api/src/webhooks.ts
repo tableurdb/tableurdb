@@ -869,7 +869,7 @@ async function attemptOf(
           .selectAll()
           .where("id", "=", delivery.webhookId)
           .executeTakeFirst();
-  if (!hook?.active) return { refused: "Webhook disabled" };
+  if (!hook?.active) return { refused: OUTBOUND_FAILURES.webhookOff };
   // First, before it takes the turn of one that may be sent.
   const payload = await stillTold(
     deps.db,

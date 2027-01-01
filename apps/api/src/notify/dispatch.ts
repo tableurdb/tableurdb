@@ -5,6 +5,7 @@ import {
   heartbeatSecretsSchema,
   NOTIFY_DEDUPE_MS,
   NOTIFY_FAILURE_LIMIT,
+  OUTBOUND_FAILURES,
   failureEndedBy,
   failureEndOf,
   failureSubject,
@@ -392,6 +393,7 @@ export function channelDestination(deps: NotifyRuntime): Destination {
               .select([
                 "id",
                 "provider",
+                "enabled",
                 "config",
                 "secretsCiphertext",
                 "secretsNonce",
@@ -399,6 +401,8 @@ export function channelDestination(deps: NotifyRuntime): Destination {
               .where("id", "=", delivery.integrationId)
               .executeTakeFirst();
       if (!channel) return { refused: "Unknown provider" };
+      // Switched off since this try was queued: its address is called no more.
+      if (!channel.enabled) return { refused: OUTBOUND_FAILURES.channelOff };
       const { status, failure } = await sendToChannel(deps, channel, delivery);
       return failure === undefined
         ? { sent: true, status }
