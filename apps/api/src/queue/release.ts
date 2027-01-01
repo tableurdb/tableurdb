@@ -32,17 +32,30 @@ const leftRun = z.object({
   resumed: z.uuid().optional(),
 });
 
+/** An automation's run that its process left, as the history now says it. */
+export type StoppedRun = {
+  automationId: string;
+  trigger: string;
+  triggeredBy: string | null;
+  /** Whether it had waited, or failed, and gone on. */
+  resumed: boolean;
+};
+
+/** What started a run, as its line of the history has it. */
+type Started = Pick<StoppedRun, "trigger" | "triggeredBy">;
+
 /**
  * Releases the jobs held by workers whose process stopped (ADR 0170):
  * those whose lock (`holdLiveness`) no session holds. One with attempts
  * left runs again at once, rather than four hours later; one without is
  * failed with why, and an automation's run says so in its log, as it
  * would have had it ended: it is not run again, since it may already
- * have sent its mail or called its address.
+ * have sent its mail or called its address. Whoever is told of those runs is
+ * told after (`tellStopped`).
  */
 export async function releaseStoppedWorkers(
   db: Database,
-): Promise<{ retried: number; failed: number }> {
+): Promise<{ retried: number; failed: number; stopped: StoppedRun[] }> {
   return db.transaction().execute(async (tx) => {
     // A lock nobody holds is taken here, and let go at the commit.
     const { rows: gone } = await sql<{ worker: string }>`
@@ -53,7 +66,8 @@ export async function releaseStoppedWorkers(
       ) as holding
       where pg_try_advisory_xact_lock(hashtext(${LIVENESS_SPACE}), hashtext(worker))
     `.execute(tx);
-    if (gone.length === 0) return { retried: 0, failed: 0 };
+    const stopped: StoppedRun[] = [];
+    if (gone.length === 0) return { retried: 0, failed: 0, stopped };
     const workers = sqlArray(
       gone.map((row) => row.worker),
       "text",
@@ -72,7 +86,9 @@ export async function releaseStoppedWorkers(
       tx,
     );
     const spent = jobs.filter((job) => job.spent);
-    if (spent.length === 0) return { retried: jobs.length, failed: 0 };
+    if (spent.length === 0) {
+      return { retried: jobs.length, failed: 0, stopped };
+    }
     const ids = sql.join(spent.map((job) => sql`${job.id}::bigint`));
     // The library's view of its jobs leaves their payload out: the
     // function that fails them gives it back.
@@ -98,7 +114,7 @@ export async function releaseStoppedWorkers(
       `.execute(tx);
       if (resumed) {
         // What followed its wait: the line of the history it goes on with.
-        await sql`
+        const { rows } = await sql<Started>`
           with gone as (
             delete from automation_waits where run_id = ${resumed}
             returning run_id, taken_at
@@ -113,12 +129,16 @@ export async function releaseStoppedWorkers(
               noted_at = clock_timestamp(), went_on_at = gone.taken_at
           from gone
           where r.id = gone.run_id and r.status = 'waiting'
+          returning r.trigger, r.triggered_by as "triggeredBy"
         `.execute(tx);
+        stopped.push(
+          ...rows.map((row) => ({ automationId, ...row, resumed: true })),
+        );
         continue;
       }
       const by = called?.triggeredBy ?? event?.actorId ?? null;
       const rowId = called?.rowId ?? event?.rowId ?? null;
-      await sql`
+      const { rows } = await sql<Started>`
         with ended as (
           delete from automation_runs_begun
           where automation_id = ${automationId} and row_id = ${rowId}
@@ -131,9 +151,17 @@ export async function releaseStoppedWorkers(
           (select u.id from users as u where u.id = ${by}),
           now(), clock_timestamp()
         from automations where id = ${automationId}
+        returning trigger, triggered_by as "triggeredBy"
       `.execute(tx);
+      stopped.push(
+        ...rows.map((row) => ({ automationId, ...row, resumed: false })),
+      );
     }
-    return { retried: jobs.length - spent.length, failed: spent.length };
+    return {
+      retried: jobs.length - spent.length,
+      failed: spent.length,
+      stopped,
+    };
   });
 }
 

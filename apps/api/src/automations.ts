@@ -153,10 +153,16 @@ import { hiddenFrom, readerEngine } from "./data/acl.js";
 import { withAudit, type AuditTx } from "./data/audit-context.js";
 import { buttonActs } from "./data/button-condition.js";
 import { loadEngine, type TableRow } from "./data/engine.js";
+import {
+  changedWith,
+  changedWithout,
+  type FieldsChanged,
+} from "./data/field-walk.js";
 import { importableColumns } from "./data/import-columns.js";
 import { rowAddress } from "./data/row-address.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
+import { loadBaseRows } from "./data/schema-ops.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import {
   hiddenInPast,
@@ -225,7 +231,7 @@ import {
 } from "./observability.js";
 import { provesSender, type SentCall } from "./call-proof.js";
 import { addJob, addJobs, type calledSchema, TASKS } from "./queue/jobs.js";
-import { PROCESS_STOPPED } from "./queue/release.js";
+import { PROCESS_STOPPED, type StoppedRun } from "./queue/release.js";
 import {
   type ActionNumber,
   atLeast,
@@ -250,6 +256,7 @@ import {
   updateRows,
   type RowScope,
   type RowServiceDeps,
+  type WriteMeta,
 } from "./services/rows.js";
 import { lastComments } from "./data/comments.js";
 import { databaseFailure } from "./data/pg-error.js";
@@ -1925,7 +1932,9 @@ async function valuesEngine(
 ): Promise<EngineCatalog> {
   if (!out) return scope.engine;
   const bindings = takingOut((await reachOf(db, { author: userId })).bindings);
-  return (await readerEngine(db, scope.table.id, { userId, bindings })).engine;
+  const reader = await readerEngine(db, scope.table.id, { userId, bindings });
+  // What it says of a row is read where it writes it, as `scope` is.
+  return { ...reader.engine, primary: true };
 }
 
 /**
@@ -2010,11 +2019,11 @@ export function templateValues(
   row: RowRecord | null,
   people: ReadonlyMap<string, string>,
   held: ReadonlyMap<string, string>,
-  extra: { table: string; recordUrl: string },
+  extra: { table: string; recordUrl: string; now: Date },
 ): Record<string, string> {
   const values: Record<string, string> = {
     table: extra.table,
-    now: new Date().toISOString(),
+    now: extra.now.toISOString(),
     record_id: row?.id ?? "",
     record_url: row ? extra.recordUrl : "",
   };
@@ -2084,14 +2093,14 @@ function toldGiven(
 
 /** The names a text reads as a field's: those of the row the frame is about, and of the run's own. */
 function fieldNames(
-  { row, own, request, tried }: Run,
+  { top, own, request, tried }: Run,
   frame: Frame,
 ): ReadonlySet<string> {
   return new Set(
     [
       ...(frame.row ? [frame.scope] : []),
       // A trial of a deletion holds none: its row is still there.
-      ...(row || request.deleted || tried ? [own] : []),
+      ...(top.row || request.deleted || tried ? [own] : []),
     ].flatMap(({ engine }) => engine.table.columns.map(({ name }) => name)),
   );
 }
@@ -2622,8 +2631,6 @@ type Run = {
   goesOnIn: Inside | null;
   /** Where it stopped inside its last action, when it did. */
   inside: Inside | null;
-  /** What its steps, and what started it, gave the texts after them. */
-  given: Record<string, string>;
   /**
    * Whom it acts as, with their rights as they are now: its author, or
    * whoever started it now.
@@ -2631,29 +2638,28 @@ type Run = {
   creatorId: string;
   /** The automation's table, as its author writes it. */
   own: RowScope;
-  /** What reads values for it (`valuesEngine`). */
-  readEngine: EngineCatalog;
   /** Whether it takes values out of the tables it reads (ADR 0129). */
   out: boolean;
-  /** The row it is about, as it is now: none for a deleted one. */
-  row: RowRecord | null;
+  /** What its actions run in, outside a loop: the row it is about. */
+  top: Frame;
+  /** The same in a loop: the row that it is at. */
+  loop: Frame | null;
+  /** How many times it wrote rows: what was read before may have changed. */
+  writes: number;
+  /** The rows it deleted (`rowKey`): what it read of them last is still told. */
+  deleted: Set<string>;
+  /** In a trial, what rows would hold once written, by `rowKey`. */
+  unwritten: Map<string, Unwritten>;
+  /** In a trial, by identifier, the fields that read through a link what it would have written. */
+  reached: Set<string>;
+  /** The fields that a trial's writes may change, by what each writes. */
+  changes: Map<string, Promise<FieldsChanged>>;
+  /** Set once the row it is about is there no more. */
+  rowGone: boolean;
   /** The row a trial found to be on. */
   tried?: TriedRow;
   /** The figure a trial read, as a message says it, and whether it is past its value. */
   figure?: TriedFigure;
-  values: Record<string, string>;
-  /** The same, as a date takes them (`dayValues`). */
-  days: Record<string, string>;
-  /** The names of its files, by field (`fileNames`). */
-  files: Readonly<Record<string, string>>;
-  /** The rows its row leads to, by field of links. */
-  linked: LinkedRows;
-  /** The same, as a message says them (`messageValues`). */
-  shown: Record<string, string>;
-  /** Whom its row names: a deleted one's fields, as the trail kept them. */
-  named: KeysHeld;
-  /** The files its row holds, likewise. */
-  attached: KeysHeld;
   /** The dashboards it has read, by what was chosen of each: each once. */
   boards: Map<string, Promise<string>>;
   /** How its messages are written. */
@@ -2693,13 +2699,25 @@ type Run = {
 /** What a step runs in: the table it writes, its row, its values. */
 type Frame = {
   scope: RowScope;
+  /** What reads its row's values (`valuesEngine`). */
+  reading: EngineCatalog;
+  /** The row it is about: none for a deleted one. */
   row: RowRecord | null;
+  /** How many times the run had written rows as it was read. */
+  seen: number;
+  /** The moment its texts call now. */
+  now: Date;
   values: Record<string, string>;
   /** The same, as a date takes them (`dayValues`). */
   days: Record<string, string>;
+  /** The names of its files, by field (`fileNames`). */
   files: Readonly<Record<string, string>>;
+  /** The rows its row leads to, by field of links. */
   linked: LinkedRows;
+  /** The same as `values`, as a message says them (`messageValues`). */
   shown: Record<string, string>;
+  /** What of them started the run: it comes before the row's own fields. */
+  brought: ReadonlySet<string>;
   /** What steps gave those after them, to be kept while the run waits. */
   given: Record<string, string>;
   /**
@@ -2707,15 +2725,30 @@ type Frame = {
    * and the row it did not make.
    */
   unanswered: ReadonlySet<string>;
+  /**
+   * In a trial, the row with what only a write would tell of it as it was last
+   * read: a script computes with it, where a text says its key.
+   */
+  lastRead?: { row: RowRecord; values: Record<string, string> };
   /** Whether the last call was answered more than is read of it. */
   cut?: boolean;
-  /** Whom its row names, by field of people. */
+  /** Whom its row names, by field of people: a deleted one's, as the trail kept them. */
   named: KeysHeld;
-  /** The files its row holds, by field of files. */
+  /** The files its row holds, by field of files, likewise. */
   attached: KeysHeld;
   /** In a loop, the row it is at. */
   at?: Required<StepRow>;
 };
+
+/** What a row would hold that a trial did not write. */
+type Unwritten = {
+  cells: Readonly<Record<string, unknown>>;
+  /** The keys that only the write would tell: a formula that reads a cell. */
+  untold: ReadonlySet<string>;
+};
+
+/** The keys by which a text names the row itself: a client's, by its own key. */
+const ROW_KEYS = ["record_id", "record_url"];
 
 /** What a step says of itself, as it goes: kept when it fails halfway. */
 type Said = {
@@ -2873,6 +2906,7 @@ async function executeRun(
       const wentOn = request.resumed !== undefined && "run" in opened;
       await logRun(deps, automation, request, {
         ...end,
+        rowId: ("run" in opened && opened.run.top.row?.id) || request.rowId,
         startedAt,
         steps,
         wentOn,
@@ -3053,6 +3087,8 @@ async function logRun(
   automation: RunnableAutomation,
   request: RunRequest,
   end: RunEnd & {
+    /** The row it is about, by what it goes by now. */
+    rowId: string | undefined;
     startedAt: Date | undefined;
     steps: Step[];
     /** Whether a run that waited, or had failed, did go on. */
@@ -3061,7 +3097,7 @@ async function logRun(
     begun: string | undefined;
   },
 ): Promise<void> {
-  const { status, wait, rest, startedAt } = end;
+  const { status, wait, rest, rowId, startedAt } = end;
   const { error, steps } = storable({ error: end.error, steps: end.steps });
   const reached = lastDone(steps);
   const told = {
@@ -3103,6 +3139,7 @@ async function logRun(
             // It went on from there: whatever it did comes after.
             ...(reached ? { reached: numbered(reached) } : {}),
             ...(end.wentOn && startedAt ? { wentOnAt: startedAt } : {}),
+            ...(rowId === undefined ? {} : { rowId }),
           })
           .where("id", "=", request.resumed.runId)
           .where("status", "=", "waiting")
@@ -3113,7 +3150,7 @@ async function logRun(
           .values({
             ...told,
             automationId: automation.id,
-            rowId: request.rowId ?? null,
+            rowId: rowId ?? null,
             trigger: request.trigger,
             steps,
             reached: reached && numbered(reached),
@@ -3168,7 +3205,10 @@ const FAILURE_TOLD_MS = 24 * 60 * 60 * 1000;
 async function tellFailure(
   deps: AutomationDeps,
   automation: RunnableAutomation,
-  request: RunRequest,
+  request: Pick<StoppedRun, "trigger"> & {
+    triggeredBy?: string | null;
+    resumed?: unknown;
+  },
   error: string | undefined,
 ): Promise<void> {
   const why = {
@@ -3197,6 +3237,24 @@ async function tellFailure(
     await tell(deps, automation, automation.createdBy, why);
   } catch (cause) {
     deps.log(cause, "failed automation notice failed");
+  }
+}
+
+/**
+ * Tells of the runs that their process left, and that the queue has said to
+ * have failed (ADR 0170), as of any other that fails.
+ */
+export async function tellStopped(
+  deps: AutomationDeps,
+  runs: readonly StoppedRun[],
+): Promise<void> {
+  for (const run of runs) {
+    const automation = await deps.db
+      .selectFrom("automations")
+      .selectAll()
+      .where("id", "=", run.automationId)
+      .executeTakeFirst();
+    if (automation) await tellFailure(deps, automation, run, PROCESS_STOPPED);
   }
 }
 
@@ -3258,6 +3316,30 @@ function overBy(
   if (!resumed || action?.type !== "wait" || !action.until) return [];
   const how = resumed.met ? "met" : "late";
   return [{ type: `${String(place)}.wait:${how}`, ok: true }];
+}
+
+/** What a run says whose row is there no more, or not for whom it acts as. */
+const NO_ROW = "No row";
+
+/** How it ends: what is left of one that had failed is still to do, once its row is back. */
+function endsWithoutRow({ resumed }: RunRequest): "failed" | "skipped" {
+  return resumed?.place ? "failed" : "skipped";
+}
+
+/** A row as its reader reads it now, or null. */
+async function rowNow(
+  db: Database,
+  engine: EngineCatalog,
+  rowId: string,
+  as: Required<Pick<ReadSpec, "timeZone" | "me">>,
+): Promise<RowRecord | null> {
+  const { rows } = await readPage(
+    db,
+    engine,
+    { rowIds: [rowId], limit: 1, ...as },
+    { total: false },
+  );
+  return rows[0] ?? null;
 }
 
 /**
@@ -3361,11 +3443,10 @@ async function openRun(
   if (request.unread) {
     return { startedAt, refused: "failed", error: "Figure not read" };
   }
-  // What is left of one that failed is still to do, once its row is back.
   const noRow = {
     startedAt,
-    refused: resumed?.place ? "failed" : "skipped",
-    error: "No row",
+    refused: endsWithoutRow(request),
+    error: NO_ROW,
   } as const;
   const timeZone = await zoneOf(deps.db, parsed.trigger);
   let row: RowRecord | null = null;
@@ -3389,13 +3470,10 @@ async function openRun(
       meets: found.meets,
     };
   } else if (request.rowId && !request.deleted) {
-    const page = await readPage(
-      deps.db,
-      readEngine,
-      { rowIds: [request.rowId], limit: 1, timeZone, me: creatorId },
-      { total: false },
-    );
-    row = page.rows[0] ?? null;
+    row = await rowNow(deps.db, readEngine, request.rowId, {
+      timeZone,
+      me: creatorId,
+    });
     if (!row) return noRow;
   }
   const { trigger } = parsed;
@@ -3446,6 +3524,7 @@ async function openRun(
   const rowId = tried?.id ?? request.rowId ?? "";
   // Whoever the row names is named in a text, their role gone or not.
   await addNamesOf(deps.db, people, readEngine, [row ?? before]);
+  const now = new Date();
   // Every script is given the day, whether or not a text names it.
   const today = dayInZone(startedAt, timeZone);
   const counted = [
@@ -3462,6 +3541,7 @@ async function openRun(
       {
         table: own.table.name,
         recordUrl: rowAddress(deps.webOrigin, own.table, rowId),
+        now,
       },
     ),
     ...(deleted
@@ -3473,7 +3553,7 @@ async function openRun(
     ...Object.fromEntries(
       counted.map(([key, day]) => [key, dayText(day, style.locale)]),
     ),
-    ...messageValues(readEngine, row ?? before, people, style),
+    ...messageValues(readEngine, row ?? before, people, style, now),
     ...(files ?? {}),
     ...extra,
     ...(trigger.type === "figure_passes"
@@ -3504,28 +3584,43 @@ async function openRun(
         ? { ...resumed.place, inRows: resumed.kept.inRows }
         : null,
       inside: null,
-      given,
       creatorId,
       own,
-      readEngine,
       out,
-      row,
+      top: {
+        scope: own,
+        reading: readEngine,
+        row,
+        seen: 0,
+        now,
+        values: { ...stored, ...extra },
+        days: {
+          ...dayValues(stored, instantFields(readEngine), timeZone),
+          ...extra,
+        },
+        files: files ?? {},
+        linked: linkedRows(readEngine, row),
+        shown,
+        brought: new Set(Object.keys(extra)),
+        given,
+        unanswered: new Set(),
+        ...(resumed?.kept.cut ? { cut: true } : {}),
+        named: keysHeld(readEngine, row ?? before, "people"),
+        attached: filesHeld(readEngine, row ?? before),
+      },
+      loop: null,
+      writes: 0,
+      deleted: new Set(),
+      unwritten: new Map(),
+      reached: new Set(),
+      changes: new Map(),
+      rowGone: false,
       ...(tried ? { tried } : {}),
       ...(request.trial && figure
         ? {
             figure: { shown: shown[FIGURE_KEY] ?? "", past: figure.past },
           }
         : {}),
-      values: { ...stored, ...extra },
-      days: {
-        ...dayValues(stored, instantFields(readEngine), timeZone),
-        ...extra,
-      },
-      files: files ?? {},
-      linked: linkedRows(readEngine, row),
-      shown,
-      named: keysHeld(readEngine, row ?? before, "people"),
-      attached: filesHeld(readEngine, row ?? before),
       style,
       timeZone,
       people,
@@ -3548,6 +3643,22 @@ async function openRun(
         ? [takenUp(resumed.place)]
         : overBy(parsed.actions[from - 1], resumed, from),
     },
+  };
+}
+
+/**
+ * Has a run go on with a row that its write gave another key: a client's row
+ * goes by it, and what follows would find none by the former one.
+ */
+function followed(run: Run): NonNullable<WriteMeta["moved"]> {
+  return (tableId, before, after) => {
+    for (const frame of [run.top, run.loop]) {
+      if (frame?.row?.id !== before || frame.scope.table.id !== tableId) {
+        continue;
+      }
+      frame.row = { ...frame.row, id: after };
+      if (frame.at) frame.at = { ...frame.at, id: after };
+    }
   };
 }
 
@@ -3589,20 +3700,7 @@ function failedAt(
  * the run is a trial, which says when they would go on and tries them now.
  */
 async function runActions(run: Run): Promise<RunEnd> {
-  const top: Frame = {
-    scope: run.own,
-    row: run.row,
-    values: run.values,
-    days: run.days,
-    files: run.files,
-    linked: run.linked,
-    shown: run.shown,
-    given: run.given,
-    unanswered: new Set(),
-    ...(run.request.resumed?.kept.cut ? { cut: true } : {}),
-    named: run.named,
-    attached: run.attached,
-  };
+  const { top } = run;
   for (const [index, action] of run.actions.entries()) {
     if (index < run.from || isAside(action)) continue;
     const path = String(index + 1);
@@ -3629,6 +3727,12 @@ async function runActions(run: Run): Promise<RunEnd> {
           : action.type === "import_file"
             ? await runImportFile(run, action, path)
             : await runSteps(run, [action], top, "", index);
+    if (run.rowGone) {
+      const status = endsWithoutRow(run.request);
+      const rest =
+        status === "failed" ? restOf(run, index, run.stopped.had) : {};
+      return { status, error: NO_ROW, ...rest };
+    }
     const error = failed && stopsWith(run, action, failed);
     if (error !== null) {
       // A loop's steps give to its own rows alone; those of a branch, to all.
@@ -3831,7 +3935,7 @@ async function beginWait(
       stepId: action.id,
       resumeAt,
       // As its table writes it: whoever started the run may have written it otherwise.
-      rowId: run.row?.id ?? null,
+      rowId: run.top.row?.id ?? null,
       until: action.until !== undefined,
       context: contextOf(run, had(top)),
     },
@@ -3858,12 +3962,13 @@ function givenOn(
 
 /** Whether the run's row meets a condition, read where the row lives. */
 async function rowMeets(run: Run, condition: FilterGroup): Promise<boolean> {
-  if (!run.row) throw new AppError("no_row");
+  const { row, reading } = run.top;
+  if (!row) throw new AppError("no_row");
   const page = await readPage(
     run.deps.db,
-    run.readEngine,
+    reading,
     {
-      rowIds: [run.row.id],
+      rowIds: [row.id],
       filter: condition,
       filterCheck: "rule",
       limit: 1,
@@ -4004,6 +4109,12 @@ async function runForEach(
   let reading: EngineCatalog;
   let todo: LoopRow[];
   try {
+    // Its texts name the fields of the run's row too.
+    if (!(await readAgain(run, top, action))) {
+      run.rowGone = true;
+      run.inside = from;
+      return NO_ROW;
+    }
     const target = await creatorEngine(deps.db, creatorId, action.tableId);
     if (!target || target.table.baseId !== run.own.table.baseId) {
       throw new AppError("access_denied");
@@ -4017,7 +4128,7 @@ async function runForEach(
       run.steps.push({
         type: `${path}[${String(nth)}].${String(step + 1)}.${action.actions[step]?.type ?? ""}`,
         ok: false,
-        error: "No row",
+        error: NO_ROW,
       });
     }
     if (taken.leftOut > 0) {
@@ -4038,51 +4149,30 @@ async function runForEach(
     run.inside = from && { ...from, failed: 1 };
     return message;
   }
-  const rows = todo.map(({ row }) => row);
-  const held = fieldsHolding(reading, "people");
-  const instants = instantFields(reading);
-  const files = await fileNames(deps.db, reading, rows);
-  await addNamesOf(deps.db, run.people, reading, rows);
+  const tell = await rowsTold(
+    run,
+    { scope, reading },
+    todo.map(({ row }) => row),
+  );
   /** The rows left undone, each at the action that failed, and what it had been given. */
   const left: LoopRow[] = [];
   let noneDone = !from?.rows || from.noneDone === true;
   for (const [place, { row: item, nth, step, given, cut }] of todo.entries()) {
     // Each action is about the loop's row; the trigger's own keys stay.
-    const stored = templateValues(reading, item, run.people, held, {
-      table: scope.table.name,
-      recordUrl: rowAddress(deps.webOrigin, scope.table, item.id),
-    });
+    const now = new Date();
+    const told = tell(item, { ...top, now });
     const frame: Frame = {
       scope,
-      row: item,
-      values: { ...run.values, ...stored },
-      days: { ...run.days, ...dayValues(stored, instants, run.timeZone) },
-      files: { ...run.files, ...files[place] },
-      linked: {
-        // A field of the loop's row comes first, whatever it holds.
-        ...Object.fromEntries(
-          Object.entries(run.linked).filter(
-            ([key]) => !Object.hasOwn(stored, key),
-          ),
-        ),
-        ...linkedRows(reading, item),
-      },
-      shown: {
-        ...run.shown,
-        // The loop's own table and record, whatever a field of the trigger's
-        // is called.
-        ...stored,
-        ...messageValues(reading, item, run.people, run.style),
-        ...files[place],
-      },
+      reading,
+      ...told,
+      // Those a trial would have written since are told as it would have.
+      seen: run.request.trial ? 0 : run.writes,
+      now,
+      brought: new Set(),
       // What a loop's steps give ends with each of its rows.
       given: {},
       ...(cut ? { cut } : {}),
-      unanswered: new Set(
-        [...top.unanswered].filter((key) => !Object.hasOwn(stored, key)),
-      ),
-      named: keysHeld(reading, item, "people"),
-      attached: filesHeld(reading, item),
+      unanswered: new Set(withoutFieldsOf(reading, top)),
       at: {
         tableId: scope.table.id,
         id: item.id,
@@ -4090,6 +4180,7 @@ async function runForEach(
       },
     };
     if (given) giveValues(frame, given);
+    run.loop = frame;
     const failed = await runSteps(
       run,
       action.actions.slice(step),
@@ -4103,7 +4194,7 @@ async function runForEach(
     }
     // The rest of this row is left as it is, and the next one begins.
     left.push({
-      row: item,
+      row: frame.row ?? item,
       nth,
       begun: true,
       step: run.stopped.step,
@@ -4198,6 +4289,286 @@ async function runImportFile(
   }
 }
 
+/** What a row gives the steps about it. */
+type RowTold = Pick<
+  Frame,
+  | "row"
+  | "values"
+  | "days"
+  | "files"
+  | "linked"
+  | "shown"
+  | "named"
+  | "attached"
+>;
+
+/**
+ * What tells each of these rows to the steps about it, over what their texts
+ * had before it (`under`): a loop's rows, or one read again.
+ */
+async function rowsTold(
+  { deps, people, style, timeZone }: Run,
+  { scope, reading }: Pick<Frame, "scope" | "reading">,
+  rows: readonly RowRecord[],
+): Promise<(row: RowRecord, under: Frame) => RowTold> {
+  const held = fieldsHolding(reading, "people");
+  const instants = instantFields(reading);
+  const names = await fileNames(deps.db, reading, rows);
+  const filesOf = new Map(rows.map((row, place) => [row, names[place]]));
+  await addNamesOf(deps.db, people, reading, rows);
+  return (row, under) => {
+    const stored = templateValues(reading, row, people, held, {
+      table: scope.table.name,
+      recordUrl: rowAddress(deps.webOrigin, scope.table, row.id),
+      now: under.now,
+    });
+    const files = filesOf.get(row);
+    return {
+      row,
+      values: { ...under.values, ...stored },
+      days: { ...under.days, ...dayValues(stored, instants, timeZone) },
+      files: { ...under.files, ...files },
+      linked: {
+        // A field of the row comes first, whatever it holds.
+        ...Object.fromEntries(
+          Object.entries(under.linked).filter(
+            ([key]) => !Object.hasOwn(stored, key),
+          ),
+        ),
+        ...linkedRows(reading, row),
+      },
+      shown: {
+        ...under.shown,
+        // Its own table and record, whatever a field of the trigger's is
+        // called.
+        ...stored,
+        ...messageValues(reading, row, people, style, under.now),
+        ...files,
+      },
+      named: keysHeld(reading, row, "people"),
+      attached: filesHeld(reading, row),
+    };
+  };
+}
+
+/** A row among those a run wrote: a client's is named by its key alone. */
+const rowKey = (tableId: string, rowId: string) => `${tableId}:${rowId}`;
+
+/** Whether a call with no body of its own sends the row. */
+function sendsRow({ method, body }: StepOf<"call_webhook">): boolean {
+  return body === undefined && method !== "GET" && method !== "DELETE";
+}
+
+/** Whether an action makes use of what the frame's row holds, and not only of which row it is. */
+function usesRow({ scope, reading }: Frame, action: AutomationAction): boolean {
+  const done = actionsDone([action]);
+  const named = keysNamed(done);
+  if (
+    reading.table.columns.some(({ name }) => named.has(name)) ||
+    // A run may have changed the key that a client's row goes by.
+    (reading.table.external && ROW_KEYS.some((key) => named.has(key))) ||
+    stepsOf(done).some(
+      (step) =>
+        step.type === "run_script" ||
+        (step.type === "call_webhook" && sendsRow(step)),
+    )
+  ) {
+    return true;
+  }
+  switch (action.type) {
+    // What comes after it still tells the row: this is its last reading.
+    case "delete_record":
+      return true;
+    case "update_record":
+      // The rows a field of links has are kept, whatever it offers now.
+      return linkColumns(scope.engine).some(({ name }) =>
+        Object.hasOwn(action.values, name),
+      );
+    case "send_email":
+      return (action.attachments ?? []).length > 0;
+    case "notify":
+      return (action.columns ?? []).length > 0;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Has an action read the frame's row as it is now, where the run wrote since
+ * it was read: a condition would. Whatever it wrote, since a row made may be
+ * linked to this one. Answers false when the row is there no more, or not for
+ * whom the run acts as; one that the run itself deleted stays as it was.
+ */
+async function readAgain(
+  run: Run,
+  frame: Frame,
+  action: AutomationAction,
+): Promise<boolean> {
+  const { scope, reading, row } = frame;
+  const seen = run.writes;
+  if (!row || frame.seen === seen || !usesRow(frame, action)) return true;
+  if (run.deleted.has(rowKey(scope.table.id, row.id))) return true;
+  if (run.request.trial) {
+    await tellUnwritten(run, frame, row);
+  } else {
+    const now = await rowNow(run.deps.db, reading, row.id, {
+      timeZone: run.timeZone,
+      me: run.creatorId,
+    });
+    if (!now) return false;
+    tellRow(frame, (await rowsTold(run, frame, [now]))(now, frame));
+  }
+  frame.seen = seen;
+  return true;
+}
+
+/** Whether a key keeps what a step gave, or what started the run: each comes before the row's fields. */
+function keepsOver({ brought, given }: Frame, key: string): boolean {
+  return brought.has(key) || Object.hasOwn(given, key);
+}
+
+/** Has the frame's texts tell its row so, `untold` by their keys. */
+function tellRow(
+  frame: Frame,
+  told: RowTold,
+  untold: readonly string[] = [],
+): void {
+  const texts = (of: "values" | "days" | "shown") => ({
+    ...told[of],
+    ...Object.fromEntries(untold.map((key) => [key, `{{${key}}}`])),
+    ...Object.fromEntries(
+      Object.entries(frame[of]).filter(([key]) => keepsOver(frame, key)),
+    ),
+  });
+  Object.assign(frame, {
+    ...told,
+    values: texts("values"),
+    days: texts("days"),
+    shown: texts("shown"),
+    unanswered: new Set([...withoutFieldsOf(frame.reading, frame), ...untold]),
+  } satisfies Partial<Frame>);
+}
+
+/** In a trial, has the frame's texts tell its row as the writes it did not make would have left it. */
+async function tellUnwritten(
+  run: Run,
+  frame: Frame,
+  row: RowRecord,
+): Promise<void> {
+  const { scope, reading } = frame;
+  const { access, table } = reading;
+  const unwritten = run.unwritten.get(rowKey(scope.table.id, row.id));
+  const { cells = {}, untold: own = [] } = unwritten ?? {};
+  // One its reader is not shown stays unsaid.
+  const linked = table.columns
+    .filter(
+      ({ id, name }) => run.reached.has(id) && !Object.hasOwn(cells, name),
+    )
+    .map(({ name }) => name)
+    .filter((name) => !access?.hidden(table.id, name));
+  const untold = [...new Set([...own, ...linked])].filter(
+    (key) => !keepsOver(frame, key),
+  );
+  if (!unwritten && untold.length === 0) return;
+  const last: RowRecord = { ...(frame.lastRead?.row ?? row), ...cells };
+  const now: RowRecord = {
+    ...last,
+    ...Object.fromEntries(untold.map((name) => [name, null])),
+  };
+  const tell = await rowsTold(run, frame, [now, last]);
+  const { values } = tell(last, frame);
+  tellRow(frame, tell(now, frame), untold);
+  frame.lastRead = {
+    row: last,
+    values: Object.fromEntries(untold.map((key) => [key, values[key] ?? ""])),
+  };
+}
+
+/** What a trial stands for, but for what the fields of this table say themselves. */
+function withoutFieldsOf(
+  { table }: EngineCatalog,
+  { unanswered }: Frame,
+): string[] {
+  const own = new Set(table.columns.map(({ name }) => name));
+  return [...unanswered].filter((key) => !own.has(key));
+}
+
+/** What a trial's write may change besides what it writes, its reading of the base made once. */
+function wouldChange(
+  run: Run,
+  tableId: string,
+  written: readonly string[] | "deleted",
+): Promise<FieldsChanged> {
+  const asked = JSON.stringify([tableId, written]);
+  let changes = run.changes.get(asked);
+  if (!changes) {
+    changes = loadBaseRows(run.deps.db, run.own.table.baseId).then((rows) =>
+      written === "deleted"
+        ? { own: new Set(), linked: changedWithout(rows, tableId) }
+        : changedWith(rows, tableId, written),
+    );
+    run.changes.set(asked, changes);
+  }
+  return changes;
+}
+
+/** Notes a write that a trial did not make: what reads it through a link is told by its key from then on. */
+function noteUnwritten(run: Run, { linked }: FieldsChanged): void {
+  run.writes += 1;
+  for (const id of linked) run.reached.add(id);
+}
+
+/**
+ * Keeps what a trial's update would have left in its row, for the texts after
+ * it. What only the write would tell is told by its key: a formula that reads
+ * a cell, a cell that waits for a call not made, a field shown on some rows
+ * alone. One its reader is not shown stays unsaid.
+ */
+async function keepUnwritten(
+  run: Run,
+  { scope, reading, row }: Frame,
+  written: readonly string[],
+  { cells, links }: WrittenRow,
+): Promise<void> {
+  if (!row) return;
+  const key = rowKey(scope.table.id, row.id);
+  const before = run.unwritten.get(key);
+  const { access, table } = reading;
+  const known = new Map<string, unknown>([
+    ...Object.entries(cells),
+    ...links.map(
+      ({ column, targetIds, titles }) =>
+        [
+          column,
+          targetIds.map((id, place) => ({ id, label: titles[place] ?? id })),
+        ] as const,
+    ),
+  ]);
+  const shown = (name: string) => !access?.hidden(table.id, name);
+  for (const name of [...known.keys()]) {
+    if (!shown(name) || access?.shownOn?.(table.id, name)) known.delete(name);
+  }
+  const changes = await wouldChange(run, table.id, written);
+  const names = new Set(table.columns.map(({ name }) => name));
+  const renamed = table.columns.some(
+    ({ name, physical }) =>
+      written.includes(name) &&
+      physical !== undefined &&
+      table.external?.key.includes(physical.name) === true,
+  );
+  run.unwritten.set(key, {
+    cells: { ...before?.cells, ...Object.fromEntries(known) },
+    untold: new Set(
+      [
+        ...(before?.untold ?? []),
+        ...changes.own,
+        ...(renamed ? ROW_KEYS.filter((name) => !names.has(name)) : []),
+      ].filter((name) => shown(name) && !known.has(name)),
+    ),
+  });
+  noteUnwritten(run, changes);
+}
+
 /**
  * A list of steps, each logged; the first that fails and may not be passed
  * over stops it, and says why.
@@ -4222,19 +4593,28 @@ async function runSteps(
       ...(said.log?.length ? { log: said.log } : {}),
       ...(said.would ? { would: said.would } : {}),
     });
-    const { at } = frame;
     const before = had(frame);
     const began = performance.now();
-    try {
-      await runStep(run, action, frame, said);
-      run.steps.push(step(true, run.request.trial && at ? { row: at } : {}));
-    } catch (cause) {
-      const error = failedAt(run, action.type, began, cause);
-      // Kept by its id alone: whoever reads the history may not read it.
-      const row = at && {
+    // Kept by its id alone: whoever reads the history may not read it.
+    const row = ({ at } = frame) =>
+      at && {
         row: run.request.trial ? at : { tableId: at.tableId, id: at.id },
       };
-      run.steps.push(step(false, { error, ...row }));
+    try {
+      if (!(await readAgain(run, frame, action))) {
+        run.stopped = { step: first + index, had: before };
+        run.rowGone = !frame.at;
+        if (!frame.at) return NO_ROW;
+        // What is left to do for a loop's row is not done, and nobody could
+        // do it: the next one begins.
+        run.steps.push(step(false, { error: NO_ROW, ...row() }));
+        return null;
+      }
+      await runStep(run, action, frame, said);
+      run.steps.push(step(true, (run.request.trial && row()) || {}));
+    } catch (cause) {
+      const error = failedAt(run, action.type, began, cause);
+      run.steps.push(step(false, { error, ...row() }));
       const stop = stopsWith(run, action, error);
       if (stop !== null) {
         run.stopped = { step: first + index, had: before };
@@ -4407,9 +4787,13 @@ async function runScriptStep(
       trigger: run.request.trigger,
       table: { id: frame.scope.table.id, name: frame.scope.table.name },
       record: frame.row
-        ? presentRecord(frame.row, frame.scope.engine, "name")
+        ? presentRecord(
+            frame.lastRead?.row ?? frame.row,
+            frame.scope.engine,
+            "name",
+          )
         : null,
-      values: frame.values,
+      values: { ...frame.values, ...frame.lastRead?.values },
     },
     scriptHost(
       {
@@ -4423,11 +4807,15 @@ async function runScriptStep(
         author: await authorActor(deps.db, run.creatorId),
         baseId: run.own.table.baseId,
         // On the trail as the automation's other writes are.
-        origin: run.origin,
+        origin: { ...run.origin, moved: followed(run) },
         // Opened for this run, for the calls its scripts make.
         ...(deps.key ? { secrets: openSecrets(automation, deps.key) } : {}),
         ...(deps.request ? { request: deps.request } : {}),
         ...(run.request.trial ? { trial: true } : {}),
+        wrote: (deleted) => {
+          run.writes += 1;
+          if (deleted) run.deleted.add(rowKey(deleted.tableId, deleted.id));
+        },
       },
     ),
     (error) => shownError(deps, error, "automation script call failed"),
@@ -4578,14 +4966,16 @@ async function updateRecordStep(
     said.would = {
       values: wouldWrite(run, engine, action.values, written, frame),
     };
+    await keepUnwritten(run, frame, Object.keys(action.values), written);
     return;
   }
+  run.writes += 1;
   // Every automation write is audited with the automation's name.
   await updateRows(
     run.rowDeps,
     frame.scope,
     [{ rowId: frame.row.id, ...rowInput(written) }],
-    run.origin,
+    { ...run.origin, moved: followed(run) },
   );
 }
 
@@ -4637,10 +5027,16 @@ async function makeRow(
       table: target.table.name,
       values: wouldWrite(run, target.engine, action.values, written, frame),
     };
+    // Of a row made, others read what it links alone.
+    const links = linkColumns(target.engine)
+      .map(({ name }) => name)
+      .filter((name) => Object.hasOwn(action.values, name));
+    noteUnwritten(run, await wouldChange(run, target.table.id, links));
     return null;
   }
   const { table } = target;
   const row = rowInput(written);
+  run.writes += 1;
   const [rowId] = await createRows(run.rowDeps, target, [row], run.origin);
   return rowId === undefined ? null : { table, rowId };
 }
@@ -4697,10 +5093,14 @@ async function sendEmailStep(
     throw new AppError("mail_reply_to");
   }
   const attached = await filesAttached(run, action, frame);
-  if (said.would && attached.length > 0) {
-    said.would.files = attached
-      .slice(0, MAX_EMAIL_FILES)
-      .map(({ filename }) => clipped(filename));
+  const untold = keysUntold(frame, action.attachments);
+  if (said.would && attached.length + untold.length > 0) {
+    said.would.files = [
+      ...attached
+        .slice(0, MAX_EMAIL_FILES)
+        .map(({ filename }) => clipped(filename)),
+      ...untold,
+    ];
   }
   assertCarried(attached);
   if (run.request.trial) return;
@@ -4919,15 +5319,16 @@ function takeTrialCall(userId: string): boolean {
 /** What a call sends: what its author wrote, or what says which row it is about. */
 function calledBody(
   run: Run,
-  { method, body, form }: StepOf<"call_webhook">,
+  step: StepOf<"call_webhook">,
   frame: Frame,
 ): string | undefined {
+  const { body, form } = step;
   if (body !== undefined) {
     return form
       ? renderFormBody(body, frame.values)
       : renderBodyTemplate(body, frame.values);
   }
-  if (method === "GET" || method === "DELETE") return undefined;
+  if (!sendsRow(step)) return undefined;
   const { automation } = run;
   // What one address answered goes to another only where its author wrote it,
   // and so does the row made before the call.
@@ -5027,11 +5428,13 @@ async function notifyStep(
   }
   const whole = message(action.message, frame);
   const text = cutBetween(withShortAddresses(whole, 300), 300);
+  const untold = keysUntold(frame, action.columns);
   if (run.request.trial) {
-    said.would = { to: await namesTold(deps.db, frame, told), text };
+    const to = await namesTold(deps.db, frame, told);
+    said.would = { to: [...to, ...untold], text };
   }
   // The row it reads names no one, and the step no account of its own.
-  if (told.length === 0) said.detail = "unnamed";
+  if (told.length === 0 && untold.length === 0) said.detail = "unnamed";
   if (run.request.trial || told.length === 0) return;
   // How many, never who could not be told: it would say what they may read.
   const count = await notify(
@@ -5050,6 +5453,16 @@ async function notifyStep(
     })),
   );
   said.detail = String(count);
+}
+
+/** In a trial, the fields among these that only a write would tell, by their keys. */
+function keysUntold(
+  { unanswered }: Frame,
+  fields: readonly string[] = [],
+): string[] {
+  return fields
+    .filter((name) => unanswered.has(name))
+    .map((name) => `{{${name}}}`);
 }
 
 /** The people a trial's notification would reach, by name: those who read its table. */
@@ -5073,8 +5486,14 @@ async function namesTold(
 /** The row the step is about: the triggering one, or a loop's. */
 async function deleteRecordStep(run: Run, frame: Frame): Promise<void> {
   if (!frame.row) throw new AppError("no_row");
-  if (run.request.trial) return;
-  await deleteRows(run.rowDeps, frame.scope, [frame.row.id], run.origin);
+  const { id } = frame.scope.table;
+  if (run.request.trial) {
+    noteUnwritten(run, await wouldChange(run, id, "deleted"));
+  } else {
+    await deleteRows(run.rowDeps, frame.scope, [frame.row.id], run.origin);
+    run.writes += 1;
+  }
+  run.deleted.add(rowKey(id, frame.row.id));
 }
 
 /**

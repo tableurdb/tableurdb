@@ -35,6 +35,7 @@ import {
   listRecords,
   transitionRecord,
   undoChange,
+  updateRecords,
 } from "./operations.js";
 import type { Actor, PublicApiDeps } from "./types.js";
 
@@ -489,6 +490,21 @@ describe("records written by the filter that matches them", () => {
     expect((await client.query("select code from invoices")).rows).toEqual([
       { code: "c" },
     ]);
+  });
+
+  it("answers by its new key for a client's record whose key it writes", async () => {
+    await client.query("insert into invoices values (70, 'k', 'moved')");
+    const changed = await updateMatching(deps, owner, theirs, {
+      filter: text(is("state", "moved")),
+      expected: 1,
+      fields: { f_id: 71 },
+    });
+    expect(changed.records).toEqual([{ id: "71" }]);
+    const updated = await updateRecords(deps, owner, theirs, {
+      records: [{ id: "71", fields: { f_id: 72 } }],
+    });
+    expect(updated.records).toEqual([{ id: "72" }]);
+    await client.query("delete from invoices where id = 72");
   });
 
   it.each([

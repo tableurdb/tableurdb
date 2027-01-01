@@ -30,6 +30,7 @@ import {
   buildSideLock,
   buildSideUpsert,
   buildTriggerCheck,
+  buildUpdatedId,
   buildWatchMarks,
   type CellValue,
   type EngineCatalog,
@@ -674,12 +675,16 @@ function assertKeptAsSeen(
   }
 }
 
-/** Changes cells of rows, each compared with what the person saw. */
+/**
+ * Changes cells of rows, each compared with what the person saw. Returns what
+ * each row goes by from then on, by what it went by: a change of its key
+ * gives it another id.
+ */
 export async function updateExternalRows(
   db: Database,
   context: ExternalWriteContext,
   updates: readonly ExternalUpdate[],
-): Promise<string[]> {
+): Promise<ReadonlyMap<string, string>> {
   // One change per row: several for the same row merge, in order.
   const merged = new Map<string, ExternalUpdate>();
   for (const update of updates) {
@@ -692,8 +697,10 @@ export async function updateExternalRows(
     });
   }
   const work = [...merged.values()];
-  if (work.length === 0) return [];
   const ids = work.map((update) => update.rowId);
+  const now = new Map(ids.map((id) => [id, id]));
+  if (work.length === 0) return now;
+  const idNow = (id: string) => now.get(id) ?? id;
   const fields = [
     ...new Set(work.flatMap((update) => Object.keys(update.values))),
   ];
@@ -752,7 +759,8 @@ export async function updateExternalRows(
   const statements = patches.map(({ update, own, side }) => ({
     update,
     own: own.length > 0 ? buildExternalUpdate(table, update.rowId, own) : null,
-    side: side.length > 0 ? buildSideUpsert(table, update.rowId, side) : null,
+    side,
+    renamed: own.length > 0 ? buildUpdatedId(table, update.rowId, own) : null,
   }));
   /** Whether a row holds a value in a field, a link by its key. */
   const sameIn = (
@@ -813,7 +821,7 @@ export async function updateExternalRows(
       if (controlPlane.length === 0) continue;
       await upsertEnrichmentValues(tx, {
         tableId: context.table.id,
-        rowId: update.rowId,
+        rowId: idNow(update.rowId),
         userId: context.userId,
         patch: Object.fromEntries(
           controlPlane.map((item) => [item.column.id, item.value]),
@@ -864,17 +872,23 @@ export async function updateExternalRows(
             keptIds,
           );
           await plan(seen, current);
-          for (const { own, side } of statements) {
+          for (const { update, own, side, renamed } of statements) {
             if (own) await changeRow(change, own);
-            if (side) await change(side);
+            const [row] = renamed ? await run(renamed) : [];
+            if (row) now.set(update.rowId, String(row.id));
+            if (side.length > 0) {
+              await change(buildSideUpsert(table, idNow(update.rowId), side));
+            }
           }
-          await assertRowsStayInRule(run, context.engine, ids, fields);
-          if (!sideOnly) marks = await readMarks(run, table, watched, ids);
-          const read = await readRows(context, run, ids, fields);
+          const after = [...now.values()];
+          await assertRowsStayInRule(run, context.engine, after, fields);
+          if (!sideOnly) marks = await readMarks(run, table, watched, after);
+          const read = await readRows(context, run, after, fields);
           // A row that reads as it did, though it was asked otherwise.
           await assertNotSetAside(run, table, "update", () =>
             patches.some(({ update: { rowId, values }, own }) => {
-              const [before, after] = [current.get(rowId), read.get(rowId)];
+              const before = current.get(rowId);
+              const after = read.get(idNow(rowId));
               const names = own.map((item) => item.column.name);
               return (
                 names.some((name) => !sameIn(name, before, values[name])) &&
@@ -886,7 +900,10 @@ export async function updateExternalRows(
           );
           assertTextKept(
             context,
-            statements.map(({ update }) => update),
+            statements.map(({ update: { rowId, values } }) => ({
+              rowId: idNow(rowId),
+              values,
+            })),
             read,
           );
           if (keptIds.length > 0) {
@@ -908,12 +925,16 @@ export async function updateExternalRows(
       return after;
     });
   }
-  const keptAfter = await loadEnrichmentValues(db, context.table.id, keptIds);
+  const keptAfter = await loadEnrichmentValues(
+    db,
+    context.table.id,
+    keptIds.map(idNow),
+  );
   await recordApplied(
     db,
     context,
     intents.map((intent) => {
-      const rowId = intent.rowId ?? "";
+      const rowId = idNow(intent.rowId ?? "");
       const row = pick(
         {
           ...stored.get(rowId),
@@ -930,7 +951,7 @@ export async function updateExternalRows(
       };
     }),
   );
-  return ids;
+  return now;
 }
 
 /** The fields TableurDB keeps for a client's table (ADR 0046). */
@@ -1331,10 +1352,10 @@ export async function settleExternalWrites(
   }
   let settled = 0;
   for (const [tableId, writes] of byTable) {
+    // What the row went by once written: a write may have changed its key.
     const rowIdOf = (write: OpenWrite): string | null => {
-      if (write.rowId) return write.rowId;
       const applied = write.applied as { rowId?: unknown } | null;
-      return typeof applied?.rowId === "string" ? applied.rowId : null;
+      return typeof applied?.rowId === "string" ? applied.rowId : write.rowId;
     };
     const ids = [
       ...new Set(writes.map(rowIdOf).filter((id): id is string => id !== null)),

@@ -299,8 +299,8 @@ export async function writeToClientTable(
           context(items.length),
           items.map(({ rowId, values }) => ({ rowId, values })),
         );
-        countWritten(input, report, { updated: changed.length });
-        return changed;
+        countWritten(input, report, { updated: changed.size });
+        return [...changed.values()];
       },
       report,
     );

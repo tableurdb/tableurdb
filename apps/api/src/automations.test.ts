@@ -39,7 +39,11 @@ describe("templateValues", () => {
       },
       new Map([["u1", "Ada"]]),
       new Map([["resp", "t1"]]),
-      { table: "Clients", recordUrl: "https://app.example/b/x/t/y?row=r1" },
+      {
+        table: "Clients",
+        recordUrl: "https://app.example/b/x/t/y?row=r1",
+        now: new Date("2027-01-02T03:04:05Z"),
+      },
     );
     expect(values).toMatchObject({
       nom: "Acme",
@@ -50,13 +54,14 @@ describe("templateValues", () => {
       record_url: "https://app.example/b/x/t/y?row=r1",
       table: "Clients",
     });
-    expect(values.now).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(values.now).toBe("2027-01-02T03:04:05.000Z");
   });
 
   it("leaves row keys empty without a row", () => {
     const values = templateValues(engine, null, new Map(), new Map(), {
       table: "T",
       recordUrl: "u",
+      now: new Date(),
     });
     expect(values.record_id).toBe("");
     expect(values.record_url).toBe("");

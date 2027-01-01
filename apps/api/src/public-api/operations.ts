@@ -163,6 +163,7 @@ export type WriteOrigin = {
   depth?: number;
   /** Where it reads the day; UTC for a program that calls. */
   timeZone?: string;
+  moved?: WriteMeta["moved"];
 };
 
 /** What a create and an update share, once their bodies are read. */
@@ -1171,19 +1172,30 @@ export async function scopeFor(
 
 /**
  * How a write is recorded, and what its answer says of it: the change a
- * caller may ask to undo. A script's writes are its automation's.
+ * caller may ask to undo, and what each record goes by from then on. A
+ * script's writes are its automation's.
  */
 export function writeOf(reason: string | undefined, origin?: WriteOrigin) {
   let change: string | undefined;
+  const now = new Map<string, string>();
+  const meta: WriteMeta = origin ?? {
+    reason,
+    source: "api",
+    changed: (made: string) => {
+      change = made;
+    },
+  };
   return {
-    meta: origin ?? {
-      reason,
-      source: "api",
-      changed: (made: string) => {
-        change = made;
+    meta: {
+      ...meta,
+      moved: (tableId: string, before: string, after: string) => {
+        now.set(before, after);
+        meta.moved?.(tableId, before, after);
       },
     },
     told: () => (change === undefined ? {} : { change }),
+    records: (ids: readonly string[]) =>
+      ids.map((id) => ({ id: now.get(id) ?? id })),
   };
 }
 
@@ -1257,7 +1269,7 @@ export async function updateRecords(
     body.data,
     origin?.timeZone,
   );
-  const { meta, told } = writeOf(reason, origin);
+  const { meta, told, records } = writeOf(reason, origin);
   const rows = prepared.map((record) => ({
     values: record.values,
     links: record.links.map((link) => ({
@@ -1272,7 +1284,7 @@ export async function updateRecords(
   });
   await updateRows(serviceDeps(deps), scope, updates, meta);
   return {
-    records: updates.map((update) => ({ id: update.rowId })),
+    records: records(updates.map(({ rowId }) => rowId)),
     ...told(),
   };
 }

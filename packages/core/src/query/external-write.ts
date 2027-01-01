@@ -689,6 +689,44 @@ export function buildInsertedId(
 }
 
 /**
+ * The id of the row an update gave these values: by the key they write, and by
+ * what it went by for the rest of it. Null when they write none of its key.
+ */
+export function buildUpdatedId(
+  table: EngineTable,
+  id: string,
+  values: readonly ExternalValue[],
+): ParameterizedSql | null {
+  const { dialect, key } = external(table);
+  const given = key.map((name) =>
+    values.find((item) => item.column.physical.name === name),
+  );
+  if (given.every((item) => item === undefined)) return null;
+  const params = new SqlParams();
+  const before = keyValues(table, id);
+  const where = key
+    .map((name, index) => {
+      const item = given[index];
+      const type = keyType(table, name);
+      const value = !item
+        ? keyParam(dialect, type, params.bind(before[index]))
+        : dialect === "sqlserver"
+          ? keyParam(
+              dialect,
+              type,
+              writeValue(dialect, item.column, item.value, params),
+            )
+          : writeValue(dialect, item.column, item.value, params);
+      return `t.${quoteExternalIdent(name)} = ${value}`;
+    })
+    .join(" and ");
+  return {
+    text: `select ${dialectOf(table).keyId(keyColumns(table, "t"))} as "id" from ${tableSql(table)} t where ${where}`,
+    values: params.values,
+  };
+}
+
+/**
  * Whether two values of a cell are the same, as the read engine returns
  * them: numbers by value (`12.50` is `12.5`), anything else exactly.
  */

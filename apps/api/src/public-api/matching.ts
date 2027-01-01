@@ -193,7 +193,7 @@ export async function updateMatching(
     column: link.column,
     targetIds: link.ids,
   }));
-  const { meta, told } = writeOf(reason);
+  const { meta, told, records } = writeOf(reason);
   if (rows.length > 0) {
     await namingRecords(rows, () =>
       updateRows(
@@ -218,7 +218,7 @@ export async function updateMatching(
       ),
     );
   }
-  return { records: rows.map((row) => ({ id: row.id })), ...told() };
+  return { records: records(rows.map((row) => row.id)), ...told() };
 }
 
 /** Deletes every record that matches. */
