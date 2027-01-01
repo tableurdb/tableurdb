@@ -14,6 +14,8 @@ export const WORDS = {
   en: {
     language: "English",
     skip: "Skip to content",
+    preview:
+      "The history of one row: a value corrected with its reason, then submitted, locked and signed.",
     site: "Site",
     menu: "Menu",
     features: "Features",
@@ -40,6 +42,8 @@ export const WORDS = {
   fr: {
     language: "Français",
     skip: "Aller au contenu",
+    preview:
+      "L’historique d’une ligne\u00a0: une valeur corrigée avec son motif, puis soumise, verrouillée et signée.",
     site: "Site",
     menu: "Menu",
     features: "Fonctions",
