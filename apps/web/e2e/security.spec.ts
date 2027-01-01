@@ -129,7 +129,8 @@ test("an administrator sets the lock, unlocks an account, and sends a reset link
     ).toBeVisible();
     await expect(savedHere(page)).toBeVisible();
     await expect(leftOut).toBeVisible();
-    await page.reload();
+    // Left with that list still typed: the browser asks, and one leaves.
+    await page.goto(page.url());
     await expect(page.getByLabel("Allowed CIDR ranges")).toHaveValue("");
 
     // Someone signs up in their own browser.

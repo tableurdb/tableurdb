@@ -5,6 +5,7 @@
 import { mergeProcessCovs, type ProcessCov } from "@bcoe/v8-coverage";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import {
+  expect,
   test as playwrightTest,
   type BrowserContext,
   type CDPSession,
@@ -12,6 +13,7 @@ import {
 } from "@playwright/test";
 import { journeyAddress } from "../lib/journey-address";
 import { appScriptPath, pagePath } from "../lib/journey-coverage";
+import { allSent } from "./setup.ts";
 
 export * from "@playwright/test";
 
@@ -32,6 +34,19 @@ const base = playwrightTest.extend({
         testInfo.repeatEachIndex,
       ),
     });
+  },
+  page: async ({ page }, use) => {
+    const reload = page.reload.bind(page);
+    page.reload = async (options) => {
+      // A person is asked before they leave what is not sent, and waits;
+      // Playwright says yes, and it is lost: cards dropped quickly, on a slow
+      // machine. A journey that leaves a draft goes to the address instead.
+      await expect
+        .poll(() => allSent(page), { message: "Something is not sent yet" })
+        .toBe(true);
+      return reload(options);
+    };
+    await use(page);
   },
 });
 
