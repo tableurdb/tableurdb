@@ -108,24 +108,40 @@ async function paste(page: Page, carried: Carried, where?: Locator) {
 }
 
 /**
- * Drags files from outside the page over `where` and lets them go there. Says
+ * Drags files over `where` and lets them go there: from outside the page, or
+ * from a picture of it, `from`, which a browser carries as a file too. Says
  * whether the page answered for them: left to itself, the browser opens one
  * in its place.
  */
-async function drop(where: Locator, files: string[]): Promise<boolean> {
-  return where.evaluate((place, names) => {
-    const dataTransfer = new DataTransfer();
-    for (const name of names)
-      dataTransfer.items.add(
-        new File([`In ${name}`], name, { type: "text/plain" }),
-      );
-    const send = (type: string) =>
-      !place.dispatchEvent(
-        new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
-      );
-    send("dragenter");
-    return send("dragover") && send("drop");
-  }, files);
+async function drop(
+  where: Locator,
+  files: string[],
+  from?: Locator,
+): Promise<boolean> {
+  const picture = await from?.elementHandle();
+  return where.evaluate(
+    (place, { names, picture }) => {
+      const dataTransfer = new DataTransfer();
+      for (const name of names)
+        dataTransfer.items.add(
+          new File([`In ${name}`], name, { type: "text/plain" }),
+        );
+      const send = (type: string, to: Element = place) =>
+        !to.dispatchEvent(
+          new DragEvent(type, {
+            dataTransfer,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      if (picture) send("dragstart", picture);
+      send("dragenter");
+      const answered = send("dragover") && send("drop");
+      if (picture) send("dragend", picture);
+      return answered;
+    },
+    { names: files, picture },
+  );
 }
 
 test("a picture pasted over cells leaves them as they are", async ({
@@ -382,6 +398,51 @@ test("a file on its way is undone as any change, and said until it is there", as
   await expect.poll(added).toEqual([]);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => held(page, "name")).toEqual(["Alpha", "Bravo"]);
+});
+
+test("a picture drawn in a cell is not a file to carry to another", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Thea Thumb");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "papers",
+    label: "Papers",
+    fieldType: "attachment",
+  });
+  const photo = await upload(page, "papers", {
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  });
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Alpha", papers: [photo] }, { name: "Bravo" }],
+  });
+  await page.reload();
+  const picture = cell(page, 0, "papers").getByRole("img", {
+    name: "photo.png",
+  });
+  const below = cell(page, 1, "papers");
+
+  // Pressed on it and moved down, the cells are chosen, as from any value.
+  await picture.hover();
+  await page.mouse.down();
+  const box = await below.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 20, (box?.y ?? 0) + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(
+    page.locator('[role="gridcell"][aria-selected="true"]'),
+  ).toHaveCount(2);
+
+  // Carried by the browser all the same, from wherever the page draws one, it
+  // goes nowhere; the file from outside let go after it does.
+  expect(await drop(below, ["photo.webp"], picture)).toBe(true);
+  expect(await drop(below, ["real.txt"])).toBe(true);
+  await expect
+    .poll(() => filesIn(page, "papers"))
+    .toEqual([["photo.png"], ["real.txt"]]);
 });
 
 test("rows pasted past the last one are of the view, or said not to be", async ({
