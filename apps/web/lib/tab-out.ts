@@ -44,24 +44,39 @@ function reachable(element: HTMLElement): boolean {
   );
 }
 
+/** Where a control of the page stands to `widget`. */
+export const placeBy =
+  (widget: HTMLElement) =>
+  (control: HTMLElement): Place =>
+    widget.contains(control)
+      ? "inside"
+      : widget.compareDocumentPosition(control) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        ? "after"
+        : "before";
+
+/** The controls Tab stops on among those `within` holds, in their order. */
+const stopsIn = (within: ParentNode) =>
+  [...within.querySelectorAll<HTMLElement>(TABBABLE)].filter(reachable);
+
+/** Whether Tab, pressed on `control`, would leave `widget`. */
+export function leavesWidget(
+  widget: HTMLElement,
+  control: EventTarget,
+  backward: boolean,
+): boolean {
+  return stopsIn(widget).at(backward ? 0 : -1) === control;
+}
+
 /**
  * Moves the focus out of `widget`, forward or back. Says false when the
  * page has no other control, or when the one picked would not take the
  * focus (it is drawn but hidden), for the browser to move it itself.
  */
 export function focusOutside(widget: HTMLElement, backward: boolean): boolean {
-  const controls = [
-    ...widget.ownerDocument.querySelectorAll<HTMLElement>(TABBABLE),
-  ].filter(reachable);
   const target = pickOutside(
-    controls,
-    (control) =>
-      widget.contains(control)
-        ? "inside"
-        : widget.compareDocumentPosition(control) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-          ? "after"
-          : "before",
+    stopsIn(widget.ownerDocument),
+    placeBy(widget),
     backward,
   );
   if (!target) return false;

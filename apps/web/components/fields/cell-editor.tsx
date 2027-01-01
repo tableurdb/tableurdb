@@ -99,6 +99,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { LIST_PANEL_ATTRIBUTE } from "../../lib/keyboard-undo";
 import { sayAndReport } from "../../lib/act";
+import { leavesWidget } from "../../lib/tab-out";
 import { offered } from "../../lib/people";
 
 type Move = "down" | "right" | "left";
@@ -699,8 +700,9 @@ function RatingEditor({ column, row, initialText, onDone }: EditorProps) {
 
 /**
  * A panel under the cell, turned toward the inside of the grid near its
- * right or bottom edge. Escape closes it; with `tabCloses`, so does Tab,
- * moving to the next cell, since the panel's list takes the arrows.
+ * right or bottom edge. Escape closes it, and so does Tab, moving to the next
+ * cell, as it leaves the last of its controls; with `tabCloses`, from any of
+ * them, since the panel's list takes the arrows.
  */
 function ListPanel({
   children,
@@ -796,7 +798,11 @@ function ListPanel({
           event.preventDefault();
           event.stopPropagation();
           onClose();
-        } else if (event.key === "Tab" && tabCloses) {
+        } else if (
+          event.key === "Tab" &&
+          (tabCloses ||
+            leavesWidget(event.currentTarget, event.target, event.shiftKey))
+        ) {
           event.preventDefault();
           event.stopPropagation();
           onClose(event.shiftKey ? "left" : "right");
@@ -1209,7 +1215,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   }
   return (
     <ListPanel
-      onClose={() => onDone()}
+      onClose={onDone}
       onFiles={(given) => void add(given)}
       paused={preview !== null}
       footer={

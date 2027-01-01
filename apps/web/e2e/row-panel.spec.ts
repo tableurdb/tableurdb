@@ -210,3 +210,114 @@ test("a long text's editor grows with it, to the room there is", async ({
   expect((await written(small)).high).toBeLessThanOrEqual(423);
   expect(await accessibilityViolations(page)).toEqual([]);
 });
+
+test("Tab goes from field to field, and on past the last one", async ({
+  page,
+}) => {
+  const { tableId } = await open(
+    page,
+    "Tab Walker",
+    [
+      { name: "photos", label: "Photos", fieldType: "attachment" },
+      { name: "paid", label: "Paid", fieldType: "boolean" },
+      {
+        name: "shout",
+        label: "Shout",
+        fieldType: "formula",
+        formulaSource: "UPPER({Name})",
+      },
+      { name: "due", label: "Due", fieldType: "date" },
+      { name: "code", label: "Code", fieldType: "text" },
+    ],
+    { notes: "As it was", status: null },
+  );
+  const views = await page.request.get(
+    `/trpc/catalog.views?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+  );
+  const viewId = /"id":"([0-9a-f-]{36})"/.exec(await views.text())?.[1] ?? "";
+  await send(page, "catalog.updateView", {
+    viewId,
+    patch: { hiddenFields: ["code"] },
+  });
+  await page.reload();
+  const panel = panelOf(page);
+  const focused = page.locator(":focus");
+  const field = (name: string) =>
+    panel.getByRole("textbox", { name, exact: true });
+
+  // Each value is saved as it is left, however slow the server is to say so.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/trpc/rows.updateMany**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await edit(panel, "Name").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Beta");
+  await page.keyboard.press("Tab");
+  await expect(field("Notes")).toBeFocused();
+  await page.keyboard.type(", and more");
+  await page.keyboard.press("Tab");
+  await expect(field("Search an option")).toBeFocused();
+  release();
+  await page.keyboard.press("Tab");
+  await expect(
+    panel.getByRole("button", { name: "Add a file" }).first(),
+  ).toBeFocused();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Tab");
+  // A box is come to, to be ticked or not: nothing opens, nothing changes.
+  const paid = panel.getByRole("checkbox", { name: "Paid" });
+  await expect(paid).toBeFocused();
+  await expect(paid).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(paid).toBeChecked();
+  // The computed field is passed over.
+  await page.keyboard.press("Tab");
+  await expect(panel.getByRole("spinbutton", { name: /day/i })).toBeFocused();
+  // Nor does it open the folded ones: past the last, the keyboard goes on.
+  await page.keyboard.press("Tab");
+  await expect(panel.getByRole("button", { name: /hidden/i })).toBeFocused();
+  await expect(panel.getByRole("spinbutton")).toHaveCount(0);
+
+  // Back the same way, from the last one.
+  await edit(panel, "Due").focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.getByRole("spinbutton", { name: /day/i })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(paid).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    panel.getByRole("button", { name: "Add a file" }).first(),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(field("Notes")).toHaveValue("As it was, and more");
+  await page.keyboard.press("Shift+Tab");
+  await expect(field("Name")).toBeFocused();
+  await expect(field("Name")).toHaveValue("Beta");
+  // Before the first, it is out of the fields.
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    panel.getByRole("button", { name: "Close", exact: true }),
+  ).toBeFocused();
+
+  // Saved with Enter, the keyboard is on the field and Tab opens the next.
+  await edit(panel, "Name").focus();
+  await page.keyboard.press("Enter");
+  await expect(field("Name")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(edit(panel, "Name")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field("Notes")).toBeFocused();
+  // Left with Escape, Tab is the page's: it goes to the next control.
+  await page.keyboard.press("Escape");
+  await expect(edit(panel, "Notes")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveAccessibleName(/Status/);
+  await expect(
+    panel.getByRole("textbox", { name: "Search an option" }),
+  ).toHaveCount(0);
+  await expect.poll(() => allSent(page)).toBe(true);
+});
