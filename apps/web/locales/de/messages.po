@@ -692,6 +692,11 @@ msgstr "{0, plural, one {# Punkt} other {# Punkte}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# Rolle einer Gruppe, die die Basis seither verlassen hat oder gelöscht wurde, oder einer geänderten Rolle, ausgelassen} other {# Rollen von Gruppen, die die Basis seither verlassen haben oder gelöscht wurden, oder von geänderten Rollen, ausgelassen}}"
 
+#. placeholder {0}: leftOut.length
+#: components/grid/use-range-edits.ts
+msgid "{0, plural, one {# row added is not shown by this view} other {# rows added are not shown by this view}}"
+msgstr "{0, plural, one {# hinzugefügte Zeile wird in dieser Ansicht nicht angezeigt} other {# hinzugefügte Zeilen werden in dieser Ansicht nicht angezeigt}}"
+
 #. placeholder {0}: updates.length
 #: components/grid/grid-view.tsx
 msgid "{0, plural, one {# row changed} other {# rows changed}}"
@@ -1473,7 +1478,7 @@ msgstr "{least} oder mehr"
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
 msgstr "{left, plural, one {Es ist noch # Wiederherstellungscode übrig.} other {Es sind noch # Wiederherstellungscodes übrig.}}"
 
-#: components/fields/cell-editor.tsx
+#: components/table/cell-files.ts
 #: components/views/form-files.tsx
 msgid "{left, plural, one {# file was not added: a cell holds {MAX_CELL_FILES} at most} other {# files were not added: a cell holds {MAX_CELL_FILES} at most}}"
 msgstr "{left, plural, one {# Datei wurde nicht hinzugefügt: Eine Zelle fasst höchstens {MAX_CELL_FILES}} other {# Dateien wurden nicht hinzugefügt: Eine Zelle fasst höchstens {MAX_CELL_FILES}}}"
@@ -7010,6 +7015,10 @@ msgstr "Kopie an"
 #: components/shell/sidebar.tsx
 msgid "Copy to another base…"
 msgstr "In eine andere Basis kopieren…"
+
+#: components/grid/grid-menu.tsx
+msgid "Copy with the field names"
+msgstr "Mit den Feldnamen kopieren"
 
 #: components/shell/sidebar.tsx
 msgid "Copying {name}…"
@@ -14549,6 +14558,14 @@ msgstr "Nichts zu importieren: Diese Datei hat keine Kopfzeile"
 msgid "Nothing to replace"
 msgstr "Nichts zu ersetzen"
 
+#: components/grid/use-range-edits.ts
+msgid "Nothing was added: a file goes into a field of files"
+msgstr "Nichts wurde hinzugefügt: Eine Datei gehört in ein Dateifeld"
+
+#: components/grid/use-range-edits.ts
+msgid "Nothing was pasted: what was copied holds no text"
+msgstr "Nichts wurde eingefügt: Das Kopierte enthält keinen Text"
+
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Noch nichts."
@@ -15004,6 +15021,7 @@ msgstr "Nur mit Passwort"
 msgid "Only you see it. Others keep the shared views."
 msgstr "Nur Sie sehen sie. Die anderen behalten die geteilten Ansichten."
 
+#: components/grid/use-range-edits.ts
 #: components/public/share-access.tsx
 #: components/settings/restore-points.tsx
 #: components/shell/base-activity.tsx
@@ -15503,6 +15521,10 @@ msgstr "Ohne sie einfügen"
 #: components/table/import-page.tsx
 msgid "Pasted data"
 msgstr "Eingefügte Daten"
+
+#: components/grid/use-range-edits.ts
+msgid "Pasted once: what was copied does not fill the selected cells evenly"
+msgstr "Nur einmal eingefügt: Das Kopierte füllt die ausgewählten Zellen nicht restlos"
 
 #: components/fields/field-settings.tsx
 msgid "Pattern"
@@ -23434,7 +23456,6 @@ msgstr "Zu viele fehlgeschlagene Anmeldungen. Diese Konten warten, bis die Sperr
 msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Gerade werden zu viele Dateien gelesen. Versuchen Sie es gleich noch einmal."
 
-#: components/fields/cell-editor.tsx
 #: lib/errors.ts
 #: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."

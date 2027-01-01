@@ -404,6 +404,12 @@ export const rowsReadInputSchema = z.object({
   ignoreViewFilter: z.boolean().optional(),
   linkedFrom: linkedFromSchema.optional(),
   behind: rowsBehindSchema.optional(),
+  /** Among these rows alone: which of them the read keeps. */
+  rowIds: z
+    .array(rowIdSchema)
+    .min(1)
+    .max(ceilingOf("read.rows_per_page"))
+    .optional(),
   /** Count the rows: the first page does, the next ones need not. */
   withTotal: z.boolean().default(true),
   /**
@@ -424,6 +430,7 @@ export const rowPlaceInputSchema = rowsReadInputSchema
     fields: true,
     offset: true,
     limit: true,
+    rowIds: true,
     withTotal: true,
     withGroups: true,
     exactTotal: true,

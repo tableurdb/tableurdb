@@ -5,6 +5,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { useFileDrop } from "../../lib/file-drop";
 import { shownText } from "../../lib/formatted-text";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -70,6 +71,8 @@ export function GridCell(props: {
   comments: number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (cell: Cell) => void;
+  /** Files are let go on it; absent where its reader changes nothing. */
+  onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell) => void;
   onEditDone: (cell: Cell, direction: EditDirection) => void;
   onFillStart: () => void;
@@ -95,6 +98,10 @@ export function GridCell(props: {
   const painted =
     row && !hiddenHere ? table.formatOf?.(row, column.name) : undefined;
   const chosen = selected || (flags & FILLING) !== 0;
+  const { onFiles } = props;
+  const { over, dropProps } = useFileDrop(
+    onFiles && ((files) => onFiles(cell, files)),
+  );
   const { t } = useLingui();
   return (
     <div // NOSONAR: the grid holds the focus and names the active cell (aria-activedescendant)
@@ -158,6 +165,7 @@ export function GridCell(props: {
       }}
       onPointerDown={(event) => props.onPointerDown(event, cell)}
       onPointerEnter={() => props.onPointerEnter(cell)}
+      {...dropProps}
       onDoubleClick={() => {
         if (!hiddenHere) props.onEdit(cell);
       }}
@@ -217,6 +225,10 @@ export function GridCell(props: {
           className="pointer-events-none absolute top-0.5 right-0.5 z-handle h-1.5 w-1.5 rounded-full bg-primary"
           aria-label={t`Saving…`}
         />
+      ) : null}
+      {over && column.fieldType === "attachment" && editable ? (
+        // Where the files held over it go.
+        <span className="pointer-events-none absolute inset-0 z-mark border-2 border-dashed border-primary" />
       ) : null}
       {props.peer && !active ? (
         // A colleague's cell: the purple of the options' palette, its

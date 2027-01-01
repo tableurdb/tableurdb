@@ -1,9 +1,9 @@
-import type { FilterGroup } from "@tableurdb/core";
+import { type FilterGroup, linksOneRow } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Additions } from "../../lib/additions";
 import { useCopy } from "../../lib/clipboard";
@@ -14,18 +14,22 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { Keep, UndoEntry } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import { unsentWords } from "../../lib/unsent-words";
-import { cellDisplay } from "../../lib/format";
+import { cellDisplay, isLinkArray, type LinkValue } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
 import { useUndo } from "../grid/use-undo";
+import { useCellFiles } from "./cell-files";
 import { CellSaves } from "./cell-saves";
 import { RowsInOrder } from "./rows-in-order";
 import {
   fieldsIn,
   lastInOrder,
-  linkChange,
-  linkedIds,
+  pastedRow,
+  changedLinks,
+  type LinkCell,
+  type LinkChange,
+  sentLinks,
   rowCopies,
   sentValues,
   refusedPlace,
@@ -103,9 +107,20 @@ export function useRowWrites(input: {
       carries: boolean | undefined,
     ) => Promise<boolean>
   >(() => Promise.resolve(false));
+  const resendLinks = useRef<
+    (
+      cell: LinkCell,
+      change: LinkChange,
+      reason: string | undefined,
+    ) => Promise<void>
+  >(() => Promise.resolve());
   // Asks again for the reason of a change given up without one.
   const again = useRef<
-    (given: CellUpdate[], how?: { carries?: boolean }) => Promise<boolean>
+    (
+      given: CellUpdate[],
+      how?: { carries?: boolean },
+      part?: Keep,
+    ) => Promise<boolean>
   >(() => Promise.resolve(false));
   // The notices of those changes, with what was typed: past this table
   // nothing asks for the reason any more, and they give the text to copy.
@@ -153,11 +168,17 @@ export function useRowWrites(input: {
   const [additions] = useState(() => new Additions());
   // A row's saves reach the server in the order they were made.
   const [rowsInOrder] = useState(() => new RowsInOrder());
-  // When the last write reached the database: the toolbar says so.
+  // When the last write reached the database: the toolbar says so, once
+  // nothing else is on its way there.
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveStatus, setSaveStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
+    "idle",
+  );
+  const [onTheirWay, setOnTheirWay] = useState(0);
+  const leaves = useCallback(() => {
+    setOnTheirWay((count) => count + 1);
+    return () => setOnTheirWay((count) => count - 1);
+  }, []);
 
   /**
    * Shows a change of cells at once and saves it behind. Refused, the rows
@@ -169,7 +190,8 @@ export function useRowWrites(input: {
    * with the notice: it gives back the text typed in a cell and, when the
    * server could not be reached, sends the change again if `resendable`,
    * and stays until the person acts or closes it. `carries` says that the
-   * rows go elsewhere in the view.
+   * rows go elsewhere in the view. `alone` is a change of one cell that
+   * travels its own way, and how it is asked for again.
    */
   const saveCells = useCallback(
     async (
@@ -177,7 +199,14 @@ export function useRowWrites(input: {
       previous: CellUpdate[],
       reason: string | undefined,
       seen: ReadonlyArray<Record<string, CellValue>>,
-      how: { resendable?: boolean; carries?: boolean | undefined } = {},
+      how: {
+        resendable?: boolean;
+        carries?: boolean | undefined;
+        alone?: {
+          send: () => Promise<unknown>;
+          again?: (() => void) | undefined;
+        };
+      } = {},
     ): Promise<number> => {
       const rowIds = updates.map((update) => update.rowId);
       const save = cellSaves.begin(updates, previous, seen);
@@ -186,7 +215,7 @@ export function useRowWrites(input: {
       // Until the save answers, a read made elsewhere may still hold the
       // rows as they were: it must not put that back under an open editor.
       const release = rows.holdRows(rowIds);
-      setSaveStatus("saving");
+      const back = leaves();
       // The server compares what the person saw with what the row holds
       // now, and refuses the change if a value moved (ADR 0028, ADR 0103):
       // told when it is sent, after the saves before it of its rows.
@@ -199,7 +228,9 @@ export function useRowWrites(input: {
             expected: said[index] ?? {},
           }));
           return writeInParts(sent, WRITE_BATCH, (part) =>
-            trpc.rows.updateMany.mutate({ tableId, updates: part, reason }),
+            how.alone
+              ? how.alone.send()
+              : trpc.rows.updateMany.mutate({ tableId, updates: part, reason }),
           );
         });
       // Written in several requests, one after the other: a page left
@@ -207,6 +238,7 @@ export function useRowWrites(input: {
       const outcome = await (updates.length > WRITE_BATCH
         ? whileUnsent(writeAll)
         : writeAll());
+      back();
       if (!outcome.refused) {
         save.settle(updates.length);
         release();
@@ -239,29 +271,29 @@ export function useRowWrites(input: {
           queryKey: api.session.current.queryKey(),
         });
       }
+      const sendAgain = how.resendable
+        ? () =>
+            void resend.current(
+              // The page shows nothing of a row it has not read: what
+              // was seen of it is said again.
+              lost.map((update, index) =>
+                rowNow(update.rowId)
+                  ? update
+                  : {
+                      ...update,
+                      seen: previous[written + index]?.values as Record<
+                        string,
+                        CellValue
+                      >,
+                    },
+              ),
+              reason,
+              how.carries,
+            )
+        : how.alone?.again;
       const action =
-        how.resendable && unreached(cause)
-          ? {
-              label: t`Try again`,
-              onClick: () =>
-                void resend.current(
-                  // The page shows nothing of a row it has not read: what
-                  // was seen of it is said again.
-                  lost.map((update, index) =>
-                    rowNow(update.rowId)
-                      ? update
-                      : {
-                          ...update,
-                          seen: previous[written + index]?.values as Record<
-                            string,
-                            CellValue
-                          >,
-                        },
-                  ),
-                  reason,
-                  how.carries,
-                ),
-            }
+        sendAgain && unreached(cause)
+          ? { label: t`Try again`, onClick: sendAgain }
           : text === undefined
             ? undefined
             : { label: t`Copy`, onClick: () => copy(text) };
@@ -291,6 +323,7 @@ export function useRowWrites(input: {
       errorText,
       cellSaves,
       rowsInOrder,
+      leaves,
       t,
       copy,
       queryClient,
@@ -403,12 +436,14 @@ export function useRowWrites(input: {
    * A change of cells, kept as one step to undo, however many requests it
    * takes. Says whether every cell was saved: not when the person did not
    * give the reason asked, nor when the server refused. `carries` says that
-   * the rows may go elsewhere in the view, undone and redone too.
+   * the rows may go elsewhere in the view, undone and redone too; `part` is
+   * the gesture it ends.
    */
   const updateCells = useCallback(
     async (
       given: CellUpdate[],
       how: { carries?: boolean } = {},
+      part?: Keep,
     ): Promise<boolean> => {
       if (given.length === 0) return true;
       const updates = writeValues(given, columns);
@@ -434,82 +469,103 @@ export function useRowWrites(input: {
         }
         return false;
       }
-      return keepCells(updates, given, reason, how);
+      return keepCells(updates, given, reason, how, part);
     },
     [ask, columns, keepCells, shown, t],
   );
   useEffect(() => {
     again.current = updateCells;
   }, [updateCells]);
+  // Written once they are sent, over what the cell holds by then.
+  const writeFiles = useCallback(
+    (given: CellUpdate[], keep: Keep) => again.current(given, {}, keep),
+    [],
+  );
+  const failed = useCallback(() => setSaveStatus("error"), []);
+  const addFiles = useCellFiles({
+    tableId,
+    rowNow,
+    gesture,
+    write: writeFiles,
+    leaves,
+    failed,
+  });
 
-  /** Sets a link cell's rows; says whether the server took them. */
+  /** Changes the rows of a link cell; says whether the server took them. */
   const saveLinks = useCallback(
     async (
-      rowId: string,
-      column: string,
-      targetIds: string[],
+      { rowId, column }: LinkCell,
+      change: LinkChange,
       reason: string | undefined,
+      again?: () => void,
     ): Promise<boolean> => {
-      const release = rows.holdRows([rowId]);
-      try {
-        // The whole list is sent: one sent before it and answered after
-        // would put back what it replaced.
-        await rowsInOrder.send([rowId], () =>
-          trpc.rows.setLinks.mutate({
-            tableId,
-            rowId,
-            column,
-            ...linkChange(
-              linkedIds(rowsNow().get(rowId)?.[column as keyof RowItem]),
-              targetIds,
-            ),
-            reason,
-          }),
-        );
-        release();
-        await rows.readEdited([rowId]);
-        return true;
-      } catch (cause) {
-        release();
-        // What others changed in the row meanwhile was left for after the save.
-        void rows.readEdited([rowId]);
-        sayAndReport(cause, errorText);
-        return false;
-      }
+      const shown = rowNow(rowId)?.[column.name as keyof RowItem];
+      const held = isLinkArray(shown) ? shown : [];
+      const cell = (links: LinkValue[]) => [
+        { rowId, values: { [column.name]: links } },
+      ];
+      const saved = await saveCells(
+        cell(changedLinks(held, change)),
+        cell(held),
+        reason,
+        [],
+        {
+          alone: {
+            send: () =>
+              trpc.rows.setLinks.mutate({
+                tableId,
+                rowId,
+                column: column.name,
+                ...sentLinks(change, linksOneRow(column)),
+                reason,
+              }),
+            again,
+          },
+        },
+      );
+      return saved === 1;
     },
-    [tableId, rows, rowsNow, rowsInOrder, errorText],
+    [tableId, rowNow, saveCells],
   );
 
   /** A change of links undone or redone, with the reason it needs. */
   const replayLinks = useCallback(
-    async (rowId: string, column: string, targetIds: string[]) => {
-      const reason = await askForStep([column]);
-      await saveLinks(rowId, column, targetIds, reason);
+    async (cell: LinkCell, change: LinkChange) => {
+      const reason = await askForStep([cell.column.name]);
+      await saveLinks(cell, change, reason);
     },
     [askForStep, saveLinks],
   );
 
-  const setLinks = useCallback(
-    async (
-      rowId: string,
-      column: string,
-      targetIds: string[],
-    ): Promise<void> => {
-      const reason = await ask([column]);
-      if (reason === false) return;
-      const previous = linkedIds(
-        rowsNow().get(rowId)?.[column as keyof RowItem],
-      );
-      await gesture(async (keep) => {
-        if (!(await saveLinks(rowId, column, targetIds, reason))) return;
+  /** A change of links kept as one step, sent again as one of its own. */
+  const keepLinks = useCallback(
+    (
+      cell: LinkCell,
+      change: LinkChange,
+      reason: string | undefined,
+    ): Promise<void> =>
+      gesture(async (keep) => {
+        const again = () => void resendLinks.current(cell, change, reason);
+        if (!(await saveLinks(cell, change, reason, again))) return;
         keep({
           label: t`Edit`,
-          undo: () => replayLinks(rowId, column, previous),
-          redo: () => replayLinks(rowId, column, targetIds),
+          undo: () =>
+            replayLinks(cell, { add: change.remove, remove: change.add }),
+          redo: () => replayLinks(cell, change),
         });
-      });
+      }),
+    [gesture, t, saveLinks, replayLinks],
+  );
+  useEffect(() => {
+    resendLinks.current = keepLinks;
+  }, [keepLinks]);
+
+  const setLinks = useCallback(
+    async (cell: LinkCell, change: LinkChange): Promise<void> => {
+      const reason = await ask([cell.column.name]);
+      if (reason !== false) await keepLinks(cell, change, reason);
     },
-    [rowsNow, ask, gesture, t, saveLinks, replayLinks],
+    [ask, keepLinks],
   );
 
   /**
@@ -714,29 +770,40 @@ export function useRowWrites(input: {
     ],
   );
 
+  // What a row added takes to be one of those the page shows.
+  const { filter, linked } = input;
+  const asked = useMemo(
+    () => ({
+      ...prefillFromFilter(filter, columns, people.members),
+      ...linked,
+    }),
+    [filter, linked, columns, people.members],
+  );
+
   /**
    * A paste: the cells it writes over, then the rows it adds past the last
    * one, asked for one reason and kept as one step to undo. Rows added to a
    * client's table are out of it: they have no trash to come back from. A
-   * paste whose cells were not all saved adds no row. `firstNumber` is the
-   * number the first row added takes in the view.
+   * paste whose cells were not all saved adds no row, and gives null; saved,
+   * it gives the rows it added. `firstNumber` is the number the first of them
+   * takes in the view.
    */
   const pasteCells = useCallback(
     async (
       given: CellUpdate[],
-      list: Array<Record<string, CellValue>>,
+      pasted: Array<Record<string, HeldValue>>,
       firstNumber: number,
-    ): Promise<boolean> => {
+    ): Promise<string[] | null> => {
+      const list = pasted.map((values) => pastedRow(values, asked));
       if (external || given.length === 0 || list.length === 0) {
-        if (!(await updateCells(given))) return false;
-        if (list.length > 0) await insertRows(list, { firstNumber });
-        return true;
+        if (!(await updateCells(given))) return null;
+        return list.length > 0 ? await insertRows(list, { firstNumber }) : [];
       }
       const updates = writeValues(given, columns);
       const reason = await ask([...touchedFields(updates), ...fieldsIn(list)]);
-      if (reason === false) return false;
+      if (reason === false) return null;
       const ids: string[] = [];
-      return keepCells(updates, given, reason, {
+      const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
           ids.push(...(await addRows(list, why, undefined, firstNumber)));
@@ -744,8 +811,10 @@ export function useRowWrites(input: {
         undo: (why) => removeAsStep(ids, why),
         redo: (why) => restoreAsStep(ids, why),
       });
+      return saved ? ids : null;
     },
     [
+      asked,
       columns,
       ask,
       updateCells,
@@ -859,18 +928,12 @@ export function useRowWrites(input: {
       how: HowAdded = {},
     ): Promise<string | undefined> => {
       const ids = await insertRows(
-        [
-          {
-            ...prefillFromFilter(input.filter, columns, people.members),
-            ...input.linked,
-            ...sentValues(values as Record<string, HeldValue>),
-          },
-        ],
+        [{ ...asked, ...sentValues(values as Record<string, HeldValue>) }],
         how,
       );
       return ids[0];
     },
-    [insertRows, input.filter, input.linked, columns, people.members],
+    [insertRows, asked],
   );
 
   /** Puts rows beside another, and says beside which the first of them was. */
@@ -991,6 +1054,7 @@ export function useRowWrites(input: {
     carryRow,
     rowNow,
     updateCells,
+    addFiles,
     pasteCells,
     setLinks,
     deleteRows,
@@ -1003,6 +1067,6 @@ export function useRowWrites(input: {
     canUndo,
     canRedo,
     savedAt,
-    saveStatus,
+    saveStatus: onTheirWay > 0 ? ("saving" as const) : saveStatus,
   };
 }

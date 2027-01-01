@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { activateLocale, initialLocale } from "../lib/i18n";
 import { endEditsOnBack } from "../lib/edit-ends-on-back";
+import { refuseStrayFiles } from "../lib/file-drop";
 import { startFirstPage } from "../lib/first-page";
 import { firstSessionRead, tableNamed } from "../lib/first-reads";
 import { showLoadFailure } from "../lib/load-failure";
@@ -22,6 +23,8 @@ watchPressAfterDrag(window);
 followTranslation(window);
 // What is being typed is kept when one goes back.
 endEditsOnBack(router.history, document);
+// A file let go beside what takes it does not take the page's place.
+refuseStrayFiles(window);
 
 // A piece of the app that fails to load: a tab opened before an update is
 // reloaded once to get the new page, and one whose server is away keeps the

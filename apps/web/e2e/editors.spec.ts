@@ -12,9 +12,14 @@ import {
 const controlUrl = journeysDatabaseUrl();
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 /** Adds a field to the open table through the API, as the app does. */
@@ -868,14 +873,14 @@ test.describe("undo with the panel open", () => {
     const bob = page.getByRole("option", { name: "Bob" });
     let sent = links();
     await bob.click();
-    expect(await sent).toMatch(/"targetIds":\["[^"]+"\]/);
+    expect(await sent).toMatch(/"add":\["[^"]+"\],"remove":\[\]/);
     sent = links();
     await page.keyboard.press("Control+z");
-    expect(await sent).toContain('"targetIds":[]');
+    expect(await sent).toMatch(/"add":\[\],"remove":\["[^"]+"\]/);
     await expect(bob).toHaveAttribute("aria-selected", "false");
     sent = links();
     await page.keyboard.press("Control+y");
-    expect(await sent).toMatch(/"targetIds":\["[^"]+"\]/);
+    expect(await sent).toMatch(/"add":\["[^"]+"\],"remove":\[\]/);
     await expect(bob).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Escape");
     await expect(cell(page, "related")).toContainText("Bob");
@@ -906,6 +911,115 @@ test.describe("undo with the panel open", () => {
     await expect(cell(page, "tags")).toHaveText("Red Green");
     expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
+  });
+});
+
+// A link's rows are chosen as any cell is changed: shown at once, saved
+// behind, each choice a step of its own.
+test.describe("rows chosen in a link's list", () => {
+  test("show at once, go back when refused, and are undone one by one", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Lina Links");
+    const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "related",
+      label: "Related",
+      kind: "many_to_many",
+      targetTableId: tableId,
+    });
+    const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+      tableId,
+      rows: ["Ada", "Bob", "Cleo"].map((name) => ({ name })),
+    });
+    await page.reload();
+    const related = cell(page, "related");
+    // The rows the closed cell shows, whatever their order.
+    const linked = async () =>
+      (await related.textContent())?.split(/\s+/).filter(Boolean).sort();
+    const option = (name: string) => page.getByRole("option", { name });
+    // Every save of links waits until it is let go.
+    let release: () => void = () => undefined;
+    let held = new Promise<void>((resolve) => (release = resolve));
+    let reached = true;
+    await page.route(/rows\.setLinks/, async (route) => {
+      await held;
+      if (reached) await route.continue();
+      else await route.abort();
+    });
+
+    const choose = async (...names: string[]) => {
+      await related.click();
+      await page.keyboard.press("Enter");
+      for (const name of names) {
+        await option(name).click();
+        await expect(option(name)).toHaveAttribute("aria-selected", "true");
+      }
+    };
+
+    // Two rows chosen, one after the other, before the first is saved.
+    await choose("Bob", "Cleo");
+    await page.keyboard.press("Escape");
+    await expect(related).toHaveText("Bob Cleo");
+    await expect(page.getByText("Saving…")).toBeVisible();
+    // Someone else adds one before they are saved, which this page is yet to
+    // read: it stays, and each undo takes back its own choice alone.
+    await send(page, "rows.setLinks", {
+      tableId,
+      rowId: ids[0],
+      column: "related",
+      add: [ids[0]],
+    });
+    release();
+    await expect(page.getByText("Saved at")).toBeVisible();
+    await expect.poll(linked).toEqual(["Ada", "Bob", "Cleo"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(linked).toEqual(["Ada", "Bob"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(linked).toEqual(["Ada"]);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect.poll(linked).toEqual(["Ada", "Bob"]);
+
+    // The server out of reach: the list and the cell go back, and the choice
+    // is sent again from its notice.
+    reached = false;
+    held = new Promise<void>((resolve) => (release = resolve));
+    await choose("Cleo");
+    release();
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    await expect(option("Cleo")).toHaveAttribute("aria-selected", "false");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect.poll(linked).toEqual(["Ada", "Bob"]);
+    reached = true;
+    await again.click();
+    await expect.poll(linked).toEqual(["Ada", "Bob", "Cleo"]);
+    await expect(page.getByText("Saved at")).toBeVisible();
+    await page.reload();
+    await expect.poll(linked).toEqual(["Ada", "Bob", "Cleo"]);
+
+    // On a phone, in the row's panel: the choice shows while it is being sent.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Ada", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    held = new Promise<void>((resolve) => (release = resolve));
+    await panel.getByRole("button", { name: "Edit Related" }).click();
+    await option("Bob").click();
+    await expect(option("Bob")).toHaveAttribute("aria-selected", "false");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(option("Bob")).toHaveCount(0);
+    const shown = panel
+      .getByRole("button", { name: "Edit Related" })
+      .locator("..");
+    await expect(shown).toContainText("Cleo");
+    await expect(shown).not.toContainText("Bob");
+    const taken = page.waitForResponse(/rows\.setLinks/);
+    release();
+    expect((await taken).ok()).toBe(true);
+    await expect(shown).not.toContainText("Bob");
   });
 });
 

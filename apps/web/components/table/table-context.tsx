@@ -13,6 +13,8 @@ import type { RowStateChoice } from "../fields/use-row-states";
 import type { PanelTab } from "../record/panel-tab";
 import type { People } from "../../lib/people";
 import type { Keep, UndoStack } from "../../lib/undo-stack";
+import type { AddFiles } from "./cell-files";
+import type { LinkCell, LinkChange } from "./row-writes";
 import type { ReasonAnswer } from "./use-reason";
 
 export type CellValue = string | number | boolean | null | string[];
@@ -51,6 +53,8 @@ export type TableContextValue = {
     }>,
     how?: { carries?: boolean },
   ) => Promise<boolean>;
+  /** Sends files and adds them to those of a cell, one step to undo. */
+  addFiles: AddFiles;
   /**
    * Makes one step to undo of a gesture, from the moment it is made: for one
    * that waits for its turn, or that writes more than once.
@@ -75,12 +79,8 @@ export type TableContextValue = {
   ) => Promise<boolean>;
   /** Asks why these fields change, where one of them wants to be told. */
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
-  /** Sets a link cell's rows. Resolves once the server took them. */
-  setLinks: (
-    rowId: string,
-    column: string,
-    targetIds: string[],
-  ) => Promise<void>;
+  /** Changes the rows of a link cell, shown at once and saved behind. */
+  setLinks: (cell: LinkCell, change: LinkChange) => Promise<void>;
   /**
    * Adds options to a list and gives the field with those it then has, null
    * once a refusal was said. Absent for who may not change the fields.

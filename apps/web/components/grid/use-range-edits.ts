@@ -1,4 +1,4 @@
-import { MAX_LINKS_WRITTEN, peopleByName } from "@tableurdb/core";
+import { MAX_LINKS_WRITTEN, peopleByName, rowHidden } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -6,19 +6,22 @@ import { useRef, useState, type ClipboardEvent } from "react";
 import { toast } from "sonner";
 import { readingIn, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
+import { filesPasted } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField } from "../fields/field-meta";
 import type { NewOptions } from "../fields/new-options";
-import { sentValues, type CellUpdate } from "../table/row-writes";
-import { useTable, type CellValue } from "../table/table-context";
+import type { CellUpdate, HeldValue } from "../table/row-writes";
+import { useTable } from "../table/table-context";
 import { copyBuffer } from "./copy-buffer";
 import {
   copiedCells,
   isEditableColumn,
   parseClipboard,
+  pasteArea,
   pasteWarnings,
   planPaste,
   type PasteRefusal,
+  textPasted,
 } from "./grid-clipboard";
 import {
   clearUpdates,
@@ -31,17 +34,20 @@ import {
 import { isReplaceable } from "./grid-replace";
 import { isSharedLink, type LinkRefusal } from "./grid-links";
 import type { NewOptionsAnswer } from "./new-options-dialog";
-import type { GridSelection, Range } from "./selection";
+import type { Cell, GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
 
-/** Writes a paste over cells, then the rows it adds; says if it was saved. */
+/**
+ * Writes a paste over cells, then the rows it adds, which it gives; null when
+ * its cells were not all saved.
+ */
 export type PasteCells = (
   updates: CellUpdate[],
-  added: Array<Record<string, CellValue>>,
+  added: Array<Record<string, HeldValue>>,
   /** The number the view gives the first row added. */
   firstNumber: number,
-) => Promise<boolean>;
+) => Promise<string[] | null>;
 
 /** How many rows of a long selection are read at once, ten pages. */
 const READ_AT_ONCE = 1_000;
@@ -284,16 +290,17 @@ export function useRangeEdits(input: {
     return Math.min(Math.max(rowCount - 1 - range.r2, 0), MAX_SERIES_ROWS);
   }
 
-  /** The text of these rows, their stored cells kept for a paste in this tab. */
-  function textOf(rows: RowItem[], range: Range): string {
-    const { text, cells } = copiedCells(
+  /** What a copy writes, the stored cells kept for a paste in this tab. */
+  function toCopy(rows: RowItem[], range: Range, how?: { named: boolean }) {
+    const { text, html, cells } = copiedCells(
       rows,
       columnsOf(range),
       table.locale,
       table.people,
+      how,
     );
     copyBuffer.keep(text, cells);
-    return text;
+    return { text, html };
   }
 
   function sayCopied(rows: number, range: Range) {
@@ -303,13 +310,17 @@ export function useRangeEdits(input: {
     );
   }
 
-  /** Copies the selection, once every row of it is read. */
-  async function copyRange() {
+  /**
+   * Copies the selection, once every row of it is read; `named`, under the
+   * names of its fields.
+   */
+  async function copyRange(how?: { named: boolean }) {
     const range = selection.getRange();
     if (!range) return;
     const selected = await readSelected();
     if (!selected) return;
-    if (await copyText(textOf(selected, range))) {
+    const { text, html } = toCopy(selected, range, how);
+    if (await copyText(text, html)) {
       sayCopied(selected.length, range);
     } else {
       // Some browsers let a page copy only as the key is pressed.
@@ -326,7 +337,9 @@ export function useRangeEdits(input: {
       void copyRange();
       return;
     }
-    event.clipboardData.setData("text/plain", textOf(read, range));
+    const { text, html } = toCopy(read, range);
+    event.clipboardData.setData("text/plain", text);
+    if (html !== undefined) event.clipboardData.setData("text/html", html);
     sayCopied(read.length, range);
   }
 
@@ -356,18 +369,67 @@ export function useRangeEdits(input: {
       : t`“${field}” can only be read`;
   }
 
+  /** Adds files to those of a cell, or says why it takes none. */
+  async function giveFiles(cell: Cell, files: File[]) {
+    const column = columns[cell.c];
+    if (!column || cell.r < 0) return;
+    if (column.fieldType !== "attachment") {
+      toast.info(t`Nothing was added: a file goes into a field of files`);
+      return;
+    }
+    const readOnly = () => {
+      toast.warning(whyKept(column.label, "readOnly"));
+    };
+    if (!isEditableColumn(column)) {
+      readOnly();
+      return;
+    }
+    // The row under the cell as the files were given, whatever comes of it.
+    const row =
+      rowAt(cell.r) ??
+      ((await waitFor(cell.r, cell.r)) ? rowAt(cell.r) : undefined);
+    if (!row) {
+      toast.error(t`Could not load the rows to paste into`);
+      return;
+    }
+    if (rowHidden(row, column.name)) readOnly();
+    else await table.addFiles(row, column, files);
+  }
+
+  /** Files let go on a cell, which becomes the one chosen. */
+  function dropFiles(cell: Cell, files: File[]) {
+    if (!selection.getState().editing && cell.r >= 0)
+      selection.update({ anchor: null, active: cell });
+    void giveFiles(cell, files);
+  }
+
   async function onPaste(event: ClipboardEvent<HTMLDivElement>) {
     const held = selection.getState();
     const { active, editing } = held;
     const range = selection.getRange();
     if (editing || !active || !canEdit) return;
     event.preventDefault();
-    const pasted = event.clipboardData.getData("text/plain");
+    const files = filesPasted(event.clipboardData);
+    if (files.length > 0) {
+      await giveFiles(active, files);
+      return;
+    }
+    const pasted = textPasted(event.clipboardData);
+    if (pasted === null) {
+      toast.info(t`Nothing was pasted: what was copied holds no text`);
+      return;
+    }
     const matrix = parseClipboard(pasted);
     const exact = copyBuffer.recall(pasted);
     const start = range ? { r: range.r1, c: range.c1 } : active;
-    const needed = Math.max(matrix.length, range ? range.r2 - range.r1 + 1 : 1);
-    const loadedRows = await pasteRows(start.r, needed);
+    // Repeated over the cells chosen, among the rows there are: only what was
+    // copied adds some.
+    const chosen = {
+      rows: Math.max(selectedCount(), 1),
+      columns: range ? range.c2 - range.c1 + 1 : 1,
+    };
+    const area = pasteArea(matrix, chosen);
+    const loadedRows = await pasteRows(start.r, area.rows);
     if (!loadedRows) {
       toast.error(t`Could not load the rows to paste into`);
       return;
@@ -383,9 +445,7 @@ export function useRangeEdits(input: {
         columns: fields,
         startRow: 0,
         startColumn: start.c,
-        range: range
-          ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
-          : undefined,
+        area,
         people: peopleByName(table.people.members),
         mayAddOptions: table.addOptions !== undefined,
       });
@@ -408,12 +468,12 @@ export function useRangeEdits(input: {
     }
     // One step, however many rows: undone at once, and asked for one
     // reason. Refused, or its reason not given, it adds no row below.
-    const saved = await input.onPasteCells(
+    const added = await input.onPasteCells(
       plan.updates,
-      plan.inserts.map(sentValues),
+      plan.inserts,
       start.r + loadedRows.length + 1,
     );
-    if (!saved) return;
+    if (!added) return;
     // What the paste before could not do gives way to this one's.
     if (refusalShown.current !== null) toast.dismiss(refusalShown.current);
     refusalShown.current = null;
@@ -426,14 +486,68 @@ export function useRangeEdits(input: {
       });
       if (notice.stays) refusalShown.current = shown;
     }
-    // What was pasted becomes the selection.
-    selection.updateIfStill(held, {
-      anchor: start,
-      active: {
-        r: start.r + Math.max(matrix.length, 1) - 1,
-        c: Math.min(columns.length - 1, start.c + (matrix[0]?.length ?? 1) - 1),
-      },
-    });
+    if (area.uneven) {
+      toast.info(
+        t`Pasted once: what was copied does not fill the selected cells evenly`,
+      );
+    }
+    if (added.length > 0) void sayLeftOut(added);
+    // What was pasted becomes the selection, where it is not already: the rows
+    // that were there, then those added too, once they are read, where they
+    // come right after.
+    if (area.rows === chosen.rows && area.columns === chosen.columns) return;
+    const below = start.r + loadedRows.length;
+    const c = Math.min(columns.length - 1, start.c + area.columns - 1);
+    const choose = (before: typeof held, last: number) => {
+      const r = Math.max(last, start.r);
+      selection.updateIfStill(before, { anchor: start, active: { r, c } });
+      return selection.getState();
+    };
+    const over = choose(held, below - 1);
+    if (added.length > 0 && (await standFrom(below, added)))
+      choose(over, below + added.length - 1);
+  }
+
+  /**
+   * Says how many of the rows a paste added the view does not show, and opens
+   * the one that is alone.
+   */
+  async function sayLeftOut(added: readonly string[]) {
+    const shown = await input.rows.shownAmong(added);
+    const leftOut = added.filter((id) => shown?.has(id) === false);
+    const [only, ...more] = leftOut;
+    if (only === undefined) return;
+    toast.info(
+      plural(leftOut.length, {
+        one: "# row added is not shown by this view",
+        other: "# rows added are not shown by this view",
+      }),
+      more.length === 0
+        ? {
+            action: { label: t`Open`, onClick: () => table.openRecord(only) },
+          }
+        : {},
+    );
+  }
+
+  /**
+   * Whether rows just added stand one after the other from a place of the
+   * view: its order, or a row of someone else's, may put them elsewhere.
+   */
+  async function standFrom(place: number, added: readonly string[]) {
+    const { rows } = input;
+    await rows.readsEnd();
+    const last = added.length - 1;
+    const [from, to] = await Promise.all(
+      [0, last].map((at) => rows.placeOf(added[at] ?? "")),
+    );
+    return (
+      from === place &&
+      to === place + last &&
+      added.every(
+        (id, at) => (rows.indexOfRow(id) ?? place + at) === place + at,
+      )
+    );
   }
 
   return {
@@ -450,6 +564,7 @@ export function useRangeEdits(input: {
     copyRange,
     onCopy,
     onPaste,
+    dropFiles,
     newOptions: asked?.newOptions ?? null,
     answerNewOptions: (answer: NewOptionsAnswer) => {
       asked?.resolve(answer);

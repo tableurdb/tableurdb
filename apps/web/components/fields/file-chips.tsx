@@ -34,6 +34,8 @@ export function FileChips({
               alt={file.filename}
               title={file.filename}
               loading="lazy"
+              // What it is drawn in is pressed and moved: cells chosen, a card.
+              draggable={false}
               className={cn(
                 "rounded border border-border object-cover",
                 large ? "h-16 w-16" : "h-6 w-6",

@@ -8575,24 +8575,26 @@ describe("conformance of formulas across engines", () => {
         })),
         { source: "web" },
       );
-      const link = (targetIds: string[]) =>
+      const link = (
+        asked: { targetIds: string[] } | { add: string[]; remove: string[] },
+      ) =>
         failure(
           replaceLinks(
             services,
             teams,
             "3",
-            { column: inverse ?? "", targetIds },
+            { column: inverse ?? "", ...asked },
             { source: "web" },
           ),
         );
-      const refused = await link(ids);
+      const refused = await link({ targetIds: ids });
       await setTableWrites(deps, actorId, {
         tableId: ledgerId,
         update: true,
         insert: true,
         delete: false,
       });
-      const linked = await link(ids);
+      const linked = await link({ add: ids, remove: [] });
       const teamOf = async () =>
         (
           await readPage(
@@ -8612,7 +8614,7 @@ describe("conformance of formulas across engines", () => {
         );
       const afterLink = await teamOf();
       // Unlinking the second row clears its key.
-      const unlinked = await link(ids.slice(0, 1));
+      const unlinked = await link({ add: [], remove: ids.slice(1) });
       const afterUnlink = await teamOf();
       // A sealed row on either side keeps what it lists.
       const seal = async (
@@ -8653,7 +8655,7 @@ describe("conformance of formulas across engines", () => {
         { source: "web" },
       );
       await seal(ledger, held);
-      const holderSealed = await link([free]);
+      const holderSealed = await link({ targetIds: [free] });
       const movedOntoOther = await failure(
         replaceLinks(
           services,

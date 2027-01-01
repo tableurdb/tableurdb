@@ -263,6 +263,14 @@ describe("a member limited to some views", () => {
     expect(await placed(bobId)).toBeNull();
     expect(await placed("0190a1b2-0000-7000-8000-000000000001")).toBeNull();
     expect(await placed("no identifier")).toBeNull();
+    // Nor among those a read is kept to.
+    const among = async (...rowIds: string[]) => {
+      const read = { tableId, limit: 100, rowIds };
+      const { rows, total } = await as(ninaToken).rows.read(read);
+      return [names(rows), total];
+    };
+    expect(await among(bobId, adaId, "no identifier")).toEqual([["Ada"], 1]);
+    expect(await among(bobId)).toEqual([[], 0]);
 
     const headers = { authorization: `Bearer ${ninaToken}` };
     const bob = await rest?.inject({

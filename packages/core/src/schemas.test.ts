@@ -327,6 +327,25 @@ describe("the filter of a read", () => {
   });
 });
 
+describe("the rows a read is kept to", () => {
+  const among = (rowIds: string[]) =>
+    rowsReadInputSchema.safeParse({ tableId: TABLE, rowIds }).success;
+
+  it("are one or more, as many as a read gives", () => {
+    expect(among([TABLE])).toBe(true);
+    expect(among(Array.from({ length: 1000 }, (_, at) => String(at)))).toBe(
+      true,
+    );
+  });
+
+  it("are not none, nor more than that", () => {
+    expect(among([])).toBe(false);
+    expect(among(Array.from({ length: 1001 }, (_, at) => String(at)))).toBe(
+      false,
+    );
+  });
+});
+
 describe("the time zone of a read", () => {
   it("takes what a browser reports, even a zone the server does not know", () => {
     for (const timeZone of ["Europe/Paris", "Etc/Unknown", "EST5EDT"]) {

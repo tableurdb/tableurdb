@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   copiedCells,
   parseClipboard,
+  pasteArea,
   pasteWarnings,
   planPaste,
-  toTsv,
+  textPasted,
 } from "./grid-clipboard";
 import { NO_PEOPLE } from "../../lib/people";
 
@@ -36,6 +37,12 @@ const columns = [
   },
 ] as never[];
 
+const TOKYO = { format: "us", hour12: true, timeZone: "Asia/Tokyo" };
+
+/** The text a copy writes. */
+const toTsv = (...copied: Parameters<typeof copiedCells>) =>
+  copiedCells(...copied).text;
+
 describe("grid clipboard", () => {
   it("plans updates, inserts, and skips cells that do not fit", () => {
     const rows = [{ id: "r1" }, { id: "r2" }] as never[];
@@ -63,7 +70,7 @@ describe("grid clipboard", () => {
       columns,
       startRow: 0,
       startColumn: 0,
-      range: { rows: 2, columns: 1 },
+      area: { rows: 2, columns: 1 },
       people: new Map(),
     });
     expect(plan.updates.map((update) => update.values.title)).toEqual([
@@ -174,12 +181,203 @@ describe("grid clipboard", () => {
       columns,
       startRow: 0,
       startColumn: 0,
-      range: { rows: 1, columns: 2 },
+      area: { rows: 1, columns: 2 },
       people: new Map(),
     });
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
     ]);
+  });
+
+  describe("a copy as a table", () => {
+    const rows = [
+      { id: "r1", title: 'a <b> & "c"\nd', qty: 1 },
+      { id: "r2", title: "=1+1", qty: null },
+    ] as never[];
+    const copy = (taken: never[], across: number, named = false) =>
+      copiedCells(taken, columns.slice(0, across), "en", NO_PEOPLE, { named });
+
+    it("writes two cells or more as one, every text escaped", () => {
+      const { text, html } = copy(rows, 2);
+      expect(html).toBe(
+        "<table>" +
+          "<tr><td>a &lt;b&gt; &amp; &quot;c&quot;<br>d</td><td>1</td></tr>" +
+          "<tr><td>'=1+1</td><td></td></tr>" +
+          "</table>",
+      );
+      expect(text).toBe('"a <b> & ""c""\nd"\t1\n\'=1+1\t');
+      expect(copy(rows, 1).html).toBeDefined();
+    });
+
+    it("leaves a lone cell a text, unless it is empty", () => {
+      expect(copy(rows.slice(0, 1), 1).html).toBeUndefined();
+      // An empty text leaves nothing for another tab to read.
+      const empty = copiedCells(
+        rows.slice(1),
+        columns.slice(1, 2),
+        "en",
+        NO_PEOPLE,
+      );
+      expect(empty.text).toBe("");
+      expect(empty.html).toBe("<table><tr><td></td></tr></table>");
+    });
+
+    it("writes a date for a person to read, and no spreadsheet to misread", () => {
+      const dated = (name: string, kind: string, timeZone?: string) => ({
+        name,
+        label: name,
+        fieldType: name,
+        config: {},
+        dateFormat: { format: "eu", timeZone },
+        kind,
+        error: null,
+      });
+      const { text, html } = copiedCells(
+        [
+          {
+            id: "r1",
+            date: "2026-03-04",
+            datetime: "2026-03-04T09:05:30+00:00",
+            created_time: "2026-03-04T23:05:30.123+00:00",
+            formula: "2026-03-04",
+          },
+        ] as never[],
+        [
+          dated("date", "date"),
+          { ...dated("datetime", "datetime"), config: { date: TOKYO } },
+          dated("created_time", "datetime", "Asia/Tokyo"),
+          dated("formula", "date"),
+        ] as never[],
+        "en",
+        NO_PEOPLE,
+      );
+      expect(html).toBe(
+        "<table><tr><td>2026-03-04</td><td>2026-03-04 18:05</td>" +
+          "<td>2026-03-05 08:05</td><td>2026-03-04</td></tr></table>",
+      );
+      // The text keeps the instant whole, to be pasted here.
+      expect(text.split("\t").slice(0, 2)).toEqual([
+        "2026-03-04",
+        "2026-03-04T09:05:30+00:00",
+      ]);
+    });
+
+    it("puts the names of the fields over the cells when asked", () => {
+      const { text, html, cells } = copy(rows.slice(1), 2, true);
+      expect(text).toBe("Title\tQty\n'=1+1\t");
+      expect(html).toBe(
+        "<table><tr><th>Title</th><th>Qty</th></tr>" +
+          "<tr><td>'=1+1</td><td></td></tr></table>",
+      );
+      // Pasted back, each line keeps the cells it was copied from.
+      const plan = planPaste({
+        matrix: parseClipboard(text),
+        exact: cells,
+        rows: [],
+        columns: columns.slice(0, 2),
+        startRow: 0,
+        startColumn: 0,
+        people: new Map(),
+      });
+      expect(plan.inserts).toEqual([
+        { title: "Title" },
+        { title: "=1+1", qty: null },
+      ]);
+    });
+  });
+
+  describe("what a paste covers", () => {
+    const block = [
+      ["a", "1"],
+      ["b", "2"],
+    ];
+    const over = (rows: number, across: number, matrix = block) =>
+      pasteArea(matrix, { rows, columns: across });
+
+    it("is the cells chosen, when they hold it whole some times", () => {
+      expect(over(4, 2)).toEqual({ rows: 4, columns: 2, uneven: false });
+      expect(over(4, 6)).toEqual({ rows: 4, columns: 6, uneven: false });
+      expect(over(10, 1, [["x"]])).toEqual({
+        rows: 10,
+        columns: 1,
+        uneven: false,
+      });
+    });
+
+    it("is what was copied where it goes past them", () => {
+      expect(over(1, 1)).toEqual({ rows: 2, columns: 2, uneven: false });
+      // Repeated down the cells of one field, as wide as it was copied.
+      expect(over(6, 1)).toEqual({ rows: 6, columns: 2, uneven: false });
+    });
+
+    it("is what was copied, once, where it would fill them in part", () => {
+      for (const [rows, across] of [
+        [3, 2],
+        [4, 3],
+        [5, 1],
+      ] as const) {
+        expect(over(rows, across)).toEqual({
+          rows: 2,
+          columns: 2,
+          uneven: true,
+        });
+      }
+    });
+  });
+
+  it("repeats a block over the cells it covers, its exact values too", () => {
+    const plan = planPaste({
+      matrix: [
+        ["a", "1"],
+        ["b", "2"],
+      ],
+      exact: [
+        [
+          { fieldType: "text", value: "A whole" },
+          { fieldType: "number", value: 1.5 },
+        ],
+        [
+          { fieldType: "text", value: "B whole" },
+          { fieldType: "number", value: 2.5 },
+        ],
+      ],
+      rows: ["r1", "r2", "r3", "r4"].map((id) => ({ id })) as never[],
+      columns,
+      startRow: 0,
+      startColumn: 0,
+      area: { rows: 4, columns: 2 },
+      people: new Map(),
+    });
+    expect(plan.inserts).toEqual([]);
+    expect(
+      plan.updates.map(({ rowId, values }) => [
+        rowId,
+        values.title,
+        values.qty,
+      ]),
+    ).toEqual([
+      ["r1", "A whole", 1.5],
+      ["r2", "B whole", 2.5],
+      ["r3", "A whole", 1.5],
+      ["r4", "B whole", 2.5],
+    ]);
+  });
+
+  it("counts a value repeated each time it has no place", () => {
+    const over = (canInsert: boolean) =>
+      planPaste({
+        matrix: [["a"], ["b"]],
+        rows: [{ id: "r1" }] as never[],
+        columns: columns.slice(0, 1),
+        startRow: 0,
+        startColumn: 0,
+        area: { rows: 2, columns: 3 },
+        people: new Map(),
+        canInsert,
+      }).unplaced;
+    // Two fields past the last on each line; or the whole second line.
+    expect(over(true)).toBe(4);
+    expect(over(false)).toBe(5);
   });
 
   it("reads lines ended the way any system ends them", () => {
@@ -364,6 +562,61 @@ describe("grid clipboard", () => {
       inserts: [],
       refusals: [{ link: "inCell", count: 1, raw: "Ada" }],
     });
+  });
+});
+
+describe("the text a paste gives", () => {
+  const held = (types: string[], text = "", files: File[] = [], html = "") => ({
+    types,
+    files,
+    getData: (type: string) =>
+      type === "text/plain" ? text : type === "text/html" ? html : "",
+  });
+  const shot = new File(["made up"], "image.png", { type: "image/png" });
+
+  it("is none for a picture, a file, or a page's picture", () => {
+    expect(textPasted(held(["Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held(["text/html", "Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held(["text/plain", "Files"], "", [shot]))).toBeNull();
+    expect(textPasted(held([]))).toBeNull();
+  });
+
+  it("is none for a file of a folder, whose name comes with it", () => {
+    expect(
+      textPasted(held(["text/plain", "Files"], "image.png", [shot])),
+    ).toBeNull();
+  });
+
+  it("is a spreadsheet's words, though their table and picture come too", () => {
+    const types = ["text/plain", "text/html", "Files"];
+    const table = "<table><tr><td>a</td><td>b</td></tr></table>";
+    expect(textPasted(held(types, "a\tb", [shot], table))).toBe("a\tb");
+    expect(textPasted(held(types.slice(0, 2), "a\tb", [], table))).toBe("a\tb");
+  });
+
+  it("is the empty text of an empty cell, which a browser may not name", () => {
+    expect(textPasted(held(["text/plain"]))).toBe("");
+    const empty = "<table><tr><td></td></tr></table>";
+    for (const html of [
+      empty,
+      `<meta charset='utf-8'>${empty}`,
+      `<html>\r\n<body>\r\n<!--StartFragment-->${empty.replace(
+        "<tr>",
+        '<tbody style="color: black"><tr>',
+      )}<!--EndFragment-->\r\n</body>\r\n</html>`,
+    ])
+      expect(textPasted(held(["text/html"], "", [], html)), html).toBe("");
+  });
+
+  it("is none for a page's table that holds more, or for no table", () => {
+    for (const html of [
+      "<hr>",
+      "<html><body><!--StartFragment--></body></html>",
+      "<table><tr><td><img src='a.png'></td></tr></table>",
+      "<table><tr><td>a</td></tr></table>",
+      `${"<!-- a -->".repeat(5_000)}a`,
+    ])
+      expect(textPasted(held(["text/html"], "", [], html)), html).toBeNull();
   });
 });
 

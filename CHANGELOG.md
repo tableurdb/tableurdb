@@ -102,6 +102,20 @@ first.
   Beside a row whose own the view leaves out, it goes under that one too. A move is one step
   to undo. A view that sorts keeps its order: a row is put under another there, and no higher
   or lower.
+- **A file goes on a cell:** pasted, or dropped from a folder, on a cell of a field of files, it
+  joins those the cell holds, under the limits of its list; with several cells selected, the
+  active one takes it. It is one step to undo from the moment it is given: undone while it is
+  still being sent, it is taken back once it is there. On another field nothing is written,
+  and the page says where a file goes. Dropped beside a cell, a file no longer makes the
+  browser leave the page for it, which lost what was being typed.
+- **What is copied fills the cells selected:** two lines pasted on ten rows are written five
+  times, as in a spreadsheet, as long as they fit the selection whole, in rows and in fields.
+  Otherwise they are pasted once, and the page says so. Repeating adds no row. What was
+  pasted is what is selected after: one value on ten cells leaves the ten selected.
+- **Cells are copied as a table too:** two or more, pasted in a message or a document, make a
+  table there, in place of lines of words. Its dates are written year first, with the time the
+  cell shows, so that no spreadsheet takes the day for the month. "Copy with the field
+  names", in a cell's menu, puts the names of the fields over them.
 
 ### Changed
 
@@ -146,6 +160,21 @@ first.
   database, as well as files.
 - **A text far too long for a field of unique values names that field** as one a little too
   long does, in the application, in a form and by the API.
+- **Pasting a picture no longer empties cells:** a screenshot, or anything else without a
+  text, pasted on cells wrote an empty text over each of them. Nothing is written, and the
+  page says so. An empty cell copied still empties those it is pasted on, in another tab too.
+- **Rows pasted past the last one stay in the view:** where a filter was on, or among the rows a
+  link or a figure opened, they were added without what puts them there, and were gone at
+  once. They take what "Add a row" gives, where nothing was pasted in those fields. The page
+  says how many the view leaves out all the same, and opens the row when it is alone.
+- **Rows chosen quickly in a link's list are undone one by one:** two were taken back together,
+  and the cell stayed as it was until the server had answered. The choice shows at once in
+  the list and in the cell; refused, both go back, and "Try again" is there when the server
+  could not be reached. A row someone else links meanwhile is no longer taken out.
+- **Cells are selected from a picture as from any value:** pressed on one in a grid and moved,
+  the pointer carried the picture away in place of selecting the cells it passed over.
+- **"Saved" is said once everything is:** with two changes on their way, the bar of the view
+  said it at the first answer. It says "Saving…" until the last one.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
