@@ -98,9 +98,10 @@ first.
   gives a value to a field that has none.
 - **The rows of a list are arranged by hand:** drag a line onto the middle of another to put
   its row under it, or onto an edge to put it beside. "⋯" on a line moves its row up, down,
-  under the one before it or out of the one it is under, as Alt+Shift and the arrows do. A
-  move is one step to undo. A view that sorts keeps its order: a row is put under another
-  there, and no higher or lower.
+  under the one before it or out of the one it is under, as Alt+Shift and the arrows do.
+  Beside a row whose own the view leaves out, it goes under that one too. A move is one step
+  to undo. A view that sorts keeps its order: a row is put under another there, and no higher
+  or lower.
 
 ### Changed
 
@@ -115,6 +116,10 @@ first.
 - **A folded group is not read.** With an open group before and after it on the screen, a
   grid, a gallery or a phone's cards read all of its rows, a hundred at a time and all at
   once: a thousand reads for a group of 100,000 rows.
+- **A group counts a row as soon as it is given to it,** by its field and not only by the
+  pointer: beside sums that had changed, the counts stayed as they were until a reload. In a
+  gallery, a timeline and a phone's cards, the row goes under its new header too, or away
+  once the filter leaves it out. A grid keeps it in sight until it is read again.
 - **A view no longer counts a level whose field someone else has deleted:** an open page said
   "Grouped by 1 field" or "Sorted by 1 field", and offered "Collapse all", until it was
   loaded again.
@@ -189,6 +194,9 @@ first.
   show it: a list moved before another in the table no longer changes its columns, its link
   follows, and a column folded stays so when its option is renamed. Until then a kanban
   whose "Columns by" had not been chosen kept none.
+- **A kanban of many columns no longer stands still:** it draws the cards of the columns
+  near the screen, and not of all. On one of 200 columns and 3,000 cards, a card dropped was
+  drawn after a second and the page froze for as long; it is now a tenth of one.
 - **Rows whose answer was lost are added once.** A connection that goes while a row is being
   saved gives its title back to be added again, though the row may be there: asked for
   again from the same page, it is the one already made, whether typed, pasted or drawn.
@@ -226,10 +234,15 @@ first.
   said for an instant that the link no longer worked, to the person who had just used it.
 - **A notice's close button is named in the language the app is read in,** and so is the
   region a screen reader finds the notices in: both were in English.
+- **A list whose "Rows under" field is deleted nests by nothing,** and no longer by another
+  link of the table, which nobody had chosen. The field restored, its rows nest as before.
+- **A row many levels down a list keeps its name on a phone:** each level took its share of
+  the width, until none was left.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The
   lines of a list no longer lie over one another once a row is folded. A field chosen for
   the columns of a kanban, the cover of a gallery or the nesting of a list is no longer
-  written on each card as well. On a phone, a card's name takes two lines.
+  written on each card as well. On a phone, a card's name takes two lines. In French and in
+  German, "None" agrees with the field it stands for.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.

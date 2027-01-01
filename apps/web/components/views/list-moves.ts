@@ -1,14 +1,21 @@
 import type { RowPlace } from "../../lib/row-place";
 import type { RowItem } from "../../lib/types";
 import type { CarriedCard } from "./carried-cards";
-import { linksAbove, listLines } from "./list-lines";
+import { linkAbove, listLines, rowAbove } from "./list-lines";
+
+/** The row another is under. */
+export type Holder = {
+  id: string;
+  /** What the link to it calls it, for one the view has not read. */
+  label?: string;
+};
 
 /**
  * Where a row of a list goes: under another or under none, and beside which
  * of the rows there. Without a neighbour the view's own order places it.
  */
 export type ListPlace = {
-  under: RowItem | undefined;
+  under: Holder | undefined;
   beside: RowPlace | undefined;
 };
 
@@ -20,13 +27,18 @@ export type LineSide = "before" | "under" | "after";
 
 /** The rows of a list by what they are under. */
 export type ListTree = {
-  /** The rows straight under one, or those under none, in the view's order. */
+  /**
+   * The rows drawn straight under one, or those under none, in the view's
+   * order. Those of a row that is not read are drawn under none.
+   */
   under: (rowId: string | undefined) => readonly RowItem[];
   /** The row one is drawn under. */
   above: (rowId: string) => RowItem | undefined;
+  /** The one it is under without being drawn there: it is not read. */
+  unread: (rowId: string) => Holder | undefined;
   /**
-   * The row its link names among those read: the one it is drawn under, but
-   * for the rows of a loop, which are drawn under none.
+   * The row its link names: the one it is drawn under, but for one that is
+   * not read, and for the rows of a loop, which are drawn under none.
    */
   named: (rowId: string) => string | undefined;
   /** Whether a row is `of`, or lies anywhere under it by those links. */
@@ -40,7 +52,11 @@ export function listTree(
   rows: readonly RowItem[],
   parent: string | undefined,
 ): ListTree {
-  const named = linksAbove(rows, parent);
+  const read = new Map(rows.map((row) => [row.id, row]));
+  const named = (rowId: string) => {
+    const row = read.get(rowId);
+    return row && linkAbove(row, parent);
+  };
   const above = new Map<string, RowItem>();
   const under = new Map<string | undefined, RowItem[]>();
   /** The rows down to the line at hand, one a level. */
@@ -55,15 +71,22 @@ export function listTree(
     path.push(row);
   }
   return {
-    under: (rowId) => under.get(rowId) ?? [],
+    under: (rowId) =>
+      under.get(rowId !== undefined && read.has(rowId) ? rowId : undefined) ??
+      [],
     above: (rowId) => above.get(rowId),
-    named: (rowId) => named.get(rowId),
+    unread: (rowId) => {
+      const row = read.get(rowId);
+      const holder = row && rowAbove(row, parent);
+      return holder && !read.has(holder.id) ? holder : undefined;
+    },
+    named,
     within: (rowId, of) => {
       const seen = new Set<string>();
       let at: string | undefined = rowId;
       while (at !== undefined && at !== of && !seen.has(at)) {
         seen.add(at);
-        at = named.get(at);
+        at = named(at);
       }
       return at === of;
     },
@@ -100,14 +123,31 @@ export function lastUnder(
   moved: string,
 ): ListPlace {
   const last = tree.under(under?.id).findLast(({ id }) => id !== moved);
-  return { under, beside: last && { after: last.id } };
+  return {
+    under: under && { id: under.id },
+    beside: last && { after: last.id },
+  };
 }
 
-/** Last of the list and under none; null where the row already is. */
+/**
+ * Last of the list and under none, but for one that is under a row the view
+ * has not read: it stays there. Null where the row already is.
+ */
 export function placeAtEnd(tree: ListTree, moved: string): ListPlace | null {
-  const place = lastUnder(tree, undefined, moved);
+  const { beside } = lastUnder(tree, undefined, moved);
+  const place = { under: tree.unread(moved), beside };
   return isThere(tree, moved, place) ? null : place;
 }
+
+/**
+ * What a row beside another is under: what that one is, though it is drawn
+ * under none because the view has not read it. Beside one that is under none,
+ * a row keeps what it is under unseen: nothing told of leaving it.
+ */
+const besideOne = (tree: ListTree, moved: string, one: string) => {
+  const above = tree.above(one);
+  return above ? { id: above.id } : (tree.unread(one) ?? tree.unread(moved));
+};
 
 /** Whether a row already is where it would go. */
 function isThere(
@@ -143,10 +183,10 @@ export function placeOnLine(
   if (side === "under") place = lastUnder(tree, row, moved);
   else if (side === "after" && open) {
     const first = tree.under(row.id).find(({ id }) => id !== moved);
-    place = { under: row, beside: first && { before: first.id } };
+    place = { under: { id: row.id }, beside: first && { before: first.id } };
   } else {
     place = {
-      under: tree.above(row.id),
+      under: besideOne(tree, moved, row.id),
       beside: side === "before" ? { before: row.id } : { after: row.id },
     };
   }
@@ -174,16 +214,18 @@ export function lineSide(
 /**
  * The places one step from where a row is: above the row before it, below the
  * one after it, under the one before it, or out of the one it is under, just
- * after that one. `placed` says whether rows keep an order by hand here: where
- * they do not, none is above or below another.
+ * after that one. Up and down, it stays under the same one. `placed` says
+ * whether rows keep an order by hand here: where they do not, none is above or
+ * below another.
  */
 export function waysOf(
   tree: ListTree,
   rowId: string,
   placed: boolean,
 ): Partial<Record<ListWay, ListPlace>> {
-  const under = tree.above(rowId);
-  const rows = tree.under(under?.id);
+  const above = tree.above(rowId);
+  const under = above ? { id: above.id } : tree.unread(rowId);
+  const rows = tree.under(above?.id);
   const at = rows.findIndex(({ id }) => id === rowId);
   if (at < 0) return {};
   const [before, after] = [rows[at - 1], rows[at + 1]];
@@ -197,8 +239,13 @@ export function waysOf(
     ...(before && !tree.within(before.id, rowId)
       ? { in: lastUnder(tree, before, rowId) }
       : {}),
-    ...(under
-      ? { out: { under: tree.above(under.id), beside: { after: under.id } } }
+    ...(above
+      ? {
+          out: {
+            under: besideOne(tree, rowId, above.id),
+            beside: { after: above.id },
+          },
+        }
       : {}),
   };
 }

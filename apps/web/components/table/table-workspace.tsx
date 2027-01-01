@@ -310,6 +310,7 @@ function OpenTable({
     search,
     only,
     columns: ordered,
+    narrow,
   });
   const { rows } = read;
   // What was searched on the way to these rows: once it is cleared, the grid
@@ -425,7 +426,7 @@ function OpenTable({
     rowsById,
     people,
     external: external !== null,
-    stacked: read.layout === "stacks",
+    follow: read.follow,
     byHand,
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },

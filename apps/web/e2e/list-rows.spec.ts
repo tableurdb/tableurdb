@@ -297,3 +297,93 @@ test("a title whose answer was lost is added once, asked for again", async ({
     .poll(plan)
     .toEqual(["House", "-Roof", "--Tiles", "-Walls", "Garden", "Fence"]);
 });
+
+// Someone deletes the field a list nests by while a row is typed under another.
+test("a list whose link goes nests by no other, and gives back what was typed", async ({
+  page,
+}) => {
+  const { tableId, tree, line, under, title, plan } = await openPlan(
+    page,
+    "Plan Loser",
+  );
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "after",
+    label: "After",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const viewId = page.url().split("/").at(-1);
+  await send(page, "catalog.updateView", {
+    viewId,
+    config: { parentColumn: "parent" },
+  });
+  await page.reload();
+  const nests = page.getByRole("combobox", { name: "Rows under" });
+  await expect(nests).toHaveValue("parent");
+
+  await line("House").hover();
+  await under("House").click();
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Walls");
+  await send(page, "catalog.deleteColumn", { tableId, name: "parent" });
+  await expect(page.getByText("What you typed: Walls")).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await expect(nests.locator("option:checked")).toHaveText("None");
+  await expect
+    .poll(plan)
+    .toEqual(["House", "Roof", "Tiles", "Garden", "Fence"]);
+  await expect(tree.getByRole("treeitem")).toHaveCount(5);
+
+  // Taken back from the trash, it is the view's again.
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  const trash = await page.request.get(
+    `/trpc/catalog.trash?input=${encodeURIComponent(JSON.stringify({ baseId }))}`,
+  );
+  const { items } = (
+    (await trash.json()) as { result: { data: { items: { id: string }[] } } }
+  ).result.data;
+  await send(page, "catalog.restore", { kind: "column", id: items[0]?.id });
+  await expect(nests).toHaveValue("parent");
+  await expect
+    .poll(plan)
+    .toEqual(["House", "-Roof", "--Tiles", "Garden", "Fence"]);
+});
+
+// Each level is drawn a step further in, up to where a phone has room for it.
+test("a row many levels down keeps its title on a phone", async ({ page }) => {
+  const { tableId, line } = await openPlan(page, "Plan Digger");
+  const deep = Array.from({ length: 12 }, (_, at) => `Brick ${String(at + 1)}`);
+  const added = await page.request.post("/trpc/rows.insertMany", {
+    data: { tableId, rows: deep.map((name) => ({ name })) },
+  });
+  const { ids } = (
+    (await added.json()) as { result: { data: { ids: string[] } } }
+  ).result.data;
+  for (const [at, rowId] of ids.entries()) {
+    if (at > 0)
+      await send(page, "rows.setLinks", {
+        tableId,
+        rowId,
+        column: "parent",
+        targetIds: [ids[at - 1]],
+      });
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload();
+  const last = line("Brick 12");
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("aria-level", "12");
+  const title = last.getByText("Brick 12", { exact: true });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  expect(await title.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0);
+  const edge = (name: string) =>
+    line(name)
+      .getByText(name, { exact: true })
+      .evaluate((it) => it.getBoundingClientRect().left);
+  expect(await edge("Brick 2")).toBeGreaterThan(await edge("Brick 1"));
+  await last.hover();
+  await expect(
+    page.getByRole("button", { name: "Actions for Brick 12" }),
+  ).toBeInViewport({ ratio: 1 });
+});

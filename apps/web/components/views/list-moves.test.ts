@@ -79,9 +79,9 @@ describe("listTree", () => {
     expect(loop.named("b")).toBe("a");
     expect(loop.within("a", "b")).toBe(true);
     expect(loop.within("c", "own")).toBe(false);
-    // Itself, or one that is not read, is no row to be under.
+    // Itself is no row to be under.
     expect(loop.named("own")).toBeUndefined();
-    expect(tree.named("gone")).toBeUndefined();
+    expect(loop.unread("b")).toBeUndefined();
     // Not under one another: beside, which takes them out of the loop.
     expect(
       Object.entries(waysOf(loop, "b", true)).map(([way, to]) => [
@@ -99,6 +99,78 @@ describe("listTree", () => {
     expect(said(placeOnLine(loop, "b", onA, "after", true))).toBe(
       "none after a",
     );
+  });
+});
+
+describe("a row whose holder the view has not read", () => {
+  // (house)
+  //   roof
+  //     tiles
+  // (garden)
+  //   shed
+  // shop
+  const filtered = listTree(
+    [
+      row("roof", "house"),
+      row("tiles", "roof"),
+      row("shed", "garden"),
+      row("shop"),
+    ],
+    "parent",
+  );
+  const drop = (
+    moved: string,
+    on: string,
+    side: "before" | "under" | "after",
+  ) =>
+    said(
+      placeOnLine(filtered, moved, { row: row(on), open: false }, side, true),
+    );
+  const ways = (id: string) =>
+    Object.fromEntries(
+      Object.entries(waysOf(filtered, id, true)).map(([way, place]) => [
+        way,
+        said(place),
+      ]),
+    );
+
+  it("is drawn under none, and known to be under it", () => {
+    expect(filtered.under(undefined).map(({ id }) => id)).toEqual([
+      "roof",
+      "shed",
+      "shop",
+    ]);
+    expect(filtered.under("house")).toEqual(filtered.under(undefined));
+    expect(filtered.above("roof")).toBeUndefined();
+    expect(filtered.unread("roof")).toEqual({ id: "house", label: "house" });
+    expect(filtered.named("roof")).toBe("house");
+    // Read, or none: nothing is out of sight.
+    expect(filtered.unread("tiles")).toBeUndefined();
+    expect(filtered.unread("shop")).toBeUndefined();
+  });
+
+  it("gives it to a row put beside it, or taken out of it", () => {
+    expect(drop("shop", "roof", "after")).toBe("house after roof");
+    expect(drop("shop", "shed", "before")).toBe("garden before shed");
+    expect(ways("tiles").out).toBe("house after roof");
+  });
+
+  it("keeps it beside a row that is under none, and last of the list", () => {
+    expect(drop("roof", "shop", "after")).toBe("house after shop");
+    expect(said(placeAtEnd(filtered, "roof"))).toBe("house after shop");
+    expect(ways("shed")).toEqual({
+      up: "garden before roof",
+      down: "garden after shop",
+      in: "roof after tiles",
+    });
+    // One drawn under another is carried out of it there.
+    expect(drop("tiles", "shop", "after")).toBe("none after shop");
+    expect(said(placeAtEnd(filtered, "tiles"))).toBe("none after shop");
+  });
+
+  it("has its rank among the rows it is drawn with", () => {
+    const place = { under: { id: "house" }, beside: { after: "shed" } };
+    expect(rankOf(filtered, "roof", place)).toEqual({ nth: 2, count: 3 });
   });
 });
 
@@ -306,7 +378,10 @@ describe("withMoved", () => {
 describe("rankOf", () => {
   it("says which of the rows there a moved one would be", () => {
     const at = (beside: ListPlace["beside"], under?: string) =>
-      rankOf(tree, "plan", { under: under ? find(under) : undefined, beside });
+      rankOf(tree, "plan", {
+        under: under ? { id: under } : undefined,
+        beside,
+      });
     expect(at({ before: "site" })).toEqual({ nth: 1, count: 4 });
     expect(at({ after: "site" })).toEqual({ nth: 2, count: 4 });
     expect(at({ after: "gone" })).toEqual({ nth: 4, count: 4 });
@@ -316,7 +391,7 @@ describe("rankOf", () => {
 
   it("is last where nothing says beside which", () => {
     expect(
-      rankOf(tree, "shop", { under: find("plan"), beside: undefined }),
+      rankOf(tree, "shop", { under: { id: "plan" }, beside: undefined }),
     ).toEqual({
       nth: 3,
       count: 3,

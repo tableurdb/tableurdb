@@ -47,6 +47,23 @@ export function useOpenRowRead(
 const inView = ({ target }: Event) =>
   !(target instanceof Element && target.closest("aside"));
 
+/** Acts at the next gesture made in the view, unless told not to any more. */
+export function atGesture(act: () => void): () => void {
+  const waiting = new AbortController();
+  for (const gesture of GESTURES) {
+    window.addEventListener(
+      gesture,
+      (event) => {
+        if (!inView(event)) return;
+        waiting.abort();
+        act();
+      },
+      { capture: true, passive: true, signal: waiting.signal },
+    );
+  }
+  return () => waiting.abort();
+}
+
 /**
  * Brings the row open in the panel into view as it is opened, by "Next" or a
  * link: `goTo` is told what `find` gives of it, its place in the order read,
@@ -71,19 +88,9 @@ export function useOpenRowInView<Found>(
       goTo(found, openRowId);
       return;
     }
-    const waiting = new AbortController();
-    for (const gesture of GESTURES) {
-      window.addEventListener(
-        gesture,
-        (event) => {
-          if (!inView(event)) return;
-          brought.current = openRowId;
-          waiting.abort();
-        },
-        { capture: true, passive: true, signal: waiting.signal },
-      );
-    }
-    return () => waiting.abort();
+    return atGesture(() => {
+      brought.current = openRowId;
+    });
   });
 }
 

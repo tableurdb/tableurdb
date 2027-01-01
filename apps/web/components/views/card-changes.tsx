@@ -21,11 +21,15 @@ export type CardChanges = {
   editor: ReactNode;
 };
 
-/** The changes a card takes to the fields it shows, where `may` says so. */
+/**
+ * The changes a card takes to the fields it shows, where `may` says so.
+ * `onAsk` is told of each as it begins: it may take the row out of the view.
+ */
 export function useCardChanges(
   row: RowItem,
   shown: readonly CatalogColumn[],
   may: boolean,
+  onAsk: () => void,
 ): CardChanges {
   const table = useTable();
   const [asked, setAsked] = useState<{ name: string; held: boolean } | null>(
@@ -73,11 +77,13 @@ export function useCardChanges(
   return {
     columns,
     onValue: (column, value) => {
+      onAsk();
       if (tick(column)) return;
       anchor.current = value;
       setAsked({ name: column.name, held: true });
     },
     fromMenu: (column, button) => {
+      onAsk();
       if (tick(column)) return;
       anchor.current = button;
       onceMenuGivesBack(() => setAsked({ name: column.name, held: false }));

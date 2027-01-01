@@ -38,7 +38,11 @@ function textIn(markup: string): string {
 }
 
 /** What a cell reads as: the text of what it draws. */
-function textOf(value: unknown, of: CatalogColumn): string {
+function textOf(
+  value: unknown,
+  of: CatalogColumn,
+  more: { inName?: boolean; unticked?: boolean } = {},
+): string {
   return textIn(
     renderToStaticMarkup(
       createElement(
@@ -49,6 +53,7 @@ function textOf(value: unknown, of: CatalogColumn): string {
           column: of,
           locale: "en",
           people,
+          ...more,
         }),
       ),
     ),
@@ -264,5 +269,33 @@ describe("CellValueView", () => {
     expect(drawn({ inColumn: false })).toContain("line-clamp-3");
     expect(drawn({ inColumn: false, oneLine: true })).toContain("truncate");
     expect(drawn({ wrap: true })).not.toMatch(/line-clamp|truncate/);
+  });
+
+  it("sets apart, in a longer name, what it draws without a word", () => {
+    const inName = { inName: true, unticked: true };
+    const box = (appearance: string) =>
+      column({ fieldType: "boolean", config: { appearance } });
+    const rating = column({ fieldType: "rating", kind: "number" });
+    for (const [value, of] of [
+      [true, box("check")],
+      [false, box("check")],
+      [false, box("switch")],
+      [3, rating],
+    ] as const) {
+      expect(textOf(value, of, inName)).toBe("()");
+      expect(textOf(value, of, { unticked: true })).toBe("");
+    }
+    // What is written is read where it stands.
+    expect(textOf(true, box("yes_no"), inName)).toBe("Yes");
+    const files = column({ fieldType: "attachment", kind: "files" });
+    const [photo, plan, deed] = [
+      { key: "k1", filename: "photo.png", thumb: true },
+      { key: "k2", filename: "plan.pdf", thumb: false },
+      { key: "k3", filename: "deed.pdf", thumb: false },
+    ];
+    expect(textOf([plan, photo, deed], files, inName)).toBe(
+      "plan.pdf () deed.pdf",
+    );
+    expect(textOf([plan, photo, deed], files)).toBe("plan.pdf  deed.pdf");
   });
 });

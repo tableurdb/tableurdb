@@ -91,6 +91,100 @@ test("a gallery draws its cards group by group, folds them, and keeps its place"
   expect(await accessibilityViolations(page)).toEqual([]);
 });
 
+// The field the cards are grouped by, or filtered by, is changed on a card: it
+// goes where it now belongs, as on a kanban, and the counts with it.
+test("a card whose group is changed on it goes there, on a phone too", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Card Regrouper");
+  const tableId = tableIdOf(page);
+  for (const [name, label, fieldType] of [
+    ["amount", "Amount", "number"],
+    ["paid", "Paid", "boolean"],
+  ])
+    await send(page, "catalog.addColumn", { tableId, name, label, fieldType });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", status: "To do", amount: 10, paid: false },
+      { name: "Birch", status: "To do", amount: 20, paid: false },
+      { name: "Cedar", status: "Done", amount: 30, paid: false },
+    ],
+  });
+  const groupBy = [{ column: "status", direction: "asc" }];
+  const cardFields = ["status", "paid"];
+  const unpaid = {
+    conjunction: "and",
+    conditions: [{ column: "paid", op: "is", value: false }],
+  };
+  for (const [name, viewType, config] of [
+    ["Shelves", "gallery", { groupBy, cardFields }],
+    ["Unpaid", "gallery", { cardFields, filter: unpaid }],
+    ["Sums", "grid", { groupBy, aggregations: { amount: "sum" } }],
+  ] as const)
+    await send(page, "catalog.createView", { tableId, name, viewType, config });
+  await page.reload();
+  const main = page.getByRole("main");
+  /** The headers and the cards, as they are read. */
+  const shelves = () =>
+    main
+      .locator(
+        "[data-index] button[aria-expanded]:not([data-card] *), [data-opens-card]",
+      )
+      .evaluateAll((all) => all.map((one) => one.textContent));
+  const card = (name: string) =>
+    main
+      .locator("[data-card]")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  const status = (name: string) =>
+    card(name).getByRole("button", { name: /^Status / });
+  const regroup = async (name: string, next: string) => {
+    await status(name).click();
+    await page
+      .getByRole("dialog", { name: "Status" })
+      .getByRole("option", { name: next })
+      .click();
+  };
+  const opener = (name: string) =>
+    main.getByRole("button", { name, exact: true });
+
+  await page.getByRole("link", { name: "Shelves", exact: true }).click();
+  await expect
+    .poll(shelves)
+    .toEqual(["To do2", "Ash", "Birch", "Done1", "Cedar"]);
+  await regroup("Ash", "Done");
+  await expect
+    .poll(shelves)
+    .toEqual(["To do1", "Birch", "Done2", "Ash", "Cedar"]);
+  await expect(status("Ash")).toBeFocused();
+
+  // Filtered out, it goes, and the keyboard goes on with the next one.
+  await page.getByRole("link", { name: "Unpaid", exact: true }).click();
+  await expect.poll(shelves).toEqual(["Ash", "Birch", "Cedar"]);
+  const paid = (name: string) =>
+    card(name).getByRole("checkbox", { name: "Paid" });
+  await paid("Birch").press("Space");
+  await expect.poll(shelves).toEqual(["Ash", "Cedar"]);
+  await expect(opener("Cedar")).toBeFocused();
+  await paid("Cedar").press("Space");
+  await expect.poll(shelves).toEqual(["Ash"]);
+  await expect(opener("Ash")).toBeFocused();
+
+  // On a phone, whose headers tell the sums beside the counts.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Sums", exact: true }).click();
+  await expect
+    .poll(shelves)
+    .toEqual(["To do1", "Birch", "Done2", "Ash", "Cedar"]);
+  await regroup("Birch", "Done");
+  await expect.poll(shelves).toEqual(["Done3", "Ash", "Birch", "Cedar"]);
+  await expect(opener("Ash")).toBeFocused();
+  await expect(main.getByRole("list", { name: "Rows" })).toContainText(
+    "Amount · Sum60",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 test("rows grouped by a field their view hides are named as its cells name them", async ({
   page,
 }) => {

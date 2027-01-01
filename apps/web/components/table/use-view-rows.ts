@@ -35,6 +35,7 @@ import {
   pastOnePage,
   placingFields,
   prefillForDays,
+  rowsFollow,
   rowsLayout,
   rowsQuery,
 } from "./view-read";
@@ -61,6 +62,8 @@ export function useViewRows(input: {
   only: RowsKept;
   /** The table's fields, in the view's order. */
   columns: readonly CatalogColumn[];
+  /** A screen that draws a grid's rows as cards. */
+  narrow: boolean;
 }) {
   const { baseId, tableId, view, ready, config, local, search, columns } =
     input;
@@ -194,7 +197,16 @@ export function useViewRows(input: {
     () => placingFields(scope, layout, config.groupBy),
     [scope, layout, config.groupBy],
   );
-  const rows = useRows(tableId, readQuery, asked, layout, ready, placedNames);
+  const follow = rowsFollow({ viewType, layout, narrow: input.narrow });
+  const rows = useRows(
+    tableId,
+    readQuery,
+    asked,
+    layout,
+    ready,
+    placedNames,
+    follow,
+  );
 
   // A calendar shows a page of rows. While the page holds every row of
   // its days, a day counts those it has: what a row carried to
@@ -335,6 +347,7 @@ export function useViewRows(input: {
   return {
     rows,
     layout,
+    follow,
     /** What the rows shown were asked with, and what a kanban groups them by. */
     query,
     stackedBy,

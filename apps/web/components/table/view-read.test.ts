@@ -9,6 +9,7 @@ import {
   prefillForDays,
   prefillFromFigure,
   prefillFromFilter,
+  rowsFollow,
   rowsLayout,
   rowsQuery,
   shownSettings,
@@ -199,6 +200,34 @@ describe("rowsLayout", () => {
     expect(
       rowsLayout({ viewType: "kanban", grouped: false, stacked: false }),
     ).toBe("onePage");
+  });
+});
+
+describe("rowsFollow", () => {
+  const follows = (
+    viewType: string,
+    layout: Parameters<typeof rowsFollow>[0]["layout"],
+    narrow = false,
+  ) => rowsFollow({ viewType, layout, narrow });
+
+  it("is wherever rows are drawn as cards, grouped or not", () => {
+    expect(follows("kanban", "stacks")).toBe(true);
+    expect(follows("gallery", "pages")).toBe(true);
+    expect(follows("gallery", "grouped")).toBe(true);
+    expect(follows("grid", "pages", true)).toBe(true);
+    expect(follows("grid", "grouped", true)).toBe(true);
+  });
+
+  it("is a timeline that groups its rows", () => {
+    expect(follows("timeline", "grouped")).toBe(true);
+    expect(follows("timeline", "pages")).toBe(false);
+  });
+
+  it("is no line of a grid, where one goes on typing, nor of a list", () => {
+    expect(follows("grid", "pages")).toBe(false);
+    expect(follows("grid", "grouped")).toBe(false);
+    expect(follows("list", "onePage", true)).toBe(false);
+    expect(follows("calendar", "onePage")).toBe(false);
   });
 });
 

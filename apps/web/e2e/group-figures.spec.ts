@@ -82,6 +82,18 @@ test("a grouped grid tells each group's figures under their fields, at every lev
   await expect(figure("To do 8")).toHaveText("Sum7,300");
   await expect(total).toContainText("14,500");
 
+  // A row given another group stays in sight, and is counted in its own, as it
+  // is in their sums.
+  const moved = grid
+    .getByRole("row")
+    .filter({ has: page.getByText("Row 5", { exact: true }) });
+  await moved.locator('[data-column="status"]').click();
+  await page.keyboard.press("Delete");
+  await expect(figure("To do 7")).toHaveText("Sum6,800");
+  await expect(moved).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(figure("To do 8")).toHaveText("Sum7,300");
+
   // A figure under the first field shares its place with the title.
   await grid.getByRole("button", { name: "Summary of Name" }).click();
   await page.getByRole("menuitem", { name: "Filled", exact: true }).click();

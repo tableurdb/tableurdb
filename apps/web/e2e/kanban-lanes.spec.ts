@@ -889,9 +889,29 @@ test("a board in lanes is gone through across and down, and comes back where it 
   await press();
   await expect(head("Phase 5")).toHaveAttribute("aria-expanded", "false");
   await expect(head("Phase 5")).toBeInViewport();
+  // Drawn with its cards: what is under it is pushed once, and not again as
+  // they come.
+  const heights = await page
+    .locator('[data-lane="Phase 5"]')
+    .evaluateHandle((it) => {
+      const told: number[] = [];
+      new ResizeObserver(() => {
+        if (it.querySelector("[data-list]"))
+          told.push(it.getBoundingClientRect().height);
+      }).observe(it);
+      return told;
+    });
   await press();
   await expect(head("Phase 5")).toHaveAttribute("aria-expanded", "true");
   await expect(head("Phase 5")).toBeInViewport();
+  await expect(card("Phase 5 a")).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(drawn));
+      }),
+  );
+  expect(await heights.evaluate((told) => told.length)).toBe(1);
 
   // Lanes that go over what is shown do not move it.
   const place = () =>

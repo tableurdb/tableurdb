@@ -1,7 +1,7 @@
 import { type FilterGroup, filterKeepsOut, MAX_GROUPS } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -15,7 +15,6 @@ import { useTable } from "../table/table-context";
 import {
   awaitedStacks,
   awaitStack,
-  firstDrawn,
   useAwaitedStack,
   useStackLeft,
 } from "./awaited-stack";
@@ -31,7 +30,7 @@ import {
   wholeLanes,
 } from "./kanban-lanes";
 import { LanesLeftOut, StacksLeftOut } from "./kanban-parts";
-import { type Cover, type ShowsCard, Stack } from "./kanban-stack";
+import { type Cover, type SoughtCard, Stack } from "./kanban-stack";
 import {
   type KanbanStack,
   kanbanStacks,
@@ -42,7 +41,7 @@ import {
   stateStacks,
 } from "./kanban-stacks";
 import { namedRow } from "./named-row";
-import { useOpenRowInView } from "./open-row";
+import { atGesture, useOpenRowInView } from "./open-row";
 import { StackFigures } from "./stack-figures";
 import {
   filterToOnly,
@@ -153,28 +152,49 @@ export function KanbanBoard({
   const { placed, rowAt, indexOfRow } = moves;
   // The board brings it, and not its stacks: one drawn later, or that takes a
   // card sent there, would take the board away from what one is looking at.
-  const shows = useRef<ShowsCard>(new Map());
-  useOpenRowInView(props.indexOfRow && indexOfRow, (place) => {
+  const [sought, setSought] = useState<{
+    rowId: string;
+    place: number;
+    stack: string;
+  }>();
+  useOpenRowInView(props.indexOfRow && indexOfRow, (place, rowId) => {
     const at = [...placed].find(
       ([, { start, count }]) => place >= start && place < start + count,
     );
-    if (!at) return;
-    shows.current.get(at[0])?.(place);
+    setSought(at && { rowId, place, stack: at[0] });
+  });
+  // Put elsewhere since, it is not followed there.
+  if (
+    sought &&
+    (sought.rowId !== table.openRowId ||
+      (indexOfRow(sought.rowId) ?? sought.place) !== sought.place)
+  )
+    setSought(undefined);
+  // Nor is it gone to once the person has gone on in the view.
+  useEffect(
+    () => (sought ? atGesture(() => setSought(undefined)) : undefined),
+    [sought],
+  );
+  const bringStack = (section: HTMLElement) => {
+    // A board is wider than its screen: its column too comes into view.
+    section.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (!laned) return;
     // A stack may be taller than the board: the card too comes into view, once
     // its stack has gone to it.
     const bring = () => {
-      const board = scroller.current;
-      if (!board) return;
-      const card = board
+      const card = section
         .querySelector("[data-opens-card][aria-current]")
         ?.closest("[data-card]");
       card?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      holdLane(laneAround(card ?? firstDrawn(board, [at[0]])));
+      holdLane(laneAround(section));
     };
     bring();
     requestAnimationFrame(bring);
-  });
+  };
+  const soughtIn = (id: string): SoughtCard | undefined =>
+    sought?.stack === id
+      ? { place: sought.place, bring: bringStack }
+      : undefined;
 
   const exclude = lane ? [stack.name, lane.name] : [stack.name];
   const cards = {
@@ -288,23 +308,21 @@ export function KanbanBoard({
     folding.ids.length > 0 && folding.ids.every((id) => folding.has(id));
 
   const open = props.rows.find(({ id }) => id === table.openRowId);
-  const openLane = open && partsOf(moves.placeOf(open), laned).lane;
-  // The lane the panel was opened from: its card is given the keyboard back
+  const openIn = open && moves.placeOf(open);
+  // The stack the panel was opened from: its card is given the keyboard back
   // once the panel closes, wherever one has gone from there.
-  const [from, setFrom] = useState({ row: table.openRowId, lane: openLane });
+  const [from, setFrom] = useState({ row: table.openRowId, stack: openIn });
   if (from.row !== table.openRowId) {
     setFrom({
       row: table.openRowId,
-      lane: from.row === undefined ? openLane : from.lane,
+      stack: from.row === undefined ? openIn : from.stack,
     });
   }
-  const awaitedHere = awaited.find(has);
-  /** The lanes drawn wherever they are, for what is to be found in them. */
-  const wanted = new Set([
-    openLane,
-    from.lane,
-    awaitedHere && partsOf(awaitedHere, laned).lane,
-  ]);
+  /** The stacks drawn wherever they are, for what is to be found in them. */
+  const wanted = new Set([openIn, from.stack, awaited.find(has)]);
+  const wantedLanes = new Set(
+    [...wanted].map((id) => id !== undefined && partsOf(id, laned).lane),
+  );
 
   /** The stacks drawn, in one lane where the board has some. */
   const row = (inLane: KanbanStack | undefined) =>
@@ -378,7 +396,9 @@ export function KanbanBoard({
           onMove={(rowId, seen) => moves.move(rowId, id, seen)}
           onLast={(rowId, seen) => moves.last(rowId, id, seen)}
           sending={moves.sending}
-          shows={shows}
+          board={scroller}
+          wanted={wanted.has(id)}
+          sought={soughtIn(id)}
           onLeaving={() => leaves(id, near(id))}
           onPlace={
             moves.placesIn(id)
@@ -466,7 +486,7 @@ export function KanbanBoard({
                 onToggle={() => laneFolds.toggle(item.id)}
                 onDrop={(rowId, seen) => moves.toLane(rowId, item.id, seen)}
                 board={scroller}
-                wanted={wanted.has(item.id)}
+                wanted={wantedLanes.has(item.id)}
               >
                 {() => row(item)}
               </KanbanLane>

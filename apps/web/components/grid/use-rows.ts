@@ -40,10 +40,9 @@ export type Groups = Array<{
 
 /**
  * How a view reads its rows: page after page as it scrolls; the same,
- * with where each group starts (a grouped grid); the same again, read
- * anew whenever a row changes, since a card moved to another stack moves
- * where every stack starts (a kanban); or one page of up to 1000 rows
- * (the views that lay out what they hold on the client).
+ * with where each group starts (a grouped grid) or each stack (a kanban);
+ * or one page of up to 1000 rows (the views that lay out what they hold on
+ * the client).
  */
 export type RowsLayout = "pages" | "grouped" | "stacks" | "onePage";
 
@@ -106,6 +105,11 @@ type Snapshot = {
   outdated: boolean;
   version: number;
   groups: Groups;
+  /**
+   * The groups as counted since, once a row has changed where it stands: it
+   * stays in sight among those of the group it was in.
+   */
+  recounted: Groups | null;
   /**
    * Why the view's filter cannot be applied, if it cannot: it shows no
    * rows until fixed. `unreadable`: its settings no longer read; `gone`: it
@@ -189,6 +193,8 @@ export class RowPages {
   private reloadAgain = false;
   private rowsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly changedRows = new Set<string>();
+  /** How many times the groups were counted again: only the last is told. */
+  private recounts = 0;
   /** When each page last failed: it is not asked again at once. */
   private readonly failed = new Map<number, number>();
   private readonly listeners = new Set<() => void>();
@@ -201,6 +207,7 @@ export class RowPages {
     outdated: false,
     version: 0,
     groups: [],
+    recounted: null,
     viewFilterBroken: undefined,
     apart: null,
   };
@@ -435,6 +442,7 @@ export class RowPages {
         ...(page === 0
           ? {
               groups: result.groups,
+              recounted: null,
               viewFilterBroken: result.viewFilterBroken,
             }
           : {}),
@@ -672,9 +680,39 @@ export class RowPages {
         ? { rowId: read.id, row: this.settled(read, alone.row, before) }
         : without(alone),
     };
-    if (this.paged(wanted)) this.publish(change ?? {});
-    else if (change) this.tell(change);
+    if (this.paged(wanted)) {
+      this.publish(change ?? {});
+      if (this.groups === "starts" && moved.length === 0) void this.recount();
+    } else if (change) this.tell(change);
   };
+
+  /**
+   * Counts the rows of each group again, as their figures are: the two are
+   * read side by side. A first page asked meanwhile counts them itself.
+   */
+  private async recount() {
+    this.recounts += 1;
+    const ticket = this.recounts;
+    const first = this.asked.get(0);
+    const result = await trpc.rows.read
+      .query(
+        {
+          ...this.query,
+          tableId: this.tableId,
+          offset: 0,
+          limit: 1,
+          timeZone: TIME_ZONE,
+          withTotal: false,
+          withGroups: "counts",
+        },
+        { signal: this.left.signal },
+      )
+      // The counts stay as they were; the next change reads them.
+      .catch(() => null);
+    if (!result || this.closed()) return;
+    if (ticket !== this.recounts || first !== this.asked.get(0)) return;
+    this.tell({ recounted: result.groups });
+  }
 
   readonly patchLocal = (rowId: string, values: Record<string, unknown>) => {
     this.edits.set(rowId, (this.edits.get(rowId) ?? 0) + 1);
@@ -793,15 +831,15 @@ export class RowPages {
 /**
  * What a message on the table's channel has read again: the rows it
  * names, every page loaded, or nothing. Rows added or removed move the
- * others, and a change in a kanban may move its card to another stack:
- * the pages are read again.
+ * others, and a change may move a row that follows it (`rowsFollow`), or take
+ * it out of the view: the pages are read again.
  */
 export function readAfter(
   message: ServerMessage,
-  layout: RowsLayout,
+  follow: boolean,
 ): readonly string[] | "pages" | null {
   if (message.type === "rows" && message.op === "update") {
-    return layout === "stacks" ? "pages" : message.rowIds;
+    return follow ? "pages" : message.rowIds;
   }
   return message.type === "rows" ? "pages" : null;
 }
@@ -813,7 +851,8 @@ export function readAfter(
  * Socket messages re-read changed rows by id, or reload the loaded pages.
  * A view that draws its rows where a field places them (`placedBy`: the dates
  * of a calendar, a map's places) reads its pages again when a change may have
- * brought a row in or taken one out.
+ * brought a row in or taken one out; one whose rows `follow` their changes
+ * (`rowsFollow`), at each change.
  * Nothing is read while `ready` is false: what the read will ask is not
  * settled (a table's views are on their way), and rows read now would be
  * read again.
@@ -829,6 +868,7 @@ export function useRows(
   layout: RowsLayout,
   ready = true,
   placedBy: readonly string[] = [],
+  follow = false,
 ): RowsState {
   const pageSize =
     layout === "onePage" ? ceilingOf("display.calendar_rows") : PAGE_SIZE;
@@ -864,7 +904,7 @@ export function useRows(
   useChannel(tableId, {
     message: (message) => {
       // What others did is read once per burst, not once per message.
-      const read = readAfter(message, layout);
+      const read = readAfter(message, follow);
       if (read === "pages") store.refreshSoon();
       else if (read) store.refetchIdsSoon(read);
     },

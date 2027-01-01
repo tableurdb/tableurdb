@@ -6,6 +6,7 @@ import { useErrorText } from "../../lib/errors";
 import { trpc } from "../../lib/trpc";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { Keep } from "../../lib/undo-stack";
+import { whileUnsent } from "../../lib/unsent-changes";
 import { groupLevels } from "../grid/group-layout";
 import { groupTakes, valuesForGroup } from "../grid/group-values";
 import { rowLets } from "../record/row-status-model";
@@ -13,7 +14,13 @@ import { cellLets, linkedRowLets } from "../table/cell-lets";
 import { useMovedSince } from "../table/moved-since";
 import { useTable } from "../table/table-context";
 import { linkAbove } from "./list-lines";
-import { liesUnder, type ListPlace, listTree, withMoved } from "./list-moves";
+import {
+  type Holder,
+  liesUnder,
+  type ListPlace,
+  listTree,
+  withMoved,
+} from "./list-moves";
 import { useCarriedCards } from "./use-carried-cards";
 import type { ViewProps } from "./view-common";
 
@@ -40,8 +47,13 @@ export function useListMoves(
   );
   const tree = useMemo(() => listTree(rows, name), [rows, name]);
   const levels = groupLevels(name ? [{ column: name }] : [], allColumns);
-  const linkTo = (under: RowItem | undefined) =>
-    under ? [{ id: under.id, label: title(under) }] : [];
+  /** What a row is called that others are under, read or not. */
+  const nameOf = ({ id, label }: Holder) => {
+    const row = rows.find((one) => one.id === id);
+    return row ? title(row) : (label ?? "");
+  };
+  const linkTo = (under: Holder | undefined) =>
+    under ? [{ id: under.id, label: nameOf(under) }] : [];
 
   const places = canEdit && onMoveRows !== undefined;
   const nests =
@@ -106,14 +118,16 @@ export function useListMoves(
     { under, beside }: ListPlace,
     keep: Keep,
   ) {
-    const held = linkAbove(known, name);
-    const changes =
-      held !== under?.id &&
-      // Under a row that the view does not show, it stays there.
-      (under !== undefined || rows.some(({ id }) => id === held));
-    if (changes && under && (await liesUnder(under.id, known.id, nextAbove))) {
+    const changes = linkAbove(known, name) !== under?.id;
+    if (
+      changes &&
+      under &&
+      // Asked of the server for a row the view has not read: a page left
+      // meanwhile would lose the move.
+      (await whileUnsent(() => liesUnder(under.id, known.id, nextAbove)))
+    ) {
       toast.error(
-        t`Not moved: “${{ name: title(under) }}” is itself under “${{ holder: title(known) }}”`,
+        t`Not moved: “${{ name: nameOf(under) }}” is itself under “${{ holder: title(known) }}”`,
       );
       return null;
     }
@@ -159,6 +173,7 @@ export function useListMoves(
     /** Whether a row dropped on a line goes under it, and beside it. */
     sides: { nests, places },
     movable: (row: RowItem) => mayPlace(row) || mayNest(row),
+    nameOf,
     goes,
     send,
     seenIn,

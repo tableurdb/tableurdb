@@ -139,8 +139,10 @@ export function ListView(props: ViewProps) {
     lines.length > 0 ? placeOf(at) : null,
   ].filter((place) => place !== null);
   // Its row folded away or gone, the title is asked for no more: it would
-  // take the keyboard as that row comes back.
-  if (adding.open && asked === null) setAdding({ open: false });
+  // take the keyboard as that row comes back. Nor is it once the list nests
+  // by another link, or by none: the row would be written under it there.
+  const elsewhere = adding.under !== undefined && adding.by !== parent;
+  if (adding.open && (asked === null || elsewhere)) setAdding({ open: false });
 
   const listId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -290,7 +292,7 @@ export function ListView(props: ViewProps) {
     if (way === "up") return t`Move up`;
     if (way === "down") return t`Move down`;
     if (way === "in") {
-      return t`Move under “${{ name: under ? title(under) : "" }}”`;
+      return t`Move under “${{ name: under ? moves.nameOf(under) : "" }}”`;
     }
     const holder = moves.tree.above(row.id);
     return t`Move out of “${{ name: holder ? title(holder) : "" }}”`;
@@ -307,7 +309,7 @@ export function ListView(props: ViewProps) {
       way === "up" || way === "down"
         ? t`${{ name: name }}: ${{ nth: nth }} of ${{ count: count }}`
         : under
-          ? t`${{ name: name }}: under “${{ holder: title(under) }}”`
+          ? t`${{ name: name }}: under “${{ holder: moves.nameOf(under) }}”`
           : t`${{ name: name }}: under no other row`;
     moving.current = row.id;
     followed.current = undefined;
@@ -374,7 +376,7 @@ export function ListView(props: ViewProps) {
     // What is added there is seen.
     if (row && folded.has(row.id)) folded.toggle(row.id);
     if (namedRow(props, titleOf, known(row))) {
-      setAdding({ open: true, under: row?.id });
+      setAdding({ open: true, under: row?.id, by: parent });
     } else {
       addEmpty(row);
     }
@@ -664,8 +666,12 @@ function ListEnd({
   );
 }
 
-/** Where rows are being added: under a row, or under none. */
-type Adding = { open: boolean; under?: string | undefined };
+/** Where rows are being added: under a row by a link, or under none. */
+type Adding = {
+  open: boolean;
+  under?: string | undefined;
+  by?: string | undefined;
+};
 
 /** A row whose title is typed, until it is read in its place. */
 function ComingLine({ title, level }: { title: string; level: number }) {

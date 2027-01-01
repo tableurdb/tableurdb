@@ -237,7 +237,9 @@ export function ColumnPicker({
         onChange={(event) => onChange(event.target.value || null)}
       >
         {allowNone || !value ? (
-          <option value="">{noneLabel ?? t`None`}</option>
+          <option value="">
+            {noneLabel ?? t({ message: "None", context: "field" })}
+          </option>
         ) : null}
         {kept === null ? null : <option value={value}>{kept}</option>}
         {columns.map((column) => (

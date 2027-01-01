@@ -23,6 +23,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type DropPoint, useRowDrag, useRowDrop } from "../../lib/drag";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
+import { spaced } from "../fields/told-apart";
 import { formatClass } from "../table/cell-format";
 import { useTable } from "../table/table-context";
 import { type CardChanges, useCardChanges } from "./card-changes";
@@ -33,11 +34,15 @@ import { lineSide, type LineSide, type ListWay } from "./list-moves";
 import { OPEN_LINE } from "./open-row";
 import { ChangedHere } from "./view-common";
 
-/** How far each level sits from the one above it. */
+/**
+ * How far each level sits from the one above it, in pixels, and how far in a
+ * line may start: on a phone, a deep row keeps room for its name and buttons.
+ */
 const INDENT = 20;
-export const startOf = (level: number) => 12 + (level - 1) * INDENT;
+const startOf = (level: number) =>
+  `min(${String(12 + (level - 1) * INDENT)}px, 40%)`;
 /** Where a line's name starts, past its arrow. */
-export const nameAt = (level: number) => startOf(level) + 24;
+export const nameAt = (level: number) => `calc(${startOf(level)} + 24px)`;
 
 /** What shows on a line a pointer is on or the keyboard is in, and to a finger. */
 const ON_LINE =
@@ -106,7 +111,7 @@ export function ListLineView({
   const table = useTable();
   const { row, level, children, folded } = line;
   const { sides, takes, onDrop, onCarry } = moves;
-  const changes = useCardChanges(row, fields, mayChange);
+  const changes = useCardChanges(row, fields, mayChange, onChanging);
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<LineSide | null>(null);
   // Let go of by Escape, a row leaves no line it was over.
@@ -213,7 +218,7 @@ export function ListLineView({
           <span className="flex min-w-0 items-baseline gap-2">
             <span className={cn("truncate text-sm font-medium", nameClass)}>
               {name}
-            </span>
+            </span>{" "}
             {folded ? (
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {plural(line.children, {
@@ -222,13 +227,8 @@ export function ListLineView({
                 })}
               </span>
             ) : null}
-          </span>
-          <LineFields
-            row={row}
-            columns={fields}
-            changes={changes}
-            onChanging={onChanging}
-          />
+          </span>{" "}
+          <LineFields row={row} columns={fields} changes={changes} />
         </span>
         {onAddUnder ? (
           <Tooltip content={t`Add a row under this one`}>
@@ -253,10 +253,7 @@ export function ListLineView({
             current={current}
             moves={moves}
             changes={changes.columns}
-            onChange={(column, button) => {
-              onChanging();
-              changes.fromMenu(column, button);
-            }}
+            onChange={changes.fromMenu}
           />
         ) : null}
       </div>
@@ -339,12 +336,10 @@ function LineFields({
   row,
   columns,
   changes,
-  onChanging,
 }: {
   row: RowItem;
   columns: readonly CatalogColumn[];
   changes: CardChanges;
-  onChanging: () => void;
 }) {
   const table = useTable();
   const id = useId();
@@ -359,61 +354,59 @@ function LineFields({
         changes.columns.length > 0 ? "gap-y-2" : "gap-y-0.5",
       )}
     >
-      {shown.map(({ column, value, error }) => {
-        const nameId = `${id}${column.name}`;
-        const changed = error === null && changes.columns.includes(column);
-        const told = (
-          <CellValueView
-            value={value}
-            column={column}
-            locale={table.locale}
-            people={table.people}
-            inColumn={false}
-            oneLine
-            unticked
-            error={error}
-          />
-        );
-        return (
-          <span
-            key={column.name}
-            // What is pressed has an edge of its own around its value.
-            className={cn(
-              "flex min-w-0 items-center",
-              changed ? "gap-0.5" : "gap-1.5",
-            )}
-          >
-            <span id={nameId} className="shrink-0 text-muted-foreground">
-              {column.label}
-            </span>
+      {spaced(
+        shown.map(({ column, value, error }) => {
+          const nameId = `${id}${column.name}`;
+          const changed = error === null && changes.columns.includes(column);
+          const told = (
+            <CellValueView
+              value={value}
+              column={column}
+              locale={table.locale}
+              people={table.people}
+              inColumn={false}
+              oneLine
+              unticked
+              inName
+              error={error}
+            />
+          );
+          return (
             <span
+              key={column.name}
+              // What is pressed has an edge of its own around its value.
               className={cn(
-                "flex min-w-0",
-                formatClass(table.formatOf?.(row, column.name)),
+                "flex min-w-0 items-center",
+                changed ? "gap-0.5" : "gap-1.5",
               )}
             >
-              {changed ? (
-                <ChangedHere
-                  column={column}
-                  ticked={value === true}
-                  nameId={nameId}
-                  changes={{
-                    onValue: (field, value) => {
-                      onChanging();
-                      changes.onValue(field, value);
-                    },
-                  }}
-                  className="mx-0 -my-1"
-                >
-                  {told}
-                </ChangedHere>
-              ) : (
-                told
-              )}
+              <span id={nameId} className="shrink-0 text-muted-foreground">
+                {column.label}
+              </span>{" "}
+              <span
+                className={cn(
+                  "flex min-w-0",
+                  formatClass(table.formatOf?.(row, column.name)),
+                )}
+              >
+                {changed ? (
+                  <ChangedHere
+                    column={column}
+                    ticked={value === true}
+                    nameId={nameId}
+                    changes={changes}
+                    className="mx-0 -my-1"
+                  >
+                    {told}
+                  </ChangedHere>
+                ) : (
+                  told
+                )}
+              </span>
             </span>
-          </span>
-        );
-      })}
+          );
+        }),
+      )}
     </span>
   );
 }

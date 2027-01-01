@@ -15,6 +15,7 @@ import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
 import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
+import { useCardLeft } from "./keyboard-left";
 import { StackFigures } from "./stack-figures";
 import {
   CardFields,
@@ -93,6 +94,9 @@ export function RowCards(
       return true;
     },
   });
+  const leaves = useCardLeft(scrollRef, () =>
+    scrollRef.current?.querySelector("button"),
+  );
 
   return (
     <div
@@ -165,6 +169,7 @@ export function RowCards(
                   nameFormat={titleFormat(row)}
                   fields={fields}
                   mayChange={props.canEdit}
+                  onAsk={() => leaves(row.id)}
                   tint={props.tintOf?.(row)}
                 />
               ) : (
@@ -190,6 +195,7 @@ function RowCard({
   nameFormat,
   fields,
   mayChange,
+  onAsk,
   tint,
 }: {
   row: RowItem;
@@ -198,14 +204,16 @@ function RowCard({
   fields: readonly CatalogColumn[];
   /** Whether the fields it shows may be changed on it. */
   mayChange: boolean;
+  /** One of them is about to be changed. */
+  onAsk: () => void;
   tint: string | undefined;
 }) {
   const table = useTable();
-  const changes = useCardChanges(row, fields, mayChange);
+  const changes = useCardChanges(row, fields, mayChange, onAsk);
   const menu = changes.columns.length > 0;
   return (
     <div
-      data-card=""
+      data-card={row.id}
       className={cn(
         "group/card relative flex w-full flex-col gap-1 rounded-sm border border-border bg-card p-3 hover:border-strong-border",
         tint && `row-tint-${tint}`,

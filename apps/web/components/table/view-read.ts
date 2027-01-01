@@ -148,6 +148,26 @@ export function rowsLayout(input: {
 }
 
 /**
+ * Whether a row changed goes at once where its values now place it, and out
+ * of a view that leaves it out: where rows are drawn as cards, and under the
+ * headers of a timeline. The lines of a grid, where one goes on typing, and
+ * those of a list stay where they are until the view is read anew.
+ */
+export function rowsFollow(input: {
+  viewType: string;
+  layout: RowsLayout;
+  /** A screen that draws a grid's rows as cards. */
+  narrow: boolean;
+}): boolean {
+  if (input.viewType === "grid") return input.narrow;
+  return (
+    input.viewType === "gallery" ||
+    input.layout === "grouped" ||
+    input.layout === "stacks"
+  );
+}
+
+/**
  * The fields that say where a view draws a row, whose change by someone else
  * has its pages read again: the dates of a calendar, a map's places, a
  * timeline's dates and what its groups are made by. None for a view that reads

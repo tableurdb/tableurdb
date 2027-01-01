@@ -547,6 +547,89 @@ describe("rows store", () => {
     expect(store.getSnapshot().groups).toHaveLength(1);
   });
 
+  describe("a grouped view whose row has changed where it stands", () => {
+    /** What a read says of two groups, `counts` rows in each. */
+    const groups = (...counts: number[]) =>
+      counts.map((count, at) => ({
+        keys: [at === 0 ? "a" : "b"],
+        depth: 1,
+        count,
+        start: at,
+      }));
+    const answer = (...counts: number[]) => ({
+      rows: [row(null)],
+      total: 2,
+      totalEstimated: false,
+      groups: groups(...counts),
+    });
+    async function grouped() {
+      read.mockResolvedValueOnce(answer(1, 1));
+      const store = new RowPages("grouped", "table", {}, 100, "starts");
+      store.start();
+      await vi.waitFor(() => {
+        expect(store.rowAt(0)).toBeDefined();
+      });
+      return store;
+    }
+
+    it("counts its groups again, and leaves its rows where they are", async () => {
+      const store = await grouped();
+      expect(store.getSnapshot().recounted).toBeNull();
+      get.mockResolvedValueOnce({ rows: [row(4)] });
+      read.mockResolvedValueOnce(answer(0, 2));
+      await store.refetchIds(["r1"]);
+      await vi.waitFor(() => {
+        expect(store.getSnapshot().recounted).toEqual(groups(0, 2));
+      });
+      expect(read.mock.calls[1]?.[0]).toMatchObject({
+        limit: 1,
+        withTotal: false,
+        withGroups: "counts",
+      });
+      expect(store.getSnapshot().groups).toEqual(groups(1, 1));
+      expect(store.rowAt(0)).toMatchObject({ score: 4 });
+      // Read anew, its pages count them themselves.
+      read.mockResolvedValueOnce(answer(0, 2));
+      await store.readAgain();
+      expect(store.getSnapshot()).toMatchObject({
+        recounted: null,
+        groups: groups(0, 2),
+      });
+    });
+
+    it("keeps the last count asked, and none asked before its pages", async () => {
+      const store = await grouped();
+      const older = pendingRead();
+      const newer = pendingRead();
+      get.mockResolvedValue({ rows: [row(4)] });
+      await store.refetchIds(["r1"]);
+      await store.refetchIds(["r1"]);
+      newer([row(4)]);
+      await vi.waitFor(() => {
+        expect(store.getSnapshot().recounted).toEqual([]);
+      });
+      const told = store.getSnapshot().recounted;
+      older([row(4)]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(store.getSnapshot().recounted).toBe(told);
+
+      const late = pendingRead();
+      await store.refetchIds(["r1"]);
+      read.mockResolvedValueOnce(answer(0, 2));
+      await store.readAgain();
+      late([row(4)]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(store.getSnapshot().recounted).toBeNull();
+    });
+
+    it("counts nothing where the view does not group", async () => {
+      const store = await loaded();
+      get.mockResolvedValueOnce({ rows: [row(4)] });
+      await store.refetchIds(["r1"]);
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("says nothing of groups for a view that does not group", async () => {
     await loaded();
     expect(read.mock.calls[0]?.[0]).toMatchObject({ withGroups: "none" });
@@ -604,6 +687,7 @@ describe("rows store, page by page", () => {
       outdated: false,
       version: 0,
       groups: [],
+      recounted: null,
       viewFilterBroken: undefined,
       apart: null,
     });
@@ -1393,16 +1477,14 @@ describe("what a message on the table's channel reads again", () => {
   ): ServerMessage => ({ type: "rows", channel: "table", op, rowIds: ["r1"] });
 
   it("reads the rows a change names, and the pages when rows come or go", () => {
-    expect(readAfter(rows("update"), "pages")).toEqual(["r1"]);
-    expect(readAfter(rows("update"), "grouped")).toEqual(["r1"]);
-    expect(readAfter(rows("update"), "onePage")).toEqual(["r1"]);
-    expect(readAfter(rows("insert"), "pages")).toBe("pages");
-    expect(readAfter(rows("delete"), "pages")).toBe("pages");
-    expect(readAfter(rows("refresh"), "pages")).toBe("pages");
+    expect(readAfter(rows("update"), false)).toEqual(["r1"]);
+    expect(readAfter(rows("insert"), false)).toBe("pages");
+    expect(readAfter(rows("delete"), false)).toBe("pages");
+    expect(readAfter(rows("refresh"), false)).toBe("pages");
   });
 
-  it("reads a kanban's pages for a change, which may move its card", () => {
-    expect(readAfter(rows("update"), "stacks")).toBe("pages");
+  it("reads the pages for a change that may move its row, or take it out", () => {
+    expect(readAfter(rows("update"), true)).toBe("pages");
   });
 
   it("reads nothing for what does not touch the rows", () => {
@@ -1415,12 +1497,10 @@ describe("what a message on the table's channel reads again", () => {
           userId: "u1",
           name: "Ada",
         },
-        "pages",
+        true,
       ),
     ).toBeNull();
-    expect(
-      readAfter({ type: "catalog", channel: "table" }, "pages"),
-    ).toBeNull();
-    expect(readAfter({ type: "beat" }, "pages")).toBeNull();
+    expect(readAfter({ type: "catalog", channel: "table" }, true)).toBeNull();
+    expect(readAfter({ type: "beat" }, true)).toBeNull();
   });
 });

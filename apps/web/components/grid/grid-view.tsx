@@ -66,6 +66,7 @@ import {
   type GridItem,
   type GroupLevel,
   groupLevels,
+  groupPath,
   hasStarts,
   positionOf,
   readPrefix,
@@ -263,6 +264,22 @@ export function GridView(props: GridProps) {
       }),
     [rows.total, rows.groups, levels, readSoFar, collapsed, canAdd],
   );
+
+  // Counted since, a group not named has lost its last row.
+  const { recounted } = rows;
+  const groupCounts = useMemo(
+    () =>
+      recounted &&
+      new Map(
+        recounted.map(({ keys, depth, count }) => [
+          groupPath(keys.slice(0, depth)),
+          count,
+        ]),
+      ),
+    [recounted],
+  );
+  const countOf = ({ key, count }: Extract<GridItem, { type: "group" }>) =>
+    groupCounts ? (groupCounts.get(key) ?? 0) : count;
 
   // Collapsing the groups listed folds everything: inner groups of a
   // folded one are not listed.
@@ -939,6 +956,7 @@ export function GridView(props: GridProps) {
                         key={`g-${item.key}`}
                         item={item}
                         title={groupWords.title(item)}
+                        count={countOf(item)}
                         line={line}
                         columns={columns}
                         widths={widths}

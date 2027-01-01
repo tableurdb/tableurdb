@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 /** What is open over a view, which has the keyboard until it closes. */
 const OPENED = "[role=menu], [role=dialog], [role=alertdialog]";
@@ -53,5 +53,40 @@ export function useKeyboardLeft<Left>({
   }, []);
   return (left) => {
     leaving.current = { left };
+  };
+}
+
+/**
+ * The same among the cards of a list, drawn in their order: gone, or drawn
+ * elsewhere, a card leaves the keyboard to the first of those after it that is
+ * still there, or else of those before it. What is returned is told its row.
+ */
+export function useCardLeft(
+  list: RefObject<HTMLElement | null>,
+  /** What has the keyboard once no card is left. */
+  otherwise: () => HTMLElement | null | undefined,
+): (rowId: string) => void {
+  const cards = () => [
+    ...(list.current?.querySelectorAll<HTMLElement>("[data-card]") ?? []),
+  ];
+  const cardOf = (rowId: string) =>
+    cards().find((card) => card.dataset.card === rowId);
+  const leaves = useKeyboardLeft<{
+    card: HTMLElement | undefined;
+    near: readonly string[];
+  }>({
+    has: ({ card }) => card?.isConnected === true,
+    own: ({ card }) => card,
+    next: ({ near }) => {
+      const beside = near.flatMap((rowId) => cardOf(rowId) ?? []).at(0);
+      const name = beside?.querySelector<HTMLElement>("[data-opens-card]");
+      (name ?? otherwise())?.focus();
+    },
+  });
+  return (rowId) => {
+    const ids = cards().map((card) => card.dataset.card ?? "");
+    const at = ids.indexOf(rowId);
+    const near = [...ids.slice(at + 1), ...ids.slice(0, at).toReversed()];
+    leaves({ card: cardOf(rowId), near });
   };
 }

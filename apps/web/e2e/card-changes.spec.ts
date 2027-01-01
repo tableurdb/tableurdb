@@ -177,7 +177,7 @@ test("a change begun on a card is its row's, and within reach", async ({
   const added = await page.request.post("/trpc/rows.insertMany", {
     data: {
       tableId,
-      rows: ["Roof", "Walls", "Doors"].map((name) => ({
+      rows: ["Roof", "Walls", "Doors", "Floor"].map((name) => ({
         name,
         step: "To do",
         tags: ["A"],
@@ -278,6 +278,18 @@ test("a change begun on a card is its row's, and within reach", async ({
   await expect(
     card("Walls").getByRole("button", { name: "Walls", exact: true }),
   ).toBeFocused();
+  // So does the one pressed on the card itself, and its column once no card
+  // is left in it.
+  await card("Walls").getByRole("checkbox", { name: "Paid" }).press("Space");
+  await expect(card("Walls")).toHaveCount(0);
+  await expect(
+    card("Floor").getByRole("button", { name: "Floor", exact: true }),
+  ).toBeFocused();
+  await card("Floor").getByRole("checkbox", { name: "Paid" }).press("Space");
+  await expect(card("Floor")).toHaveCount(0);
+  await expect(
+    main.getByRole("region", { name: "To do", exact: true }),
+  ).toBeFocused();
 
   // On a phone's cards, a row that goes takes no other in its place under the
   // editor that was open on it.
@@ -306,6 +318,7 @@ test("a line's fields are changed where a list shows them", async ({
       config: options("Brick", "Wood"),
     },
     { name: "owner", label: "Owner", fieldType: "user" },
+    { name: "grade", label: "Grade", fieldType: "rating" },
   ]);
   await send(page, "rows.insertMany", {
     tableId,
@@ -315,6 +328,7 @@ test("a line's fields are changed where a list shows them", async ({
       tags: ["Brick"],
       due: "2026-03-10",
       paid: false,
+      grade: 3,
     })),
   });
   await send(page, "catalog.createView", {
@@ -322,7 +336,7 @@ test("a line's fields are changed where a list shows them", async ({
     name: "Unpaid",
     viewType: "list",
     config: {
-      cardFields: ["step", "tags", "owner", "due", "paid"],
+      cardFields: ["step", "tags", "owner", "paid", "grade", "due"],
       filter: {
         conjunction: "and",
         conditions: [{ column: "paid", op: "is", value: false }],
@@ -354,6 +368,11 @@ test("a line's fields are changed where a list shows them", async ({
     ),
   );
   expect(cut).toEqual([]);
+  // What is drawn without a word is told in the line's name all the same.
+  await expect(line("Roof")).toHaveAccessibleName(
+    /Paid \(\s?unchecked\s?\) Grade \(\s?3\/5\s?\) Due/,
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
 
   // A choice and a day, picked and typed on the line: its row stays closed.
   await line("Roof").getByRole("button", { name: "Step To do" }).click();
