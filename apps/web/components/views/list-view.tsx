@@ -4,7 +4,6 @@ import { useLingui } from "@lingui/react/macro";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -22,6 +21,7 @@ import type { RowItem } from "../../lib/types";
 import { cardColumns } from "./card-fields";
 import { groupLevels } from "../grid/group-layout";
 import { valuesForGroup } from "../grid/group-values";
+import { rowKeys } from "../grid/row-keys";
 import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import { useKeyboardLeft } from "./keyboard-left";
@@ -139,22 +139,28 @@ export function ListView(props: ViewProps) {
     lines.length > 0 ? placeOf(at) : null,
   ].filter((place) => place !== null);
   // Its row folded away or gone, the title is asked for no more: it would
-  // take the keyboard as that row comes back.
-  if (adding.open && asked === null) setAdding({ open: false });
+  // take the keyboard as that row comes back. Nor is it once the list nests
+  // by another link, or by none: the row would be written under it there.
+  const elsewhere = adding.under !== undefined && adding.by !== parent;
+  if (adding.open && (asked === null || elsewhere)) setAdding({ open: false });
 
   const listId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   // A line keeps its height with its row: by its place, the lines under one
   // folded took the heights of those gone, and lay over one another.
-  const lineKey = useCallback(
-    (at: number) => {
+  const lineKey = useMemo(() => {
+    const rowKey = rowKeys(
+      lines.map(({ row }) => row),
+      (rowId) => lines.findIndex(({ row }) => row.id === rowId),
+    );
+    return (at: number) => {
       const item = drawn[at];
       if (!item) return at;
       if ("added" in item) return `added ${String(item.added.key)}`;
-      return lines[item.line]?.row.id ?? at;
-    },
-    [lines, drawn],
-  );
+      const row = lines[item.line]?.row;
+      return row ? rowKey(row, item.line) : at;
+    };
+  }, [lines, drawn]);
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -290,7 +296,7 @@ export function ListView(props: ViewProps) {
     if (way === "up") return t`Move up`;
     if (way === "down") return t`Move down`;
     if (way === "in") {
-      return t`Move under “${{ name: under ? title(under) : "" }}”`;
+      return t`Move under “${{ name: under ? moves.nameOf(under) : "" }}”`;
     }
     const holder = moves.tree.above(row.id);
     return t`Move out of “${{ name: holder ? title(holder) : "" }}”`;
@@ -307,7 +313,7 @@ export function ListView(props: ViewProps) {
       way === "up" || way === "down"
         ? t`${{ name: name }}: ${{ nth: nth }} of ${{ count: count }}`
         : under
-          ? t`${{ name: name }}: under “${{ holder: title(under) }}”`
+          ? t`${{ name: name }}: under “${{ holder: moves.nameOf(under) }}”`
           : t`${{ name: name }}: under no other row`;
     moving.current = row.id;
     followed.current = undefined;
@@ -374,7 +380,7 @@ export function ListView(props: ViewProps) {
     // What is added there is seen.
     if (row && folded.has(row.id)) folded.toggle(row.id);
     if (namedRow(props, titleOf, known(row))) {
-      setAdding({ open: true, under: row?.id });
+      setAdding({ open: true, under: row?.id, by: parent });
     } else {
       addEmpty(row);
     }
@@ -664,8 +670,12 @@ function ListEnd({
   );
 }
 
-/** Where rows are being added: under a row, or under none. */
-type Adding = { open: boolean; under?: string | undefined };
+/** Where rows are being added: under a row by a link, or under none. */
+type Adding = {
+  open: boolean;
+  under?: string | undefined;
+  by?: string | undefined;
+};
 
 /** A row whose title is typed, until it is read in its place. */
 function ComingLine({ title, level }: { title: string; level: number }) {

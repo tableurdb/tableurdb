@@ -68,8 +68,6 @@ export function useRowWrites(input: {
   people: People;
   /** A client's table: a row deleted there has no trash to come back from. */
   external: boolean;
-  /** A kanban's stacks: a card changed may belong to another stack. */
-  stacked: boolean;
   /** Rows keep the order given by hand: a copy goes under its row. */
   byHand: boolean;
   /** The view's filter: a new row takes the values it asks for. */
@@ -78,7 +76,7 @@ export function useRowWrites(input: {
   linked: Record<string, CellValue>;
   reason: Reason;
 }) {
-  const { tableId, columns, rows, rowsById, external, stacked, byHand } = input;
+  const { tableId, columns, rows, rowsById, external, byHand } = input;
   const { people } = input;
   const { ask, askForStep, everyField } = input.reason;
   const { t } = useLingui();
@@ -212,9 +210,7 @@ export function useRowWrites(input: {
       if (!outcome.refused) {
         save.settle(updates.length);
         release();
-        // A card moved to another stack moves where every stack starts.
-        if (stacked || how.carries) rows.refresh();
-        else void rows.refetchIds(rowIds);
+        void rows.readEdited(rowIds, how.carries);
         setSavedAt(new Date());
         setSaveStatus("saved");
         return updates.length;
@@ -224,7 +220,7 @@ export function useRowWrites(input: {
         rows.patchLocal(update.rowId, update.values);
       release();
       // What the rows hold now, which may not be what was shown.
-      void rows.refetchIds(rowIds);
+      void rows.readEdited(rowIds);
       setSaveStatus("error");
       const lost = updates.slice(written);
       const text = how.carries ? undefined : typedText(lost, columns, shown);
@@ -293,7 +289,6 @@ export function useRowWrites(input: {
       rowNow,
       tableId,
       errorText,
-      stacked,
       cellSaves,
       rowsInOrder,
       t,
@@ -455,6 +450,7 @@ export function useRowWrites(input: {
       targetIds: string[],
       reason: string | undefined,
     ): Promise<boolean> => {
+      const release = rows.holdRows([rowId]);
       try {
         // The whole list is sent: one sent before it and answered after
         // would put back what it replaced.
@@ -470,9 +466,13 @@ export function useRowWrites(input: {
             reason,
           }),
         );
-        await rows.refetchIds([rowId]);
+        release();
+        await rows.readEdited([rowId]);
         return true;
       } catch (cause) {
+        release();
+        // What others changed in the row meanwhile was left for after the save.
+        void rows.readEdited([rowId]);
         sayAndReport(cause, errorText);
         return false;
       }

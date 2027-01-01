@@ -401,8 +401,8 @@ const shape = {
   longitudeColumn: columnNameSchema,
   /**
    * A list's link to the same table: the row each row is drawn under.
-   * Empty, the list does not nest; unset, it nests by the table's first
-   * such link.
+   * Empty, the list does not nest, as once that link is gone; unset, it
+   * nests by the table's first such link.
    */
   parentColumn: z.union([columnNameSchema, z.literal("")]),
   /** A timeline's link to the same table: the rows each row comes after. */
@@ -898,7 +898,11 @@ const FIELD_NAMING: {
   placeColumn: oneField,
   latitudeColumn: oneField,
   longitudeColumn: oneField,
-  parentColumn: oneField,
+  // Unset, the list would nest by another link, which nobody chose for it.
+  parentColumn: {
+    ...oneField,
+    without: (name, gone) => (gone.has(name) ? "" : name),
+  },
   dependencyColumn: oneField,
   form: {
     names: (form) =>

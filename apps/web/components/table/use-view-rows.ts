@@ -10,7 +10,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { keptDays } from "../../lib/kept-places";
 import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
+import type {
+  CatalogColumn,
+  CatalogTable,
+  ViewConfig,
+  ViewItem,
+} from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { useRows } from "../grid/use-rows";
 import {
@@ -29,14 +34,15 @@ import {
   thisDay,
 } from "../views/view-days";
 import { dayField } from "./field-roles";
+import { fieldsAcross } from "./fields-across";
 import { readKey } from "./view-patch";
 import {
   kanbanFields,
   pastOnePage,
-  placingFields,
   prefillForDays,
   rowsLayout,
   rowsQuery,
+  standingOf,
 } from "./view-read";
 import type { ViewPatch } from "./view-toolbar";
 
@@ -61,6 +67,10 @@ export function useViewRows(input: {
   only: RowsKept;
   /** The table's fields, in the view's order. */
   columns: readonly CatalogColumn[];
+  /** The tables of its base, which its links lead to. */
+  tables: readonly CatalogTable[] | undefined;
+  /** A screen that draws a grid's rows as cards. */
+  narrow: boolean;
 }) {
   const { baseId, tableId, view, ready, config, local, search, columns } =
     input;
@@ -190,11 +200,38 @@ export function useViewRows(input: {
     [query, stacked, stackedBy],
   );
   const layout = rowsLayout({ viewType, grouped, stacked });
-  const placedNames = useMemo(
-    () => placingFields(scope, layout, config.groupBy),
-    [scope, layout, config.groupBy],
+  const among = search.trim() !== "" || Boolean(linkedFrom ?? behind);
+  const { narrow, tables } = input;
+  const across = useMemo(
+    () => fieldsAcross(tables ?? [], tableId),
+    [tables, tableId],
   );
-  const rows = useRows(tableId, readQuery, asked, layout, ready, placedNames);
+  const standing = useMemo(
+    () =>
+      standingOf({
+        viewType,
+        layout,
+        narrow,
+        config,
+        scope,
+        stackedBy,
+        across,
+        columns,
+        among,
+      }),
+    [
+      viewType,
+      layout,
+      narrow,
+      config,
+      scope,
+      stackedBy,
+      across,
+      columns,
+      among,
+    ],
+  );
+  const rows = useRows(tableId, readQuery, asked, layout, ready, standing);
 
   // A calendar shows a page of rows. While the page holds every row of
   // its days, a day counts those it has: what a row carried to

@@ -34,6 +34,8 @@ export function GridGroupRow(props: {
   item: Extract<GridItem, { type: "group" }>;
   /** What the header says of its value (`useGroupWords`). */
   title: string;
+  /** How many rows it has, which may not be those drawn under it. */
+  count: number;
   line: Line;
   columns: readonly CatalogColumn[];
   widths: readonly number[];
@@ -157,7 +159,7 @@ export function GridGroupRow(props: {
               {props.title}
             </span>
             <span className="shrink-0 text-xs font-normal text-muted-foreground">
-              {formatNumber(item.count, locale)}
+              {formatNumber(props.count, locale)}
             </span>
           </button>
           {onAdd ? (

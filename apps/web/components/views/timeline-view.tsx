@@ -17,6 +17,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 
 import { type GridItem, lineOfRow } from "../grid/group-layout";
 import { useGroupWords } from "../grid/group-words";
+import { rowKeys } from "../grid/row-keys";
 import { useRowsInView } from "../grid/rows-in-view";
 import { useRegroup } from "../grid/use-regroup";
 import { dayField, writtenDate } from "../table/field-roles";
@@ -444,6 +445,14 @@ function TimelineLines(
     const item = itemAt(line);
     return item?.type === "row" ? props.rowAt(item.index) : undefined;
   };
+  const rowKey = rowKeys(props.rows, props.indexOfRow);
+  const keyOn = (line: number) => {
+    const item = itemAt(line);
+    const row = rowOn(line);
+    return item?.type === "row" && row
+      ? rowKey(row, item.index)
+      : `line-${String(line)}`;
+  };
   const regroup = useRegroup({
     levels,
     columns: props.allColumns,
@@ -623,7 +632,7 @@ function TimelineLines(
           const row = rowOn(line.index);
           return (
             <NameLine
-              key={row?.id ?? `line-${String(line.index)}`}
+              key={keyOn(line.index)}
               top={top}
               name={row && title(row)}
               format={row && titleFormat(row)}
@@ -677,7 +686,7 @@ function TimelineLines(
             return (
               <div
                 // By its row: one held stays in hand when others move.
-                key={row?.id ?? `line-${String(line.index)}`}
+                key={keyOn(line.index)}
                 className={cn(
                   "absolute left-0 w-full border-b border-border/60",
                   itemAt(line.index)?.type === "group" && "bg-muted/40",

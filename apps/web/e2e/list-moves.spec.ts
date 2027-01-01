@@ -158,9 +158,38 @@ test("a row of a list is moved from its menu and the keyboard", async ({
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
+  // Put beside one whose own row the view leaves out, it goes under that row
+  // too, as where the view shows it.
+  const viewId = page.url().split("/").at(-1);
+  await send(page, "catalog.updateView", {
+    viewId,
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "name", op: "is_not", value: "Roof" }],
+      },
+    },
+  });
+  await page.reload();
+  await expect.poll(plan).toEqual(["Fence", "House", "Tiles", "Garden"]);
+  await hold(page, line("Garden"), line("Tiles"), "before");
+  await page.mouse.up();
+  await expect.poll(plan).toEqual(["Fence", "House", "Garden", "Tiles"]);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await send(page, "catalog.updateView", { viewId, config: {} });
+  await page.reload();
+  await expect
+    .poll(plan)
+    .toEqual(["Fence", "House", "Roof", "-Garden", "-Tiles"]);
+  await line("Garden").focus();
+  await keys("Left");
+  await expect
+    .poll(plan)
+    .toEqual(["Fence", "House", "Roof", "-Tiles", "Garden"]);
+  await expect.poll(() => allSent(page)).toBe(true);
+
   // Where the view sorts, the sort places the rows: they are put under one
   // another, and no higher or lower.
-  const viewId = page.url().split("/").at(-1);
   await send(page, "catalog.updateView", {
     viewId,
     config: { sort: [{ column: "name", direction: "asc" }] },
@@ -388,8 +417,11 @@ test("a list is left where it was scrolled to while a row is moved", async ({
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await expect(line("Fence")).toBeFocused();
   await tree.hover();
-  await page.mouse.wheel(0, 5000);
-  await expect(line("Plank 60")).toBeInViewport();
+  // Its lines are measured as they come: one turn of the wheel may end short.
+  await expect(async () => {
+    await page.mouse.wheel(0, 5000);
+    await expect(line("Plank 60")).toBeInViewport({ timeout: 500 });
+  }).toPass();
   letGo();
   await expect(told).toHaveText("Fence: 1 of 63");
   await expect.poll(() => allSent(page)).toBe(true);

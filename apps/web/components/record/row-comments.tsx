@@ -233,6 +233,7 @@ export function RowComments({
                   files={comment.files}
                   large
                   wraps
+                  inName={false}
                   onOpenFile={(index) => setPreview({ id: comment.id, index })}
                 />
               </div>

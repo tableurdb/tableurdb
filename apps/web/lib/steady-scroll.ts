@@ -1,13 +1,12 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 /** A block of a scroller: where its top is in what scrolls, and its height. */
 export type Block<Key> = { key: Key; top: number; height: number };
 
 /**
  * Where a scroller goes for what it shows to stay in its place once its
- * blocks have changed: the first in sight that is still there does not move.
- * One that would then be out of sight, folded from its middle, is shown from
- * its top. A view at its very top stays there.
+ * blocks have changed: the first in sight that is still there does not move
+ * (`heldTop`). A view at its very top stays there.
  */
 export function steadyTop<Key>(
   before: readonly Block<Key>[],
@@ -20,10 +19,21 @@ export function steadyTop<Key>(
     const there = now.get(key);
     // A place is rounded to the screen's own pixels, a height is not.
     if (!there || top + height < from + 1) continue;
-    const to = there.top + from - top;
-    return to > there.top + there.height - 1 ? there.top : to;
+    return heldTop(there, top - from);
   }
   return from;
+}
+
+/**
+ * Where a scroller goes for a block to be at an offset from the top of the
+ * view. One that would then be out of sight, folded since, is shown from its
+ * top.
+ */
+export function heldTop(
+  { top, height }: Pick<Block<unknown>, "top" | "height">,
+  offset: number,
+): number {
+  return offset < 1 - height ? top : top - offset;
 }
 
 /** What keeps the blocks of a scroller in their place. */
@@ -33,7 +43,11 @@ type Steady = {
   stop: () => void;
 };
 
-function steadyView(node: HTMLElement, selector: string): Steady {
+function steadyView(
+  node: HTMLElement,
+  selector: string,
+  scroll: (move: () => void) => void,
+): Steady {
   let blocks: Block<Element>[] = [];
   let top = node.scrollTop;
   /** The block gone to, and where in the view: until one goes on from there. */
@@ -63,7 +77,9 @@ function steadyView(node: HTMLElement, selector: string): Steady {
     }
   }
   function goTo(to: number): void {
-    if (Math.abs(to - node.scrollTop) >= 1) node.scrollTop = to;
+    scroll(() => {
+      if (Math.abs(to - node.scrollTop) >= 1) node.scrollTop = to;
+    });
     top = node.scrollTop;
   }
   function look(): void {
@@ -74,7 +90,9 @@ function steadyView(node: HTMLElement, selector: string): Steady {
       top > end + 1 && node.scrollTop > end - 1 ? top : node.scrollTop;
     if (Math.abs(from - top) > 1) held = undefined;
     const aim = now.find(({ key }) => key === held?.block);
-    goTo(aim && held ? aim.top - held.offset : steadyTop(blocks, now, from));
+    goTo(
+      aim && held ? heldTop(aim, held.offset) : steadyTop(blocks, now, from),
+    );
     blocks = now;
     watch();
   }
@@ -84,7 +102,7 @@ function steadyView(node: HTMLElement, selector: string): Steady {
     const aim = blocks.find(({ key }) => key === block);
     if (!aim) return;
     held = { block, offset: offset ?? aim.top - top };
-    goTo(aim.top - held.offset);
+    goTo(heldTop(aim, held.offset));
     watch();
   }
   const letGo = () => {
@@ -118,11 +136,14 @@ export function useSteadyScroll(
   scroller: RefObject<HTMLElement | null>,
   /** What finds the blocks. */
   selector: string,
+  /** Moves the scroller for them: given what does. */
+  onScroll: (move: () => void) => void,
 ): (block: Element | null | undefined, offset?: number) => void {
   const view = useRef<Steady>(undefined);
+  const scroll = useEffectEvent(onScroll);
   useLayoutEffect(() => {
     if (!scroller.current) return;
-    const own = steadyView(scroller.current, selector);
+    const own = steadyView(scroller.current, selector, (move) => scroll(move));
     view.current = own;
     return own.stop;
   }, [scroller, selector]);

@@ -25,7 +25,7 @@ const NO_LEVELS: never[] = [];
 
 /**
  * The rows and the headers a view draws, in order, and the groups folded,
- * kept under the view's name (`useFolds`) where one is given. `readOn` is the
+ * kept under the view's name (`useFolds`) where it has one. `readOn` is the
  * row to read next once the end is in view, for a read that could not say
  * where its groups start: its rows are laid out as they are read.
  */
@@ -35,7 +35,7 @@ export function useGroupedItems(
     rowAt: (index: number) => HeldRow | undefined;
   },
   groupBy: ReadonlyArray<{ column: string }>,
-  view?: string,
+  view: string | undefined,
 ): {
   items: GridItem[];
   levels: readonly GroupLevel[];

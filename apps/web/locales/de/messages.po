@@ -14214,9 +14214,13 @@ msgstr "Node.js, Betriebsdauer"
 #: components/grid/grid-footer.tsx
 #: components/table/view-tools.tsx
 #: components/views/stack-figures.tsx
-#: components/views/view-common.tsx
 msgid "None"
 msgstr "Keine"
+
+#: components/views/view-common.tsx
+msgctxt "field"
+msgid "None"
+msgstr "Keines"
 
 #: components/settings/restore-points.tsx
 msgid "None could be made on {date}: {error}"

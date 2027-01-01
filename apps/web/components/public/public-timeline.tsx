@@ -146,6 +146,7 @@ export function PublicTimeline({
       canAdd: false,
     },
     groupBy.map((column) => ({ column })),
+    undefined,
   );
   // The page read does not hold every row of this period.
   const cut =

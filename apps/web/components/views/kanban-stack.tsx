@@ -1,7 +1,18 @@
 import { cn, DragHandle } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+  defaultRangeExtractor,
+  elementScroll,
+  useVirtualizer,
+} from "@tanstack/react-virtual";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type ListSlot,
   type OnPlace,
@@ -10,11 +21,14 @@ import {
   useRowPlaceDrop,
 } from "../../lib/drag";
 import { useNarrowScreen } from "../../lib/narrow-screen";
+import { useNear } from "../../lib/near";
+import { type OwnScrolls, showCard } from "../../lib/own-scrolls";
 import { placeAmong, type RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
 import { useCardChanges } from "./card-changes";
 import { coverFiles, CoverImage, coverOf } from "./card-cover";
+import type { CardHeight } from "./card-heights";
 import {
   CardMenu,
   type CardMoves,
@@ -23,6 +37,7 @@ import {
 } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { FoldedStack, OpenStack } from "./kanban-parts";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import type { NamedRow } from "./named-row";
 import { ComingCards, NewCard } from "./new-card";
 import { OPEN_CARD } from "./open-row";
@@ -46,8 +61,19 @@ export type Sending = {
   ) => Promise<boolean>;
 };
 
-/** What brings a card into view in each stack drawn, by its place. */
-export type ShowsCard = Map<string, (place: number) => void>;
+/** A card kept in sight, by its place in the view's order. */
+export type SoughtCard = {
+  place: number;
+  /** Where it has put what shows the card. */
+  scrolls: OwnScrolls;
+  /** Brings its stack into view on the board. */
+  bring: (stack: HTMLElement) => void;
+  /** Someone has scrolled what shows it: it is kept there no more. */
+  letGo: () => void;
+};
+
+/** What a stack far from the screen draws of its cards. */
+const NO_CARDS = (): number[] => [];
 
 /** The field of files a card shows a picture of, and how the picture fits. */
 export type Cover = {
@@ -87,7 +113,7 @@ function Card({
   onPlace?: OnPlace | undefined;
   /** Whether the fields it shows may be changed on it. */
   mayChange: boolean;
-  /** A field is about to be changed from its menu. */
+  /** One of its fields is about to be changed. */
   onAsk: () => void;
   /** What moves it without carrying it. */
   moves: CardMoves | undefined;
@@ -99,7 +125,7 @@ function Card({
   const name = title(row);
   const current = table.openRowId === row.id;
   const picture = coverOf(coverFiles(row, cover.column));
-  const changes = useCardChanges(row, fields, mayChange);
+  const changes = useCardChanges(row, fields, mayChange, onAsk);
   const menu = moves !== undefined || changes.columns.length > 0;
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
     row.id,
@@ -117,7 +143,7 @@ function Card({
   return (
     <div
       ref={ref}
-      data-card=""
+      data-card={row.id}
       // A place to drop a card, reached with Tab while one is carried:
       // it takes the keyboard and says which card it is beside.
       {...(onPlace
@@ -180,10 +206,7 @@ function Card({
           <CardMenu
             name={name}
             changes={changes.columns}
-            onChange={(column, button) => {
-              onAsk();
-              changes.fromMenu(column, button);
-            }}
+            onChange={changes.fromMenu}
             moves={moves}
             className="top-1.5 right-7 group-data-pictured/card:top-[7.875rem]"
           />
@@ -209,6 +232,7 @@ export function Stack({
   start,
   count,
   rowAt,
+  keyOf,
   indexOfRow,
   ensure,
   fields,
@@ -231,7 +255,10 @@ export function Stack({
   onPlace,
   onLast,
   sending,
-  shows,
+  board,
+  wanted,
+  sought,
+  cardHeight,
   onLeaving,
 }: {
   id: string;
@@ -244,6 +271,8 @@ export function Stack({
   /** The stack's rows, as the database counts them. */
   count: number;
   rowAt: (index: number) => RowItem | undefined;
+  /** What tells a row's card from the others (`rowKeys`). */
+  keyOf: (row: RowItem, index: number) => string;
   indexOfRow: ((rowId: string) => number | undefined) | undefined;
   ensure: (start: number, end: number) => void;
   fields: readonly CatalogColumn[];
@@ -281,9 +310,13 @@ export function Stack({
   /** A card was put in the stack from the keyboard. */
   onLast: (rowId: string, seen: string | undefined) => void;
   sending: Sending;
-  /** Where it says how it brings a card into view, by its id. */
-  shows: RefObject<ShowsCard>;
-  /** A card is about to be sent away from it, or changed, from its menu. */
+  /** What the board scrolls across: far from there, it draws no card. */
+  board: RefObject<HTMLElement | null>;
+  /** Draws them wherever it is, for the one to be found there. */
+  wanted: boolean;
+  sought: SoughtCard | undefined;
+  cardHeight: CardHeight;
+  /** A card is about to be sent away from it, or changed. */
   onLeaving: () => void;
 }) {
   const table = useTable();
@@ -306,60 +339,76 @@ export function Stack({
     if (place) onPlace?.(rowId, place, at.seen);
     else if (!own) onMove(rowId, at.seen);
   });
+  // Its lane, where it is in one, is near or not by its height. Folded, it is
+  // drawn by another element.
+  const { near } = useNear(ref, board, { across: true, drawnAs: collapsed });
+  const [estimate, setEstimate] = useState(cardHeight.height);
   // Every card of the stack has its place, read as it comes into view, and
-  // is measured once drawn: its height follows its fields.
+  // is measured once drawn: its height follows its fields. Far from the
+  // screen it draws none, and keeps the height and the place it was left at.
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: collapsed ? 0 : count,
     getScrollElement: () => listRef.current,
-    estimateSize: () => 88,
+    estimateSize: () => estimate,
+    scrollToFn: (...to) => {
+      const list = listRef.current;
+      const scroll = () => elementScroll(...to);
+      if (!sought || !list) scroll();
+      // It makes up for a height from where it last knew the list to be: it is
+      // not told yet of someone who has just scrolled it.
+      else if (!sought.scrolls.left(list)) sought.scrolls.move(list, scroll);
+    },
     overscan: 8,
     gap: 8,
-    getItemKey: (index) => rowAt(start + index)?.id ?? `waiting-${index}`,
+    getItemKey: (index) => {
+      const row = rowAt(start + index);
+      return row ? keyOf(row, start + index) : `waiting-${String(index)}`;
+    },
+    rangeExtractor: near || wanted ? defaultRangeExtractor : NO_CARDS,
   });
   const cards = virtualizer.getVirtualItems();
-  useEffect(() => {
-    const all = shows.current;
-    all.set(id, (place) => {
-      if (collapsed) return;
-      virtualizer.scrollToIndex(place - start, { align: "auto" });
-      // A board is wider than its screen: its column too comes into view.
-      ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    return () => {
-      all.delete(id);
-    };
+  const { height, learn } = cardHeight;
+  useLayoutEffect(() => {
+    const drawn = listRef.current?.querySelectorAll<HTMLElement>("[data-card]");
+    learn?.([...(drawn ?? [])].map((card) => card.offsetHeight));
   });
-  // A card that its menu sends away, or changes so that the view has it no
-  // more, takes the keyboard with it: the one that comes in its place has it
-  // next, so that a stack is gone through.
-  const sent = useRef<{ rowId: string; place: number } | null>(null);
-  useEffect(() => {
-    const left = sent.current;
-    if (!left) return;
-    const holds = document.activeElement;
-    // Its menu closes, or what its step asks is answered, first.
-    if (holds?.closest("[role=menu], [role=dialog], [role=alertdialog]"))
-      return;
-    const own = left.place >= start && left.place < start + count;
-    if (own && rowAt(left.place)?.id === left.rowId) {
-      // Still there, and the keyboard has gone on elsewhere.
-      if (holds !== document.body && !listRef.current?.contains(holds))
-        sent.current = null;
+  // A stack that draws no card takes them all to be that tall again. One that
+  // is scrolled keeps to what it was drawn with: what is in sight would move.
+  const empty = cards.length === 0;
+  useLayoutEffect(() => {
+    if (estimate === height || listRef.current?.scrollTop) return;
+    if (empty) virtualizer.measure();
+    setEstimate(height);
+  }, [height, estimate, empty, virtualizer]);
+  // The card sought is pushed away by those above it, which take their own
+  // height as they are read and drawn: it is brought back at each drawing.
+  useLayoutEffect(() => {
+    const [section, list] = [ref.current, listRef.current];
+    if (!sought || !section) return;
+    if (sought.scrolls.left(list ?? section)) {
+      sought.letGo();
       return;
     }
-    sent.current = null;
-    if (holds !== document.body) return;
-    const drawn = [
-      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-index]") ?? []),
-    ];
-    const next =
-      drawn.find((card) => Number(card.dataset.index) === left.place - start) ??
-      drawn.at(-1);
-    (next?.querySelector<HTMLElement>("button") ?? ref.current)?.focus();
+    sought.scrolls.move(list ?? section, () => {
+      const card = virtualizer.measurementsCache[sought.place - start];
+      if (list && card) showCard(list, card);
+      sought.bring(section);
+    });
   });
+  // A card sent away, or changed so that the view has it no more, takes the
+  // keyboard with it: the one that comes in its place has it next, so that a
+  // stack is gone through.
+  const leaves = useCardLeft(
+    listRef,
+    (rowId) => {
+      const place = (indexOfRow?.(rowId) ?? -1) - start;
+      return place >= 0 && place < count ? place : undefined;
+    },
+    () => ref.current,
+  );
   /**
    * Where a card dropped on the stack and on none of its cards goes: between
    * the two the pointer is between, or last.
@@ -413,7 +462,8 @@ export function Stack({
       <div
         ref={listRef}
         data-list=""
-        className="min-h-12 flex-1 overflow-y-auto"
+        tabIndex={-1}
+        className={cn("min-h-12 flex-1 overflow-y-auto", LIST_FOCUS)}
       >
         <div
           className="relative w-full"
@@ -446,8 +496,7 @@ export function Stack({
                     tint={tintOf?.(row)}
                     mayChange={mayChange}
                     onAsk={() => {
-                      const place = start + virtual.index;
-                      sent.current = { rowId: row.id, place };
+                      leaves(row.id);
                       onLeaving();
                     }}
                     moves={
@@ -456,22 +505,14 @@ export function Stack({
                             ways: () =>
                               sending.waysOf(row, start + virtual.index),
                             onSend: (to) => {
-                              const place = start + virtual.index;
-                              const leaving = { rowId: row.id, place };
-                              sent.current = leaving;
+                              leaves(row.id);
                               onLeaving();
-                              void sending
-                                .send(
-                                  row,
-                                  "stack" in to
-                                    ? { stack: to.stack.id, end: "bottom" }
-                                    : { stack: id, end: to.end },
-                                )
-                                .then((went) => {
-                                  // Refused, it is back: nothing took its place.
-                                  if (!went && sent.current === leaving)
-                                    sent.current = null;
-                                });
+                              void sending.send(
+                                row,
+                                "stack" in to
+                                  ? { stack: to.stack.id, end: "bottom" }
+                                  : { stack: id, end: to.end },
+                              );
                             },
                           }
                         : undefined
@@ -482,7 +523,9 @@ export function Stack({
                 ) : (
                   <div
                     aria-hidden
-                    className="flex h-20 flex-col gap-2 rounded-sm border border-border bg-card p-2.5"
+                    // As tall as it is taken to be: read, it moves no other.
+                    style={{ height: estimate }}
+                    className="flex flex-col gap-2 rounded-sm border border-border bg-card p-2.5"
                   >
                     <span className="h-3 w-2/3 animate-pulse rounded-sm bg-muted" />
                     <span className="h-2.5 w-1/2 animate-pulse rounded-sm bg-muted" />

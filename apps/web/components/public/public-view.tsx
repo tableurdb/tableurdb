@@ -205,6 +205,7 @@ export function PublicRows({
       canAdd: false,
     },
     (viewRows.data?.groupBy ?? []).map((column) => ({ column })),
+    undefined,
   );
   const drawn = itemsRead(items, list.length);
   const words = useGroupWordsOf(columns, {

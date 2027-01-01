@@ -716,6 +716,340 @@ test("the card open in the panel is marked, and the next is the next one drawn",
   await expect(line).toHaveCount(0);
 });
 
+/** A board by stage, of so many of them and so many cards in each. */
+async function openStages(
+  page: Page,
+  person: string,
+  { stages, each }: { stages: number; each: number },
+) {
+  await signUpWithTable(page, person);
+  const { tableId } = idsIn(page);
+  const names = Array.from(
+    { length: stages },
+    (_, at) => `Stage ${String(at + 1)}`,
+  );
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "stage",
+    label: "Stage",
+    fieldType: "single_select",
+    options: names,
+  });
+  const rows = new Map<string, string>();
+  for (const stage of names) {
+    const cards = Array.from({ length: each }, (_, at) => ({
+      name: `${stage}, ${String(at + 1)}`,
+      stage,
+      status: "To do",
+      notes: "Dry",
+    }));
+    const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+      tableId,
+      rows: cards,
+    });
+    for (const [at, { name }] of cards.entries()) rows.set(name, ids[at] ?? "");
+  }
+  const view = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Stages",
+    viewType: "kanban",
+    config: { stackColumn: "stage" },
+  });
+  const address = `${page.url().split("/t/")[0] ?? ""}/t/${tableId}/${view.id}`;
+  const open = (row?: string) =>
+    page.goto(row ? `${address}?row=${rows.get(row) ?? ""}` : address);
+  return { ...boardOf(page), open, tableId, viewId: view.id, rows };
+}
+
+test("a board of many columns draws the cards of those near the screen, and goes to the one asked for", async ({
+  page,
+}) => {
+  const { column, columns, card, open } = await openStages(page, "Wide Board", {
+    stages: 40,
+    each: 12,
+  });
+  await open();
+  const main = page.getByRole("main");
+  const board = column("Stage 1").locator("xpath=..");
+  const across = (to: "start" | "end") =>
+    board.evaluate((it, side) => {
+      it.scrollLeft = side === "end" ? it.scrollWidth : 0;
+    }, to);
+  const list = (name: string) => column(name).locator("[data-list]");
+  const size = (name: string) =>
+    column(name).evaluate((it) => [
+      it.getBoundingClientRect().width,
+      it.querySelector("[data-list]")?.scrollHeight,
+    ]);
+  await expect(card(main, "Stage 1, 1")).toBeVisible();
+  // Each column has its head, its count and its room, its cards or not.
+  await expect(columns).toHaveCount(41);
+  await expect(column("Stage 30")).toContainText("12");
+  await expect(column("Stage 30").locator("[data-card]")).toHaveCount(0);
+  const drawn = () => main.locator("[data-card]").count();
+  expect(await drawn()).toBeLessThan(200);
+  expect((await size("Stage 30"))[0]).toBe((await size("Stage 1"))[0]);
+
+  // One that is left and come back to is where it was, as tall as it was.
+  await expect(card(main, "Stage 2, 1")).toBeVisible();
+  const second = await size("Stage 2");
+  await list("Stage 1").evaluate((it) => {
+    it.scrollTop = it.scrollHeight;
+  });
+  await expect(card(main, "Stage 1, 12")).toBeInViewport({ ratio: 1 });
+  const [before, place] = [
+    await size("Stage 1"),
+    await list("Stage 1").evaluate((it) => it.scrollTop),
+  ];
+  await across("end");
+  await expect(card(main, "Stage 40, 1")).toBeInViewport();
+  await expect(column("Stage 2").locator("[data-card]")).toHaveCount(0);
+  expect(await size("Stage 2")).toEqual(second);
+  expect(await size("Stage 1")).toEqual(before);
+  await across("start");
+  await expect(card(main, "Stage 1, 12")).toBeInViewport({ ratio: 1 });
+  expect(await list("Stage 1").evaluate((it) => it.scrollTop)).toBe(place);
+
+  // A card sent there from its menu is counted there, and comes back.
+  await card(main, "Stage 2, 1").hover();
+  await page
+    .getByRole("button", { name: "Actions for Stage 2, 1", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Stage 35", exact: true }).click();
+  await expect(column("Stage 35")).toContainText("13");
+  await across("end");
+  await list("Stage 35").evaluate((it) => {
+    it.scrollTop = it.scrollHeight;
+  });
+  await expect(card(column("Stage 35"), "Stage 2, 1")).toBeVisible();
+  await across("start");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(card(column("Stage 2"), "Stage 2, 1")).toBeInViewport();
+  await expect(column("Stage 35")).toContainText("12");
+
+  // Carried there from the keyboard, past columns that are drawn meanwhile: the
+  // board has as few cards as before once it is dropped.
+  await page
+    .getByRole("button", { name: "Move Stage 2, 1", exact: true })
+    .press("Enter");
+  const far = column("Stage 35");
+  for (let step = 0; step < 100; step += 1) {
+    if (await far.evaluate((it) => it === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(far).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(far).toContainText("13");
+  await expect(far).toBeInViewport({ ratio: 1 });
+  await expect.poll(drawn).toBeLessThan(200);
+
+  // Opened by its address, one far across and down; then the next.
+  await open("Stage 30, 12");
+  const marked = main.locator("[aria-current=true]");
+  await expect(marked).toHaveText("Stage 30, 12");
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  await page
+    .getByRole("complementary", { name: "Row details" })
+    .getByRole("button", { name: "Next row" })
+    .click();
+  await expect(marked).toHaveText("Stage 31, 1");
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// Cards are as tall as what they show, known once they are read: those over
+// the one asked for may be read after it, and push it down.
+test("the card opened by its address stays in sight while those over it are read", async ({
+  page,
+}) => {
+  const { card, column, open } = await openStages(page, "Slow Reader", {
+    stages: 3,
+    each: 300,
+  });
+  let late = { from: "", asked: new Set(), waited: Promise.resolve() };
+  /** Keeps the hundred cards read from one on waiting, until they are let go. */
+  const hold = (from: number) => {
+    let letGo = () => {};
+    const waited = new Promise<void>((go) => {
+      letGo = go;
+    });
+    late = { from: String(from), asked: new Set(), waited };
+    return letGo;
+  };
+  await page.route("**/trpc/*rows.read*", async (route) => {
+    const request = route.request();
+    const said = decodeURIComponent(request.url()) + (request.postData() ?? "");
+    const offsets = [...said.matchAll(/"offset":(\d+)/g)].map(([, at]) => at);
+    const { asked, from, waited } = late;
+    for (const at of offsets) asked.add(at);
+    if (offsets.includes(from)) await waited;
+    await route.continue();
+  });
+  // Found once the first cards are asked for, its own are not asked for with them.
+  await page.route("**/trpc/*rows.place*", async (route) => {
+    await expect.poll(() => late.asked.has("300")).toBe(true);
+    await route.continue();
+  });
+  const main = page.getByRole("main");
+  const marked = main.locator("[aria-current=true]");
+  const frames = () =>
+    page.evaluate(async () => {
+      for (let frame = 0; frame < 20; frame += 1)
+        await new Promise((next) => requestAnimationFrame(next));
+    });
+  // The card is the two hundredth of its column. The first ones are drawn before
+  // it is gone to, and those of the hundred before its own are just over it.
+  for (const from of [300, 400]) {
+    const letGo = hold(from);
+    await open("Stage 2, 202");
+    await expect(marked).toHaveText("Stage 2, 202");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    expect(late.asked).toContain(String(from));
+    await frames();
+    const read = page.waitForResponse("**/trpc/*rows.read*");
+    letGo();
+    await read;
+    await frames();
+    await expect(card(main, "Stage 2, 199")).toBeVisible();
+    await expect(marked).toBeInViewport({ ratio: 1 });
+  }
+
+  // Nor is one brought back to it: what scrolls a list may press nothing in the
+  // page, as the browser's own search.
+  const list = column("Stage 2").locator("[data-list]");
+  const scroll = (to: number) =>
+    list.evaluate(async (it, top) => {
+      it.scrollTop = top;
+      for (let frame = 0; frame < 20; frame += 1)
+        await new Promise((next) => requestAnimationFrame(next));
+      return Math.round(it.scrollTop);
+    }, to);
+  expect(await scroll(3000)).toBe(3000);
+  await expect(marked).toHaveCount(0);
+
+  // While those over it are being read too.
+  const letGo = hold(400);
+  await open("Stage 2, 202");
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  expect(late.asked).toContain("400");
+  const elsewhere = (await list.evaluate((it) => it.scrollTop)) + 2000;
+  expect(await scroll(elsewhere)).toBe(elsewhere);
+  letGo();
+  await expect(marked).toHaveCount(0);
+  expect(await scroll(elsewhere)).toBe(elsewhere);
+});
+
+// Zoomed into with two fingers, a page shows a part of itself: where one writes.
+test("a page zoomed into stays where one writes, its card kept in sight behind", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "the zoom is set by Chromium's tools");
+  const { open, tableId, viewId, rows } = await openStages(
+    page,
+    "Close Reader",
+    { stages: 3, each: 60 },
+  );
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  const marked = page.getByRole("main").locator("[aria-current=true]");
+  const near = page.getByText("Changed by someone", { exact: false });
+  const zoom = await context.newCDPSession(page);
+  const scale = (pageScaleFactor: number) =>
+    zoom.send("Emulation.setPageScaleFactor", { pageScaleFactor });
+  const seen = () =>
+    page.evaluate(() => [
+      Math.round(window.visualViewport?.offsetLeft ?? 0),
+      Math.round(window.visualViewport?.offsetTop ?? 0),
+    ]);
+  const sees = (config: Record<string, unknown>) =>
+    send(page, "catalog.updateView", {
+      viewId,
+      config: { stackColumn: "stage", ...config },
+    });
+
+  for (const config of [{}, { laneColumn: "status" }]) {
+    await sees(config);
+    await open("Stage 2, 40");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await scale(2);
+    await panel
+      .getByRole("button", { name: "Edit Notes" })
+      .evaluate((it: HTMLElement) => it.click());
+    const notes = panel.getByRole("textbox", { name: "Notes" });
+    await notes.evaluate((it) =>
+      it.scrollIntoView({ block: "center", inline: "center" }),
+    );
+    const before = await seen();
+    expect(before[1]).toBeGreaterThan(0);
+    await page.keyboard.type("more words");
+    expect(await seen()).toEqual(before);
+    // Nor for what someone changes over the card meanwhile.
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [
+        {
+          rowId: rows.get("Stage 2, 38"),
+          values: { notes: `Changed by someone\n${"and again\n".repeat(4)}` },
+        },
+      ],
+    });
+    await expect(near).toBeAttached();
+    expect(await seen()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await scale(1);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: rows.get("Stage 2, 38"), values: { notes: "Dry" } }],
+    });
+  }
+});
+
+// A card not read yet is drawn as tall as one is taken to be.
+test("the cards in sight keep their place as those over them are read", async ({
+  page,
+}) => {
+  const { card, column, open } = await openStages(page, "Upward Reader", {
+    stages: 3,
+    each: 300,
+  });
+  let letGo = () => {};
+  const waited = new Promise<void>((go) => {
+    letGo = go;
+  });
+  let asked = false;
+  await page.route("**/trpc/*rows.read*", async (route) => {
+    const request = route.request();
+    const said = decodeURIComponent(request.url()) + (request.postData() ?? "");
+    if (said.includes('"offset":400')) {
+      asked = true;
+      await waited;
+    }
+    await route.continue();
+  });
+  await open("Stage 2, 215");
+  const list = column("Stage 2").locator("[data-list]");
+  const first = card(column("Stage 2"), "Stage 2, 201");
+  // Up to the first of the cards read, by hand: those over it are awaited.
+  await expect(async () => {
+    await list.evaluate((it) => {
+      it.scrollTop -= 200;
+    });
+    await expect(first).toBeInViewport({ ratio: 1, timeout: 200 });
+  }).toPass();
+  await expect.poll(() => asked).toBe(true);
+  await list.evaluate((it) => {
+    it.scrollTop -= 150;
+  });
+  await expect(first).toBeInViewport({ ratio: 1 });
+  const place = async () => Math.round((await first.boundingBox())?.y ?? 0);
+  const before = await place();
+  letGo();
+  await expect(card(column("Stage 2"), "Stage 2, 200")).toBeVisible();
+  await expect.poll(place).toBe(before);
+});
+
 test("a card is sent to another column from its menu, a hidden one included, and the keyboard goes on", async ({
   page,
 }) => {

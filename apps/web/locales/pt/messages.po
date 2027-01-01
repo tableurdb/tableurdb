@@ -14214,7 +14214,11 @@ msgstr "Node.js, em execução há"
 #: components/grid/grid-footer.tsx
 #: components/table/view-tools.tsx
 #: components/views/stack-figures.tsx
+msgid "None"
+msgstr "Nenhum"
+
 #: components/views/view-common.tsx
+msgctxt "field"
 msgid "None"
 msgstr "Nenhum"
 

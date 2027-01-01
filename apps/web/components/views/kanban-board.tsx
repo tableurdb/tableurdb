@@ -1,25 +1,27 @@
 import { type FilterGroup, filterKeepsOut, MAX_GROUPS } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
+import { bringIntoSight, OwnScrolls } from "../../lib/own-scrolls";
 import { useSteadyScroll } from "../../lib/steady-scroll";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { useGroupWords } from "../grid/group-words";
+import { rowKeys } from "../grid/row-keys";
 import { TellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
 import {
   awaitedStacks,
   awaitStack,
-  firstDrawn,
   useAwaitedStack,
   useStackLeft,
 } from "./awaited-stack";
 import { cardColumns } from "./card-fields";
+import { useCardHeight } from "./card-heights";
 import { KanbanBar } from "./kanban-bar";
 import { KanbanLane } from "./kanban-lane";
 import {
@@ -31,7 +33,7 @@ import {
   wholeLanes,
 } from "./kanban-lanes";
 import { LanesLeftOut, StacksLeftOut } from "./kanban-parts";
-import { type Cover, type ShowsCard, Stack } from "./kanban-stack";
+import { type Cover, type SoughtCard, Stack } from "./kanban-stack";
 import {
   type KanbanStack,
   kanbanStacks,
@@ -42,7 +44,7 @@ import {
   stateStacks,
 } from "./kanban-stacks";
 import { namedRow } from "./named-row";
-import { useOpenRowInView } from "./open-row";
+import { atGesture, useOpenRowInView } from "./open-row";
 import { StackFigures } from "./stack-figures";
 import {
   filterToOnly,
@@ -111,7 +113,19 @@ export function KanbanBoard({
     element?.getBoundingClientRect().top ?? 0;
   const laneAround = (element: Element | null | undefined) =>
     element?.closest("[data-lane]");
-  const holdLane = useSteadyScroll(scroller, "[data-lane]");
+  // The card of the row open in the panel, kept in sight by the board, and not
+  // by its stacks: one drawn later, or that takes a card sent there, would take
+  // the board away from what one is looking at.
+  const [sought, setSought] = useState<{
+    rowId: string;
+    place: number;
+    stack: string;
+    scrolls: OwnScrolls;
+  }>();
+  const holdLane = useSteadyScroll(scroller, "[data-lane]", (move) => {
+    if (sought && scroller.current) sought.scrolls.move(scroller.current, move);
+    else move();
+  });
   useKeptPlace({
     at: props.placeOf,
     scroller,
@@ -151,30 +165,45 @@ export function KanbanBoard({
     : [];
   const moves = useCardMoves(props, { ...board, stacks, lanes, places: read });
   const { placed, rowAt, indexOfRow } = moves;
-  // The board brings it, and not its stacks: one drawn later, or that takes a
-  // card sent there, would take the board away from what one is looking at.
-  const shows = useRef<ShowsCard>(new Map());
-  useOpenRowInView(props.indexOfRow && indexOfRow, (place) => {
+  useOpenRowInView(props.indexOfRow && indexOfRow, (place, rowId) => {
     const at = [...placed].find(
       ([, { start, count }]) => place >= start && place < start + count,
     );
-    if (!at) return;
-    shows.current.get(at[0])?.(place);
-    if (!laned) return;
-    // A stack may be taller than the board: the card too comes into view, once
-    // its stack has gone to it.
-    const bring = () => {
-      const board = scroller.current;
-      if (!board) return;
-      const card = board
-        .querySelector("[data-opens-card][aria-current]")
-        ?.closest("[data-card]");
-      card?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      holdLane(laneAround(card ?? firstDrawn(board, [at[0]])));
-    };
-    bring();
-    requestAnimationFrame(bring);
+    setSought(at && { rowId, place, stack: at[0], scrolls: new OwnScrolls() });
   });
+  // Put elsewhere since, it is not followed there.
+  if (
+    sought &&
+    (sought.rowId !== table.openRowId ||
+      (indexOfRow(sought.rowId) ?? sought.place) !== sought.place)
+  )
+    setSought(undefined);
+  // Nor is it kept in sight once the person has gone on in the view.
+  const letGo = () => setSought(undefined);
+  useEffect(() => {
+    if (sought) return atGesture(() => setSought(undefined));
+  }, [sought]);
+  const bringStack = (section: HTMLElement) => {
+    // A board is wider than its screen: its column too comes into view. One of
+    // lanes may have a stack taller than itself: its card is then what does.
+    bringIntoSight(
+      section,
+      section
+        .querySelector("[data-opens-card][aria-current]")
+        ?.closest("[data-card]"),
+    );
+    if (!laned) return;
+    holdLane(laneAround(section));
+  };
+  const soughtIn = (id: string): SoughtCard | undefined =>
+    sought?.stack === id
+      ? {
+          place: sought.place,
+          scrolls: sought.scrolls,
+          bring: bringStack,
+          letGo,
+        }
+      : undefined;
 
   const exclude = lane ? [stack.name, lane.name] : [stack.name];
   const cards = {
@@ -185,6 +214,14 @@ export function KanbanBoard({
     } satisfies Cover,
   };
   const title = titleField(table.table.columns, props.config.titleColumn);
+  const cardHeight = useCardHeight(
+    JSON.stringify([
+      title?.name,
+      cards.cover.column,
+      ...cards.fields.map(({ name }) => name),
+    ]),
+  );
+  const keyOf = rowKeys(props.rows, indexOfRow);
   // A field the view hides tells no figure either, as in a grid.
   const measured = props.columns.filter(({ name }) => !exclude.includes(name));
   const asked = new Map(
@@ -288,23 +325,21 @@ export function KanbanBoard({
     folding.ids.length > 0 && folding.ids.every((id) => folding.has(id));
 
   const open = props.rows.find(({ id }) => id === table.openRowId);
-  const openLane = open && partsOf(moves.placeOf(open), laned).lane;
-  // The lane the panel was opened from: its card is given the keyboard back
+  const openIn = open && moves.placeOf(open);
+  // The stack the panel was opened from: its card is given the keyboard back
   // once the panel closes, wherever one has gone from there.
-  const [from, setFrom] = useState({ row: table.openRowId, lane: openLane });
+  const [from, setFrom] = useState({ row: table.openRowId, stack: openIn });
   if (from.row !== table.openRowId) {
     setFrom({
       row: table.openRowId,
-      lane: from.row === undefined ? openLane : from.lane,
+      stack: from.row === undefined ? openIn : from.stack,
     });
   }
-  const awaitedHere = awaited.find(has);
-  /** The lanes drawn wherever they are, for what is to be found in them. */
-  const wanted = new Set([
-    openLane,
-    from.lane,
-    awaitedHere && partsOf(awaitedHere, laned).lane,
-  ]);
+  /** The stacks drawn wherever they are, for what is to be found in them. */
+  const wanted = new Set([openIn, from.stack, awaited.find(has)]);
+  const wantedLanes = new Set(
+    [...wanted].map((id) => id !== undefined && partsOf(id, laned).lane),
+  );
 
   /** The stacks drawn, in one lane where the board has some. */
   const row = (inLane: KanbanStack | undefined) =>
@@ -322,6 +357,7 @@ export function KanbanBoard({
           start={run?.start ?? 0}
           count={run?.count ?? 0}
           rowAt={rowAt}
+          keyOf={keyOf}
           indexOfRow={props.indexOfRow && indexOfRow}
           ensure={props.ensure}
           fields={cards.fields}
@@ -378,7 +414,10 @@ export function KanbanBoard({
           onMove={(rowId, seen) => moves.move(rowId, id, seen)}
           onLast={(rowId, seen) => moves.last(rowId, id, seen)}
           sending={moves.sending}
-          shows={shows}
+          board={scroller}
+          wanted={wanted.has(id)}
+          sought={soughtIn(id)}
+          cardHeight={cardHeight}
           onLeaving={() => leaves(id, near(id))}
           onPlace={
             moves.placesIn(id)
@@ -466,7 +505,7 @@ export function KanbanBoard({
                 onToggle={() => laneFolds.toggle(item.id)}
                 onDrop={(rowId, seen) => moves.toLane(rowId, item.id, seen)}
                 board={scroller}
-                wanted={wanted.has(item.id)}
+                wanted={wantedLanes.has(item.id)}
               >
                 {() => row(item)}
               </KanbanLane>

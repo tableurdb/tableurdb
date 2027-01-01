@@ -2,9 +2,14 @@ import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 /** The choices of a list. */
@@ -161,6 +166,187 @@ test("a card's fields are changed where it shows them", async ({ page }) => {
   expect(await accessibilityViolations(page)).toEqual([]);
 });
 
+// A whole adds up its parts, which lie on the same board: a part changed, its
+// own card is not the only one to say something else.
+test("a card tells what it adds up once a card it counts is changed", async ({
+  page,
+}) => {
+  const { tableId, card } = await openCards(page, "Parts Keeper", [
+    { name: "hours", label: "Hours", fieldType: "number" },
+  ]);
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parts",
+    label: "Parts",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  await send(page, "catalog.addRollup", {
+    tableId,
+    name: "total",
+    label: "Total",
+    relation: "parts",
+    target: "hours",
+    fn: "sum",
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "House", step: "To do" },
+      { name: "Roof", step: "To do", hours: 30 },
+      { name: "Walls", step: "Done", hours: 41 },
+    ],
+  });
+  await send(page, "rows.setLinks", {
+    tableId,
+    rowId: ids[0],
+    column: "parts",
+    targetIds: ids.slice(1),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Board",
+    viewType: "kanban",
+    config: { stackColumn: "step", cardFields: ["hours", "total", "parts"] },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Board", exact: true }).click();
+  const house = card("House");
+  await expect(house).toContainText("71");
+  await card("Roof").getByRole("button", { name: "Roof", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await panel.getByRole("button", { name: "Edit Hours" }).click();
+  await panel.getByRole("textbox", { name: "Hours" }).fill("58");
+  await page.keyboard.press("Enter");
+  await expect(card("Roof")).toContainText("58");
+  await expect(house).toContainText("99");
+  // The same when someone else gives it its hours, or its name.
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: ids[2], values: { hours: 5, name: "Partitions" } }],
+  });
+  await expect(house).toContainText("63");
+  await expect(house).toContainText("Partitions");
+});
+
+// The rows are read with the first change in them, and answer after the
+// second: the card stays where the value put back places it.
+test("a card ticked, then unticked while it is read, is under its own header", async ({
+  page,
+}) => {
+  const { tableId, main, card } = await openCards(page, "Second Thought", []);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", paid: false },
+      { name: "Birch", paid: false },
+      { name: "Cedar", paid: true },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Shelf",
+    viewType: "gallery",
+    config: {
+      cardFields: ["paid"],
+      groupBy: [{ column: "paid", direction: "asc" }],
+    },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Shelf", exact: true }).click();
+  const headers = main.getByRole("button", { expanded: true });
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
+
+  let read = 0;
+  let answer = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/rows\.read/, async (route) => {
+    const response = await route.fetch();
+    read += 1;
+    await held;
+    await route.fulfill({ response });
+  });
+  const paid = card("Ash").getByRole("checkbox", { name: "Paid" });
+  await paid.click();
+  await expect.poll(() => read).toBeGreaterThan(0);
+  await paid.click();
+  await expect(paid).not.toBeChecked();
+  answer();
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
+  await expect(paid).not.toBeChecked();
+  // Nothing more comes to move it.
+  await page.waitForLoadState("networkidle");
+  await expect(headers).toHaveText([/No\s*2$/, /Yes\s*1$/]);
+});
+
+// Its card goes out of those drawn as one reads on: it has not left the view,
+// and the keyboard is not for another to have.
+test("one reads on by the keyboard after a card is changed", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Further Reader");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const main = page.getByRole("main");
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "paid",
+    label: "Paid",
+    fieldType: "boolean",
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 300 }, (_, at) => ({
+      name: `Row ${String(at)}`,
+      status: "To do",
+      paid: false,
+    })),
+  });
+  const there = page.url().split("/t/")[0] ?? "";
+  for (const [viewType, width] of [
+    ["grid", 390],
+    ["gallery", 1280],
+    ["kanban", 1280],
+  ] as const)
+    await test.step(viewType, async () => {
+      const { id } = await send<{ id: string }>(page, "catalog.createView", {
+        tableId,
+        name: `${viewType} ${String(width)}`,
+        viewType,
+        config: viewType === "kanban" ? { stackColumn: "status" } : {},
+      });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${there}/t/${tableId}/${id}`);
+      const card = main.locator("[data-card]", {
+        has: page.getByRole("button", { name: "Row 1", exact: true }),
+      });
+      await expect(card).toBeVisible();
+      const scroller = await card.evaluateHandle((it) => {
+        let over = it.parentElement;
+        while (over && over.scrollHeight <= over.clientHeight + 50)
+          over = over.parentElement;
+        return over;
+      });
+      const top = () => scroller.evaluate((it) => it?.scrollTop ?? 0);
+      const saved = page.waitForResponse("**/trpc/*rows.updateMany*");
+      await card.getByRole("checkbox", { name: "Paid" }).click();
+      await saved;
+      let before = await top();
+      for (let step = 0; step < 6; step += 1) {
+        await page.keyboard.press("PageDown");
+        await expect.poll(top).toBeGreaterThan(before + 50);
+        // It scrolls smoothly, and what would bring it back does so once the
+        // card is drawn no more.
+        await page.waitForTimeout(300);
+        const now = await top();
+        expect(now).toBeGreaterThan(before);
+        before = now;
+      }
+      await expect(card).toHaveCount(0);
+    });
+});
+
 // Someone else changes the rows, or the reader empties the field, while a
 // card's editor is open: it stays where it is, on its own row.
 test("a change begun on a card is its row's, and within reach", async ({
@@ -177,7 +363,7 @@ test("a change begun on a card is its row's, and within reach", async ({
   const added = await page.request.post("/trpc/rows.insertMany", {
     data: {
       tableId,
-      rows: ["Roof", "Walls", "Doors"].map((name) => ({
+      rows: ["Roof", "Walls", "Doors", "Floor"].map((name) => ({
         name,
         step: "To do",
         tags: ["A"],
@@ -187,7 +373,7 @@ test("a change begun on a card is its row's, and within reach", async ({
     },
   });
   expect(added.ok(), await added.text()).toBe(true);
-  const [roof, , doors] = (
+  const [roof, walls, doors, floor] = (
     (await added.json()) as { result: { data: { ids: string[] } } }
   ).result.data.ids;
   await send(page, "catalog.createView", {
@@ -202,6 +388,12 @@ test("a change begun on a card is its row's, and within reach", async ({
         conditions: [{ column: "paid", op: "is", value: false }],
       },
     },
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Days",
+    viewType: "grid",
+    config: { hiddenFields: ["status", "step", "notes"] },
   });
   await page.reload();
   await page.getByRole("link", { name: "Unpaid", exact: true }).click();
@@ -278,20 +470,107 @@ test("a change begun on a card is its row's, and within reach", async ({
   await expect(
     card("Walls").getByRole("button", { name: "Walls", exact: true }),
   ).toBeFocused();
+  // So does the one pressed on the card itself, and its column once no card
+  // is left in it.
+  await card("Walls").getByRole("checkbox", { name: "Paid" }).press("Space");
+  await expect(card("Walls")).toHaveCount(0);
+  await expect(
+    card("Floor").getByRole("button", { name: "Floor", exact: true }),
+  ).toBeFocused();
+  await card("Floor").getByRole("checkbox", { name: "Paid" }).press("Space");
+  await expect(card("Floor")).toHaveCount(0);
+  await expect(
+    main.getByRole("region", { name: "To do", exact: true }),
+  ).toBeFocused();
 
-  // On a phone's cards, a row that goes takes no other in its place under the
-  // editor that was open on it.
+  // On a phone's cards, what is open on one stays when another goes: a day one
+  // is typing, and the choices of a list, which keep every card where it is
+  // until they are made.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole("link", { name: "Grid", exact: true }).click();
+  await page.getByRole("link", { name: "Days", exact: true }).click();
   const row = (name: string) =>
     main.getByRole("listitem").filter({ hasText: name });
-  await row("Walls").getByRole("button", { name: "Actions for Walls" }).click();
-  await page.getByRole("menuitem", { name: "Tags" }).click();
-  await expect(tags).toBeVisible();
+  const change = async (field: string) => {
+    await row("Doors")
+      .getByRole("button", { name: "Actions for Doors" })
+      .click();
+    await page.getByRole("menuitem", { name: field }).click();
+  };
+  await change("Due");
+  await due.getByRole("spinbutton", { name: /day/ }).focus();
+  await page.keyboard.type("1");
   await send(page, "rows.deleteMany", { tableId, rowIds: [roof] });
   await expect(row("Roof")).toHaveCount(0);
-  await expect(tags).toHaveCount(0);
-  await expect(row("Doors").getByText("L", { exact: true })).toBeVisible();
+  await expect(due.getByRole("spinbutton", { name: /day/ })).toBeFocused();
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await expect(due).toHaveCount(0);
+  await expect(row("Doors")).toContainText("17");
+
+  await change("Tags");
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: floor, values: { name: "Ground" } }],
+  });
+  await send(page, "rows.deleteMany", { tableId, rowIds: [walls] });
+  await expect(row("Ground")).toHaveCount(1);
+  await tags.getByRole("option", { name: "C", exact: true }).click();
+  await expect(row("Doors").getByText("C", { exact: true })).toBeVisible();
+  await expect(row("Walls")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(row("Walls")).toHaveCount(0);
+  await expect(
+    row("Doors").getByRole("button", { name: "Actions for Doors" }),
+  ).toBeFocused();
+});
+
+// What others change in a row while one's own link is on its way is left for
+// after it, whether the link is taken or not.
+test("a link refused leaves its row as others have made it meanwhile", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Link Keeper");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parent",
+    label: "Parent",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId,
+    rows: ["Ash", "Birch"].map((name) => ({ name, notes: "Dry" })),
+  });
+  await page.reload();
+  const cell = (column: string) =>
+    page.locator(`[role="gridcell"][data-column="${column}"]`).first();
+  await expect(cell("notes")).toHaveText("Dry");
+  let letGo = () => {};
+  const waited = new Promise<void>((go) => {
+    letGo = go;
+  });
+  await page.route("**/trpc/*rows.setLinks*", async (route) => {
+    await waited;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/trpc/*rows.setLinks*");
+  await cell("parent").click();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "Birch" }).click();
+  await asked;
+  const [rowId] = ids;
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId, values: { notes: "Watered" } }],
+  });
+  for (const status of ["submitted", "locked"])
+    await send(page, "rows.setStatus", { tableId, rowId, status });
+  // Heard of while the link is on its way.
+  await page.waitForTimeout(700);
+  letGo();
+  await expect(cell("notes")).toHaveText("Watered");
+  await expect(cell("parent")).not.toContainText("Birch");
 });
 
 // The same on a line of a list, which a press opens everywhere else.
@@ -306,6 +585,7 @@ test("a line's fields are changed where a list shows them", async ({
       config: options("Brick", "Wood"),
     },
     { name: "owner", label: "Owner", fieldType: "user" },
+    { name: "grade", label: "Grade", fieldType: "rating" },
   ]);
   await send(page, "rows.insertMany", {
     tableId,
@@ -315,6 +595,7 @@ test("a line's fields are changed where a list shows them", async ({
       tags: ["Brick"],
       due: "2026-03-10",
       paid: false,
+      grade: 3,
     })),
   });
   await send(page, "catalog.createView", {
@@ -322,7 +603,7 @@ test("a line's fields are changed where a list shows them", async ({
     name: "Unpaid",
     viewType: "list",
     config: {
-      cardFields: ["step", "tags", "owner", "due", "paid"],
+      cardFields: ["step", "tags", "owner", "paid", "grade", "due"],
       filter: {
         conjunction: "and",
         conditions: [{ column: "paid", op: "is", value: false }],
@@ -354,6 +635,11 @@ test("a line's fields are changed where a list shows them", async ({
     ),
   );
   expect(cut).toEqual([]);
+  // What is drawn without a word is told in the line's name all the same.
+  await expect(line("Roof")).toHaveAccessibleName(
+    /Paid \(\s?unchecked\s?\) Grade \(\s?3\/5\s?\) Due/,
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
 
   // A choice and a day, picked and typed on the line: its row stays closed.
   await line("Roof").getByRole("button", { name: "Step To do" }).click();

@@ -2,9 +2,10 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
-import { useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
+import { rowKeys } from "../grid/row-keys";
 import { useTable } from "../table/table-context";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useCardChanges } from "./card-changes";
@@ -15,6 +16,7 @@ import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
 import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import { StackFigures } from "./stack-figures";
 import {
   CardFields,
@@ -56,6 +58,21 @@ export function RowCards(
   });
   const add = (values: Record<string, unknown>) => void props.onCreate(values);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A line is its row's, and its height with it, wherever the row goes: what is
+  // being changed on a card stays when another leaves. `rowAt` reads what
+  // `rows` tells of.
+  const { rows, indexOfRow } = props;
+  const rowKey = useMemo(() => rowKeys(rows, indexOfRow), [rows, indexOfRow]);
+  const keyOf = useCallback(
+    (index: number) => {
+      const item = items[index];
+      if (item?.type === "group") return `group-${item.key}`;
+      if (item?.type !== "row") return item?.type ?? index;
+      const row = rows.length > 0 ? rowAt(item.index) : undefined;
+      return row ? rowKey(row, item.index) : `waiting-${String(item.index)}`;
+    },
+    [items, rows, rowAt, rowKey],
+  );
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -64,6 +81,7 @@ export function RowCards(
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) =>
       items[index]?.type === "group" ? HEADER_ESTIMATE : CARD_ESTIMATE,
+    getItemKey: keyOf,
     overscan: 6,
   });
   const lines = virtualizer.getVirtualItems();
@@ -93,11 +111,17 @@ export function RowCards(
       return true;
     },
   });
+  const leaves = useCardLeft(
+    scrollRef,
+    (rowId) => indexOfRow?.(rowId),
+    () => scrollRef.current?.querySelector("button"),
+  );
 
   return (
     <div
       ref={scrollRef}
-      className={cn(VIEW_BODY, "overflow-y-auto")}
+      tabIndex={-1}
+      className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto")}
       role="list"
       aria-label={t`Rows`}
     >
@@ -157,20 +181,18 @@ export function RowCards(
                 </button>
               ) : row ? (
                 <RowCard
-                  // A change begun on it is its row's: without this, it went
-                  // on with the row that came in its place.
-                  key={row.id}
                   row={row}
                   name={title(row)}
                   nameFormat={titleFormat(row)}
                   fields={fields}
                   mayChange={props.canEdit}
+                  onAsk={() => leaves(row.id)}
                   tint={props.tintOf?.(row)}
                 />
               ) : (
                 <div
                   aria-hidden
-                  className="flex min-h-20 flex-col gap-2 rounded-sm border border-border bg-card p-3"
+                  className="flex min-h-21 flex-col gap-2 rounded-sm border border-border bg-card p-3"
                 >
                   <span className="h-3 w-2/3 animate-pulse rounded-sm bg-muted" />
                   <span className="h-2.5 w-1/2 animate-pulse rounded-sm bg-muted" />
@@ -190,6 +212,7 @@ function RowCard({
   nameFormat,
   fields,
   mayChange,
+  onAsk,
   tint,
 }: {
   row: RowItem;
@@ -198,14 +221,16 @@ function RowCard({
   fields: readonly CatalogColumn[];
   /** Whether the fields it shows may be changed on it. */
   mayChange: boolean;
+  /** One of them is about to be changed. */
+  onAsk: () => void;
   tint: string | undefined;
 }) {
   const table = useTable();
-  const changes = useCardChanges(row, fields, mayChange);
+  const changes = useCardChanges(row, fields, mayChange, onAsk);
   const menu = changes.columns.length > 0;
   return (
     <div
-      data-card=""
+      data-card={row.id}
       className={cn(
         "group/card relative flex w-full flex-col gap-1 rounded-sm border border-border bg-card p-3 hover:border-strong-border",
         tint && `row-tint-${tint}`,

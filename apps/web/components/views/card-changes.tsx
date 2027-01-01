@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { EditorPopover } from "../fields/editor-popover";
-import { editingOf } from "../fields/field-editing";
+import { editingOf, opensPanel } from "../fields/field-editing";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import { pickedOnCard } from "./card-fields";
@@ -21,11 +21,15 @@ export type CardChanges = {
   editor: ReactNode;
 };
 
-/** The changes a card takes to the fields it shows, where `may` says so. */
+/**
+ * The changes a card takes to the fields it shows, where `may` says so.
+ * `onAsk` is told of each as it begins: it may take the row out of the view.
+ */
 export function useCardChanges(
   row: RowItem,
   shown: readonly CatalogColumn[],
   may: boolean,
+  onAsk: () => void,
 ): CardChanges {
   const table = useTable();
   const [asked, setAsked] = useState<{ name: string; held: boolean } | null>(
@@ -70,14 +74,24 @@ export function useCardChanges(
       );
     };
   }, [changing]);
+  // Each choice is written as it is made, and may take the card elsewhere, its
+  // editor with it: it stays until the last one is.
+  const { holdPlaces } = table;
+  const choosing = column !== undefined && opensPanel(column.fieldType);
+  useEffect(
+    () => (choosing ? holdPlaces() : undefined),
+    [choosing, holdPlaces],
+  );
   return {
     columns,
     onValue: (column, value) => {
+      onAsk();
       if (tick(column)) return;
       anchor.current = value;
       setAsked({ name: column.name, held: true });
     },
     fromMenu: (column, button) => {
+      onAsk();
       if (tick(column)) return;
       anchor.current = button;
       onceMenuGivesBack(() => setAsked({ name: column.name, held: false }));

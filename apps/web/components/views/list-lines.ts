@@ -24,18 +24,15 @@ export function parentColumns(
 }
 
 /**
- * The link a list nests by: the one its view chose, or the table's first.
- * Empty, the view asked for no nesting.
+ * The link a list nests by: the one its view chose, or the table's first
+ * where it never chose. Empty, or gone since, it nests by none.
  */
 export function parentColumn(
   config: Pick<ViewConfig, "parentColumn">,
   parents: readonly CatalogColumn[],
 ): string | undefined {
-  if (config.parentColumn === "") return undefined;
-  return (
-    parents.find((column) => column.name === config.parentColumn)?.name ??
-    parents[0]?.name
-  );
+  const chosen = config.parentColumn ?? parents[0]?.name;
+  return parents.find((column) => column.name === chosen)?.name;
 }
 
 /** A row as a list draws it: how deep, and what it has under it. */
@@ -49,17 +46,20 @@ export type ListLine = {
 };
 
 /** The row that one names in the link a list nests by, but for itself. */
-export function linkAbove(
+export function rowAbove(
   row: RowItem,
   parent: string | undefined,
-): string | undefined {
+): { id: string; label: string } | undefined {
   const value = parent && row[parent as keyof RowItem];
-  const id = isLinkArray(value) ? value[0]?.id : undefined;
-  return id === row.id ? undefined : id;
+  const above = isLinkArray(value) ? value[0] : undefined;
+  return above?.id === row.id ? undefined : above;
 }
 
+export const linkAbove = (row: RowItem, parent: string | undefined) =>
+  rowAbove(row, parent)?.id;
+
 /** The row each names there, among those read. */
-export function linksAbove(
+function linksAbove(
   rows: readonly RowItem[],
   parent: string | undefined,
 ): ReadonlyMap<string, string> {

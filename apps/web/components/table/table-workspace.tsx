@@ -310,6 +310,8 @@ function OpenTable({
     search,
     only,
     columns: ordered,
+    tables: base?.tables,
+    narrow,
   });
   const { rows } = read;
   // What was searched on the way to these rows: once it is cleared, the grid
@@ -425,7 +427,6 @@ function OpenTable({
     rowsById,
     people,
     external: external !== null,
-    stacked: read.layout === "stacks",
     byHand,
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },
@@ -646,6 +647,7 @@ function OpenTable({
     openRowLeft: record.daysLeft,
     rowsById,
     rowNow: writes.rowNow,
+    holdPlaces: rows.holdPlaces,
     choicesFolded: narrow && !settingsOpen,
     saveStatus: writes.saveStatus,
     states,

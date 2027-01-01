@@ -8,6 +8,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
 import { useGroupWords } from "../grid/group-words";
+import { rowKeys } from "../grid/row-keys";
 import { useRowsInView } from "../grid/rows-in-view";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
@@ -18,6 +19,7 @@ import { CoverChoice, coverFiles, CoverImage, coverOf } from "./card-cover";
 import { cardColumns } from "./card-fields";
 import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
+import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
 import { OPEN_CARD, useOpenRowInView } from "./open-row";
 import {
   CardFields,
@@ -126,6 +128,7 @@ function CardFace({
   nameFormat,
   fields,
   mayChange,
+  onAsk,
   cover,
   fit,
   tint,
@@ -137,20 +140,22 @@ function CardFace({
   fields: readonly CatalogColumn[];
   /** Whether the fields it shows may be changed on it. */
   mayChange: boolean;
+  /** One of them is about to be changed. */
+  onAsk: () => void;
   cover: string | undefined;
   fit: ViewProps["config"]["coverFit"];
   tint: string | undefined;
   narrow: boolean;
 }) {
   const table = useTable();
-  const changes = useCardChanges(row, fields, mayChange);
+  const changes = useCardChanges(row, fields, mayChange, onAsk);
   const menu = changes.columns.length > 0;
   const files = coverFiles(row, cover);
   const image = coverOf(files);
   const current = table.openRowId === row.id;
   return (
     <div
-      data-card=""
+      data-card={row.id}
       className={cn(
         "group/card relative flex w-full flex-col overflow-hidden rounded-sm border border-border bg-card hover:border-strong-border",
         tint && `row-tint-${tint}`,
@@ -237,6 +242,7 @@ export function GalleryView(props: ViewProps) {
     // Without groups, a line is worked out as it is drawn.
     grouped ? props : { ...props, total: 0 },
     groupBy,
+    props.placeOf?.view,
   );
   const layout = useMemo(
     () =>
@@ -259,6 +265,8 @@ export function GalleryView(props: ViewProps) {
     gap: CARD_GAP,
   });
   const lines = virtualizer.getVirtualItems();
+  const { rows, indexOfRow } = props;
+  const rowKey = useMemo(() => rowKeys(rows, indexOfRow), [rows, indexOfRow]);
   // The rows of the cards drawn are read as they come into view.
   const drawn = lines.flatMap((virtual) => {
     const line = layout.at(virtual.index);
@@ -289,6 +297,11 @@ export function GalleryView(props: ViewProps) {
   useOpenRowInView(props.indexOfRow, (place) => {
     virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
   });
+  const leaves = useCardLeft(
+    scrollRef,
+    (rowId) => props.indexOfRow?.(rowId),
+    () => scrollRef.current?.querySelector("button"),
+  );
   const regroup = useRegroup({
     levels,
     columns: props.allColumns,
@@ -326,7 +339,11 @@ export function GalleryView(props: ViewProps) {
           />
         </ViewChoices>
       </div>
-      <div ref={scrollRef} className={cn(VIEW_BODY, "overflow-y-auto p-4")}>
+      <div
+        ref={scrollRef}
+        tabIndex={-1}
+        className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto p-4")}
+      >
         <div
           className="relative w-full"
           style={{ height: virtualizer.getTotalSize() }}
@@ -403,7 +420,7 @@ export function GalleryView(props: ViewProps) {
                 }
                 const locked = !rowLets(row, table.states, { fields: [] });
                 return (
-                  <div key={row.id} {...cell}>
+                  <div key={rowKey(row, index)} {...cell}>
                     <MovableCard
                       rowId={row.id}
                       index={index}
@@ -419,6 +436,7 @@ export function GalleryView(props: ViewProps) {
                         nameFormat={titleFormat(row)}
                         fields={fields}
                         mayChange={props.canEdit}
+                        onAsk={() => leaves(row.id)}
                         cover={cover}
                         fit={props.config.coverFit}
                         tint={props.tintOf?.(row)}

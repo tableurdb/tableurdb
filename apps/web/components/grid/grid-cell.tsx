@@ -48,6 +48,8 @@ export function GridCell(props: {
   grid: string;
   row: RowItem | undefined;
   position: number;
+  /** The row edited here; unset on a second line of the same. */
+  edits: string | undefined;
   columnIndex: number;
   column: CatalogColumn;
   width: number;
@@ -78,7 +80,7 @@ export function GridCell(props: {
     selection,
     position,
     columnIndex,
-    row?.id,
+    props.edits,
     column.name,
   );
   const cell = { r: position, c: columnIndex };

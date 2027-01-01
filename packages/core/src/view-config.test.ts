@@ -665,9 +665,8 @@ describe("a timeline's link to draw dependencies by (ROADMAP 10)", () => {
 });
 
 describe("a list's link to nest by", () => {
-  it("is kept by a list view, named among its fields, and dropped with its field", async () => {
-    const { stripColumnFromConfig, viewTypeSchema } =
-      await import("./view-config");
+  it("is kept by a list view, and named among its fields", async () => {
+    const { viewTypeSchema } = await import("./view-config");
     expect(viewTypeSchema.parse("list")).toBe("list");
     const config = normalizeViewConfig(
       { parentColumn: "parent", titleColumn: "name" },
@@ -675,9 +674,6 @@ describe("a list's link to nest by", () => {
     );
     expect(config).toEqual({ parentColumn: "parent", titleColumn: "name" });
     expect(viewConfigColumns(config).sort()).toEqual(["name", "parent"]);
-    expect(stripColumnFromConfig(config, "parent")).toEqual({
-      titleColumn: "name",
-    });
     // Chosen again, or left to the table's first such link.
     expect(applyViewConfigPatch(config, { parentColumn: "manager" })).toEqual({
       parentColumn: "manager",
@@ -694,6 +690,19 @@ describe("a list's link to nest by", () => {
     expect(
       normalizeViewConfig({ parentColumn: "", titleColumn: "name" }, "list"),
     ).toEqual({ parentColumn: "", titleColumn: "name" });
+  });
+
+  it("is none once its field is gone, and not the table's first", () => {
+    const config = normalizeViewConfig(
+      { parentColumn: "parent", titleColumn: "name" },
+      "list",
+    );
+    const none = { parentColumn: "", titleColumn: "name" };
+    // In the trash or hidden from who reads, which the stored settings keep.
+    expect(pruneViewConfig(config, new Set(["name"]))).toEqual(none);
+    expect(viewConfigForReader(config, new Set(["parent"]))).toEqual(none);
+    expect(forgetColumnInConfig(config, "parent")).toEqual(none);
+    expect(pruneViewConfig(config, new Set(["name", "parent"]))).toBe(config);
   });
 
   it("is no field's name unless it is one", () => {

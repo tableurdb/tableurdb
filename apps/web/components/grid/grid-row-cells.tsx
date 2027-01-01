@@ -42,10 +42,12 @@ export function GridRowCells(props: {
   layout: CellLayout;
   row: RowItem | undefined;
   position: number;
+  /** The row edited on this line; unset on a second line of the same. */
+  edits: string | undefined;
   /** The column whose editor is open on this row, or -1. */
   editedColumn: number;
 }) {
-  const { layout, row, position, editedColumn } = props;
+  const { layout, row, position, edits, editedColumn } = props;
   const { frozenCount } = layout;
   const held =
     editedColumn >= frozenCount && !layout.scrolled.includes(editedColumn);
@@ -59,6 +61,7 @@ export function GridRowCells(props: {
         grid={layout.grid}
         row={row}
         position={position}
+        edits={edits}
         columnIndex={columnIndex}
         column={column}
         width={layout.widths[columnIndex] ?? 180}

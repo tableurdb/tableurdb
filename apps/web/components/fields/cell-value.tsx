@@ -35,21 +35,10 @@ import { FileChips } from "./file-chips";
 import { MarkedText } from "./marked-text";
 import { RatingControl } from "./rating-control";
 import { RowStateBadge } from "./row-state-badge";
+import { InBrackets, spaced } from "./told-apart";
 import type { People } from "../../lib/people";
 
 type Option = { name: string; color: string };
-
-/**
- * The same chips with a space between them in the page's text. A cell
- * that holds several things draws each as a chip, and nothing between
- * them: read as text, "Red" and "Green" ran together as "RedGreen",
- * which the cell's name ("Tags: Red, Green") does not hold. Someone who
- * speaks to the page says what they see (WCAG 2.5.3). The space draws
- * nothing in a row of chips.
- */
-function spaced(chips: readonly ReactElement[]): ReactNode[] {
-  return chips.flatMap((chip, index) => (index === 0 ? [chip] : [" ", chip]));
-}
 
 export function optionsOf(column: CatalogColumn): Option[] {
   const config = column.config as { options?: Option[] };
@@ -111,6 +100,7 @@ export function CellValueView({
   codes = false,
   formatted = false,
   unticked = false,
+  inName = false,
   error = null,
   onOpenLink,
   onOpenFile,
@@ -148,6 +138,8 @@ export function CellValueView({
    * nothing. A column of ticks reads without it.
    */
   unticked?: boolean;
+  /** Its text is a part of a longer name: that of a whole line of a list. */
+  inName?: boolean;
   /** The error the value is (ERROR in a formula, ADR 0036), with its message. */
   error?: string | null;
   /** Opens a linked row: links become buttons when given. */
@@ -183,6 +175,8 @@ export function CellValueView({
   }
   const type = column.fieldType;
   const drawing = drawingOf(column, value);
+  const told = (drawn: ReactElement) =>
+    inName ? <InBrackets>{drawn}</InBrackets> : drawn;
   if (drawing === "checkbox") {
     const appearance = booleanAppearance(column);
     if (appearance === "yes_no") {
@@ -194,7 +188,7 @@ export function CellValueView({
     }
     if (appearance === "switch") {
       const on = value === true;
-      return (
+      return told(
         <span
           role="img"
           aria-label={on ? t`checked` : t`unchecked`}
@@ -212,10 +206,11 @@ export function CellValueView({
             )}
             aria-hidden
           />
-        </span>
+        </span>,
       );
     }
-    return value === true ? <TickedBox /> : unticked ? <UntickedBox /> : null;
+    if (value === true) return told(<TickedBox />);
+    return unticked ? told(<UntickedBox />) : null;
   }
   if (drawing === "options") {
     const options = optionsOf(column);
@@ -255,7 +250,7 @@ export function CellValueView({
     return <RowStateBadge stateKey={value} states={column.states} />;
   }
   if (drawing === "stars" && typeof value === "number") {
-    return <RatingControl column={column} value={value} />;
+    return told(<RatingControl column={column} value={value} />);
   }
   if (drawing === "people") {
     return (
@@ -288,6 +283,7 @@ export function CellValueView({
         files={attachmentList(value)}
         large={wrap}
         wraps={laidOut}
+        inName={inName}
         onOpenFile={onOpenFile}
       />
     );

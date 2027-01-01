@@ -13,8 +13,9 @@ import {
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
-import type { RowsLayout, RowsQuery } from "../grid/use-rows";
+import type { RowsLayout, RowsQuery, Standing } from "../grid/use-rows";
 import { writtenDate } from "./field-roles";
+import { fieldsWithin } from "./fields-across";
 import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
 import type { ViewPatch } from "./view-toolbar";
@@ -148,19 +149,70 @@ export function rowsLayout(input: {
 }
 
 /**
- * The fields that say where a view draws a row, whose change by someone else
- * has its pages read again: the dates of a calendar, a map's places, a
- * timeline's dates and what its groups are made by. None for a view that reads
- * every row of the table: its rows stay where they are until it is read anew.
+ * Whether a row changed goes at once where its values now place it, and out
+ * of a view that leaves it out: where rows are drawn as cards, and under the
+ * headers of a timeline. The lines of a grid, where one goes on typing, and
+ * those of a list stay where they are until the view is read anew.
  */
-export function placingFields(
-  scope: FilterGroup | undefined,
-  layout: RowsLayout,
-  groupBy: ViewConfig["groupBy"],
-): string[] {
-  if (!scope) return [];
-  const groups = layout === "grouped" ? (groupBy ?? []) : [];
-  return [...filterColumnNames(scope), ...groups.map(({ column }) => column)];
+function rowsFollow(input: {
+  viewType: string;
+  layout: RowsLayout;
+  /** A screen that draws a grid's rows as cards. */
+  narrow: boolean;
+}): boolean {
+  if (input.viewType === "grid") return input.narrow;
+  return (
+    input.viewType === "gallery" ||
+    input.layout === "grouped" ||
+    input.layout === "stacks"
+  );
+}
+
+/**
+ * What a change of a row may move in a view, and what is then read again
+ * (`Standing`): a calendar's dates and a map's places, what a grid's groups
+ * are made by and its filter asks, and the order too where rows follow their
+ * change (`rowsFollow`): there, what other cards say of the row is read again
+ * too. Nothing where every row stays where it is until the view is read anew.
+ */
+export function standingOf(input: {
+  viewType: string;
+  layout: RowsLayout;
+  narrow: boolean;
+  config: Pick<ViewConfig, "filter" | "filtersDisabled" | "groupBy" | "sort">;
+  scope: FilterGroup | undefined;
+  /** What a kanban groups its rows by. */
+  stackedBy: readonly { column: string }[];
+  /** The fields its other rows are worked out from (`fieldsAcross`). */
+  across: readonly string[];
+  /** The fields of the table, which say what a formula is made of. */
+  columns: Parameters<typeof fieldsWithin>[0];
+  /** Kept to those a search finds, or to those of a link or a figure. */
+  among: boolean;
+}): Standing | undefined {
+  const { config, scope, layout } = input;
+  const how = rowsFollow(input)
+    ? "goes"
+    : scope
+      ? "placed"
+      : layout === "grouped"
+        ? "counted"
+        : undefined;
+  if (!how) return undefined;
+  const placed = scope ? filterColumnNames(scope) : [];
+  if (how === "placed") return { by: fieldsWithin(input.columns, placed), how };
+  if (input.among) return { by: "any", how };
+  const { filter, filtersDisabled, groupBy, sort } = config;
+  const grouped = layout === "grouped" ? (groupBy ?? []) : input.stackedBy;
+  const named = [
+    ...placed,
+    ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
+    ...grouped.map(({ column }) => column),
+    ...(how === "goes"
+      ? [...(sort ?? []).map(({ column }) => column), ...input.across]
+      : []),
+  ];
+  return { by: fieldsWithin(input.columns, named), how };
 }
 
 /** The people of the base, by whom a field of people is written. */
