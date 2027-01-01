@@ -53,7 +53,7 @@ import { chunks } from "../chunks.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
 import { HISTORY_PAGE } from "../trail-cursor.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
-import { REPLACED, replacedSince } from "./kept-rows.js";
+import { REKEYED, REPLACED, replacedSince } from "./kept-rows.js";
 import { sealFingerprintShown } from "./seal-fingerprint.js";
 import type { NotificationInput } from "../notifications.js";
 
@@ -653,8 +653,15 @@ async function assertOtherHand(db: Database, input: StepInput): Promise<void> {
     .where("tableId", "=", input.table.id)
     .where("rowId", "=", input.rowId)
     .where("userId", "is not", null)
-    // A check's findings, and a circuit's change, are no one's step.
-    .where("action", "not in", ["changed", "restored", "resealed", "remapped"])
+    // A check's findings, a circuit's change and another key are no one's
+    // step.
+    .where("action", "not in", [
+      "changed",
+      "restored",
+      "resealed",
+      "remapped",
+      REKEYED,
+    ])
     .orderBy("at", "desc")
     .orderBy("id", "desc")
     .executeTakeFirst();
@@ -996,8 +1003,10 @@ export async function checkSeals(
       "s.sealFormat",
     ])
     .where("s.fingerprint", "is not", null)
-    // A table in the trash waits there: its rows are compared once back.
+    // A table in the trash waits there: its rows are compared once back. So
+    // do those of one that goes by no key until they are found again.
     .where(liveTable("t"))
+    .where("t.externalFormerKey", "is", null)
     .where(liveBase("b"));
   if (only) {
     if (only.rowIds.length === 0) return 0;

@@ -824,6 +824,45 @@ export function buildSideUpsert(
   }
 }
 
+/**
+ * The rows that `ids` name by the key of `table`, each with the id it has by
+ * `next`, another key of the same table: as `former` and as `row_id`.
+ */
+export function buildFormerKeys(
+  table: EngineTable,
+  next: EngineTable,
+  ids: readonly string[],
+): ParameterizedSql {
+  const params = new SqlParams();
+  const d = dialectOf(table);
+  const where = rowsMatch(table, ids, params);
+  return {
+    text: `select ${d.keyId(keyColumns(table, ""))} as ${quoteExternalIdent("former")}, ${d.keyId(keyColumns(next, ""))} as ${quoteExternalIdent("row_id")} from ${tableSql(table)} where ${where}`,
+    values: params.values,
+  };
+}
+
+/**
+ * Fills the side table of `next`, just made, with the rows of the one
+ * `table` has: both are the same client's table, each by its own key.
+ */
+export function buildSideCopy(
+  table: EngineTable,
+  next: EngineTable,
+  columns: readonly string[],
+): ParameterizedSql {
+  const keys = external(next).key.map((name) => quoteExternalIdent(name));
+  const fields = columns.map((name) => quoteExternalIdent(name));
+  const on = external(table)
+    .key.map((name) => quoteExternalIdent(name))
+    .map((name) => `t.${name} = s.${name}`)
+    .join(" and ");
+  return {
+    text: `insert into ${sideSql(next)} (${[...keys, ...fields].join(", ")}) select ${[...keys.map((name) => `t.${name}`), ...fields.map((name) => `s.${name}`)].join(", ")} from ${sideSql(table)} s join ${tableSql(table)} t on ${on}`,
+    values: [],
+  };
+}
+
 /** Takes the side values of these rows away. */
 export function buildSideDelete(
   table: EngineTable,

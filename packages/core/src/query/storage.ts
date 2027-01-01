@@ -217,9 +217,10 @@ export function idSql(
   }
   return dialect.contentId(
     alias,
-    table.columns.flatMap((column) =>
-      column.physical
-        ? [`${alias}.${quoteExternalIdent(column.physical.name)}`]
+    table.columns.flatMap(({ physical }) =>
+      // A field TableurDB added is no part of the client's row.
+      physical && !physical.side && !physical.controlPlane
+        ? [`${alias}.${quoteExternalIdent(physical.name)}`]
         : [],
     ),
     dialect.textParam(params.bindRepeated(secret)),

@@ -518,6 +518,8 @@ export async function insertTable(
     externalUpdate: false,
     externalInsert: false,
     externalDelete: false,
+    externalFormerKey: null,
+    externalKeyHeld: null,
     externalSide: null,
     trailReads: false,
     purgeStartedAt: null,

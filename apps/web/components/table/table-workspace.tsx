@@ -56,6 +56,7 @@ import { resolveRowTint } from "./row-tint";
 import { RowViews } from "./row-views";
 import { TableContext, type TableContextValue } from "./table-context";
 import { type TableDialog, TableDialogs } from "./table-dialogs";
+import { KeyHeldNote } from "./key-held";
 import { CopyNote, TableHeader } from "./table-header";
 import { managesWebhooks, tableRights } from "./table-rights";
 import { arrangesRows } from "./taken-settings";
@@ -731,7 +732,10 @@ function OpenTable({
           }
         />
         {table.external ? (
-          <CopyNote external={table.external} locale={locale} />
+          <>
+            <CopyNote external={table.external} locale={locale} />
+            <KeyHeldNote tableId={table.id} held={table.external.keyHeld} />
+          </>
         ) : null}
         {peopleFault ? (
           <div className="border-b border-border px-4 py-2">

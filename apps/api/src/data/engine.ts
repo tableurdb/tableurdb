@@ -211,6 +211,7 @@ function toEngineTable(
           schema: table.externalSchema,
           name: table.externalName,
           key: table.externalKey,
+          ...(table.externalFormerKey ? { held: true as const } : {}),
           // A row without a key is named by its content, keyed by this.
           ...(table.externalKey.length === 0
             ? {

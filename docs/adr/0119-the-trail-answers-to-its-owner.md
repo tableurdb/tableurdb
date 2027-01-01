@@ -1,6 +1,6 @@
 # 0119 — The change trail answers to the role that owns it
 
-- Status: Accepted; amended by 0166, 0180
+- Status: Accepted; amended by 0166, 0180, 0312
 - Date: 2026-11-23
 - Amends: 0003 (AnyGridDB's own store is PostgreSQL only)
 

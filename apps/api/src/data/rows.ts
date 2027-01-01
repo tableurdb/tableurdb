@@ -1368,12 +1368,16 @@ export async function rowsNotWritable(
   return refused;
 }
 
-/** Refuses what is said of a row the table does not hold. */
+/**
+ * Refuses what is said of a row the table does not hold, or cannot name for
+ * now.
+ */
 export async function assertRowExists(
   db: Database,
   engine: EngineCatalog,
   rowId: string,
 ): Promise<void> {
+  if (engine.table.external?.held) throw new AppError("external_table_no_key");
   const total = await readTransaction(db, engine, async (run) => {
     const [row] = await run(buildCountRows(engine, { rowIds: [rowId] }));
     return Number(row?.total ?? 0);

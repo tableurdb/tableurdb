@@ -539,8 +539,11 @@ export interface DataTables {
   deletedBy: string | null;
   description: string | null;
   externalDelete: Generated<boolean>;
+  externalFormerKey: Array<{ name: string; type: string | null }> | null;
   externalInsert: Generated<boolean>;
   externalKey: string[] | null;
+  externalKeyHeld:
+    "none" | "waiting" | "gone" | "twice" | "type" | "side" | null;
   externalName: string | null;
   externalSchema: string | null;
   externalSide: string | null;

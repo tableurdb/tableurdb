@@ -81,6 +81,11 @@ export type ExternalRelation = {
   /** The primary key's columns, as stored; empty for a view without one. */
   key: readonly string[];
   /**
+   * Without a key for now, until what is kept for its rows is found under the
+   * one they have (ADR 0312): nothing more is kept for them meanwhile.
+   */
+  held?: true;
+  /**
    * Its source's secret, 32 hexadecimal digits, which keys the digest that
    * names a row without a key: never shown.
    */

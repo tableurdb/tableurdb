@@ -25,6 +25,7 @@ import { checkOracle } from "./oracle.js";
 import { introspectOracle } from "./oracle-schema.js";
 import { introspectMysql } from "./mysql-schema.js";
 import { introspectPostgres } from "./postgres-schema.js";
+import { keyHeldOf } from "./kept-rows.js";
 import { exactly } from "./table-scope.js";
 import { assertCertificates } from "../tls/certificate.js";
 import type {
@@ -605,6 +606,8 @@ type Exposure = {
   tableId: string;
   /** The writes an administrator enabled there (ADR 0006). */
   writes: { update: boolean; insert: boolean; delete: boolean };
+  /** Why its rows go by no key, while something is kept under one (ADR 0312). */
+  keyHeld: ReturnType<typeof keyHeldOf>;
   /** How changes made elsewhere are watched (ADR 0031), if they are. */
   watch: {
     method: "column" | "change_tracking";
@@ -647,6 +650,8 @@ export async function exposedIn(
       "t.externalUpdate",
       "t.externalInsert",
       "t.externalDelete",
+      "t.externalFormerKey",
+      "t.externalKeyHeld",
       "w.method",
       "w.columnName",
       "w.intervalSeconds",
@@ -681,6 +686,7 @@ export async function exposedIn(
           insert: row.externalInsert,
           delete: row.externalDelete,
         },
+        keyHeld: keyHeldOf(row),
         // How changes made elsewhere are told, and what the last check found.
         watch: row.method
           ? {

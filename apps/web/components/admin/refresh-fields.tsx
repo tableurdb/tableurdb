@@ -8,6 +8,11 @@ import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import { trpc } from "../../lib/trpc";
 import { sayAndReport } from "../../lib/act";
+import { useKeyHeldText } from "../table/key-held-text";
+
+/** The links a refresh made plain, each by its table and its name. */
+const linksOf = (links: ReadonlyArray<{ table: string; field: string }>) =>
+  links.map(({ table, field }) => `${table}: ${field}`).join(", ");
 
 /**
  * Reads a client's table again and brings its fields in line (ADR 0006):
@@ -22,6 +27,7 @@ export function RefreshFields(props: {
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();
+  const keyHeld = useKeyHeldText();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   async function refresh() {
@@ -30,6 +36,8 @@ export function RefreshFields(props: {
       const result = await trpc.admin.sources.refreshTable.mutate({
         tableId: props.tableId,
       });
+      const unlinked = linksOf(result.unlinked);
+      const key = result.key?.now.join(", ") ?? "";
       const parts = [
         result.added.length > 0
           ? plural(result.added.length, {
@@ -49,10 +57,30 @@ export function RefreshFields(props: {
               other: `# fields removed (in the trash)`,
             })
           : null,
+        result.unlinked.length > 0
+          ? plural(result.unlinked.length, {
+              one: `# link made a plain field: ${unlinked}`,
+              other: `# links made plain fields: ${unlinked}`,
+            })
+          : null,
+        result.key && !result.key.held && result.key.now.length > 0
+          ? t`rows followed to their new key, ${key}`
+          : null,
       ].filter((part): part is string => part !== null);
-      toast.success(
-        parts.length > 0 ? parts.join(" · ") : t`The fields were up to date`,
-      );
+      if (result.key?.held) {
+        // It says what to do, and the links that went: time to read both.
+        toast.warning(
+          keyHeld({ why: result.key.held, former: result.key.former }),
+          {
+            description: parts.length > 0 ? parts.join(" · ") : undefined,
+            duration: 20_000,
+          },
+        );
+      } else {
+        toast.success(
+          parts.length > 0 ? parts.join(" · ") : t`The fields were up to date`,
+        );
+      }
       await queryClient.invalidateQueries();
       props.onDone?.();
     } catch (cause) {

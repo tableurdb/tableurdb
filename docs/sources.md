@@ -413,8 +413,31 @@ when the table its foreign key names is exposed; a field nothing reads yet
 becomes one too when its column gains such a key. A column whose type changed
 changes its field; the lists of an enumeration or a check constraint follow.
 A dropped column's field goes to the trash, in the table and in those it
-reads through its links, however far. A new primary key is followed; without
-one, the table becomes read-only.
+reads through its links, however far.
+
+**Another primary key**, or one of several columns, is followed with what
+TableurDB keeps for the rows: statuses, signatures, comments, history and the
+fields it added (ADR 0312). Each row is read by its former key and by its new
+one at once, so keep the former columns, with their values and their type,
+until the fields are refreshed; then drop them if you wish.
+
+- Where that cannot be done, the table stays readable and becomes read-only,
+  and says why, above its rows and in the source's **Tables**: a column of the
+  former key is gone, several rows share it, its type changed, or the account
+  cannot create the table of the added fields again. Put that right, or give
+  the former key back, then refresh the fields again.
+- Without a primary key the table is read-only. What was kept for its rows
+  comes back with the key.
+- What was kept for a row that is gone is not given to another. The history of
+  a row says when its key changed.
+- The fields added in the side schema move to a new table there, whose name
+  ends in `_2`, `_3`. TableurDB no longer reads the one before: drop it when
+  you want.
+- **A link that ends at the table** follows a foreign key to the whole of its
+  new primary key. One whose foreign key names other columns becomes a plain
+  field of the values it holds, its list on the other side goes, and the
+  refresh names it. When its foreign key names the new primary key, refresh the
+  fields of the table it is in: it is a link again.
 
 A table dropped or renamed there, or that the source's account may no longer
 read, says so instead, and no refresh brings it back: give it its name or its

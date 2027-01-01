@@ -46,6 +46,7 @@ const ACTION_LABELS: Record<string, MessageDescriptor> = {
   // On a client's row, whose trail keeps the step and not its two states.
   transition: msg`moved the row to another state`,
   replaced: msg`added the row under the key of one that was gone: what was kept for that one ends here`,
+  rekeyed: msg`followed the row to its new key, the client's table having taken another`,
 };
 
 const MOVED = msg`moved the row`;

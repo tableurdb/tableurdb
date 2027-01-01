@@ -5239,6 +5239,123 @@ describe("conformance of formulas across engines", () => {
     ]);
   }, 180_000);
 
+  it.each([
+    ["postgres", "int", "varchar(20)", "conformance_reader"],
+    ["mysql", "int", "varchar(20)", "'reader'@'%'"],
+    ["mariadb", "int", "varchar(20)", "'reader'@'%'"],
+    ["sqlserver", "int", "varchar(20)", "reader"],
+    ["oracle", "number(10)", "varchar2(20)", "reader"],
+  ] as const)(
+    "keeps the rows of a client's table what it kept for them once its key is another, on %s",
+    async (engine, whole, text, reader) => {
+      const deps = { db, key, settings };
+      const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+      const named = q("keyed_anew");
+      const mine = engine === "mysql" || engine === "mariadb";
+      const { sourceId = "" } = declared.get(engine) ?? {};
+      await updateSource(deps, actorId, {
+        id: sourceId,
+        sideSchema: engine === "oracle" ? "READER" : "tableurdb_side",
+      });
+      // Each row's code is the other's id.
+      const { tableId } = await exposedTable(
+        engine,
+        "keyed_anew",
+        [
+          `create table ${named} (${q("id")} ${whole} not null, ${q("code")} ${text} not null, ${q("name")} ${text}, constraint ${q("keyed_anew_key")} primary key (${q("id")}))`,
+          `insert into ${named} values (1, '2', 'Ana')`,
+          `insert into ${named} values (2, '1', 'Bob')`,
+          `grant select, update on ${mine ? "erp." : ""}${named} to ${reader}`,
+        ],
+        true,
+      );
+      const mark = await addColumn(db, actorId, tableId, {
+        label: "Mark",
+        fieldType: "text",
+      });
+      const scope = async () =>
+        loadRowScope(
+          db,
+          {
+            userId: actorId,
+            bindings: [{ role: "owner", scope: "base", scopeId: baseId }],
+          },
+          await db
+            .selectFrom("dataTables")
+            .selectAll()
+            .where("id", "=", tableId)
+            .executeTakeFirstOrThrow(),
+        );
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const before = await scope();
+      await updateRows(
+        services,
+        before,
+        [{ rowId: "1", values: { [mark.name]: "Seen" } }],
+        { source: "web" },
+      );
+      await changeStatus(
+        services,
+        { ...before, role: "owner" },
+        "1",
+        "submitted",
+        { source: "web" },
+      );
+      const kept = async () => {
+        const { engine: read } = await scope();
+        const { rows } = await readPage(
+          db,
+          read,
+          { limit: 5, timeZone: "UTC" },
+          { total: false },
+        );
+        await attachExternalStatuses(db, read, rows);
+        const name = columnOf(read, "name");
+        return Object.fromEntries(
+          rows.map((row): [string, unknown[]] => [
+            String(row[name]),
+            [row.id, row[mark.name], row.tableurdb_status],
+          ]),
+        );
+      };
+      const keyedBy = async (columns: readonly string[]) => {
+        await outside(
+          engine,
+          mine
+            ? `alter table ${named} drop primary key`
+            : `alter table ${named} drop constraint ${q("keyed_anew_key")}`,
+        );
+        await outside(
+          engine,
+          `alter table ${named} add constraint ${q("keyed_anew_key")} primary key (${columns.map(q).join(", ")})`,
+        );
+        const result = await refreshExposedTable(deps, actorId, tableId);
+        expect(result.key, engine).toMatchObject({ now: columns, held: null });
+      };
+      await keyedBy(["code"]);
+      expect(await kept(), engine).toEqual({
+        Ana: ["2", "Seen", "submitted"],
+        Bob: ["1", null, "draft"],
+      });
+      await keyedBy(["id", "code"]);
+      expect(
+        Object.values(await kept()).map((held) => held.slice(1)),
+        engine,
+      ).toEqual(
+        expect.arrayContaining([
+          ["Seen", "submitted"],
+          [null, "draft"],
+        ]),
+      );
+      await keyedBy(["id"]);
+      expect(await kept(), engine).toEqual({
+        Ana: ["1", "Seen", "submitted"],
+        Bob: ["2", null, "draft"],
+      });
+    },
+    180_000,
+  );
+
   const REVIEWS: ReadonlyArray<{ engine: Engine; statements: string[] }> = (
     [
       ["postgres", "int", "varchar(20)", "conformance_reader"],

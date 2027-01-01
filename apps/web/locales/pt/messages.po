@@ -577,6 +577,11 @@ msgstr "{0, plural, one {# tarefa, entrega ou execução de automatização falh
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# linha} other {# linhas}}"
 
+#. placeholder {0}: result.unlinked.length
+#: components/admin/refresh-fields.tsx
+msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+msgstr "{0, plural, one {# ligação convertida em campo simples: {unlinked}} other {# ligações convertidas em campos simples: {unlinked}}}"
+
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
@@ -9942,6 +9947,10 @@ msgstr "Acompanhar {host}"
 msgid "Follow this address"
 msgstr "Acompanhar este endereço"
 
+#: components/record/row-history.tsx
+msgid "followed the row to its new key, the client's table having taken another"
+msgstr "acompanhou a linha até à sua nova chave, pois a tabela do cliente passou a ter outra"
+
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "For"
@@ -16585,6 +16594,30 @@ msgstr "só de leitura"
 msgid "Read-only link"
 msgstr "Link só de leitura"
 
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+msgstr "Só de leitura: esta tabela tem uma chave primária diferente de {key}, e a conta da fonte não conseguiu voltar a criar para ela a tabela que guarda os campos acrescentados pelo TableurDB. Permita que a conta crie tabelas no esquema auxiliar da fonte e atualize depois os seus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+msgstr "Só de leitura: esta tabela tem uma chave primária diferente de {key}, e o que o TableurDB guarda para as suas linhas ainda não a acompanhou. Atualize os seus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+msgstr "Só de leitura: esta tabela tem outra chave primária, e o que o TableurDB guarda para as suas linhas segue {key}, que ela já não tem. Reponha essa coluna com os seus valores na base de dados e atualize depois os seus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+msgstr "Só de leitura: esta tabela tem outra chave primária, e o que o TableurDB guarda para as suas linhas segue {key}, que várias linhas agora partilham. Torne-a de novo diferente em cada linha na base de dados e atualize depois os seus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+msgstr "Só de leitura: esta tabela tem outra chave primária, e o que o TableurDB guarda para as suas linhas segue {key}, cujo tipo mudou: algumas linhas já não se encontram por ela. Devolva-lhe o tipo anterior na base de dados e atualize depois os seus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+msgstr "Só de leitura: esta tabela já não tem chave primária, e o que o TableurDB guarda para as suas linhas segue {key}. Dê-lhe de novo uma chave primária na base de dados e atualize depois os seus campos."
+
 #: components/settings/role-label.ts
 msgid "Reader"
 msgstr "Leitor"
@@ -17870,6 +17903,10 @@ msgstr "Não foi possível procurar nas linhas."
 #: components/admin/limits-tab.tsx
 msgid "Rows exported at once"
 msgstr "Linhas exportadas de uma vez"
+
+#: components/admin/refresh-fields.tsx
+msgid "rows followed to their new key, {key}"
+msgstr "linhas acompanhadas até à sua nova chave, {key}"
 
 #: components/admin/limits-tab.tsx
 msgid "Rows found in a search"

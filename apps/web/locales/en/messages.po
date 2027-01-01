@@ -577,6 +577,11 @@ msgstr "{0, plural, one {# job, delivery, or automation run failed in the last 2
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# line} other {# lines}}"
 
+#. placeholder {0}: result.unlinked.length
+#: components/admin/refresh-fields.tsx
+msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+msgstr "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
@@ -9942,6 +9947,10 @@ msgstr "Follow {host}"
 msgid "Follow this address"
 msgstr "Follow this address"
 
+#: components/record/row-history.tsx
+msgid "followed the row to its new key, the client's table having taken another"
+msgstr "followed the row to its new key, the client's table having taken another"
+
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "For"
@@ -16585,6 +16594,30 @@ msgstr "read-only"
 msgid "Read-only link"
 msgstr "Read-only link"
 
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+msgstr "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+msgstr "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+msgstr "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+
 #: components/settings/role-label.ts
 msgid "Reader"
 msgstr "Reader"
@@ -17870,6 +17903,10 @@ msgstr "Rows could not be searched."
 #: components/admin/limits-tab.tsx
 msgid "Rows exported at once"
 msgstr "Rows exported at once"
+
+#: components/admin/refresh-fields.tsx
+msgid "rows followed to their new key, {key}"
+msgstr "rows followed to their new key, {key}"
 
 #: components/admin/limits-tab.tsx
 msgid "Rows found in a search"

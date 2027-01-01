@@ -14,6 +14,7 @@ function external(hostAllowed: boolean, synced = false): External {
     hostAllowed,
     writes: { update: false, insert: false, delete: false },
     keyed: true,
+    keyHeld: null,
     enrichable: false,
     enrichment: "off",
     enrichmentBlocked: null,

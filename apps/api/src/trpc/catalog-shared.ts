@@ -4,6 +4,7 @@
  * a failed announcement is logged.
  */
 import {
+  AppError,
   isComputedType,
   describeColumns,
   type EngineCatalog,
@@ -35,6 +36,25 @@ export const standing = async (ctx: Context, user: { id: string }) => ({
   bindings: await loadBindings(ctx.db, user.id),
 });
 
+/**
+ * What a read says of a table's fields: each in error where the table cannot
+ * be read at all, which takes no other table of the list with it.
+ */
+function describedFields(
+  engine: EngineCatalog,
+): ReturnType<typeof describeColumns> {
+  try {
+    return describeColumns(engine);
+  } catch (cause) {
+    if (!(cause instanceof AppError)) throw cause;
+    return engine.table.columns.map(({ name }) => ({
+      name,
+      kind: "text",
+      error: cause.message,
+    }));
+  }
+}
+
 /** Public shape of a table's columns, with the kind each one reads as. */
 export function publicColumns(
   engine: EngineCatalog,
@@ -42,7 +62,7 @@ export function publicColumns(
   lookup: CatalogLookup = lookupCatalog(rows),
 ) {
   const kinds = new Map(
-    describeColumns(engine).map((column) => [column.name, column]),
+    describedFields(engine).map((column) => [column.name, column]),
   );
   const access = engine.access;
   // A field the reader may not see is left out, as if it did not exist.
@@ -58,6 +78,10 @@ export function publicColumns(
     label: column.label,
   }));
   const tableRow = lookup.tables.get(engine.table.id);
+  // Nothing is written in a copy (ADR 0034), nor where rows have no key to
+  // be named by.
+  const { external } = engine.table;
+  const unwritten = external?.synced === true || external?.key.length === 0;
   /**
    * A client's inverse link writes the other table's foreign key: it takes
    * changes when that table takes edits and its key may be written.
@@ -77,8 +101,9 @@ export function publicColumns(
       ?.find((item) => item.physicalName === relation.fkColumn);
     return Boolean(
       target?.externalUpdate &&
+      target.externalKey?.length &&
       key?.externalWritable &&
-      !target.externalKey?.includes(key.physicalName) &&
+      !target.externalKey.includes(key.physicalName) &&
       !engine.tables.get(relation.targetTableId)?.external?.synced,
     );
   };
@@ -120,8 +145,7 @@ export function publicColumns(
        */
       access:
         access?.readOnly(engine.table.id, column.name) ||
-        // A synced table is a copy (ADR 0034): nothing is written there.
-        (engine.table.external?.synced && !isComputedType(column.fieldType)) ||
+        (unwritten && !isComputedType(column.fieldType)) ||
         (engine.table.storage === "external" &&
           !isComputedType(column.fieldType) &&
           !column.externalSide &&
@@ -146,7 +170,7 @@ export function publicColumns(
        */
       insertable:
         engine.table.storage === "external"
-          ? !engine.table.external?.synced &&
+          ? !unwritten &&
             column.externalInsertable &&
             !access?.readOnly(engine.table.id, column.name)
           : !access?.readOnly(engine.table.id, column.name),

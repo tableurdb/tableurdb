@@ -1294,7 +1294,9 @@ export const rowsRouter = t.router({
           proposedBy: access.user.id,
           values: input.values,
           note: input.note,
-          updatable: access.table.externalUpdate,
+          updatable:
+            access.table.externalUpdate &&
+            (access.table.externalKey ?? []).length > 0,
         });
         await announceComments(commentDeps(ctx), input.tableId);
         await notify(
