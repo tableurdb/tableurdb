@@ -33,8 +33,9 @@ stay there: each table you create is a real SQL table, which any PostgreSQL
 tool can read. It is free, under the MIT licence, with no paid plan.
 
 Coming from Airtable? A base is brought over with a token you give: its
-tables, fields and rows come, up to 100,000 rows in all. Attachments, the
-filters of views and the calculations of rollups do not, and a report says so.
+tables, fields, rows and attached files come, up to 100,000 rows in all. The
+filters of views and the calculations of rollups do not, and a report says so, as
+it counts, field by field, any file left behind.
 
 [Try and install](/install/)
 
