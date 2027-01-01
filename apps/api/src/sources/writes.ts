@@ -68,7 +68,7 @@ import {
   lockEnrichmentValues,
   upsertEnrichmentValues,
 } from "./enrichment-values.js";
-import { loadEngine } from "../data/engine.js";
+import { engineGivingBack, loadEngine } from "../data/engine.js";
 import {
   sourcePools,
   wasRolledBack,
@@ -1699,7 +1699,7 @@ export async function restoreExternalRows(
   });
   return insertExternalRows(
     db,
-    context,
+    { ...context, engine: engineGivingBack(context.engine) },
     rows,
     deleted.map((row) => row.id),
   );

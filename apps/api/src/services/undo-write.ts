@@ -20,6 +20,7 @@ import {
   type RowScope,
   type RowServiceDeps,
   type RowUpdate,
+  scopeGivingBack,
   updateAndDeleteRows,
   writesOtherKey,
 } from "./rows.js";
@@ -82,7 +83,7 @@ export async function undoWrite(
   const held = keysLeft(scope, writes, updates);
   await updateAndDeleteRows(
     deps,
-    scope,
+    scopeGivingBack(scope),
     { updates, deletes: added, held },
     meta,
   );

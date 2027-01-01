@@ -135,6 +135,9 @@ export type DateFormat = z.infer<typeof dateFormatSchema>;
 
 const DURATION_FORMATS = ["h:mm", "h:mm:ss", "d h:mm"] as const;
 
+/** The most stars a rating field may be given. */
+export const MAX_RATING = 10;
+
 export const RATING_ICONS = ["star", "heart", "thumb", "flag", "fire"] as const;
 
 /** How a single-select is shown and edited (default: coloured chips + list). */
@@ -460,7 +463,7 @@ export const COLUMN_CONFIG_SCHEMAS: Record<
     ),
   rating: z
     .object({
-      ratingMax: z.int().min(1).max(10).optional(),
+      ratingMax: z.int().min(1).max(MAX_RATING).optional(),
       ratingIcon: z.enum(RATING_ICONS).optional(),
       ratingColor: optionColorSchema.optional(),
     })

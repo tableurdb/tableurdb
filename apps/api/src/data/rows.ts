@@ -211,6 +211,7 @@ export function writeColumns(engine: EngineCatalog): WriteColumn[] {
       name: column.name,
       fieldType: column.fieldType,
       config: column.config,
+      ...(column.givesBack ? { givesBack: true } : {}),
     }));
 }
 

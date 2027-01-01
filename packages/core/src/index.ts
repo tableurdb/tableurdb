@@ -132,6 +132,7 @@ export {
   coerceCellValue,
   fieldZone,
   formatPlace,
+  givingBack,
   isColor,
   isEmail,
   isHttpUrl,

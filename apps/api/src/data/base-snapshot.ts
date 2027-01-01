@@ -113,6 +113,7 @@ import { storedInTime } from "./stored-in-time.js";
 import { definitionOf, MAX_COPY_ROWS, toCell } from "./data-ops.js";
 import {
   columnConfig,
+  engineGivingBack,
   loadEngine,
   loadEngines,
   sortColumns,
@@ -2663,9 +2664,11 @@ async function importTableRows(
   const tableId = run.ids.get(table.key);
   if (!tableId) return;
   if (run.lines ? !table.rowCount : !table.rows?.length) return;
-  const { engine, rows } = await loadEngine(db, tableId, () => true);
+  const { engine: loaded, rows } = await loadEngine(db, tableId, () => true);
   const physical = rows.tables.find((item) => item.id === tableId);
   if (!physical) return;
+  // What its rows held, the limits and the options set since or not.
+  const engine = engineGivingBack(loaded);
   const columns = writeColumns(engine).filter(
     (column) => parsed.version >= 2 || column.fieldType !== "user",
   );

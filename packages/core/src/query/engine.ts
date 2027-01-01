@@ -36,6 +36,8 @@ export type EngineColumn = {
    * reads in the field's own SQL type, so every operator works on it.
    */
   physical?: PhysicalColumn;
+  /** What is written in it was already there (`givingBack`). */
+  givesBack?: true;
 };
 
 export type PhysicalColumn = {

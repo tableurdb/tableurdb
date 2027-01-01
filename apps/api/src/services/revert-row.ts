@@ -16,7 +16,7 @@ import type { Database } from "@tableurdb/db";
 import { assertAttachmentKeys } from "../attachments.js";
 import { readByIds, readWrites } from "../data/rows.js";
 import type { RowScope, RowServiceDeps } from "./rows.js";
-import { replaceLinks, updateRows } from "./rows.js";
+import { replaceLinks, scopeGivingBack, updateRows } from "./rows.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,7 +86,7 @@ export async function revertRow(
     try {
       await updateRows(
         deps,
-        scope,
+        scopeGivingBack(scope),
         [
           external
             ? {

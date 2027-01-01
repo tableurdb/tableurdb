@@ -9,6 +9,7 @@ import {
   type ExternalRelation,
   type SourceEngine,
   type FieldType,
+  givingBack,
   parseColumnConfig,
   parseServerVersion,
   SYNC_SCHEMA,
@@ -634,6 +635,18 @@ export async function loadCatalogRows(
         (sync.columns ?? []) as Array<{ name: string; type: string }>,
       ]),
     ),
+  };
+}
+
+/**
+ * A table as it takes values that were already there (`givingBack`): those of
+ * a restore point, of a field copied, of an undo.
+ */
+export function engineGivingBack(engine: EngineCatalog): EngineCatalog {
+  const { table } = engine;
+  return {
+    ...engine,
+    table: { ...table, columns: table.columns.map(givingBack) },
   };
 }
 

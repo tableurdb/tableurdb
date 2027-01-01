@@ -45,7 +45,11 @@ import {
 import type { GivenProof } from "../auth/proofs.js";
 import { readerEngine } from "../data/acl.js";
 import { announceRows, type AnnounceDeps } from "../data/announce.js";
-import type { CatalogRows, TableRow } from "../data/engine.js";
+import {
+  type CatalogRows,
+  engineGivingBack,
+  type TableRow,
+} from "../data/engine.js";
 import type { FormMaker } from "../data/form-links.js";
 import { liveBase, liveTable } from "../data/live.js";
 import type { AuditTx } from "../data/audit-context.js";
@@ -284,6 +288,11 @@ export async function loadRowScope(
     catalog: rows,
     ...(actor.noDelete ? { noDelete: true } : {}),
   };
+}
+
+/** The same for an undo, whose values the rows held (`givingBack`). */
+export function scopeGivingBack(scope: RowScope): RowScope {
+  return { ...scope, engine: engineGivingBack(scope.engine) };
 }
 
 /**
@@ -693,11 +702,16 @@ async function prepare<Row extends RowInput>(
     );
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
-  assertRequiredValues(
-    scope.catalog.columns.filter((column) => column.tableId === scope.table.id),
-    given.map((row) => ({ ...born, ...row.values })),
-    existing.length > 0 ? "update" : "insert",
-  );
+  // A cell that was empty before its field was required goes back empty.
+  if (!scope.engine.table.columns.some((column) => column.givesBack)) {
+    assertRequiredValues(
+      scope.catalog.columns.filter(
+        (column) => column.tableId === scope.table.id,
+      ),
+      given.map((row) => ({ ...born, ...row.values })),
+      existing.length > 0 ? "update" : "insert",
+    );
+  }
   if (existing.length > 0) {
     await assertRecordsInScope(deps.db, scope.engine, existing, "rows.write");
     await assertFieldsInScope(
