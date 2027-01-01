@@ -50,81 +50,125 @@ const PLAIN_NUMBER = /^[+-]?\d[\d.,\s]*$/;
  * cell that already has one gets another, so pasting it back gives the
  * same text.
  */
-function tsvCell(text: string, alone: boolean): string {
-  const guarded =
-    FORMULA_START.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
-  // A lone cell is read back whole: only a tab or a line would split it.
-  return (alone ? /[\t\n]/ : /[\t\n"]/).test(guarded)
-    ? `"${guarded.replace(/"/g, '""')}"`
-    : guarded;
+function guarded(text: string): string {
+  return FORMULA_START.test(text) && !PLAIN_NUMBER.test(text)
+    ? `'${text}`
+    : text;
 }
 
-/** A pasted cell without the apostrophe `tsvCell` put in front of it. */
+/** A pasted cell without the apostrophe `guarded` put in front of it. */
 function unguarded(cell: string): string {
   return GUARDED.test(cell) ? cell.slice(1) : cell;
 }
 
 /**
- * Selected cells as tab-separated text, as they are shown; a formatted text
- * as it was typed, so that a paste loses none of it. In a block, a cell with
- * a tab, a line, or a quote is quoted; a lone cell only for a tab or a line.
+ * The text each cell is copied as: what it shows; a formatted text as it was
+ * typed, so that a paste loses none of it, and a date in the form any
+ * spreadsheet reads.
  */
-export function toTsv(
-  rows: readonly RowItem[],
-  columns: readonly CatalogColumn[],
+function cellText(
+  value: unknown,
+  column: CatalogColumn,
   locale: Locale,
   people: People,
 ): string {
-  const alone = rows.length === 1 && columns.length === 1;
-  return rows
-    .map((row) =>
-      columns
-        .map((column) => {
-          const value = row[column.name as keyof RowItem];
-          // A list as an export writes it, which a paste reads back item
-          // by item: an option or a name holding a comma stays whole.
-          if (column.holds === "people" && Array.isArray(value)) {
-            return tsvCell(
-              listText(
-                keysIn(value).map((id) => people.get(id)?.displayName ?? ""),
-              ),
-              alone,
-            );
-          }
-          if (column.fieldType === "multi_select" && Array.isArray(value)) {
-            return tsvCell(listText(value.map(String)), alone);
-          }
-          if (
-            (column.fieldType === "date" || column.fieldType === "datetime") &&
-            typeof value === "string"
-          ) {
-            return tsvCell(value, alone);
-          }
-          return tsvCell(cellDisplay(value, column, locale, people), alone);
-        })
+  // A list as an export writes it, which a paste reads back item by item:
+  // an option or a name holding a comma stays whole.
+  if (column.holds === "people" && Array.isArray(value)) {
+    return listText(
+      keysIn(value).map((id) => people.get(id)?.displayName ?? ""),
+    );
+  }
+  if (column.fieldType === "multi_select" && Array.isArray(value)) {
+    return listText(value.map(String));
+  }
+  if (
+    (column.fieldType === "date" || column.fieldType === "datetime") &&
+    typeof value === "string"
+  ) {
+    return value;
+  }
+  return cellDisplay(value, column, locale, people);
+}
+
+/**
+ * Cells as tab-separated text. In a block, one with a tab, a line, or a quote
+ * is quoted; a lone cell, read back whole, only for a tab or a line.
+ */
+function tabbed(lines: readonly (readonly string[])[]): string {
+  const alone = lines.length === 1 && lines[0]?.length === 1;
+  const splits = alone ? /[\t\n]/ : /[\t\n"]/;
+  return lines
+    .map((line) =>
+      line
+        .map((text) =>
+          splits.test(text) ? `"${text.replace(/"/g, '""')}"` : text,
+        )
         .join("\t"),
     )
     .join("\n");
 }
 
-/** The text a copy writes, and the stored cells kept beside it. */
+const ESCAPED: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "\n": "<br>",
+};
+
+/** The same cells as a table, for a message or a document to take as one. */
+function asTable(lines: readonly (readonly string[])[], named: boolean) {
+  const rows = lines.map((line, at) => {
+    const tag = named && at === 0 ? "th" : "td";
+    const cells = line.map(
+      (text) =>
+        `<${tag}>${text.replace(/[&<>"\n]/g, (found) => ESCAPED[found] ?? found)}</${tag}>`,
+    );
+    return `<tr>${cells.join("")}</tr>`;
+  });
+  return `<table>${rows.join("")}</table>`;
+}
+
+/**
+ * What a copy of these cells writes: their text and, for two or more, the
+ * table they make, under the names of their fields when they are asked for;
+ * and the stored cells kept beside the text, line for line.
+ */
 export function copiedCells(
   rows: readonly RowItem[],
   columns: readonly CatalogColumn[],
   locale: Locale,
   people: People,
-): { text: string; cells: CopiedCell[][] } {
-  return {
-    text: toTsv(rows, columns, locale, people),
-    cells: rows.map((row) =>
-      columns.map((column) => ({
-        fieldType: column.fieldType,
-        value: row[column.name as keyof RowItem],
-        ...(column.relation
-          ? { linkedTable: column.relation.targetTableId }
-          : {}),
-      })),
+  how: { named?: boolean } = {},
+): { text: string; html: string | undefined; cells: CopiedCell[][] } {
+  const named = how.named ?? false;
+  const names = named ? [columns.map(({ label }) => label)] : [];
+  const lines = [
+    ...names,
+    ...rows.map((row) =>
+      columns.map((column) =>
+        cellText(row[column.name as keyof RowItem], column, locale, people),
+      ),
     ),
+  ].map((line) => line.map(guarded));
+  return {
+    text: tabbed(lines),
+    html: lines.length * columns.length > 1 ? asTable(lines, named) : undefined,
+    cells: [
+      ...names.map((line) =>
+        line.map((value) => ({ fieldType: "text", value })),
+      ),
+      ...rows.map((row) =>
+        columns.map((column) => ({
+          fieldType: column.fieldType,
+          value: row[column.name as keyof RowItem],
+          ...(column.relation
+            ? { linkedTable: column.relation.targetTableId }
+            : {}),
+        })),
+      ),
+    ],
   };
 }
 
@@ -189,7 +233,7 @@ export function textPasted(
 
 /**
  * Parses clipboard text into a matrix. A single cell may contain anything.
- * What `toTsv` guarded comes back as it was in the grid.
+ * What `guarded` changed comes back as it was in the grid.
  */
 export function parseClipboard(text: string): string[][] {
   return clipboardCells(text).map((row) => row.map(unguarded));

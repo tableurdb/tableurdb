@@ -7016,6 +7016,10 @@ msgstr "Copia a"
 msgid "Copy to another base…"
 msgstr "Copiar en otra base…"
 
+#: components/grid/grid-menu.tsx
+msgid "Copy with the field names"
+msgstr "Copiar con los nombres de los campos"
+
 #: components/shell/sidebar.tsx
 msgid "Copying {name}…"
 msgstr "Copiando {name}…"

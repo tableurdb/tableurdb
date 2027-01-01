@@ -7,7 +7,6 @@ import {
   pasteWarnings,
   planPaste,
   textPasted,
-  toTsv,
 } from "./grid-clipboard";
 import { NO_PEOPLE } from "../../lib/people";
 import { CopyBuffer } from "./copy-buffer";
@@ -38,6 +37,10 @@ const columns = [
     error: null,
   },
 ] as never[];
+
+/** The text a copy writes. */
+const toTsv = (...copied: Parameters<typeof copiedCells>) =>
+  copiedCells(...copied).text;
 
 describe("grid clipboard", () => {
   it("plans updates, inserts, and skips cells that do not fit", () => {
@@ -183,6 +186,54 @@ describe("grid clipboard", () => {
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
     ]);
+  });
+
+  describe("a copy as a table", () => {
+    const rows = [
+      { id: "r1", title: 'a <b> & "c"\nd', qty: 1 },
+      { id: "r2", title: "=1+1", qty: null },
+    ] as never[];
+    const copy = (taken: never[], across: number, named = false) =>
+      copiedCells(taken, columns.slice(0, across), "en", NO_PEOPLE, { named });
+
+    it("writes two cells or more as one, every text escaped", () => {
+      const { text, html } = copy(rows, 2);
+      expect(html).toBe(
+        "<table>" +
+          "<tr><td>a &lt;b&gt; &amp; &quot;c&quot;<br>d</td><td>1</td></tr>" +
+          "<tr><td>'=1+1</td><td></td></tr>" +
+          "</table>",
+      );
+      expect(text).toBe('"a <b> & ""c""\nd"\t1\n\'=1+1\t');
+      expect(copy(rows, 1).html).toBeDefined();
+    });
+
+    it("leaves a lone cell a text", () => {
+      expect(copy(rows.slice(0, 1), 1).html).toBeUndefined();
+    });
+
+    it("puts the names of the fields over the cells when asked", () => {
+      const { text, html, cells } = copy(rows.slice(1), 2, true);
+      expect(text).toBe("Title\tQty\n'=1+1\t");
+      expect(html).toBe(
+        "<table><tr><th>Title</th><th>Qty</th></tr>" +
+          "<tr><td>'=1+1</td><td></td></tr></table>",
+      );
+      // Pasted back, each line keeps the cells it was copied from.
+      const plan = planPaste({
+        matrix: parseClipboard(text),
+        exact: cells,
+        rows: [],
+        columns: columns.slice(0, 2),
+        startRow: 0,
+        startColumn: 0,
+        people: new Map(),
+      });
+      expect(plan.inserts).toEqual([
+        { title: "Title" },
+        { title: "=1+1", qty: null },
+      ]);
+    });
   });
 
   describe("what a paste covers", () => {

@@ -290,16 +290,17 @@ export function useRangeEdits(input: {
     return Math.min(Math.max(rowCount - 1 - range.r2, 0), MAX_SERIES_ROWS);
   }
 
-  /** The text of these rows, their stored cells kept for a paste in this tab. */
-  function textOf(rows: RowItem[], range: Range): string {
-    const { text, cells } = copiedCells(
+  /** What a copy writes, the stored cells kept for a paste in this tab. */
+  function toCopy(rows: RowItem[], range: Range, how?: { named: boolean }) {
+    const { text, html, cells } = copiedCells(
       rows,
       columnsOf(range),
       table.locale,
       table.people,
+      how,
     );
     copyBuffer.keep(text, cells);
-    return text;
+    return { text, html };
   }
 
   function sayCopied(rows: number, range: Range) {
@@ -309,13 +310,17 @@ export function useRangeEdits(input: {
     );
   }
 
-  /** Copies the selection, once every row of it is read. */
-  async function copyRange() {
+  /**
+   * Copies the selection, once every row of it is read; `named`, under the
+   * names of its fields.
+   */
+  async function copyRange(how?: { named: boolean }) {
     const range = selection.getRange();
     if (!range) return;
     const selected = await readSelected();
     if (!selected) return;
-    if (await copyText(textOf(selected, range))) {
+    const { text, html } = toCopy(selected, range, how);
+    if (await copyText(text, html)) {
       sayCopied(selected.length, range);
     } else {
       // Some browsers let a page copy only as the key is pressed.
@@ -332,7 +337,9 @@ export function useRangeEdits(input: {
       void copyRange();
       return;
     }
-    event.clipboardData.setData("text/plain", textOf(read, range));
+    const { text, html } = toCopy(read, range);
+    event.clipboardData.setData("text/plain", text);
+    if (html !== undefined) event.clipboardData.setData("text/html", html);
     sayCopied(read.length, range);
   }
 

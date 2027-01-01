@@ -419,3 +419,67 @@ test("a block pasted on more cells is repeated while it fits them", async ({
     .poll(names)
     .toEqual(["North", "South", "East", "East", "Row 5", "Row 6"]);
 });
+
+test("several cells are copied as a table too, named when asked", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Tabitha Table");
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: [{ name: "Ada <b>" }, { name: "Bob" }],
+  });
+  await page.reload();
+  const grid = page.getByRole("grid");
+  /** What a copy on the sheet puts on the clipboard. */
+  const copied = () =>
+    grid.evaluate((place) => {
+      const data = new DataTransfer();
+      const event = new ClipboardEvent("copy", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, "clipboardData", { value: data });
+      place.dispatchEvent(event);
+      return {
+        text: data.getData("text/plain"),
+        html: data.getData("text/html"),
+      };
+    });
+
+  await cell(page, 0, "name").click();
+  expect(await copied()).toEqual({ text: "Ada <b>", html: "" });
+  await page.keyboard.press("Shift+ArrowDown");
+  const both = await copied();
+  expect(both).toEqual({
+    text: "Ada <b>\nBob",
+    html: "<table><tr><td>Ada &lt;b&gt;</td></tr><tr><td>Bob</td></tr></table>",
+  });
+  // Pasted here, it is read as the text it always was.
+  await paste(page, both);
+  expect(await held(page, "name")).toEqual(["Ada <b>", "Bob"]);
+
+  // The cell's menu, from the keyboard: the names of the fields come first.
+  await page.evaluate(() => {
+    const wrote: string[] = [];
+    Object.assign(window, { wrote });
+    navigator.clipboard.write = async (items) => {
+      for (const type of ["text/plain", "text/html"])
+        wrote.push(await ((await items[0]?.getType(type))?.text() ?? ""));
+    };
+  });
+  await page.keyboard.press("Shift+F10");
+  const named = page.getByRole("menuitem", {
+    name: "Copy with the field names",
+  });
+  await expect(named).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await named.click();
+  await expect(page.getByText("2 cells copied").first()).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as { wrote: string[] }).wrote),
+  ).toEqual([
+    "Name\nAda <b>\nBob",
+    "<table><tr><th>Name</th></tr><tr><td>Ada &lt;b&gt;</td></tr>" +
+      "<tr><td>Bob</td></tr></table>",
+  ]);
+});

@@ -19,6 +19,7 @@ import {
   ListOrdered,
   MessageSquare,
   Replace,
+  TableProperties,
   Trash2,
 } from "lucide-react";
 import { rowLink } from "../../lib/address-search";
@@ -53,7 +54,8 @@ export function GridMenuItems(props: {
   seriesRoom: () => number;
   /** Unset for a reader who cannot change the cells. */
   onContinueSeries: ((room: number) => void) | undefined;
-  onCopy: () => void;
+  /** `named` puts the fields' names over the cells. */
+  onCopy: (how?: { named: boolean }) => void;
   /** Unset where no cell takes a text. */
   onReplace: (() => void) | undefined;
   /** How many rows "Duplicate" and "Delete" act on: their names say it. */
@@ -104,9 +106,13 @@ export function GridMenuItems(props: {
           {t`Open these rows in ${{ table: target.name }}`}
         </ContextMenuItem>
       ) : null}
-      <ContextMenuItem onSelect={props.onCopy}>
+      <ContextMenuItem onSelect={() => props.onCopy()}>
         <Copy className="h-4 w-4" aria-hidden />
         {t`Copy`}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => props.onCopy({ named: true })}>
+        <TableProperties className="h-4 w-4" aria-hidden />
+        {t`Copy with the field names`}
       </ContextMenuItem>
       {row ? (
         <ContextMenuItem

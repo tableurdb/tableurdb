@@ -26,11 +26,22 @@ function copyBySelection(text: string): boolean {
   }
 }
 
-/** Whether `text` reached the clipboard. */
-export async function copyText(text: string): Promise<boolean> {
+/**
+ * Whether `text` reached the clipboard, with the same as `html` beside it
+ * where the browser takes one.
+ */
+export async function copyText(text: string, html?: string): Promise<boolean> {
   if (window.isSecureContext && "clipboard" in navigator) {
+    const { clipboard } = navigator;
     try {
-      await navigator.clipboard.writeText(text);
+      if (html === undefined) await clipboard.writeText(text);
+      else
+        await clipboard.write([
+          new ClipboardItem({
+            "text/plain": new Blob([text], { type: "text/plain" }),
+            "text/html": new Blob([html], { type: "text/html" }),
+          }),
+        ]);
       return true;
     } catch {
       return copyBySelection(text);

@@ -1102,7 +1102,7 @@ export function GridView(props: GridProps) {
             onMove={moveRow}
             seriesRoom={seriesRoom}
             onContinueSeries={props.canEdit ? setSeriesRoomAsked : undefined}
-            onCopy={() => void copyRange()}
+            onCopy={(how) => void copyRange(how)}
             onReplace={openReplace}
             count={tickedUnder()?.length ?? selectedCount()}
             onDuplicate={() => void onMenuRows(duplicate)}
