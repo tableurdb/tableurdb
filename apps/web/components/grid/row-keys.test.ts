@@ -24,7 +24,13 @@ describe("rowKeys", () => {
     expect(new Set(keys).size).toBe(read.length);
     // One of its places has it still: what is open on it stays there.
     expect(keys.slice(0, 2)).toEqual(keysOf(rows("ash", "birch")));
-    expect(keys.map(isAgain)).toEqual([false, false, true, false, true]);
+    expect(keys.map((key, place) => isAgain(key, place))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
   });
 
   it("gives none twice where the places of the rows are not told", () => {
