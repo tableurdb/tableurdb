@@ -64,6 +64,7 @@ import {
 import type { People } from "../../lib/people";
 import type { ViewTrial } from "./use-view-settings";
 import { ViewAudience } from "./view-audience";
+import { RowsFound } from "./rows-found";
 
 /** The bar's tools that open a menu or a popover of their own. */
 type Tool = "fields" | "sort" | "group" | "height" | "colour";
@@ -79,6 +80,8 @@ export function ViewToolbar(props: {
   people: People;
   search: string;
   onSearch: (value: string) => void;
+  /** How many rows what is searched leaves, once they are read. */
+  found: { total: number; estimated: boolean } | undefined;
   onPatch: (patch: ViewPatch) => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -636,6 +639,13 @@ export function ViewToolbar(props: {
                 className="h-7 w-full pl-7 text-xs"
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
+              />
+              {/* Seen under the rows, or in their place. */}
+              <RowsFound
+                total={props.found?.total}
+                estimated={props.found?.estimated}
+                searched
+                className="sr-only"
               />
             </div>
           ) : null}

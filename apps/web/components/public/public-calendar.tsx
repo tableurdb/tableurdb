@@ -1,7 +1,7 @@
 import { ceilingOf, daysKept, ownValue } from "@tableurdb/core";
 import { cn, Loading, SkeletonText, Tooltip } from "@tableurdb/ui";
 import { useSearch } from "../../lib/use-search";
-import { useLingui } from "@lingui/react/macro";
+import { RowsFound } from "../table/rows-found";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Fragment, useRef, useState, type ComponentProps } from "react";
 import { intlLocale } from "../../lib/format";
@@ -167,7 +167,6 @@ export function PublicCalendar({
   cardFields?: readonly string[] | undefined;
   allowCopy: boolean;
 }) {
-  const { t } = useLingui();
   const { locale } = useLocale();
   const api = useTRPC();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -386,17 +385,22 @@ export function PublicCalendar({
         <div className="flex max-md:min-w-40 max-md:flex-1">
           <SearchField value={search.typed} onChange={search.setTyped} />
         </div>
+        {/* Their number beside a search alone: a period has its own. */}
+        <RowsFound
+          total={
+            search.asked && !read.isPlaceholderData
+              ? read.data?.total
+              : undefined
+          }
+          searched
+          className="text-muted-foreground"
+        />
         <RowsPastPage read={rows.length} total={total} counted={!uncounted} />
         <OnWeekends
           rows={weekends ? 0 : (weekendCount ?? rowsUndrawn(byDay, days))}
           atLeast={weekendCount === undefined && total > rows.length}
           onShow={() => setHidden(false)}
         />
-        {search.asked && read.data && !read.isPlaceholderData && total === 0 ? (
-          <span role="status" className="text-xs text-muted-foreground">
-            {t`No row matches this search.`}
-          </span>
-        ) : null}
         {read.isLoading ? (
           <Loading className="w-24">
             <SkeletonText lines={1} />

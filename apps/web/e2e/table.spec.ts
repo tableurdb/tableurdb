@@ -182,11 +182,19 @@ test.describe("a field's menu", () => {
     await page.keyboard.press("Escape");
 
     // A search that finds nothing says so, rather than how to start.
+    // It is told too, as is how many it finds: the keyboard is in its field.
     await page.getByLabel("Search this view").fill("zulu");
     await expect(
       page.getByText("No row matches this view's filters or search."),
     ).toBeVisible();
+    const statuses = page.getByRole("status");
+    await expect(
+      statuses.filter({ hasText: "No row matches this search." }),
+    ).toHaveCount(1);
+    await page.getByLabel("Search this view").fill("bravo");
+    await expect(statuses.filter({ hasText: /^1 row$/ })).toHaveCount(1);
     await page.getByLabel("Search this view").fill("");
+    await expect(statuses.filter({ hasText: /^[0-9]+ rows?$/ })).toHaveCount(0);
     await expect(names).toHaveCount(3);
 
     // Sorted from the menu: the order holds after a reload, a second

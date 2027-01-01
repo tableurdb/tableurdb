@@ -653,7 +653,11 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   const cards = reader.getByRole("region", { name: "Rows" });
   await expect(cards.getByText("Card 1", { exact: true })).toBeVisible();
   await reader.getByLabel("Search").fill("zzzz-no-such-card");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   await expect(cards.getByText("Card 1", { exact: true })).toBeVisible();
   expect(await accessibilityViolations(reader)).toEqual([]);
@@ -1192,7 +1196,11 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await expect(day(7).getByRole("button")).toHaveCount(0);
   await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
   await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   await expect(
     day(7).getByRole("button", { name: "Workshop, day 1 of 3" }),
@@ -1517,7 +1525,11 @@ test("a timeline's link shows its bars, its groups and its arrows, and opens a r
   await expect(line("Design")).toHaveCount(0);
   await expect(line("Ship")).toHaveCount(2);
   await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   await expect(line("Design")).toHaveCount(2);
 
@@ -1839,7 +1851,11 @@ test("a kanban's link shows its columns, each card in its own, and opens a row's
   await expect(column("To do").getByText("11", { exact: true })).toBeVisible();
   await expect(cardsOf("In progress")).toHaveCount(0);
   await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   // The cards asked for before the search are all back.
   await expect(cardsOf("To do")).toHaveCount(30);

@@ -748,14 +748,12 @@ msgid "{0, plural, one {# row, file available until {until}} other {# rows, file
 msgstr "{0, plural, one {# Zeile, Datei verfügbar bis {until}} other {# Zeilen, Datei verfügbar bis {until}}}"
 
 #. placeholder {0}: Number(detail)
-#. placeholder {0}: counted.data.total
 #. placeholder {0}: item.rows
+#. placeholder {0}: line.count
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
 #: components/dashboards/view-widget.tsx
 #: components/grid/grid-footer.tsx
-#: components/public/public-kanban.tsx
-#: components/public/public-view.tsx
 #: components/settings/restore-points.tsx
 #: components/shell/new-base-page.tsx
 #: components/table/automation-runs.tsx
@@ -2022,6 +2020,7 @@ msgid "{total, plural, one {# open session} other {# open sessions}}"
 msgstr "{total, plural, one {# offene Sitzung} other {# offene Sitzungen}}"
 
 #: components/shell/home-page.tsx
+#: components/table/rows-found.tsx
 #: components/views/calendar-parts.tsx
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# Zeile} other {# Zeilen}}"
@@ -2029,6 +2028,10 @@ msgstr "{total, plural, one {# Zeile} other {# Zeilen}}"
 #: components/views/undated-rows.tsx
 msgid "{total, plural, one {# without a date} other {# without a date}}"
 msgstr "{total, plural, one {# ohne Datum} other {# ohne Datum}}"
+
+#: components/table/rows-found.tsx
+msgid "{total, plural, one {≈ # row} other {≈ # rows}}"
+msgstr "{total, plural, one {≈ # Zeile} other {≈ # Zeilen}}"
 
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
@@ -14184,10 +14187,7 @@ msgstr "Keine Zeile dieser Ansicht hat einen Ort."
 msgid "No row is visible to this member."
 msgstr "Für dieses Mitglied ist keine Zeile sichtbar."
 
-#: components/public/public-calendar.tsx
-#: components/public/public-kanban.tsx
-#: components/public/public-timeline.tsx
-#: components/public/public-view.tsx
+#: components/table/rows-found.tsx
 msgid "No row matches this search."
 msgstr "Keine Zeile entspricht dieser Suche."
 
