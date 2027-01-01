@@ -263,21 +263,40 @@ export function linkedIds(value: unknown): string[] {
     : [];
 }
 
+/** A cell of a link's field. */
+export type LinkCell = { rowId: string; column: CatalogColumn };
+
+/** What a choice in a link's list changes: rows it links, and rows it lets go. */
+export type LinkChange = {
+  add: readonly LinkValue[];
+  remove: readonly LinkValue[];
+};
+
+/** The rows a link cell holds once changed, those it held first. */
+export function changedLinks(
+  held: readonly LinkValue[],
+  { add, remove }: LinkChange,
+): LinkValue[] {
+  const gone = new Set(remove.map(({ id }) => id));
+  const had = new Set(held.map(({ id }) => id));
+  return [
+    ...held.filter(({ id }) => !gone.has(id)),
+    ...add.filter(({ id }) => !had.has(id)),
+  ];
+}
+
 /**
- * How a link cell's new list travels: whole, or, past what one write can
- * name, as what changes from the list the row holds.
+ * How that change travels: as what changes, so that what someone else linked
+ * meanwhile stays, and a list the page holds in part too. The one row of a link
+ * to one takes the place of whichever is there.
  */
-export function linkChange(
-  before: readonly string[],
-  after: readonly string[],
+export function sentLinks(
+  { add, remove }: LinkChange,
+  toOne: boolean,
 ): { targetIds: string[] } | { add: string[]; remove: string[] } {
-  if (after.length <= MAX_LINKS_WRITTEN) return { targetIds: [...after] };
-  const had = new Set(before);
-  const wanted = new Set(after);
-  return {
-    add: after.filter((id) => !had.has(id)),
-    remove: before.filter((id) => !wanted.has(id)),
-  };
+  return toOne
+    ? { targetIds: linkedIds(add) }
+    : { add: linkedIds(add), remove: linkedIds(remove) };
 }
 
 /**

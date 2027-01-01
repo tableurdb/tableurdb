@@ -1,4 +1,4 @@
-import type { FilterGroup } from "@tableurdb/core";
+import { type FilterGroup, linksOneRow } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -14,7 +14,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { Keep, UndoEntry } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import { unsentWords } from "../../lib/unsent-words";
-import { cellDisplay } from "../../lib/format";
+import { cellDisplay, isLinkArray, type LinkValue } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
@@ -26,8 +26,10 @@ import {
   fieldsIn,
   lastInOrder,
   pastedRow,
-  linkChange,
-  linkedIds,
+  changedLinks,
+  type LinkCell,
+  type LinkChange,
+  sentLinks,
   rowCopies,
   sentValues,
   refusedPlace,
@@ -105,6 +107,13 @@ export function useRowWrites(input: {
       carries: boolean | undefined,
     ) => Promise<boolean>
   >(() => Promise.resolve(false));
+  const resendLinks = useRef<
+    (
+      cell: LinkCell,
+      change: LinkChange,
+      reason: string | undefined,
+    ) => Promise<void>
+  >(() => Promise.resolve());
   // Asks again for the reason of a change given up without one.
   const again = useRef<
     (given: CellUpdate[], how?: { carries?: boolean }) => Promise<boolean>
@@ -171,7 +180,8 @@ export function useRowWrites(input: {
    * with the notice: it gives back the text typed in a cell and, when the
    * server could not be reached, sends the change again if `resendable`,
    * and stays until the person acts or closes it. `carries` says that the
-   * rows go elsewhere in the view.
+   * rows go elsewhere in the view. `alone` is a change of one cell that
+   * travels its own way, and how it is asked for again.
    */
   const saveCells = useCallback(
     async (
@@ -179,7 +189,14 @@ export function useRowWrites(input: {
       previous: CellUpdate[],
       reason: string | undefined,
       seen: ReadonlyArray<Record<string, CellValue>>,
-      how: { resendable?: boolean; carries?: boolean | undefined } = {},
+      how: {
+        resendable?: boolean;
+        carries?: boolean | undefined;
+        alone?: {
+          send: () => Promise<unknown>;
+          again?: (() => void) | undefined;
+        };
+      } = {},
     ): Promise<number> => {
       const rowIds = updates.map((update) => update.rowId);
       const save = cellSaves.begin(updates, previous, seen);
@@ -201,7 +218,9 @@ export function useRowWrites(input: {
             expected: said[index] ?? {},
           }));
           return writeInParts(sent, WRITE_BATCH, (part) =>
-            trpc.rows.updateMany.mutate({ tableId, updates: part, reason }),
+            how.alone
+              ? how.alone.send()
+              : trpc.rows.updateMany.mutate({ tableId, updates: part, reason }),
           );
         });
       // Written in several requests, one after the other: a page left
@@ -241,29 +260,29 @@ export function useRowWrites(input: {
           queryKey: api.session.current.queryKey(),
         });
       }
+      const sendAgain = how.resendable
+        ? () =>
+            void resend.current(
+              // The page shows nothing of a row it has not read: what
+              // was seen of it is said again.
+              lost.map((update, index) =>
+                rowNow(update.rowId)
+                  ? update
+                  : {
+                      ...update,
+                      seen: previous[written + index]?.values as Record<
+                        string,
+                        CellValue
+                      >,
+                    },
+              ),
+              reason,
+              how.carries,
+            )
+        : how.alone?.again;
       const action =
-        how.resendable && unreached(cause)
-          ? {
-              label: t`Try again`,
-              onClick: () =>
-                void resend.current(
-                  // The page shows nothing of a row it has not read: what
-                  // was seen of it is said again.
-                  lost.map((update, index) =>
-                    rowNow(update.rowId)
-                      ? update
-                      : {
-                          ...update,
-                          seen: previous[written + index]?.values as Record<
-                            string,
-                            CellValue
-                          >,
-                        },
-                  ),
-                  reason,
-                  how.carries,
-                ),
-            }
+        sendAgain && unreached(cause)
+          ? { label: t`Try again`, onClick: sendAgain }
           : text === undefined
             ? undefined
             : { label: t`Copy`, onClick: () => copy(text) };
@@ -455,74 +474,81 @@ export function useRowWrites(input: {
     onStatus: setSaveStatus,
   });
 
-  /** Sets a link cell's rows; says whether the server took them. */
+  /** Changes the rows of a link cell; says whether the server took them. */
   const saveLinks = useCallback(
     async (
-      rowId: string,
-      column: string,
-      targetIds: string[],
+      { rowId, column }: LinkCell,
+      change: LinkChange,
       reason: string | undefined,
+      again?: () => void,
     ): Promise<boolean> => {
-      const release = rows.holdRows([rowId]);
-      try {
-        // The whole list is sent: one sent before it and answered after
-        // would put back what it replaced.
-        await rowsInOrder.send([rowId], () =>
-          trpc.rows.setLinks.mutate({
-            tableId,
-            rowId,
-            column,
-            ...linkChange(
-              linkedIds(rowsNow().get(rowId)?.[column as keyof RowItem]),
-              targetIds,
-            ),
-            reason,
-          }),
-        );
-        release();
-        await rows.readEdited([rowId]);
-        return true;
-      } catch (cause) {
-        release();
-        // What others changed in the row meanwhile was left for after the save.
-        void rows.readEdited([rowId]);
-        sayAndReport(cause, errorText);
-        return false;
-      }
+      const shown = rowNow(rowId)?.[column.name as keyof RowItem];
+      const held = isLinkArray(shown) ? shown : [];
+      const cell = (links: LinkValue[]) => [
+        { rowId, values: { [column.name]: links } },
+      ];
+      const saved = await saveCells(
+        cell(changedLinks(held, change)),
+        cell(held),
+        reason,
+        [],
+        {
+          alone: {
+            send: () =>
+              trpc.rows.setLinks.mutate({
+                tableId,
+                rowId,
+                column: column.name,
+                ...sentLinks(change, linksOneRow(column)),
+                reason,
+              }),
+            again,
+          },
+        },
+      );
+      return saved === 1;
     },
-    [tableId, rows, rowsNow, rowsInOrder, errorText],
+    [tableId, rowNow, saveCells],
   );
 
   /** A change of links undone or redone, with the reason it needs. */
   const replayLinks = useCallback(
-    async (rowId: string, column: string, targetIds: string[]) => {
-      const reason = await askForStep([column]);
-      await saveLinks(rowId, column, targetIds, reason);
+    async (cell: LinkCell, change: LinkChange) => {
+      const reason = await askForStep([cell.column.name]);
+      await saveLinks(cell, change, reason);
     },
     [askForStep, saveLinks],
   );
 
-  const setLinks = useCallback(
-    async (
-      rowId: string,
-      column: string,
-      targetIds: string[],
-    ): Promise<void> => {
-      const reason = await ask([column]);
-      if (reason === false) return;
-      const previous = linkedIds(
-        rowsNow().get(rowId)?.[column as keyof RowItem],
-      );
-      await gesture(async (keep) => {
-        if (!(await saveLinks(rowId, column, targetIds, reason))) return;
+  /** A change of links kept as one step, sent again as one of its own. */
+  const keepLinks = useCallback(
+    (
+      cell: LinkCell,
+      change: LinkChange,
+      reason: string | undefined,
+    ): Promise<void> =>
+      gesture(async (keep) => {
+        const again = () => void resendLinks.current(cell, change, reason);
+        if (!(await saveLinks(cell, change, reason, again))) return;
         keep({
           label: t`Edit`,
-          undo: () => replayLinks(rowId, column, previous),
-          redo: () => replayLinks(rowId, column, targetIds),
+          undo: () =>
+            replayLinks(cell, { add: change.remove, remove: change.add }),
+          redo: () => replayLinks(cell, change),
         });
-      });
+      }),
+    [gesture, t, saveLinks, replayLinks],
+  );
+  useEffect(() => {
+    resendLinks.current = keepLinks;
+  }, [keepLinks]);
+
+  const setLinks = useCallback(
+    async (cell: LinkCell, change: LinkChange): Promise<void> => {
+      const reason = await ask([cell.column.name]);
+      if (reason !== false) await keepLinks(cell, change, reason);
     },
-    [rowsNow, ask, gesture, t, saveLinks, replayLinks],
+    [ask, keepLinks],
   );
 
   /**

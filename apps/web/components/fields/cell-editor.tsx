@@ -1063,15 +1063,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     return () => clearTimeout(timer);
   }, [query]);
   const current = row[column.name as keyof RowItem];
-  const [picked, setPicked] = useState<Array<{ id: string; label: string }>>(
-    isLinkArray(current) ? current : [],
-  );
-  // An undo, or another person, changes the cell under the open panel.
-  const [shown, setShown] = useState(current);
-  if (shown !== current) {
-    setShown(current);
-    setPicked(isLinkArray(current) ? current : []);
-  }
+  const picked = isLinkArray(current) ? current : [];
   const single = linksOneRow(column);
   const candidates = useQuery({
     ...api.rows.linkCandidates.queryOptions({
@@ -1090,16 +1082,11 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     const has = picked.some((link) => link.id === item.id);
     if (single) onDone("down");
     if (has && single && query.trim() !== "") return;
-    const next = has
-      ? picked.filter((link) => link.id !== item.id)
-      : single
-        ? [item]
-        : [...picked, item];
-    setPicked(next);
     await setLinks(
-      row.id,
-      column.name,
-      next.map((link) => link.id),
+      { rowId: row.id, column },
+      has
+        ? { add: [], remove: [item] }
+        : { add: [item], remove: single ? picked : [] },
     );
   }
   // What was typed and matched no row becomes a row of the other table.

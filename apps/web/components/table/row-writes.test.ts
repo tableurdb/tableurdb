@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { LinkValue } from "../../lib/format";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import {
   lastInOrder,
-  linkChange,
+  changedLinks,
+  sentLinks,
   linkedIds,
   pastedRow,
   refusedPlace,
@@ -369,20 +371,29 @@ describe("lastInOrder", () => {
   });
 });
 
-describe("linkChange", () => {
-  const ids = (count: number) =>
-    Array.from({ length: count }, (_, index) => `row-${index}`);
+describe("a choice in a link's list", () => {
+  const [ada, bob, cleo] = ["Ada", "Bob", "Cleo"].map((label) => ({
+    id: label.toLowerCase(),
+    label,
+  })) as [LinkValue, LinkValue, LinkValue];
 
-  it("sends a list a write can name whole", () => {
-    expect(linkChange(ids(3), ids(2))).toEqual({ targetIds: ids(2) });
-    expect(linkChange(ids(501), ids(500))).toEqual({ targetIds: ids(500) });
+  it("changes what the cell holds, and nothing else of it", () => {
+    expect(changedLinks([ada], { add: [bob], remove: [] })).toEqual([ada, bob]);
+    expect(changedLinks([ada, bob], { add: [], remove: [ada] })).toEqual([bob]);
+    expect(changedLinks([ada], { add: [cleo], remove: [ada] })).toEqual([cleo]);
   });
 
-  it("sends only what changes in a longer one", () => {
-    const after = [...ids(501).slice(1), "row-new"];
-    expect(linkChange(ids(501), after)).toEqual({
-      add: ["row-new"],
-      remove: ["row-0"],
+  it("links a row once, and lets go of one that is gone without a word", () => {
+    expect(changedLinks([ada], { add: [ada], remove: [] })).toEqual([ada]);
+    expect(changedLinks([ada], { add: [], remove: [bob] })).toEqual([ada]);
+  });
+
+  it("travels as what changes, or as the one row of a link to one", () => {
+    const change = { add: [bob], remove: [ada] };
+    expect(sentLinks(change, false)).toEqual({ add: ["bob"], remove: ["ada"] });
+    expect(sentLinks(change, true)).toEqual({ targetIds: ["bob"] });
+    expect(sentLinks({ add: [], remove: [ada] }, true)).toEqual({
+      targetIds: [],
     });
   });
 });

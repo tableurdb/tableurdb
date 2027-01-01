@@ -641,8 +641,7 @@ function OpenTable({
     gesture: writes.gesture,
     carryRow: writes.carryRow,
     askReason: reason.ask,
-    setLinks: (row, column, targetIds) =>
-      writes.setLinks(row, column, targetIds),
+    setLinks: writes.setLinks,
     addOptions: rights.manage ? addOptions : undefined,
     reading,
     askFirst: (press) => setDialog({ kind: "press", press }),

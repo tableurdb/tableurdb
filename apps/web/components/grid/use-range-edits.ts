@@ -526,12 +526,13 @@ export function useRangeEdits(input: {
   async function standFrom(place: number, added: readonly string[]) {
     const { rows } = input;
     await rows.readsEnd();
-    const ends = await Promise.all(
-      [added[0], added.at(-1)].map((id) => id && rows.placeOf(id)),
+    const last = added.length - 1;
+    const [from, to] = await Promise.all(
+      [0, last].map((at) => rows.placeOf(added[at] ?? "")),
     );
     return (
-      ends[0] === place &&
-      ends[1] === place + added.length - 1 &&
+      from === place &&
+      to === place + last &&
       added.every(
         (id, at) => (rows.indexOfRow(id) ?? place + at) === place + at,
       )
