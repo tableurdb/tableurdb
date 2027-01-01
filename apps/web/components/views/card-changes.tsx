@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { EditorPopover } from "../fields/editor-popover";
-import { editingOf } from "../fields/field-editing";
+import { editingOf, opensPanel } from "../fields/field-editing";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import { pickedOnCard } from "./card-fields";
@@ -74,6 +74,14 @@ export function useCardChanges(
       );
     };
   }, [changing]);
+  // Each choice is written as it is made, and may take the card elsewhere, its
+  // editor with it: it stays until the last one is.
+  const { holdPlaces } = table;
+  const choosing = column !== undefined && opensPanel(column.fieldType);
+  useEffect(
+    () => (choosing ? holdPlaces() : undefined),
+    [choosing, holdPlaces],
+  );
   return {
     columns,
     onValue: (column, value) => {

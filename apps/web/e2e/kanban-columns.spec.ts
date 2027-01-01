@@ -862,7 +862,7 @@ test("a board of many columns draws the cards of those near the screen, and goes
 test("the card opened by its address stays in sight while those over it are read", async ({
   page,
 }) => {
-  const { card, open } = await openStages(page, "Slow Reader", {
+  const { card, column, open } = await openStages(page, "Slow Reader", {
     stages: 3,
     each: 300,
   });
@@ -871,7 +871,7 @@ test("the card opened by its address stays in sight while those over it are read
   const held = (asked: string) =>
     [...asked.matchAll(/"offset":(\d+)/g)].some(([, from]) => from === "400");
   let letGo = () => {};
-  const waited = new Promise<void>((go) => {
+  let waited = new Promise<void>((go) => {
     letGo = go;
   });
   let asked = false;
@@ -892,6 +892,33 @@ test("the card opened by its address stays in sight while those over it are read
   letGo();
   await expect(card(main, "Stage 2, 199")).toBeVisible();
   await expect(marked).toBeInViewport({ ratio: 1 });
+
+  // Nor is one brought back to it: what scrolls a list may press nothing in the
+  // page, as the browser's own search.
+  const list = column("Stage 2").locator("[data-list]");
+  const scroll = (to: number) =>
+    list.evaluate(async (it, top) => {
+      it.scrollTop = top;
+      for (let frame = 0; frame < 20; frame += 1)
+        await new Promise((next) => requestAnimationFrame(next));
+      return Math.round(it.scrollTop);
+    }, to);
+  expect(await scroll(3000)).toBe(3000);
+  await expect(marked).toHaveCount(0);
+
+  // While those over it are being read too.
+  waited = new Promise<void>((go) => {
+    letGo = go;
+  });
+  asked = false;
+  await open("Stage 2, 202");
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  expect(asked).toBe(true);
+  const elsewhere = (await list.evaluate((it) => it.scrollTop)) + 2000;
+  expect(await scroll(elsewhere)).toBe(elsewhere);
+  letGo();
+  await expect(marked).toHaveCount(0);
+  expect(await scroll(elsewhere)).toBe(elsewhere);
 });
 
 test("a card is sent to another column from its menu, a hidden one included, and the keyboard goes on", async ({

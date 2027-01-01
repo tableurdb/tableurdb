@@ -108,6 +108,11 @@ export type TableContextValue = {
    */
   rowNow: (rowId: string) => RowItem | undefined;
   /**
+   * Keeps every row where the view has it until what it returns is called, for
+   * an editor open on one of them that writes each choice as it is made.
+   */
+  holdPlaces: () => () => void;
+  /**
    * On a phone, a view's own choices wait with its settings, behind the bar's
    * button: `ViewChoices` draws nothing until it is pressed.
    */

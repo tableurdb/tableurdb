@@ -769,6 +769,73 @@ test("a board of many lanes draws those in sight, and goes to the row opened by 
   await expect(card("Phase 0 b")).toBeFocused();
 });
 
+// A lane is as tall as its tallest stack, and those further across are not drawn
+// yet: what they will take is told from the cards that are.
+test("the lanes of a board keep their height as one goes across it", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lane Crosser");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const stages = Array.from({ length: 20 }, (_, at) => `Stage ${String(at)}`);
+  const teams = ["North", "South"];
+  for (const [name, label, options] of [
+    ["stage", "Stage", stages],
+    ["team", "Team", teams],
+  ] as const)
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      label,
+      fieldType: "single_select",
+      options,
+    });
+  // Two cards in each stack but the first ones, taller than one with no field.
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: teams.flatMap((team) =>
+      stages.flatMap((stage, at) =>
+        Array.from({ length: at < 10 ? 1 : 2 }, (_, card) => ({
+          name: `${team} ${stage} ${String(card)}`,
+          notes: "What is left to do there before the next team comes. ".repeat(
+            4,
+          ),
+          stage,
+          team,
+        })),
+      ),
+    ),
+  });
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Stages",
+    viewType: "kanban",
+    config: {
+      stackColumn: "stage",
+      laneColumn: "team",
+      cardFields: ["status", "stage", "team", "notes"],
+    },
+  });
+  await page.goto(`${page.url().split("/t/")[0] ?? ""}/t/${tableId}/${id}`);
+  const card = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const heights = () =>
+    page
+      .locator("[data-lane]")
+      .evaluateAll((all) =>
+        all.map((one) => Math.round(one.getBoundingClientRect().height)),
+      );
+  await expect(card("South Stage 0 0")).toBeVisible();
+  const before = await heights();
+  const board = page.locator('[data-lane="North"]').locator("xpath=../..");
+  await expect(async () => {
+    await board.evaluate((it) => {
+      it.scrollLeft += 600;
+    });
+    await expect(card("South Stage 19 1")).toBeInViewport({ timeout: 50 });
+  }).toPass({ intervals: [50] });
+  expect(await heights()).toEqual(before);
+});
+
 /** The rows of twelve phases, wider and longer than the window. */
 async function openPhases(page: Page, person: string) {
   await signUpWithTable(page, person);

@@ -119,7 +119,8 @@ first.
 - **A group counts a row as soon as it is given to it,** by its field and not only by the
   pointer: beside sums that had changed, the counts stayed as they were until a reload. In a
   gallery, a timeline and a phone's cards, the row goes under its new header too, or away
-  once the filter leaves it out. A grid keeps it in sight until it is read again.
+  once the filter leaves it out; a card given several values waits for their list to close.
+  A grid keeps it in sight until it is read again.
 - **A view no longer counts a level whose field someone else has deleted:** an open page said
   "Grouped by 1 field" or "Sorted by 1 field", and offered "Collapse all", until it was
   loaded again.
@@ -196,7 +197,8 @@ first.
   whose "Columns by" had not been chosen kept none.
 - **A kanban of many columns no longer stands still:** it draws the cards of the columns
   near the screen, and not of all. On one of 200 columns and 3,000 cards, a card dropped was
-  drawn after a second and the page froze for as long; it is now a tenth of one.
+  drawn after a second and the page froze for as long; it is now a tenth of one. A change
+  that moves no card reads its row, and no longer every card read until then.
 - **Rows whose answer was lost are added once.** A connection that goes while a row is being
   saved gives its title back to be added again, though the row may be there: asked for
   again from the same page, it is the one already made, whether typed, pasted or drawn.

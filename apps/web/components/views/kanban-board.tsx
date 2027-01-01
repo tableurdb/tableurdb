@@ -2,10 +2,12 @@ import { type FilterGroup, filterKeepsOut, MAX_GROUPS } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
 import { useKeptPlace } from "../../lib/kept-places";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
+import { OwnScrolls } from "../../lib/own-scrolls";
 import { useSteadyScroll } from "../../lib/steady-scroll";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
@@ -19,6 +21,7 @@ import {
   useStackLeft,
 } from "./awaited-stack";
 import { cardColumns } from "./card-fields";
+import { CardHeights } from "./card-heights";
 import { KanbanBar } from "./kanban-bar";
 import { KanbanLane } from "./kanban-lane";
 import {
@@ -41,7 +44,7 @@ import {
   stateStacks,
 } from "./kanban-stacks";
 import { namedRow } from "./named-row";
-import { atGesture, useOpenRowInView } from "./open-row";
+import { atGesture, atOthersScroll, useOpenRowInView } from "./open-row";
 import { StackFigures } from "./stack-figures";
 import {
   filterToOnly,
@@ -110,7 +113,11 @@ export function KanbanBoard({
     element?.getBoundingClientRect().top ?? 0;
   const laneAround = (element: Element | null | undefined) =>
     element?.closest("[data-lane]");
-  const holdLane = useSteadyScroll(scroller, "[data-lane]");
+  const [scrolls] = useState(() => new OwnScrolls());
+  const holdLane = useSteadyScroll(scroller, "[data-lane]", () =>
+    scrolls.note(scroller.current),
+  );
+  const [heights] = useState(() => new CardHeights());
   useKeptPlace({
     at: props.placeOf,
     scroller,
@@ -170,14 +177,30 @@ export function KanbanBoard({
       (indexOfRow(sought.rowId) ?? sought.place) !== sought.place)
   )
     setSought(undefined);
+  const bringing = useRef(0);
   // Nor is it gone to once the person has gone on in the view.
-  useEffect(
-    () => (sought ? atGesture(() => setSought(undefined)) : undefined),
-    [sought],
-  );
+  useEffect(() => {
+    if (!sought) return;
+    const letGo = () => {
+      cancelAnimationFrame(bringing.current);
+      setSought(undefined);
+    };
+    const stops = [
+      atGesture(letGo),
+      atOthersScroll(scroller.current, scrolls, () => flushSync(letGo)),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [sought, scrolls]);
   const bringStack = (section: HTMLElement) => {
     // A board is wider than its screen: its column too comes into view.
     section.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const note = () => {
+      scrolls.note(scroller.current);
+      scrolls.note(section.querySelector("[data-list]"));
+    };
+    note();
     if (!laned) return;
     // A stack may be taller than the board: the card too comes into view, once
     // its stack has gone to it.
@@ -187,13 +210,19 @@ export function KanbanBoard({
         ?.closest("[data-card]");
       card?.scrollIntoView({ block: "nearest", inline: "nearest" });
       holdLane(laneAround(section));
+      note();
     };
     bring();
-    requestAnimationFrame(bring);
+    cancelAnimationFrame(bringing.current);
+    bringing.current = requestAnimationFrame(bring);
   };
   const soughtIn = (id: string): SoughtCard | undefined =>
     sought?.stack === id
-      ? { place: sought.place, bring: bringStack }
+      ? {
+          place: sought.place,
+          bring: bringStack,
+          settled: () => setSought(undefined),
+        }
       : undefined;
 
   const exclude = lane ? [stack.name, lane.name] : [stack.name];
@@ -399,6 +428,8 @@ export function KanbanBoard({
           board={scroller}
           wanted={wanted.has(id)}
           sought={soughtIn(id)}
+          scrolls={scrolls}
+          heights={heights}
           onLeaving={() => leaves(id, near(id))}
           onPlace={
             moves.placesIn(id)

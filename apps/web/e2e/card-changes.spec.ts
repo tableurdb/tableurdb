@@ -187,7 +187,7 @@ test("a change begun on a card is its row's, and within reach", async ({
     },
   });
   expect(added.ok(), await added.text()).toBe(true);
-  const [roof, , doors] = (
+  const [roof, walls, doors, floor] = (
     (await added.json()) as { result: { data: { ids: string[] } } }
   ).result.data.ids;
   await send(page, "catalog.createView", {
@@ -202,6 +202,12 @@ test("a change begun on a card is its row's, and within reach", async ({
         conditions: [{ column: "paid", op: "is", value: false }],
       },
     },
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Days",
+    viewType: "grid",
+    config: { hiddenFields: ["status", "step", "notes"] },
   });
   await page.reload();
   await page.getByRole("link", { name: "Unpaid", exact: true }).click();
@@ -291,19 +297,45 @@ test("a change begun on a card is its row's, and within reach", async ({
     main.getByRole("region", { name: "To do", exact: true }),
   ).toBeFocused();
 
-  // On a phone's cards, a row that goes takes no other in its place under the
-  // editor that was open on it.
+  // On a phone's cards, what is open on one stays when another goes: a day one
+  // is typing, and the choices of a list, which keep every card where it is
+  // until they are made.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole("link", { name: "Grid", exact: true }).click();
+  await page.getByRole("link", { name: "Days", exact: true }).click();
   const row = (name: string) =>
     main.getByRole("listitem").filter({ hasText: name });
-  await row("Walls").getByRole("button", { name: "Actions for Walls" }).click();
-  await page.getByRole("menuitem", { name: "Tags" }).click();
-  await expect(tags).toBeVisible();
+  const change = async (field: string) => {
+    await row("Doors")
+      .getByRole("button", { name: "Actions for Doors" })
+      .click();
+    await page.getByRole("menuitem", { name: field }).click();
+  };
+  await change("Due");
+  await due.getByRole("spinbutton", { name: /day/ }).focus();
+  await page.keyboard.type("1");
   await send(page, "rows.deleteMany", { tableId, rowIds: [roof] });
   await expect(row("Roof")).toHaveCount(0);
-  await expect(tags).toHaveCount(0);
-  await expect(row("Doors").getByText("L", { exact: true })).toBeVisible();
+  await expect(due.getByRole("spinbutton", { name: /day/ })).toBeFocused();
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await expect(due).toHaveCount(0);
+  await expect(row("Doors")).toContainText("17");
+
+  await change("Tags");
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: floor, values: { name: "Ground" } }],
+  });
+  await send(page, "rows.deleteMany", { tableId, rowIds: [walls] });
+  await expect(row("Ground")).toHaveCount(1);
+  await tags.getByRole("option", { name: "C", exact: true }).click();
+  await expect(row("Doors").getByText("C", { exact: true })).toBeVisible();
+  await expect(row("Walls")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(row("Walls")).toHaveCount(0);
+  await expect(
+    row("Doors").getByRole("button", { name: "Actions for Doors" }),
+  ).toBeFocused();
 });
 
 // The same on a line of a list, which a press opens everywhere else.

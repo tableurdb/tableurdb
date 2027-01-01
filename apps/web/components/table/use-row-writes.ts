@@ -68,8 +68,6 @@ export function useRowWrites(input: {
   people: People;
   /** A client's table: a row deleted there has no trash to come back from. */
   external: boolean;
-  /** A row goes where its values now place it as soon as it is changed. */
-  follow: boolean;
   /** Rows keep the order given by hand: a copy goes under its row. */
   byHand: boolean;
   /** The view's filter: a new row takes the values it asks for. */
@@ -78,7 +76,7 @@ export function useRowWrites(input: {
   linked: Record<string, CellValue>;
   reason: Reason;
 }) {
-  const { tableId, columns, rows, rowsById, external, follow, byHand } = input;
+  const { tableId, columns, rows, rowsById, external, byHand } = input;
   const { people } = input;
   const { ask, askForStep, everyField } = input.reason;
   const { t } = useLingui();
@@ -211,10 +209,8 @@ export function useRowWrites(input: {
         : writeAll());
       if (!outcome.refused) {
         save.settle(updates.length);
-        release();
-        // A card moved to another stack moves where every stack starts.
-        if (follow || how.carries) rows.refresh();
-        else void rows.refetchIds(rowIds);
+        release(true);
+        void rows.readSaved(rowIds, how.carries);
         setSavedAt(new Date());
         setSaveStatus("saved");
         return updates.length;
@@ -293,7 +289,6 @@ export function useRowWrites(input: {
       rowNow,
       tableId,
       errorText,
-      follow,
       cellSaves,
       rowsInOrder,
       t,
@@ -455,6 +450,7 @@ export function useRowWrites(input: {
       targetIds: string[],
       reason: string | undefined,
     ): Promise<boolean> => {
+      const release = rows.holdRows([rowId]);
       try {
         // The whole list is sent: one sent before it and answered after
         // would put back what it replaced.
@@ -470,15 +466,16 @@ export function useRowWrites(input: {
             reason,
           }),
         );
-        if (follow) await rows.readAgain();
-        else await rows.refetchIds([rowId]);
+        release(true);
+        await rows.readSaved([rowId]);
         return true;
       } catch (cause) {
+        release();
         sayAndReport(cause, errorText);
         return false;
       }
     },
-    [tableId, rows, rowsNow, rowsInOrder, follow, errorText],
+    [tableId, rows, rowsNow, rowsInOrder, errorText],
   );
 
   /** A change of links undone or redone, with the reason it needs. */

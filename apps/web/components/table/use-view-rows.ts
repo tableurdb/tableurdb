@@ -33,11 +33,10 @@ import { readKey } from "./view-patch";
 import {
   kanbanFields,
   pastOnePage,
-  placingFields,
   prefillForDays,
-  rowsFollow,
   rowsLayout,
   rowsQuery,
+  standingOf,
 } from "./view-read";
 import type { ViewPatch } from "./view-toolbar";
 
@@ -193,20 +192,22 @@ export function useViewRows(input: {
     [query, stacked, stackedBy],
   );
   const layout = rowsLayout({ viewType, grouped, stacked });
-  const placedNames = useMemo(
-    () => placingFields(scope, layout, config.groupBy),
-    [scope, layout, config.groupBy],
+  const among = search.trim() !== "" || Boolean(linkedFrom ?? behind);
+  const { narrow } = input;
+  const standing = useMemo(
+    () =>
+      standingOf({
+        viewType,
+        layout,
+        narrow,
+        config,
+        scope,
+        stackedBy,
+        among,
+      }),
+    [viewType, layout, narrow, config, scope, stackedBy, among],
   );
-  const follow = rowsFollow({ viewType, layout, narrow: input.narrow });
-  const rows = useRows(
-    tableId,
-    readQuery,
-    asked,
-    layout,
-    ready,
-    placedNames,
-    follow,
-  );
+  const rows = useRows(tableId, readQuery, asked, layout, ready, standing);
 
   // A calendar shows a page of rows. While the page holds every row of
   // its days, a day counts those it has: what a row carried to
@@ -347,7 +348,6 @@ export function useViewRows(input: {
   return {
     rows,
     layout,
-    follow,
     /** What the rows shown were asked with, and what a kanban groups them by. */
     query,
     stackedBy,

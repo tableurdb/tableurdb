@@ -5,14 +5,13 @@ import {
   kanbanFields,
   keepsOwnRows,
   pastOnePage,
-  placingFields,
   prefillForDays,
   prefillFromFigure,
   prefillFromFilter,
-  rowsFollow,
   rowsLayout,
   rowsQuery,
   shownSettings,
+  standingOf,
 } from "./view-read";
 
 const columns = [
@@ -203,51 +202,95 @@ describe("rowsLayout", () => {
   });
 });
 
-describe("rowsFollow", () => {
-  const follows = (
-    viewType: string,
-    layout: Parameters<typeof rowsFollow>[0]["layout"],
-    narrow = false,
-  ) => rowsFollow({ viewType, layout, narrow });
-
-  it("is wherever rows are drawn as cards, grouped or not", () => {
-    expect(follows("kanban", "stacks")).toBe(true);
-    expect(follows("gallery", "pages")).toBe(true);
-    expect(follows("gallery", "grouped")).toBe(true);
-    expect(follows("grid", "pages", true)).toBe(true);
-    expect(follows("grid", "grouped", true)).toBe(true);
-  });
-
-  it("is a timeline that groups its rows", () => {
-    expect(follows("timeline", "grouped")).toBe(true);
-    expect(follows("timeline", "pages")).toBe(false);
-  });
-
-  it("is no line of a grid, where one goes on typing, nor of a list", () => {
-    expect(follows("grid", "pages")).toBe(false);
-    expect(follows("grid", "grouped")).toBe(false);
-    expect(follows("list", "onePage", true)).toBe(false);
-    expect(follows("calendar", "onePage")).toBe(false);
-  });
-});
-
-describe("placingFields", () => {
+describe("standingOf", () => {
+  type Asked = Parameters<typeof standingOf>[0];
   const scope = rowsAcross("start", "due", {
     from: "2026-11-01",
     to: "2026-11-30",
   });
-  const groupBy = [{ column: "who", direction: "asc" as const }];
+  const config: Asked["config"] = {
+    filter: {
+      conjunction: "and",
+      conditions: [{ column: "done", op: "is_empty" }],
+    },
+    groupBy: [{ column: "who", direction: "asc" }],
+    sort: [{ column: "rank", direction: "asc" }],
+  };
+  const standing = (
+    viewType: string,
+    layout: Asked["layout"],
+    more: Partial<Asked> = {},
+  ) => {
+    const said = standingOf({
+      viewType,
+      layout,
+      narrow: false,
+      config,
+      scope: undefined,
+      stackedBy: [],
+      among: false,
+      ...more,
+    });
+    return (
+      said && {
+        then: said.then,
+        by: said.by === "any" ? said.by : [...said.by].sort(),
+      }
+    );
+  };
 
-  it("is a timeline's dates, and what its groups are made by", () => {
-    const placed = placingFields(scope, "grouped", groupBy);
-    expect([...new Set(placed)].sort()).toEqual(["due", "start", "who"]);
-    expect(placingFields(scope, "pages", undefined)).not.toContain("who");
+  it("has a row go where it belongs wherever rows are drawn as cards", () => {
+    const goes = { by: ["done", "rank"], then: "goes" };
+    expect(standing("gallery", "pages")).toEqual(goes);
+    expect(standing("grid", "pages", { narrow: true })).toEqual(goes);
+    const grouped = { by: ["done", "rank", "who"], then: "goes" };
+    expect(standing("gallery", "grouped")).toEqual(grouped);
+    expect(standing("grid", "grouped", { narrow: true })).toEqual(grouped);
   });
 
-  it("is no group of a view that draws none, nor of one that reads every row", () => {
-    // A calendar keeps the groups chosen before it was one.
-    expect(placingFields(scope, "onePage", groupBy)).not.toContain("who");
-    expect(placingFields(undefined, "grouped", groupBy)).toEqual([]);
+  it("places a kanban's cards by its stacks and its lanes, not by groups it keeps", () => {
+    const stackedBy = [{ column: "team" }, { column: "stage" }];
+    expect(standing("kanban", "stacks", { stackedBy })).toEqual({
+      by: ["done", "rank", "stage", "team"],
+      then: "goes",
+    });
+  });
+
+  it("places a timeline's rows by its dates, those of one it groups going with them", () => {
+    expect(standing("timeline", "grouped", { scope })).toEqual({
+      by: ["done", "due", "rank", "start", "who"],
+      then: "goes",
+    });
+    const placed = { by: ["due", "start"], then: "placed" };
+    expect(standing("timeline", "pages", { scope })).toEqual(placed);
+    expect(standing("calendar", "onePage", { scope })).toEqual(placed);
+    // Nor do rows kept to a search go: they are where their dates say.
+    expect(standing("calendar", "onePage", { scope, among: true })).toEqual(
+      placed,
+    );
+  });
+
+  it("counts a grid's groups again, where one goes on typing", () => {
+    expect(standing("grid", "grouped")).toEqual({
+      by: ["done", "who"],
+      then: "counted",
+    });
+    expect(
+      standing("grid", "grouped", {
+        config: { ...config, filtersDisabled: true },
+      }),
+    ).toEqual({ by: ["who"], then: "counted" });
+  });
+
+  it("is any field under a search, or among the rows of a link", () => {
+    expect(standing("grid", "grouped", { among: true })?.by).toBe("any");
+    expect(standing("gallery", "pages", { among: true })?.by).toBe("any");
+  });
+
+  it("is nothing for the lines of a grid without groups, nor for a list", () => {
+    expect(standing("grid", "pages")).toBeUndefined();
+    expect(standing("grid", "pages", { among: true })).toBeUndefined();
+    expect(standing("list", "onePage", { narrow: true })).toBeUndefined();
   });
 });
 

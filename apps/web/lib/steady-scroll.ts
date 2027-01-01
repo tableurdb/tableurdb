@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 /** A block of a scroller: where its top is in what scrolls, and its height. */
 export type Block<Key> = { key: Key; top: number; height: number };
@@ -33,7 +33,11 @@ type Steady = {
   stop: () => void;
 };
 
-function steadyView(node: HTMLElement, selector: string): Steady {
+function steadyView(
+  node: HTMLElement,
+  selector: string,
+  moved: () => void,
+): Steady {
   let blocks: Block<Element>[] = [];
   let top = node.scrollTop;
   /** The block gone to, and where in the view: until one goes on from there. */
@@ -63,7 +67,10 @@ function steadyView(node: HTMLElement, selector: string): Steady {
     }
   }
   function goTo(to: number): void {
-    if (Math.abs(to - node.scrollTop) >= 1) node.scrollTop = to;
+    if (Math.abs(to - node.scrollTop) >= 1) {
+      node.scrollTop = to;
+      moved();
+    }
     top = node.scrollTop;
   }
   function look(): void {
@@ -118,11 +125,14 @@ export function useSteadyScroll(
   scroller: RefObject<HTMLElement | null>,
   /** What finds the blocks. */
   selector: string,
+  /** Told once the scroller has been moved for them. */
+  onMoved: () => void,
 ): (block: Element | null | undefined, offset?: number) => void {
   const view = useRef<Steady>(undefined);
+  const moved = useEffectEvent(onMoved);
   useLayoutEffect(() => {
     if (!scroller.current) return;
-    const own = steadyView(scroller.current, selector);
+    const own = steadyView(scroller.current, selector, () => moved());
     view.current = own;
     return own.stop;
   }, [scroller, selector]);

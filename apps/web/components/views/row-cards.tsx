@@ -2,7 +2,7 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
@@ -57,6 +57,20 @@ export function RowCards(
   });
   const add = (values: Record<string, unknown>) => void props.onCreate(values);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A line is its row's, and its height with it, wherever the row goes: what is
+  // being changed on a card stays when another leaves. `rowAt` reads what
+  // `rows` tells of.
+  const { rows } = props;
+  const keyOf = useCallback(
+    (index: number) => {
+      const item = items[index];
+      if (item?.type === "group") return `group-${item.key}`;
+      if (item?.type !== "row") return item?.type ?? index;
+      const row = rows.length > 0 ? rowAt(item.index) : undefined;
+      return row?.id ?? `waiting-${String(item.index)}`;
+    },
+    [items, rows, rowAt],
+  );
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -65,6 +79,7 @@ export function RowCards(
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) =>
       items[index]?.type === "group" ? HEADER_ESTIMATE : CARD_ESTIMATE,
+    getItemKey: keyOf,
     overscan: 6,
   });
   const lines = virtualizer.getVirtualItems();
@@ -161,9 +176,6 @@ export function RowCards(
                 </button>
               ) : row ? (
                 <RowCard
-                  // A change begun on it is its row's: without this, it went
-                  // on with the row that came in its place.
-                  key={row.id}
                   row={row}
                   name={title(row)}
                   nameFormat={titleFormat(row)}

@@ -13,7 +13,7 @@ import {
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
-import type { RowsLayout, RowsQuery } from "../grid/use-rows";
+import type { RowsLayout, RowsQuery, Standing } from "../grid/use-rows";
 import { writtenDate } from "./field-roles";
 import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
@@ -153,7 +153,7 @@ export function rowsLayout(input: {
  * headers of a timeline. The lines of a grid, where one goes on typing, and
  * those of a list stay where they are until the view is read anew.
  */
-export function rowsFollow(input: {
+function rowsFollow(input: {
   viewType: string;
   layout: RowsLayout;
   /** A screen that draws a grid's rows as cards. */
@@ -168,19 +168,45 @@ export function rowsFollow(input: {
 }
 
 /**
- * The fields that say where a view draws a row, whose change by someone else
- * has its pages read again: the dates of a calendar, a map's places, a
- * timeline's dates and what its groups are made by. None for a view that reads
- * every row of the table: its rows stay where they are until it is read anew.
+ * What a change of a row may move in a view, and what is then read again
+ * (`Standing`): a calendar's dates and a map's places, what a grid's groups
+ * are made by and its filter asks, and the order too where rows follow their
+ * change (`rowsFollow`). Nothing where every row stays where it is until the
+ * view is read anew.
  */
-export function placingFields(
-  scope: FilterGroup | undefined,
-  layout: RowsLayout,
-  groupBy: ViewConfig["groupBy"],
-): string[] {
-  if (!scope) return [];
-  const groups = layout === "grouped" ? (groupBy ?? []) : [];
-  return [...filterColumnNames(scope), ...groups.map(({ column }) => column)];
+export function standingOf(input: {
+  viewType: string;
+  layout: RowsLayout;
+  narrow: boolean;
+  config: Pick<ViewConfig, "filter" | "filtersDisabled" | "groupBy" | "sort">;
+  scope: FilterGroup | undefined;
+  /** What a kanban groups its rows by. */
+  stackedBy: readonly { column: string }[];
+  /** Kept to those a search finds, or to those of a link or a figure. */
+  among: boolean;
+}): Standing | undefined {
+  const { config, scope, layout } = input;
+  const then = rowsFollow(input)
+    ? "goes"
+    : scope
+      ? "placed"
+      : layout === "grouped"
+        ? "counted"
+        : undefined;
+  if (!then) return undefined;
+  const placed = scope ? [...new Set(filterColumnNames(scope))] : [];
+  if (then === "placed") return { by: placed, then };
+  if (input.among) return { by: "any", then };
+  const { filter, filtersDisabled, groupBy, sort } = config;
+  const grouped = layout === "grouped" ? (groupBy ?? []) : input.stackedBy;
+  const named = [
+    ...placed,
+    ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
+    ...[...grouped, ...((then === "goes" && sort) || [])].map(
+      ({ column }) => column,
+    ),
+  ];
+  return { by: [...new Set(named)], then };
 }
 
 /** The people of the base, by whom a field of people is written. */

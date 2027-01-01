@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "../../lib/realtime-connection";
 import type { RowItem } from "../../lib/types";
+import { ceilingOf } from "@tableurdb/core";
+import type { Groups, Standing } from "./use-rows";
 
 const { read, get, place } = vi.hoisted(() => ({
   read: vi.fn(),
@@ -18,7 +20,7 @@ vi.mock("../../lib/trpc", () => ({
 }));
 vi.mock("../../lib/realtime", () => ({ useChannel: () => undefined }));
 
-const { RowPages, readAfter } = await import("./use-rows");
+const { RowPages, countedAgain, readAfter } = await import("./use-rows");
 const { Unreached } = await import("../../lib/reach");
 
 const row = (score: number | null) =>
@@ -380,17 +382,10 @@ describe("rows store", () => {
       totalEstimated: false,
       groups: [],
     };
-    async function placed(placedBy: readonly string[]) {
+    async function placed(...by: string[]) {
       read.mockResolvedValue(answer);
-      const store = new RowPages(
-        "key",
-        "table",
-        {},
-        100,
-        "none",
-        undefined,
-        placedBy,
-      );
+      const store = new RowPages("key", "table", {}, 100);
+      if (by.length > 0) store.stand({ by, then: "placed" });
       store.start();
       await vi.waitFor(() => {
         expect(store.rowAt(0)).toBeDefined();
@@ -403,7 +398,7 @@ describe("rows store", () => {
     });
 
     it("reads its pages again for a row it does not hold, which may have come in", async () => {
-      const store = await placed(["score"]);
+      const store = await placed("score");
       store.refetchIdsSoon(["r1", "elsewhere"]);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(read).toHaveBeenCalledTimes(2);
@@ -412,7 +407,7 @@ describe("rows store", () => {
     });
 
     it("reads a row it holds by itself, and its pages when that row moved", async () => {
-      const store = await placed(["score"]);
+      const store = await placed("score");
       get.mockResolvedValueOnce({ rows: [{ ...row(null), name: "Pruning" }] });
       store.refetchIdsSoon(["r1"]);
       await vi.advanceTimersByTimeAsync(1_000);
@@ -426,19 +421,22 @@ describe("rows store", () => {
     });
 
     it("leaves in sight a row moved here, and another view's rows where they are", async () => {
-      const mine = await placed(["score"]);
+      const mine = await placed("score");
       mine.patchLocal("r1", { score: 4 });
       get.mockResolvedValueOnce({ rows: [row(4)] });
       mine.refetchIdsSoon(["r1"]);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(read).toHaveBeenCalledTimes(1);
+      // Changed beside the view, one it does not hold may come in.
+      await mine.readSaved(["elsewhere"]);
+      expect(read).toHaveBeenCalledTimes(2);
       mine.close();
       vi.useRealTimers();
-      const grid = await placed([]);
+      const grid = await placed();
       get.mockResolvedValueOnce({ rows: [row(5)] });
       grid.refetchIdsSoon(["r1", "elsewhere"]);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenCalledTimes(3);
       expect(get).toHaveBeenCalledTimes(2);
       grid.close();
     });
@@ -562,9 +560,10 @@ describe("rows store", () => {
       totalEstimated: false,
       groups: groups(...counts),
     });
-    async function grouped() {
+    async function grouped(by: Standing["by"] = ["score"]) {
       read.mockResolvedValueOnce(answer(1, 1));
       const store = new RowPages("grouped", "table", {}, 100, "starts");
+      store.stand({ by, then: "counted" });
       store.start();
       await vi.waitFor(() => {
         expect(store.rowAt(0)).toBeDefined();
@@ -575,12 +574,14 @@ describe("rows store", () => {
     it("counts its groups again, and leaves its rows where they are", async () => {
       const store = await grouped();
       expect(store.getSnapshot().recounted).toBeNull();
+      store.patchLocal("r1", { score: 4 });
       get.mockResolvedValueOnce({ rows: [row(4)] });
       read.mockResolvedValueOnce(answer(0, 2));
-      await store.refetchIds(["r1"]);
+      await store.readSaved(["r1"]);
       await vi.waitFor(() => {
         expect(store.getSnapshot().recounted).toEqual(groups(0, 2));
       });
+      expect(read).toHaveBeenCalledTimes(2);
       expect(read.mock.calls[1]?.[0]).toMatchObject({
         limit: 1,
         withTotal: false,
@@ -597,36 +598,237 @@ describe("rows store", () => {
       });
     });
 
-    it("keeps the last count asked, and none asked before its pages", async () => {
+    it("counts nothing for a change that moves no row, unless a search may have", async () => {
       const store = await grouped();
+      store.patchLocal("r1", { name: "Pruning" });
+      get.mockResolvedValue({ rows: [{ ...row(null), name: "Pruning" }] });
+      await store.readSaved(["r1"]);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledTimes(1);
+      read.mockResolvedValue(answer(1, 1));
+      store.stand({ by: "any", then: "counted" });
+      await store.readSaved(["r1"]);
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it("counts for a value computed from the one changed, and for one not given", async () => {
+      const store = await grouped();
+      read.mockResolvedValue(answer(0, 2));
+      store.patchLocal("r1", { name: "Pruning" });
+      get.mockResolvedValueOnce({ rows: [{ ...row(4), name: "Pruning" }] });
+      await store.readSaved(["r1"]);
+      expect(read).toHaveBeenCalledTimes(2);
+      get.mockResolvedValueOnce({ rows: [{ id: "r1" }] });
+      await store.readSaved(["r1"]);
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it("gives up a count for the one asked after it, and for its pages", async () => {
+      const store = await grouped();
+      const signal = (call: number) =>
+        (read.mock.calls[call]?.[1] as { signal: AbortSignal }).signal;
       const older = pendingRead();
       const newer = pendingRead();
-      get.mockResolvedValue({ rows: [row(4)] });
-      await store.refetchIds(["r1"]);
-      await store.refetchIds(["r1"]);
+      for (const score of [4, 5]) {
+        store.patchLocal("r1", { score });
+        get.mockResolvedValueOnce({ rows: [row(score)] });
+        await store.readSaved(["r1"]);
+      }
+      expect(signal(1).aborted).toBe(true);
+      expect(signal(2).aborted).toBe(false);
       newer([row(4)]);
       await vi.waitFor(() => {
         expect(store.getSnapshot().recounted).toEqual([]);
       });
       const told = store.getSnapshot().recounted;
       older([row(4)]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settle();
       expect(store.getSnapshot().recounted).toBe(told);
 
       const late = pendingRead();
-      await store.refetchIds(["r1"]);
+      store.patchLocal("r1", { score: 6 });
+      get.mockResolvedValueOnce({ rows: [row(6)] });
+      await store.readSaved(["r1"]);
       read.mockResolvedValueOnce(answer(0, 2));
       await store.readAgain();
+      expect(signal(3).aborted).toBe(true);
       late([row(4)]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settle();
       expect(store.getSnapshot().recounted).toBeNull();
+    });
+
+    it("counts once for what others move, and once more for what they move meanwhile", async () => {
+      const store = await grouped();
+      vi.useFakeTimers();
+      const theirs = async (score: number) => {
+        get.mockResolvedValueOnce({ rows: [row(score)] });
+        store.refetchIdsSoon(["r1"]);
+        await vi.advanceTimersByTimeAsync(160);
+      };
+      const first = pendingRead();
+      await theirs(4);
+      await theirs(5);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(read).toHaveBeenCalledTimes(2);
+      await theirs(6);
+      await theirs(7);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(read).toHaveBeenCalledTimes(2);
+      read.mockResolvedValue(answer(0, 2));
+      first([row(4)]);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(store.getSnapshot().recounted).toEqual(groups(0, 2));
+      store.close();
+      vi.useRealTimers();
     });
 
     it("counts nothing where the view does not group", async () => {
       const store = await loaded();
+      store.patchLocal("r1", { score: 4 });
       get.mockResolvedValueOnce({ rows: [row(4)] });
-      await store.refetchIds(["r1"]);
+      await store.readSaved(["r1"]);
       expect(read).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("a view whose rows go where their values place them", () => {
+    async function following() {
+      const store = await loaded();
+      store.stand({ by: ["score"], then: "goes" });
+      vi.useFakeTimers();
+      return store;
+    }
+    const page = (...rows: RowItem[]) => ({
+      rows,
+      total: rows.length,
+      totalEstimated: false,
+      groups: [],
+    });
+    /** Changes the row, and saves it as the page does. */
+    async function change(
+      store: InstanceType<typeof RowPages>,
+      values: Record<string, unknown>,
+    ) {
+      store.patchLocal("r1", values);
+      const release = store.holdRows(["r1"]);
+      await vi.advanceTimersByTimeAsync(20);
+      release(true);
+      await store.readSaved(["r1"]);
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("reads the row alone for a change that moves nothing, and its pages once for one that does", async () => {
+      const store = await following();
+      get.mockResolvedValueOnce({ rows: [{ ...row(null), name: "Pruning" }] });
+      await change(store, { name: "Pruning" });
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledTimes(1);
+      read.mockResolvedValue(page(row(4)));
+      await change(store, { score: 4 });
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledTimes(2);
+      store.close();
+    });
+
+    it("tells its own message from someone else's, whichever comes first", async () => {
+      const store = await following();
+      get.mockResolvedValue({ rows: [{ ...row(null), name: "Pruning" }] });
+      store.patchLocal("r1", { name: "Pruning" });
+      const release = store.holdRows(["r1"]);
+      // Two come before the answer: one is the save's own.
+      store.refetchIdsSoon(["r1"]);
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).not.toHaveBeenCalled();
+      release(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(1);
+      // Nothing is waited for any more: the next is someone else's.
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(2);
+      await change(store, { name: "Sowing" });
+      expect(get).toHaveBeenCalledTimes(3);
+      // One that never came is not taken for a later one.
+      await vi.advanceTimersByTimeAsync(2_500);
+      store.refetchIdsSoon(["r1"]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(4);
+      store.close();
+    });
+
+    it("reads what others changed during a save that was refused", async () => {
+      const store = await following();
+      get.mockResolvedValue({ rows: [row(null)] });
+      const release = store.holdRows(["r1"]);
+      store.refetchIdsSoon(["r1"]);
+      release();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(get).toHaveBeenCalledTimes(1);
+      store.close();
+    });
+
+    it("reads its pages for a row that has left its reader's reach", async () => {
+      const store = await following();
+      get.mockResolvedValueOnce({ rows: [] });
+      read.mockResolvedValue(page());
+      await change(store, { name: "Pruning" });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(store.rowAt(0)).toBeUndefined();
+      store.close();
+    });
+
+    it("leaves every row where it is while asked to, then reads its pages once", async () => {
+      const store = await following();
+      const release = store.holdPlaces();
+      get.mockResolvedValue({ rows: [row(4)] });
+      read.mockResolvedValue(page());
+      await change(store, { score: 4 });
+      store.refreshSoon();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.rowAt(0)).toMatchObject({ score: 4 });
+      expect(read).toHaveBeenCalledTimes(1);
+      let ended = false;
+      void store.readsEnd().then(() => {
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ended).toBe(false);
+      release();
+      release();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(store.rowAt(0)).toBeUndefined();
+      expect(ended).toBe(true);
+      // Nothing asked meanwhile, nothing read.
+      store.holdPlaces()();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(2);
+      store.close();
+    });
+
+    it("leaves them where they are too when the pages were asked just before", async () => {
+      const store = await following();
+      const answer = pendingRead();
+      store.refresh();
+      const release = store.holdPlaces();
+      answer([]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.rowAt(0)).toBeDefined();
+      read.mockResolvedValue(page());
+      release();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(store.rowAt(0)).toBeUndefined();
+      store.close();
     });
   });
 
@@ -1477,30 +1679,47 @@ describe("what a message on the table's channel reads again", () => {
   ): ServerMessage => ({ type: "rows", channel: "table", op, rowIds: ["r1"] });
 
   it("reads the rows a change names, and the pages when rows come or go", () => {
-    expect(readAfter(rows("update"), false)).toEqual(["r1"]);
-    expect(readAfter(rows("insert"), false)).toBe("pages");
-    expect(readAfter(rows("delete"), false)).toBe("pages");
-    expect(readAfter(rows("refresh"), false)).toBe("pages");
-  });
-
-  it("reads the pages for a change that may move its row, or take it out", () => {
-    expect(readAfter(rows("update"), true)).toBe("pages");
+    expect(readAfter(rows("update"))).toEqual(["r1"]);
+    expect(readAfter(rows("insert"))).toBe("pages");
+    expect(readAfter(rows("delete"))).toBe("pages");
+    expect(readAfter(rows("refresh"))).toBe("pages");
   });
 
   it("reads nothing for what does not touch the rows", () => {
     expect(
-      readAfter(
-        {
-          type: "presence",
-          channel: "table",
-          tab: "t1",
-          userId: "u1",
-          name: "Ada",
-        },
-        true,
-      ),
+      readAfter({
+        type: "presence",
+        channel: "table",
+        tab: "t1",
+        userId: "u1",
+        name: "Ada",
+      }),
     ).toBeNull();
-    expect(readAfter({ type: "catalog", channel: "table" }, true)).toBeNull();
-    expect(readAfter({ type: "beat" }, true)).toBeNull();
+    expect(readAfter({ type: "catalog", channel: "table" })).toBeNull();
+    expect(readAfter({ type: "beat" })).toBeNull();
+  });
+});
+
+describe("groups counted again", () => {
+  const group = (key: string, count: number, depth = 1): Groups[number] => ({
+    keys: depth === 1 ? [key, null] : ["a", key],
+    depth,
+    count,
+    start: 0,
+  });
+
+  it("are all there are, a group no longer named being empty", () => {
+    const now = [group("b", 2)];
+    expect(countedAgain([group("a", 1), group("b", 1)], now)).toBe(now);
+  });
+
+  it("keep the count of those a count that stopped at its ceiling did not come to", () => {
+    const now = Array.from({ length: ceilingOf("read.groups") }, (_, at) =>
+      group(String(at), 2),
+    );
+    const had = [group("a", 1), group("7", 1), group("7", 3, 2)];
+    const counted = countedAgain(had, now);
+    expect(counted.slice(0, now.length)).toEqual(now);
+    expect(counted.slice(now.length)).toEqual([had[0], had[2]]);
   });
 });

@@ -178,11 +178,137 @@ test("a card whose group is changed on it goes there, on a phone too", async ({
     .toEqual(["To do1", "Birch", "Done2", "Ash", "Cedar"]);
   await regroup("Birch", "Done");
   await expect.poll(shelves).toEqual(["Done3", "Ash", "Birch", "Cedar"]);
-  await expect(opener("Ash")).toBeFocused();
+  await expect(status("Birch")).toBeFocused();
   await expect(main.getByRole("list", { name: "Rows" })).toContainText(
     "Amount · Sum60",
   );
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// A choice is written as it is made, and may take its card out of the view: not
+// before the others are made. What is changed here is read once.
+test("a card given several values goes once its editor closes, on a phone too", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Card Tagger");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "tags",
+    label: "Tags",
+    fieldType: "multi_select",
+    options: ["Brick", "Wood"],
+  });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "paid",
+    label: "Paid",
+    fieldType: "boolean",
+  });
+  const added = await page.request.post("/trpc/rows.insertMany", {
+    data: {
+      tableId,
+      rows: ["Ash", "Birch", "Cedar", "Dogwood", "Elm"].map((name) => ({
+        name,
+        paid: false,
+      })),
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  const [rowId, birch = ""] = (
+    (await added.json()) as { result: { data: { ids: string[] } } }
+  ).result.data.ids;
+  const config = {
+    cardFields: ["tags", "paid"],
+    filter: {
+      conjunction: "and",
+      conditions: [{ column: "tags", op: "is_empty" }],
+    },
+  };
+  for (const [name, viewType] of [
+    ["Untagged", "gallery"],
+    ["Bare", "grid"],
+  ])
+    await send(page, "catalog.createView", { tableId, name, viewType, config });
+  await page.reload();
+  const main = page.getByRole("main");
+  const names = () =>
+    main
+      .locator("[data-opens-card]")
+      .evaluateAll((all) => all.map((one) => one.textContent));
+  const card = (name: string) =>
+    main
+      .locator("[data-card]")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  const tags = page.getByRole("dialog", { name: "Tags" });
+  /** The reads of its pages, and those of Birch by itself. */
+  let reads = 0;
+  let alone = 0;
+  page.on("request", (request) => {
+    const url = decodeURIComponent(request.url());
+    if (/rows\.read\b/.test(url)) reads += 1;
+    if (/rows\.get\b/.test(url) && url.includes(birch)) alone += 1;
+  });
+  // Someone else names the first row again: once the page tells it, what it
+  // had to read for the changes before that one is asked.
+  let times = 0;
+  const renamed = async () => {
+    times += 1;
+    const values = { name: `Ash ${String(times)}` };
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId, values }],
+    });
+    await expect(card(values.name)).toHaveCount(1);
+  };
+
+  const saves = /rows\.updateMany/;
+  const left = ["Birch", "Cedar", "Dogwood", "Elm"];
+  for (const [view, width] of [
+    ["Untagged", 1280],
+    ["Bare", 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole("link", { name: view, exact: true }).click();
+    await expect(card("Elm")).toHaveCount(1);
+    await renamed();
+    reads = 0;
+    alone = 0;
+    // A box that says nothing of where its card goes has its row read alone,
+    // and once: the page is told of its own change before it is answered.
+    await page.route(saves, async (route) => {
+      const response = await route.fetch();
+      await new Promise((go) => setTimeout(go, 500));
+      await route.fulfill({ response });
+    });
+    const saved = page.waitForResponse(saves);
+    await card("Birch").getByRole("checkbox", { name: "Paid" }).click();
+    await saved;
+    await page.unroute(saves);
+    await renamed();
+    expect({ reads, alone }).toEqual({ reads: 0, alone: 1 });
+
+    const name = left[1] ?? "";
+    await card(name)
+      .getByRole("button", { name: `Actions for ${name}` })
+      .click();
+    await page.getByRole("menuitem", { name: "Tags" }).click();
+    await tags.getByRole("option", { name: "Brick" }).click();
+    await expect(card(name)).toContainText("Brick");
+    await renamed();
+    await tags.getByRole("option", { name: "Wood" }).click();
+    await expect(card(name)).toContainText("Wood");
+    await renamed();
+    expect(reads).toBe(0);
+    await page.keyboard.press("Escape");
+    left.splice(1, 1);
+    await expect.poll(names).toEqual([`Ash ${String(times)}`, ...left]);
+    await expect(
+      main.getByRole("button", { name: left[1] ?? "", exact: true }),
+    ).toBeFocused();
+    await renamed();
+    expect(reads).toBe(1);
+  }
 });
 
 test("rows grouped by a field their view hides are named as its cells name them", async ({

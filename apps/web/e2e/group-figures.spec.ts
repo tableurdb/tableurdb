@@ -2,9 +2,14 @@ import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 test("a grouped grid tells each group's figures under their fields, at every level", async ({
@@ -23,7 +28,7 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     await send(page, "catalog.addColumn", { tableId, name, label, ...more });
   }
   // To do: 100 to 1,500, by two hundred; Done: 200 to 1,600. A zone in turn.
-  await send(page, "rows.insertMany", {
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
     tableId,
     rows: Array.from({ length: 16 }, (_, index) => ({
       name: `Row ${String(index + 1)}`,
@@ -69,6 +74,12 @@ test("a grouped grid tells each group's figures under their fields, at every lev
   expect(await edge(figure("To do 8"))).toBe(await edge(total));
   expect(await accessibilityViolations(page)).toEqual([]);
 
+  let counts = 0;
+  page.on("request", (request) => {
+    const asked =
+      decodeURIComponent(request.url()) + (request.postData() ?? "");
+    if (asked.includes('"withGroups":"counts"')) counts += 1;
+  });
   // Folded, a group keeps its figure; a cell changed changes them.
   await header("Done 8").getByRole("button", { name: "Done 8" }).click();
   await expect(figure("Done 8")).toHaveText("Sum7,200");
@@ -81,6 +92,12 @@ test("a grouped grid tells each group's figures under their fields, at every lev
   await page.keyboard.press("Enter");
   await expect(figure("To do 8")).toHaveText("Sum7,300");
   await expect(total).toContainText("14,500");
+  // Its groups are as they were: nobody counts them for it, here or elsewhere.
+  const elsewhere = (rowId: string | undefined, values: unknown) =>
+    send(page, "rows.updateMany", { tableId, updates: [{ rowId, values }] });
+  await elsewhere(ids[2], { amount: 500 });
+  await expect(figure("To do 8")).toHaveText("Sum7,500");
+  expect(counts).toBe(0);
 
   // A row given another group stays in sight, and is counted in its own, as it
   // is in their sums.
@@ -89,9 +106,18 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     .filter({ has: page.getByText("Row 5", { exact: true }) });
   await moved.locator('[data-column="status"]').click();
   await page.keyboard.press("Delete");
-  await expect(figure("To do 7")).toHaveText("Sum6,800");
+  await expect(figure("To do 7")).toHaveText("Sum7,000");
   await expect(moved).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
+  await expect(figure("To do 8")).toHaveText("Sum7,500");
+  // Once for each, and once for what someone else moves.
+  await elsewhere(ids[2], { amount: 300 });
+  await expect(figure("To do 8")).toHaveText("Sum7,300");
+  expect(counts).toBe(2);
+  await elsewhere(ids[4], { status: "Done" });
+  await expect(figure("To do 7")).toHaveText("Sum6,800");
+  await expect(moved).toBeVisible();
+  await elsewhere(ids[4], { status: "To do" });
   await expect(figure("To do 8")).toHaveText("Sum7,300");
 
   // A figure under the first field shares its place with the title.
@@ -122,4 +148,52 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     ),
   ).toBeLessThanOrEqual(0);
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// The groups are counted up to so many at once, whichever they are: those a
+// count does not come to are not empty for that.
+test("a grid of thousands of groups keeps the counts a new count does not reach", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Group Counter");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  for (let from = 0; from < 3000; from += 500)
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 500 }, (_, at) => ({
+        name: `Client ${String(from + at + 1000)}`,
+      })),
+    });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "By name",
+    viewType: "grid",
+    config: { groupBy: [{ column: "name", direction: "desc" }] },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "By name" }).click();
+  const grid = page.getByRole("grid");
+  const heads = () =>
+    grid
+      .getByRole("button", { name: /^Client \d+ \d+$/ })
+      .evaluateAll((all) => all.map((one) => one.textContent));
+  await expect.poll(async () => (await heads()).length).toBeGreaterThan(6);
+  const before = await heads();
+
+  await grid
+    .getByRole("row")
+    .filter({ has: page.getByText("Client 3999", { exact: true }) })
+    .locator('[data-column="name"]')
+    .last()
+    .click();
+  await page.keyboard.type("Elsewhere");
+  const counted = page.waitForResponse((response) =>
+    (
+      decodeURIComponent(response.url()) + (response.request().postData() ?? "")
+    ).includes('"withGroups":"counts"'),
+  );
+  await page.keyboard.press("Enter");
+  await counted;
+  await expect(grid.getByText("Elsewhere", { exact: true })).toBeVisible();
+  expect((await heads()).slice(1)).toEqual(before.slice(1));
 });
