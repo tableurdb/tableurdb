@@ -918,8 +918,7 @@ What comes after **Update the row** reads the row as it is then, its formulas in
 mail placed before it says the values from before, and one placed after it the new ones,
 in a loop too. When the row is no longer there by then, or may no longer be read, the run
 ends there, as after a wait, and a loop goes on with its next row. A row that the run
-itself deletes is told as it was last. A row of a connected table whose key the run changes
-is the same row: what follows finds it by its new key.
+itself deletes is told as it was last.
 
 The row that **Create a row** makes is there for the actions after it:
 `{{created_record_id}}` links another row to it, `{{created_record_url}}` is its address,

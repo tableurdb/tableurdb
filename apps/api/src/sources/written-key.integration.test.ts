@@ -1,188 +1,151 @@
 /**
- * A client's row goes by its key: one whose key a write changes is the same
- * row under another identifier, and all that the write does next, and leaves
- * on the trail, is about that one.
+ * A client's row goes by its key, and so does all that is kept for it: a write
+ * gives a row its key once, when it is added, and never another one after.
  */
-import { AppError } from "@tableurdb/core";
-import { runStatement } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AppError, type CellValue } from "@tableurdb/core";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
-import { setMemberRole } from "../data/members.js";
+import { loadEngine } from "../data/engine.js";
+import { importIntoTable } from "../data/import-commit.js";
+import { rowsSource } from "../data/import-request.js";
 import { readPage } from "../data/rows.js";
-import { narrowOn } from "../data/rules.test-helpers.js";
-import { addColumn } from "../data/schema-ops.js";
-import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
-import {
-  findLiveTable,
-  loadRowScope,
-  type RowScope,
-  updateRows,
-} from "../services/rows.js";
+import { createRows, updateRows } from "../services/rows.js";
+import { publicColumns } from "../trpc/catalog-shared.js";
 import {
   type ClientSource,
   clientSource,
 } from "./client-source.test-helpers.js";
-import { updateSource } from "./sources.js";
-import { readExternalAudit, settleExternalWrites } from "./writes.js";
 
-describe("a client's row whose key is written", () => {
+describe("the key of a client's row", () => {
   let source: ClientSource;
-  let id = "";
+  let code = "";
   let label = "";
   let note = "";
-  let place = "";
-  let scope: RowScope;
-  const web = { source: "web" } as const;
 
   beforeAll(async () => {
     source = await clientSource({
       name: "written_key",
       table: "orders",
       tables: (role) => [
-        "create table orders (id int primary key, label text)",
-        "insert into orders values (1, 'Open'), (2, 'Open'), (3, 'Open')",
-        `grant select, update on orders to ${role}`,
-        `create schema side authorization ${role}`,
+        "create table orders (code text primary key, label text, slug text)",
+        // A rule of the client's own gives the row another key as it changes.
+        `create function keyed() returns trigger language plpgsql as $$
+           begin new.code := coalesce(new.slug, new.code); return new; end $$`,
+        "create trigger keyed before update on orders for each row execute function keyed()",
+        `grant select, insert, update on orders to ${role}`,
       ],
-      writes: { update: true, insert: false, delete: false },
+      writes: { update: true, insert: true, delete: false },
       kept: ["Note"],
     });
-    id = source.field("id");
+    code = source.field("code");
     label = source.field("label");
     note = source.kept[0] ?? "";
-    // One field more, which the client's server keeps beside its table.
-    await updateSource(source.deps, source.actor, {
-      id: source.sourceId,
-      sideSchema: "side",
-    });
-    ({ name: place } = await addColumn(
-      source.db,
-      source.actor,
-      source.tableId,
-      { label: "Place", fieldType: "text" },
-    ));
-    scope = await scopeOf(source.actor);
   });
 
   afterAll(async () => {
     await source.close();
   });
 
-  const scopeOf = async (userId: string) => {
-    const { db, tableId } = source;
-    const table = await findLiveTable(db, tableId);
-    if (!table) throw new Error("no table");
-    const bindings = await loadBindings(db, userId);
-    return loadRowScope(db, { userId, bindings }, table);
-  };
-  const read = async (rowId: string) =>
+  beforeEach(async () => {
+    await source.client.query(
+      "truncate orders; insert into orders values ('A', 'Open'), ('B', 'Open')",
+    );
+  });
+
+  const update = (rowId: string, values: Record<string, CellValue>) =>
+    updateRows(source.services(), source.scope, [{ rowId, values }], {
+      source: "web",
+    }).catch((error: unknown) =>
+      error instanceof AppError
+        ? { refused: error.code, detail: error.detail }
+        : String(error),
+    );
+  const rows = async () =>
+    (await source.client.query("select * from orders order by code")).rows;
+  const notes = async () =>
     (
       await readPage(
         source.db,
-        scope.engine,
-        { rowIds: [rowId], limit: 1, timeZone: "UTC" },
+        source.scope.engine,
+        { limit: 10, timeZone: "UTC" },
         { total: false },
       )
-    ).rows[0];
+    ).rows.map((row) => [row.id, row[note]]);
 
-  it("is given back by its new one, with what is kept beside it, and confirmed", async () => {
-    const moved: string[][] = [];
-    const { bus, published } = recordingBus();
-    const values = {
-      [id]: 11,
-      [label]: "Paid",
-      [note]: "Call back",
-      [place]: "North",
-    };
-    expect(
-      await updateRows(
-        { ...source.services(), bus },
-        scope,
-        [
-          { rowId: "1", values },
-          { rowId: "2", values: { [label]: "Paid" } },
-        ],
-        { ...web, moved: (...row) => moved.push(row) },
-      ),
-    ).toEqual(["11", "2"]);
-    expect(moved).toEqual([[source.tableId, "1", "11"]]);
-    // Whoever shows it by its former key reads that it is there no more.
-    expect(published.map(({ message }) => message)).toContainEqual(
-      expect.objectContaining({ op: "update", rowIds: ["1", "2", "11"] }),
+  it("is given when the row is added, and not changed after", async () => {
+    const added = await createRows(
+      source.services(),
+      source.scope,
+      [{ values: { [code]: "C", [note]: "Call back" } }],
+      { source: "web" },
     );
-    expect(await read("1")).toBeUndefined();
-    expect(await read("11")).toMatchObject({
-      [label]: "Paid",
-      [note]: "Call back",
-      [place]: "North",
+    expect(added).toEqual(["C"]);
+    expect(await update("C", { [code]: "Z", [label]: "Paid" })).toEqual({
+      refused: "column_is_read_only",
+      detail: "code",
     });
-    await settleExternalWrites(source.db, () => undefined);
-    expect(await source.steps("1")).toEqual(["applied", "confirmed"]);
-    // Where the row is now, its history says the change that took it there.
-    expect(await readExternalAudit(source.db, source.tableId, "11")).toEqual([
-      expect.objectContaining({
-        oldValue: expect.objectContaining({ [id]: "1" }) as unknown,
-        newValue: expect.objectContaining({ [id]: 11 }) as unknown,
-        state: "confirmed",
-      }),
+    expect((await rows()).map((row: { code: string }) => row.code)).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
+    expect(await notes()).toContainEqual(["C", "Call back"]);
+  });
+
+  it("is shown as one to read, that a new row takes", async () => {
+    const { engine, rows } = await loadEngine(
+      source.db,
+      source.tableId,
+      () => true,
+    );
+    const shown = (name: string) =>
+      publicColumns(engine, rows).find((column) => column.name === name);
+    expect(shown(code)).toMatchObject({ access: "read", insertable: true });
+    expect(shown(label)).toMatchObject({ access: "write", insertable: true });
+  });
+
+  it("is no change when it is the one the row has", async () => {
+    expect(await update("A", { [code]: "A", [label]: "Paid" })).toEqual(["A"]);
+    expect(await update("B", { [code]: "B" })).toEqual(["B"]);
+    expect(await rows()).toMatchObject([
+      { code: "A", label: "Paid" },
+      { code: "B", label: "Open" },
     ]);
   });
 
-  it("is told of by its new one to what follows a write", async () => {
-    await updateRows(
-      source.services(),
-      scope,
-      [{ rowId: "11", values: { [id]: 12 } }],
-      web,
-    );
-    const { detail } = await source.db
-      .selectFrom("externalWriteSteps as s")
-      .innerJoin("externalWrites as w", "w.id", "s.writeId")
-      .select("s.detail")
-      .where("w.rowId", "=", "11")
-      .where("s.step", "=", "applied")
-      .executeTakeFirstOrThrow();
-    expect(detail).toMatchObject({ rowId: "12", row: { [id]: "12" } });
-    const queued = await runStatement<{ event: object }>(source.db, {
-      text: "select e as event from graphile_worker._private_jobs j, json_array_elements(j.payload -> 'events') e",
-      values: [],
+  it("finds the rows that an import by key changes", async () => {
+    const report = await importIntoTable(source.db, {
+      userId: source.actor,
+      table: source.scope.table,
+      source: rowsSource(
+        ["code", "label", "Note"],
+        [
+          ["A ", "Paid", "Seen"],
+          ["D", "New", ""],
+        ],
+      ),
+      mapping: [
+        { source: 0, column: code },
+        { source: 1, column: label },
+        { source: 2, column: note },
+      ],
+      upsertSource: 0,
+      addOptions: false,
+      canManage: true,
+      eventKey: "import:written-key",
+      bindings: await loadBindings(source.db, source.actor),
     });
-    expect(queued.at(-1)?.event).toMatchObject({
-      event: "update",
-      rowId: "12",
-      columns: [id],
-    });
+    expect(report).toMatchObject({ inserted: 1, updated: 1, errors: [] });
+    expect(await notes()).toContainEqual(["A", "Seen"]);
   });
 
-  it("stays in the rule of its writer, or is not written", async () => {
-    const { id: userId } = await source.db
-      .insertInto("users")
-      .values({ email: "editor@example.com", displayName: "Editor" })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const { db, actor, baseId, tableId } = source;
-    await setMemberRole(db, actor, { baseId, userId, role: "editor" });
-    await narrowOn(db, actor, {
-      tableId,
-      userId,
-      rowFilter: {
-        conjunction: "and",
-        conditions: [{ column: label, op: "is", value: "Open" }],
-      },
-      columns: [],
-    });
-    const theirs = await scopeOf(userId);
-    const write = (values: Record<string, string | number>) =>
-      updateRows(
-        source.services(),
-        theirs,
-        [{ rowId: "3", values }],
-        web,
-      ).catch((error: unknown) =>
-        error instanceof AppError ? error.code : String(error),
-      );
-    expect(await write({ [id]: 30, [label]: "Paid" })).toBe("row_outside_rule");
-    expect(await read("3")).toMatchObject({ [label]: "Open" });
-    expect(await write({ [id]: 31 })).toEqual(["31"]);
+  it("undoes a write after which the client's database gives the row another", async () => {
+    expect(
+      await update("A", { [source.field("slug")]: "Z", [note]: "Kept" }),
+    ).toEqual({ refused: "source_key_changed", detail: undefined });
+    expect(await rows()).toMatchObject([
+      { code: "A", slug: null },
+      { code: "B" },
+    ]);
   });
 });

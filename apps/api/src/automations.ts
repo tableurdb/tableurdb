@@ -257,6 +257,7 @@ import {
   TAKEN_UP,
 } from "./run-place.js";
 import { RunSeats } from "./run-seats.js";
+import { assertKeyKept } from "./sources/writes.js";
 import { acquireLock, isLocked, releaseLock } from "./realtime/locks.js";
 import {
   createRows,
@@ -266,7 +267,6 @@ import {
   updateRows,
   type RowScope,
   type RowServiceDeps,
-  type WriteMeta,
 } from "./services/rows.js";
 import { lastComments } from "./data/comments.js";
 import { databaseFailure } from "./data/pg-error.js";
@@ -2785,8 +2785,6 @@ type Run = {
   out: boolean;
   /** What its actions run in, outside a loop: the row it is about. */
   top: Frame;
-  /** The same in a loop: the row that it is at. */
-  loop: Frame | null;
   /** How many times it wrote rows: what was read before may have changed. */
   writes: number;
   /** The rows it deleted (`rowKey`): what it read of them last is still told. */
@@ -2889,9 +2887,6 @@ type Unwritten = {
   /** The keys that only the write would tell: a formula that reads a cell. */
   untold: ReadonlySet<string>;
 };
-
-/** The keys by which a text names the row itself: a client's, by its own key. */
-const ROW_KEYS = ["record_id", "record_url"];
 
 /** What a step says of itself, as it goes: kept when it fails halfway. */
 type Said = {
@@ -3049,7 +3044,6 @@ async function executeRun(
       const wentOn = request.resumed !== undefined && "run" in opened;
       await logRun(deps, automation, request, {
         ...end,
-        rowId: ("run" in opened && opened.run.top.row?.id) || request.rowId,
         startedAt,
         steps,
         wentOn,
@@ -3230,8 +3224,6 @@ async function logRun(
   automation: RunnableAutomation,
   request: RunRequest,
   end: RunEnd & {
-    /** The row it is about, by what it goes by now. */
-    rowId: string | undefined;
     startedAt: Date | undefined;
     steps: Step[];
     /** Whether a run that waited, or had failed, did go on. */
@@ -3240,7 +3232,7 @@ async function logRun(
     begun: string | undefined;
   },
 ): Promise<void> {
-  const { status, wait, rest, rowId, startedAt } = end;
+  const { status, wait, rest, startedAt } = end;
   const { error, steps } = storable({ error: end.error, steps: end.steps });
   const reached = lastDone(steps);
   const told = {
@@ -3282,7 +3274,6 @@ async function logRun(
             // It went on from there: whatever it did comes after.
             ...(reached ? { reached: numbered(reached) } : {}),
             ...(end.wentOn && startedAt ? { wentOnAt: startedAt } : {}),
-            ...(rowId === undefined ? {} : { rowId }),
           })
           .where("id", "=", request.resumed.runId)
           .where("status", "=", "waiting")
@@ -3293,7 +3284,7 @@ async function logRun(
           .values({
             ...told,
             automationId: automation.id,
-            rowId: rowId ?? null,
+            rowId: request.rowId ?? null,
             trigger: request.trigger,
             steps,
             reached: reached && numbered(reached),
@@ -3783,7 +3774,6 @@ async function openRun(
         named: keysHeld(readEngine, row ?? before, "people"),
         attached: filesHeld(readEngine, row ?? before),
       },
-      loop: null,
       writes: 0,
       deleted: new Set(),
       unwritten: new Map(),
@@ -3818,22 +3808,6 @@ async function openRun(
         ? [takenUp(resumed.place)]
         : overBy(parsed.actions[from - 1], resumed, from),
     },
-  };
-}
-
-/**
- * Has a run go on with a row that its write gave another key: a client's row
- * goes by it, and what follows would find none by the former one.
- */
-function followed(run: Run): NonNullable<WriteMeta["moved"]> {
-  return (tableId, before, after) => {
-    for (const frame of [run.top, run.loop]) {
-      if (frame?.row?.id !== before || frame.scope.table.id !== tableId) {
-        continue;
-      }
-      frame.row = { ...frame.row, id: after };
-      if (frame.at) frame.at = { ...frame.at, id: after };
-    }
   };
 }
 
@@ -4355,7 +4329,6 @@ async function runForEach(
       },
     };
     if (given) giveValues(frame, given);
-    run.loop = frame;
     const failed = await runSteps(
       run,
       action.actions.slice(step),
@@ -4369,7 +4342,7 @@ async function runForEach(
     }
     // The rest of this row is left as it is, and the next one begins.
     left.push({
-      row: frame.row ?? item,
+      row: item,
       nth,
       begun: true,
       step: run.stopped.step,
@@ -4540,8 +4513,6 @@ function usesRow({ scope, reading }: Frame, action: AutomationAction): boolean {
   const named = keysNamed(done);
   if (
     reading.table.columns.some(({ name }) => named.has(name)) ||
-    // A run may have changed the key that a client's row goes by.
-    (reading.table.external && ROW_KEYS.some((key) => named.has(key))) ||
     stepsOf(done).some(
       (step) =>
         step.type === "run_script" ||
@@ -4724,21 +4695,12 @@ async function keepUnwritten(
     if (!shown(name) || access?.shownOn?.(table.id, name)) known.delete(name);
   }
   const changes = await wouldChange(run, table.id, written);
-  const names = new Set(table.columns.map(({ name }) => name));
-  const renamed = table.columns.some(
-    ({ name, physical }) =>
-      written.includes(name) &&
-      physical !== undefined &&
-      table.external?.key.includes(physical.name) === true,
-  );
   run.unwritten.set(key, {
     cells: { ...before?.cells, ...Object.fromEntries(known) },
     untold: new Set(
-      [
-        ...(before?.untold ?? []),
-        ...changes.own,
-        ...(renamed ? ROW_KEYS.filter((name) => !names.has(name)) : []),
-      ].filter((name) => shown(name) && !known.has(name)),
+      [...(before?.untold ?? []), ...changes.own].filter(
+        (name) => shown(name) && !known.has(name),
+      ),
     ),
   });
   noteUnwritten(run, changes);
@@ -4768,28 +4730,28 @@ async function runSteps(
       ...(said.log?.length ? { log: said.log } : {}),
       ...(said.would ? { would: said.would } : {}),
     });
+    const { at } = frame;
     const before = had(frame);
     const began = performance.now();
     // Kept by its id alone: whoever reads the history may not read it.
-    const row = ({ at } = frame) =>
-      at && {
-        row: run.request.trial ? at : { tableId: at.tableId, id: at.id },
-      };
+    const row = at && {
+      row: run.request.trial ? at : { tableId: at.tableId, id: at.id },
+    };
     try {
       if (!(await readAgain(run, frame, action))) {
         run.stopped = { step: first + index, had: before };
-        run.rowGone = !frame.at;
-        if (!frame.at) return NO_ROW;
+        run.rowGone = !at;
+        if (!at) return NO_ROW;
         // What is left to do for a loop's row is not done, and nobody could
         // do it: the next one begins.
-        run.steps.push(step(false, { error: NO_ROW, ...row() }));
+        run.steps.push(step(false, { error: NO_ROW, ...row }));
         return null;
       }
       await runStep(run, action, frame, said);
-      run.steps.push(step(true, (run.request.trial && row()) || {}));
+      run.steps.push(step(true, run.request.trial && at ? { row: at } : {}));
     } catch (cause) {
       const error = failedAt(run, action.type, began, cause);
-      run.steps.push(step(false, { error, ...row() }));
+      run.steps.push(step(false, { error, ...row }));
       const stop = stopsWith(run, action, error);
       if (stop !== null) {
         run.stopped = { step: first + index, had: before };
@@ -4982,7 +4944,7 @@ async function runScriptStep(
         author: await authorActor(deps.db, run.creatorId),
         baseId: run.own.table.baseId,
         // On the trail as the automation's other writes are.
-        origin: { ...run.origin, moved: followed(run) },
+        origin: run.origin,
         // Opened for this run, for the calls its scripts make.
         ...(deps.key ? { secrets: openSecrets(automation, deps.key) } : {}),
         ...(deps.request ? { request: deps.request } : {}),
@@ -5138,6 +5100,13 @@ async function updateRecordStep(
   );
   if (run.request.trial) {
     const { engine } = frame.scope;
+    const { values, links } = rowInput(written);
+    assertKeyKept(engine.table, frame.row, {
+      ...values,
+      ...Object.fromEntries(
+        links.map(({ column, targetIds: [id] }) => [column, id ?? null]),
+      ),
+    });
     said.would = {
       values: wouldWrite(run, engine, action.values, written, frame),
     };
@@ -5150,7 +5119,7 @@ async function updateRecordStep(
     run.rowDeps,
     frame.scope,
     [{ rowId: frame.row.id, ...rowInput(written) }],
-    { ...run.origin, moved: followed(run) },
+    run.origin,
   );
 }
 

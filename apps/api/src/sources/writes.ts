@@ -18,6 +18,7 @@ import {
   AppError,
   assertCellValue,
   instantDigitsOf,
+  isRowKey,
   rowError,
   buildExternalDelete,
   buildExternalInsert,
@@ -30,7 +31,6 @@ import {
   buildSideLock,
   buildSideUpsert,
   buildTriggerCheck,
-  buildUpdatedId,
   buildWatchMarks,
   type CellValue,
   type EngineCatalog,
@@ -677,15 +677,72 @@ function assertKeptAsSeen(
 }
 
 /**
- * Changes cells of rows, each compared with what the person saw. Returns what
- * each row goes by from then on, by what it went by: a change of its key
- * gives it another id.
+ * Updates without the key of their rows, where they give it: an import by key
+ * and a program that sends a record whole name it, and change nothing of it.
+ * Another key is refused: all that is kept for a row is kept under its own,
+ * here and wherever else the client's table is shown, and the rows that the
+ * client's database leads to it may go by it too.
  */
+async function withoutKey(
+  db: Database,
+  context: ExternalWriteContext,
+  work: readonly ExternalUpdate[],
+): Promise<ExternalUpdate[]> {
+  const { table } = context.engine;
+  const key = table.columns.filter(
+    (column) =>
+      isRowKey(table, column) &&
+      work.some(({ values }) => Object.hasOwn(values, column.name)),
+  );
+  if (key.length === 0) return [...work];
+  const names = key.map((column) => column.name);
+  const ids = work.map((update) => update.rowId);
+  const rows = new Map(
+    (await readByIds(db, context.engine, ids, "UTC", names)).map((row) => [
+      row.id,
+      row,
+    ]),
+  );
+  return work.flatMap((update) => {
+    const row = rows.get(update.rowId);
+    if (!row) throw new AppError("source_row_missing");
+    assertKeyKept(table, row, update.values);
+    const values = Object.fromEntries(
+      Object.entries(update.values).filter(([name]) => !names.includes(name)),
+    );
+    return Object.keys(values).length > 0 ? [{ ...update, values }] : [];
+  });
+}
+
+/**
+ * Refuses values that would give a client's row another key than its own.
+ * Spaces around one make no other: a column of a fixed length adds them, and
+ * an import finds its rows without.
+ */
+export function assertKeyKept(
+  table: EngineTable,
+  row: Record<string, unknown>,
+  values: Readonly<Record<string, unknown>>,
+): void {
+  for (const column of table.columns) {
+    const { name, label, fieldType, relation } = column;
+    if (!isRowKey(table, column) || !Object.hasOwn(values, name)) continue;
+    const [held, given] = [ownValue(row, name), ownValue(values, name)].map(
+      (value) => (typeof value === "string" ? value.trim() : value),
+    );
+    const same = relation
+      ? sameCell(linkKey(held), linkKey(given))
+      : sameFieldValue(fieldType, held, given);
+    if (!same) throw new AppError("column_is_read_only", label);
+  }
+}
+
+/** Changes cells of rows, each compared with what the person saw. */
 export async function updateExternalRows(
   db: Database,
   context: ExternalWriteContext,
   updates: readonly ExternalUpdate[],
-): Promise<ReadonlyMap<string, string>> {
+): Promise<string[]> {
   // One change per row: several for the same row merge, in order.
   const merged = new Map<string, ExternalUpdate>();
   const places = new Map<string, number>();
@@ -699,11 +756,10 @@ export async function updateExternalRows(
       expected: { ...update.expected, ...before?.expected },
     });
   }
-  const work = [...merged.values()];
+  const given = [...merged.keys()];
+  const work = await withoutKey(db, context, [...merged.values()]);
+  if (work.length === 0) return given;
   const ids = work.map((update) => update.rowId);
-  const now = new Map(ids.map((id) => [id, id]));
-  if (work.length === 0) return now;
-  const idNow = (id: string) => now.get(id) ?? id;
   const fields = [
     ...new Set(work.flatMap((update) => Object.keys(update.values))),
   ];
@@ -763,8 +819,7 @@ export async function updateExternalRows(
   const statements = patches.map(({ update, own, side }) => ({
     update,
     own: own.length > 0 ? buildExternalUpdate(table, update.rowId, own) : null,
-    side,
-    renamed: own.length > 0 ? buildUpdatedId(table, update.rowId, own) : null,
+    side: side.length > 0 ? buildSideUpsert(table, update.rowId, side) : null,
   }));
   /** Whether a row holds a value in a field, a link by its key. */
   const sameIn = (
@@ -825,7 +880,7 @@ export async function updateExternalRows(
       if (controlPlane.length === 0) continue;
       await upsertEnrichmentValues(tx, {
         tableId: context.table.id,
-        rowId: idNow(update.rowId),
+        rowId: update.rowId,
         userId: context.userId,
         patch: Object.fromEntries(
           controlPlane.map((item) => [item.column.id, item.value]),
@@ -876,23 +931,21 @@ export async function updateExternalRows(
             keptIds,
           );
           await plan(seen, current);
-          for (const { update, own, side, renamed } of statements) {
+          for (const { own, side } of statements) {
             if (own) await changeRow(change, own);
-            const [row] = renamed ? await run(renamed) : [];
-            if (row) now.set(update.rowId, String(row.id));
-            if (side.length > 0) {
-              await change(buildSideUpsert(table, idNow(update.rowId), side));
-            }
+            if (side) await change(side);
           }
-          const after = [...now.values()];
-          await assertRowsStayInRule(run, context.engine, after, fields);
-          if (!sideOnly) marks = await readMarks(run, table, watched, after);
-          const read = await readRows(context, run, after, fields);
+          await assertRowsStayInRule(run, context.engine, ids, fields);
+          if (!sideOnly) marks = await readMarks(run, table, watched, ids);
+          const read = await readRows(context, run, ids, fields);
+          // The client's own rules may make the key of what the row holds.
+          if (ids.some((id) => !read.has(id))) {
+            throw new AppError("source_key_changed");
+          }
           // A row that reads as it did, though it was asked otherwise.
           await assertNotSetAside(run, table, "update", () =>
             patches.some(({ update: { rowId, values }, own }) => {
-              const before = current.get(rowId);
-              const after = read.get(idNow(rowId));
+              const [before, after] = [current.get(rowId), read.get(rowId)];
               const names = own.map((item) => item.column.name);
               return (
                 names.some((name) => !sameIn(name, before, values[name])) &&
@@ -904,10 +957,7 @@ export async function updateExternalRows(
           );
           assertTextKept(
             context,
-            statements.map(({ update: { rowId, values } }) => ({
-              rowId: idNow(rowId),
-              values,
-            })),
+            statements.map(({ update }) => update),
             read,
           );
           if (keptIds.length > 0) {
@@ -929,16 +979,12 @@ export async function updateExternalRows(
       return after;
     });
   }
-  const keptAfter = await loadEnrichmentValues(
-    db,
-    context.table.id,
-    keptIds.map(idNow),
-  );
+  const keptAfter = await loadEnrichmentValues(db, context.table.id, keptIds);
   await recordApplied(
     db,
     context,
     intents.map((intent) => {
-      const rowId = idNow(intent.rowId ?? "");
+      const rowId = intent.rowId ?? "";
       const row = pick(
         {
           ...stored.get(rowId),
@@ -955,7 +1001,7 @@ export async function updateExternalRows(
       };
     }),
   );
-  return now;
+  return given;
 }
 
 /** The fields TableurDB keeps for a client's table (ADR 0046). */
@@ -1359,10 +1405,10 @@ export async function settleExternalWrites(
   }
   let settled = 0;
   for (const [tableId, writes] of byTable) {
-    // What the row went by once written: a write may have changed its key.
     const rowIdOf = (write: OpenWrite): string | null => {
+      if (write.rowId) return write.rowId;
       const applied = write.applied as { rowId?: unknown } | null;
-      return typeof applied?.rowId === "string" ? applied.rowId : write.rowId;
+      return typeof applied?.rowId === "string" ? applied.rowId : null;
     };
     const ids = [
       ...new Set(writes.map(rowIdOf).filter((id): id is string => id !== null)),

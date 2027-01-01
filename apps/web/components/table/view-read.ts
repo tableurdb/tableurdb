@@ -13,7 +13,7 @@ import {
   type ViewConfigPatch,
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
-import { isEditableColumn } from "../grid/grid-clipboard";
+import { isFillableColumn } from "../grid/grid-clipboard";
 import type { RowsLayout, RowsQuery, Standing } from "../grid/use-rows";
 import { writtenDate } from "./field-roles";
 import { fieldsWithin } from "./fields-across";
@@ -262,7 +262,7 @@ export function prefillFromFilter(
       continue;
     }
     const column = columns.find((item) => item.name === node.column);
-    if (!column || !isEditableColumn(column)) continue;
+    if (!column || !isFillableColumn(column)) continue;
     // Said, or the field takes its default and the row is not of the view.
     if (node.op === "is_empty" && !column.required) values[column.name] = null;
     const listed = Array.isArray(node.value) ? node.value : [];
@@ -307,7 +307,7 @@ export function prefillFromFigure(
     const column = columns.find((item) => item.name === name);
     // The step a funnel is read from is the first of those it keeps.
     const key = keys[0];
-    if (!column || !isEditableColumn(column) || span || key == null) continue;
+    if (!column || !isFillableColumn(column) || span || key == null) continue;
     const value = column.kind === "boolean" ? key === "true" : key;
     // Not a day in a field that keeps a time, which has no such value.
     if (value !== "" && takes(column, value, members)) values[name] = value;
@@ -330,7 +330,7 @@ export function prefillForDays(
   preferred?: string | null,
   weekends = true,
 ): Record<string, CellValue> {
-  if (!field || !shown || !isEditableColumn(field)) return {};
+  if (!field || !shown || !isFillableColumn(field)) return {};
   const kept = writtenDate(field);
   if (!kept) return {};
   return {

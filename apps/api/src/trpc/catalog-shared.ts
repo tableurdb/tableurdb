@@ -16,6 +16,7 @@ import {
   selectOptionNames,
   statesIn,
   isListType,
+  isRowKey,
 } from "@tableurdb/core";
 import {
   columnConfig,
@@ -77,6 +78,7 @@ export function publicColumns(
     return Boolean(
       target?.externalUpdate &&
       key?.externalWritable &&
+      !target.externalKey?.includes(key.physicalName) &&
       !engine.tables.get(relation.targetTableId)?.external?.synced,
     );
   };
@@ -113,7 +115,8 @@ export function publicColumns(
       /**
        * `read` when a field rule lets the reader see but not change it, or
        * when a client's column takes no writes: a type TableurDB cannot
-       * write back exactly, or a right the source's account lacks.
+       * write back exactly, a right the source's account lacks, or the key
+       * that its row goes by, which a row is given when it is added alone.
        */
       access:
         access?.readOnly(engine.table.id, column.name) ||
@@ -123,7 +126,10 @@ export function publicColumns(
           !isComputedType(column.fieldType) &&
           !column.externalSide &&
           !inverseWritable(column.name) &&
-          (!column.externalWritable || !tableRow?.externalUpdate))
+          (!column.externalWritable ||
+            !tableRow?.externalUpdate ||
+            (engineColumn !== undefined &&
+              isRowKey(engine.table, engineColumn))))
           ? ("read" as const)
           : ("write" as const),
       /** A field TableurDB added to a client's table (ADR 0032). */

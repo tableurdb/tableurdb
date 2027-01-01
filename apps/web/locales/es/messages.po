@@ -20947,6 +20947,10 @@ msgstr "La base de datos del cliente no puede guardar estos caracteres en este c
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "La base de datos del cliente no da la clave de la nueva fila: rellénela"
 
+#: lib/errors.ts
+msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+msgstr "La base de datos del cliente da otra clave a esta fila al guardarla, y lo que TableurDB conserva de la fila se guarda con la que tiene: no se ha cambiado nada"
+
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
 msgstr "No se consulta la base de datos del cliente: sus propias reglas, y las que dicen qué filas puede escribir usted, aún pueden rechazar una respuesta."

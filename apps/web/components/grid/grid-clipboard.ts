@@ -26,11 +26,23 @@ import { linkedRows, pastedLinks, type LinkRefusal } from "./grid-links";
 import type { People } from "../../lib/people";
 
 export function isEditableColumn(column: CatalogColumn): boolean {
+  return holdsOwnValue(column) && column.access !== "read";
+}
+
+/**
+ * Whether a row being added takes a value in this field: the key of a client's
+ * row is given then, and is not changed after.
+ */
+export function isFillableColumn(column: CatalogColumn): boolean {
+  return holdsOwnValue(column) && column.insertable;
+}
+
+/** Whether a field holds a value of its own, and not what others make of it. */
+function holdsOwnValue(column: CatalogColumn): boolean {
   return (
     !isComputedField(column.fieldType) &&
     !isLinkField(column.fieldType) &&
-    !column.error &&
-    column.access !== "read"
+    !column.error
   );
 }
 
@@ -417,7 +429,7 @@ export function planPaste(input: {
         else if (raw !== "") refuse(column, r, raw, undefined, links);
         continue;
       }
-      if (!isEditableColumn(column)) {
+      if (!(target ? isEditableColumn(column) : isFillableColumn(column))) {
         if (raw !== "") refuse(column, r, raw);
         continue;
       }

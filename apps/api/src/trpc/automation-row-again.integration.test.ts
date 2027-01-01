@@ -1085,8 +1085,6 @@ describe("a row of a client's table that its run wrote", () => {
   });
   const text = (names: string[]) =>
     names.map((name) => `{{${source.field(name)}}}`).join(" ");
-  /** What it says by its key, and where its address leads. */
-  const named = "{{record_id}} {{record_url}}";
   const call = (to: string, body: string) =>
     ({
       type: "call_webhook",
@@ -1103,10 +1101,7 @@ describe("a row of a client's table that its run wrote", () => {
         ]),
       ),
     }) satisfies AutomationAction;
-  const said = () =>
-    posted.map(({ to, body }) =>
-      `${to}: ${body}`.replace(/https:\S+row=/, "row="),
-    );
+  const said = () => posted.map(({ to, body }) => `${to}: ${body}`);
   const save = ({ db, actor, tableId } = source, actions: AutomationAction[]) =>
     withAudit(db, { userId: actor, tableId, source: "web" }, (tx) =>
       tx
@@ -1152,125 +1147,38 @@ describe("a row of a client's table that its run wrote", () => {
     ]);
   });
 
-  it("is followed to the key that its run gave it, by an action or a script", async () => {
-    const id = source.field("id");
-    const end = await run([
-      update({ id: "7" }),
-      call("named", named),
-      // Found there by a condition, and written again.
-      {
-        type: "branch",
-        when: {
-          conjunction: "and",
-          conditions: [{ column: id, op: "is", value: 7 }],
-        },
-        then: [update({ label: "Found" })],
-      },
-      {
-        type: "run_script",
-        code: `return records.update(${JSON.stringify(source.tableId)}, input.record.id, { ${id}: 9 });`,
-      },
-      call("again", `${text(["id", "label"])} ${named} {{script_id}}`),
-    ]);
-    expect(said()).toEqual(["named: 7 row=7", "again: 9 Found 9 row=9 9"]);
-    // Where its history leads, and what would be taken up again.
-    expect(end).toMatchObject({ status: "success", rowId: "9" });
-  });
-
-  it("is followed in a loop, and by the run that began about it", async () => {
-    await source.client.query(
-      "insert into entries (id, label, price) values (2, 'Other', 5)",
-    );
-    refusing.add("refused");
-    const { tableId } = source;
-    const end = await run([
-      {
-        type: "for_each",
-        tableId,
-        limit: 10,
-        actions: [
-          update({ id: `${text(["id"])}0` }),
-          call("loop", `${text(["id", "label"])} {{record_id}}`),
-          call("refused", "no"),
-        ],
-        goOn: true,
-      },
-      call("top", `${text(["id", "label"])} {{record_id}}`),
-    ]);
-    expect(said()).toEqual([
-      "loop: 10 Open 10",
-      "refused: no",
-      "loop: 20 Other 20",
-      "refused: no",
-    ]);
-    expect(end).toMatchObject({ status: "failed", rowId: "10" });
-    expect(
-      (end.steps as Array<{ ok: boolean; row?: object }>)
-        .filter(({ ok }) => !ok)
-        .map(({ row }) => row),
-    ).toEqual([
-      { tableId, id: "10" },
-      { tableId, id: "20" },
-    ]);
-    const { place } = await source.db
-      .selectFrom("automationRests")
-      .select("place")
-      .orderBy("keptAt", "desc")
-      .limit(1)
-      .executeTakeFirstOrThrow();
-    expect(place).toMatchObject({ rows: [{ id: "10" }, { id: "20" }] });
-  });
-
-  it("is found by its key once what was left of its run goes on", async () => {
-    refusing.add("refused");
-    const end = await run([
-      update({ id: "7" }),
-      call("refused", "{{record_id}}"),
-      update({ id: "8", label: "Closed" }),
-      call("after", `${text(["label"])} {{record_id}}`),
-    ]);
-    expect(end).toMatchObject({ status: "failed", rowId: "7" });
-    refusing.clear();
-    const { db, actor: by } = source;
-    const automation = await db
-      .selectFrom("automations")
-      .selectAll()
-      .orderBy("createdAt", "desc")
-      .limit(1)
-      .executeTakeFirstOrThrow();
-    const { id: automationId } = automation;
-    const line = db
-      .selectFrom("automationRuns")
-      .select(["id", "status", "rowId"])
-      .where("automationId", "=", automationId);
-    const { id: resumed } = await line.executeTakeFirstOrThrow();
-    await takeUpRuns(db, automation, [resumed], {
-      by,
-      at: await askedNow(db, automationId),
+  it("keeps the key it was added with, in a run as in its trial", async () => {
+    const actions = [
+      update({ id: "1", label: "Closed" }),
+      call("same", text(["id", "label"])),
+      update({ id: "7", label: "Lost" }),
+      call("after", text(["id"])),
+    ];
+    const refused = { ok: false, error: expect.stringContaining("read-only") };
+    const end = await run(actions);
+    expect(end).toMatchObject({ status: "failed", rowId: "1" });
+    expect(end.steps).toMatchObject([{ ok: true }, { ok: true }, refused]);
+    expect(said()).toEqual(["same: 1 Closed"]);
+    const { rows } = await source.client.query("select id, label from entries");
+    expect(rows).toEqual([{ id: 1, label: "Closed" }]);
+    const trial = await tryAutomation(deps(), await save(source, actions), {
+      depth: 0,
+      triggeredBy: source.actor,
     });
-    await runQueuedAutomation(deps(), { automationId, resumed });
-    expect(said()).toEqual(["refused: 7", "refused: 7", "after: Closed 8"]);
-    expect(await line.execute()).toEqual([
-      { id: resumed, status: "success", rowId: "8" },
-    ]);
+    expect(trial.steps).toMatchObject([{ ok: true }, { ok: true }, refused]);
   });
 
-  it("tells by its key, in a trial, what its database would compute, and where it would be", async () => {
-    const message = `${text(["id", "label", "price", "total"])} ${named}`;
+  it("tells by its key, in a trial, what its database would compute", async () => {
     const automation = await save(source, [
       update({ price: "25" }),
-      call("priced", message),
-      update({ id: "7" }),
-      call("named", message),
+      call("priced", text(["id", "label", "price", "total"])),
     ]);
     const trial = await tryAutomation(deps(), automation, {
       depth: 0,
       triggeredBy: source.actor,
     });
-    const total = `{{${source.field("total")}}}`;
     expect(trial.steps.flatMap(({ would }) => would?.text ?? [])).toEqual([
-      expect.stringContaining(`1 Open 25 ${total} 1 https:`),
-      `7 Open 25 ${total} {{record_id}} {{record_url}}`,
+      `1 Open 25 {{${source.field("total")}}}`,
     ]);
     expect(posted).toEqual([]);
   });

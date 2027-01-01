@@ -10,7 +10,6 @@ import {
   buildExternalUpdate,
   buildInsertedId,
   buildTriggerCheck,
-  buildUpdatedId,
   keyParam,
   keyValues,
   sameCell,
@@ -457,25 +456,6 @@ describe("external statements", () => {
       values: ["5"],
     });
     expect(buildInsertedId(table("mysql", ["a", "b"], []), [])).toBeNull();
-  });
-
-  it("reads what a row goes by once an update has written its key", () => {
-    const name = column("name", "text", "text");
-    const code = column("code", "text", "varchar(8)");
-    const written = { column: code, value: "B2" };
-    const other = { column: name, value: "Ada" };
-    const pg = table("postgres", ["code", "id"], [id, code, name]);
-    expect(buildUpdatedId(pg, '["A1", 7]', [other, written])).toEqual({
-      text: `select jsonb_build_array(t."code", t."id")::text as "id" from "app"."lines" t where t."code" = $1 and t."id" = $2`,
-      values: ["B2", "7"],
-    });
-    expect(buildUpdatedId(pg, '["A1", 7]', [other])).toBeNull();
-    // Compared in the column's own type, as a key that is read.
-    expect(
-      buildUpdatedId(table("sqlserver", ["code"], [code, name]), "A1", [
-        written,
-      ])?.text,
-    ).toContain(`where t."code" = cast($1 as varchar(8))`);
   });
 
   it("adds a row of defaults as each engine takes one", () => {

@@ -188,11 +188,6 @@ export type WriteMeta = {
    */
   changed?: (change: string) => void;
   /**
-   * Told of each row of a client's table whose key the write changed: the row
-   * goes by another identifier from then on.
-   */
-  moved?: (tableId: string, before: string, after: string) => void;
-  /**
    * The change that rows are deleted or put back to undo: refused when
    * another write has touched one of them since.
    */
@@ -1428,7 +1423,7 @@ export async function updateRows(
   const reason = resolveReason(scope, touched, meta);
   if (isExternal(scope)) {
     await assertKeyTargetsUnsealed(deps, scope, updates);
-    const now = await updateExternalRows(
+    const ids = await updateExternalRows(
       deps.db,
       externalContext(scope, reason, meta),
       updates.map((update) => ({
@@ -1437,16 +1432,11 @@ export async function updateRows(
         expected: update.expected,
       })),
     );
-    for (const [before, after] of now) {
-      if (after !== before) meta.moved?.(scope.table.id, before, after);
-    }
-    const ids = [...now.values()];
     await announceRows(
       deps,
       scope.table.id,
       "update",
-      // Whoever shows a row by its former key reads that it is there no more.
-      [...new Set([...now.keys(), ...ids])],
+      ids,
       linkedTables(updates, checked),
     );
     return ids;

@@ -20947,6 +20947,10 @@ msgstr "The client's database cannot keep these characters in this field, so not
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "The client's database does not give the new row's key: fill it in"
 
+#: lib/errors.ts
+msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+msgstr "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
 msgstr "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."

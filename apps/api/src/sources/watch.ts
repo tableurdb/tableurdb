@@ -698,9 +698,8 @@ async function writtenMarks(
   ids: readonly string[],
 ): Promise<Map<string, Set<string | null>>> {
   const found = new Map<string, Set<string | null>>();
-  // An added row has its id in the step that applied it only, and one whose
-  // key was written the id it goes by since.
-  const rowId = sql<string>`coalesce(a.detail ->> 'rowId', w.row_id)`;
+  // An added row has its id in the step that applied it only.
+  const rowId = sql<string>`coalesce(w.row_id, a.detail ->> 'rowId')`;
   for (let start = 0; start < ids.length; start += 500) {
     const chunk = ids.slice(start, start + 500);
     const written = await db

@@ -1156,6 +1156,8 @@ export {
   type ExternalRelation,
 } from "./query/engine";
 
+export { isRowKey } from "./query/storage";
+
 export {
   parseServerVersion,
   type DateSpan,
@@ -1174,7 +1176,6 @@ export {
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
-  buildUpdatedId,
   buildTriggerCheck,
   keyValues,
   sameCell,

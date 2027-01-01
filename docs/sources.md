@@ -272,6 +272,12 @@ grant select, insert on erp.customers to tableurdb;
   a lock on the row. It leaves three lines in the history: asked, applied,
   confirmed.
 - Changes made by other applications are not in that history.
+- The primary key is given when a row is added, and is not changed after: what
+  TableurDB keeps for a row (its status, its signatures, its comments, its
+  history) is kept under that key, and the client's database may use it in
+  other tables. An import, or a call to the API, that gives a row the key it
+  has changes its other fields. Where a trigger or a computed key would give
+  the row another one, the change is undone (`source_key_changed`).
 - A number with more decimals or digits than its column takes
   (`numeric(10,2)`, `number(12)`, `money`) is refused
   (`source_value_invalid`), never rounded by the engine.

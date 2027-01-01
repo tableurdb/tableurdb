@@ -1481,6 +1481,7 @@ refusal source_row_missing 409
 refusal source_row_busy 409
 refusal source_row_key_unknown 400
 refusal source_write_ignored 409
+refusal source_key_changed 409
 refusal source_value_required 400
 refusal source_value_duplicate 409
 refusal source_value_reference 400

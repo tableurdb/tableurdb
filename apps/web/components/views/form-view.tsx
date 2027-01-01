@@ -59,7 +59,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { editingOf, type Editing } from "../fields/field-editing";
-import { isEditableColumn } from "../grid/grid-clipboard";
+import { isFillableColumn } from "../grid/grid-clipboard";
 import { useTable } from "../table/table-context";
 import { formPrefill } from "./form-prefill";
 import type { ViewProps } from "./view-common";
@@ -118,7 +118,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   // answers reads the names of the rows it offers (ADR 0262).
   const candidates = props.allColumns.filter(
     (column) =>
-      (isEditableColumn(column) && isAnswered(column.fieldType)) ||
+      (isFillableColumn(column) && isAnswered(column.fieldType)) ||
       isAskableLink(column),
   );
   // A field the table requires is on the form, required, unconditioned,
