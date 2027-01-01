@@ -1,5 +1,6 @@
 import type { AutomationTrigger } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
+import { argumentsOf } from "../../lib/shell.test-helpers";
 import {
   callSample,
   isProofHeader,
@@ -86,7 +87,7 @@ describe("callSample", () => {
 
   it("is a call alone when its address is enough", () => {
     expect(callSample(url, undefined)).toBe(
-      `curl -X POST -H "Content-Type: application/json" \\\n  "${url}" \\\n  -d '{"name":"Ana"}'`,
+      `curl -X POST -H "Content-Type: application/json" \\\n  ${url} \\\n  -d '{"name":"Ana"}'`,
     );
   });
 
@@ -102,5 +103,14 @@ describe("callSample", () => {
     });
     expect(signed).toContain(`-H "X-Sign: sha256=$SIGNATURE"`);
     expect(signed).toContain(`-d "$BODY"`);
+  });
+
+  it("is read by a shell as the call it says", () => {
+    const said = (proof?: Parameters<typeof callSample>[1]) =>
+      argumentsOf(callSample(`${url}?a=1&b='$(ran)'`, proof)).slice(-3);
+    const sent = [`${url}?a=1&b='$(ran)'`, "-d", '{"name":"Ana"}'];
+    expect(said()).toEqual(sent);
+    const proof = { header: "X-Key", secret: "CALL_PROOF" };
+    expect(said({ type: "header", ...proof })).toEqual(sent);
   });
 });
