@@ -36,7 +36,8 @@ const context = {
     font: "IBM Plex Sans",
   },
   figure: {
-    format: (value: number | null) => (value === null ? "" : String(value)),
+    format: (value: number | string | null) =>
+      value === null ? "" : String(value),
     compact: (value: number) => String(value),
     durations: false,
     unit: null,

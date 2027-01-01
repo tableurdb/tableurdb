@@ -9,6 +9,7 @@ import type {
 } from "./engine";
 import {
   definitionSeenWhole,
+  fieldsKept,
   fieldsSeenWhole,
   fieldsShown,
 } from "./seen-whole";
@@ -231,5 +232,49 @@ describe("fieldsShown", () => {
   it("refuses a field that is gone, or worked out from one", () => {
     expect(fieldsShown(engine({}), ["nowhere"])).toBe(false);
     expect(fieldsShown(engine({}), ["lost"])).toBe(false);
+  });
+});
+
+describe("fieldsKept", () => {
+  const kept = (catalog: EngineCatalog) =>
+    tasks.columns
+      .map((column) => column.name)
+      .filter((name) => fieldsKept(catalog, [name]));
+
+  it("names what is worked out from a hidden field, here or through a link", () => {
+    const salary = engine({
+      hidden: (table, name) => table === "people" && name === "salary",
+    });
+    expect(kept(salary)).toEqual(
+      tasks.columns
+        .map(({ name }) => name)
+        .filter((name) => name !== "lost" && !seen(salary).includes(name)),
+    );
+    expect(kept(salary)).not.toEqual([]);
+    expect(fieldsKept(salary, ["title", "again"])).toBe(true);
+    expect(fieldsKept(salary, ["title"])).toBe(false);
+  });
+
+  it("names what a link reads in a table that is not the reader's", () => {
+    const own = kept(engine({}, (table) => table === "tasks"));
+    expect(own).not.toContain("title");
+    expect(own).not.toContain("raised");
+    expect(own).toContain("again");
+  });
+
+  it("keeps nothing for a field that is gone, one shown on some rows, nor who reads all", () => {
+    expect(fieldsKept(engine({}), ["nowhere", "lost"])).toBe(false);
+    expect(
+      kept(
+        engine({
+          shownOn: (table, name) =>
+            table === "tasks" && name === "bonus" ? mine : undefined,
+          rowFilter: () => mine,
+        }),
+      ),
+    ).toEqual([]);
+    expect(fieldsKept({ ...engine({}), access: undefined }, ["again"])).toBe(
+      false,
+    );
   });
 });

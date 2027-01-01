@@ -40,9 +40,11 @@ import {
   isComputedType,
   isFieldType,
   widgetConfigForReader,
+  fieldsKept,
   widgetFields,
   widgetRowsMin,
   ownValue,
+  textPastFloat,
   widgetByDates,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
@@ -939,14 +941,11 @@ export async function widgetData(
     timeZone: safeTimeZone(input.timeZone),
     filter: input.filter,
   };
-  // A field hidden from its reader reads as empty: a count of it would be a
-  // zero, and its groups one without a value, as true to them as any other.
+  // A field hidden from its reader reads as empty, and so does what is worked
+  // out from it: a count of it would be a zero, and its groups one without a
+  // value, as true to them as any other.
   const { access } = engine;
-  if (
-    widgetFields(parsed.config).some((name) =>
-      access?.hidden(parsed.config.tableId, name),
-    )
-  ) {
+  if (fieldsKept(engine, widgetFields(parsed.config))) {
     return { kind: "withheld" };
   }
 
@@ -1310,6 +1309,8 @@ export type ChartSeries = {
     /** The series past the ones drawn, added up. */
     others?: true;
     values: Array<number | null>;
+    /** By place, what the values above are too long to say whole. */
+    exact?: Record<number, string>;
     /** The places no row stands at, whatever is drawn there: from 0. */
     bare?: number[];
   }>;
@@ -1326,14 +1327,19 @@ export type ChartSeries = {
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
   /** A second figure of the same categories, for a chart that asks for one. */
-  second?: { fn: AggregateFn; values: Array<number | null> };
+  second?: {
+    fn: AggregateFn;
+    values: Array<number | null>;
+    exact?: Record<number, string>;
+  };
 };
 
 const isKey = (key: string | null): key is string => key !== null;
 
 /**
  * The chart's categories and series from the groups `buildChartGroups`
- * chose: values as numbers (only drawing turns an exact decimal into one).
+ * chose: values as numbers, to draw, and beside them the text of one a float
+ * rounds, for who reads it (ADR 0023).
  * Where no row stands, a figure that adds up is zero, and any other is none:
  * nothing was sold in July, and no sale has a mean. Dates in their order hold
  * those without a row too, as far as a chart draws them. Past eight series,
@@ -1368,6 +1374,9 @@ export function chartSeries(
     /** Undefined while no row stands there. */
     others: number | null | undefined;
     second: number | null;
+    /** Those of one row a float rounds: two rows are added as floats. */
+    exact: Map<string | null, string>;
+    exactSecond: string | undefined;
   };
   const byKey = new Map<string | null, Category>();
   const names = new Set<string | null>();
@@ -1378,8 +1387,12 @@ export function chartSeries(
       values: new Map(),
       others: undefined,
       second: null,
+      exact: new Map(),
+      exactSecond: undefined,
     };
     byKey.set(key, category);
+    category.exactSecond =
+      category.places.size === 0 ? textPastFloat(row.a1) : undefined;
     category.places.add(whole(row.p0));
     category.second = added(category.second, decimalToNumber(row.a1) ?? null);
     const value = decimalToNumber(row.a0) ?? null;
@@ -1389,6 +1402,9 @@ export function chartSeries(
     }
     const name = config.seriesBy === undefined ? "" : keyText(row.k1);
     names.add(name);
+    const text = category.values.has(name) ? undefined : textPastFloat(row.a0);
+    if (text === undefined) category.exact.delete(name);
+    else category.exact.set(name, text);
     category.values.set(name, added(category.values.get(name) ?? null, value));
   }
   const ownOrder = keyOrder(columns, config.groupBy);
@@ -1421,6 +1437,14 @@ export function chartSeries(
     );
     return bare.length > 0 ? { bare } : {};
   };
+  const exactOf = (read: (category: Category) => string | undefined) => {
+    const exact = categories.flatMap((key, at) => {
+      const category = byKey.get(key);
+      const text = category && read(category);
+      return text === undefined ? [] : [[at, text] as const];
+    });
+    return exact.length > 0 ? { exact: Object.fromEntries(exact) } : {};
+  };
   const series: ChartSeries["series"] = [...names]
     .sort(keyOrder(columns, config.seriesBy))
     .map((name) => ({
@@ -1430,6 +1454,7 @@ export function chartSeries(
         // Rows whose values are all empty have no sum: theirs is null.
         return value === undefined ? nothing(config.fn) : value;
       }),
+      ...exactOf((category) => category.exact.get(name)),
       ...bareOf((category) => category?.values.has(name) === true),
     }));
   if (fold && addsUp) {
@@ -1463,6 +1488,7 @@ export function chartSeries(
                 ? category.second
                 : nothing(config.secondFn ?? "avg");
             }),
+            ...exactOf((category) => category.exactSecond),
           },
         }
       : {}),

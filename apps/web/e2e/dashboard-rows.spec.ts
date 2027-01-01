@@ -529,6 +529,14 @@ test("a figure says how much of its goal is reached", async ({ page }) => {
   expect(await accessibilityViolations(page)).toEqual([]);
   await chart.getByRole("button", { name: "Show the table of values" }).click();
   await expect(chart.getByText("Aim: 80")).toBeVisible();
+  // What is read there is written whole, however long.
+  await send(page, "rows.insert", {
+    tableId,
+    values: { region: "Far", amount: "12345678901234567.89" },
+  });
+  await expect(
+    chart.getByRole("cell", { name: "12,345,678,901,234,567.89" }),
+  ).toBeVisible();
   const chosen = { when: { from: "2026-03-01", until: "2026-03-31" } };
   await page.goto(
     `${board}?filters=${encodeURIComponent(JSON.stringify(chosen))}`,

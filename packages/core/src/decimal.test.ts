@@ -6,6 +6,7 @@ import {
   decimalToNumber,
   isDecimalString,
   numberToDecimal,
+  textPastFloat,
   toDecimalString,
 } from "./decimal";
 
@@ -34,6 +35,16 @@ describe("exact decimals", () => {
     expect(toDecimalString("-2e0")).toBe("-2");
     expect(numberToDecimal(1e21)).toBe("1000000000000000000000");
     expect(numberToDecimal(Number.NaN)).toBeUndefined();
+  });
+
+  it("gives the text of what a float would round, and of nothing else", () => {
+    expect(textPastFloat("12345678901234567.890")).toBe("12345678901234567.89");
+    expect(textPastFloat("-0.1234567890123456789")).toBe(
+      "-0.1234567890123456789",
+    );
+    for (const said of ["12.50", "0.1", "1e21", "-3", "x", "", 12.5, null]) {
+      expect(textPastFloat(said)).toBeUndefined();
+    }
   });
 
   it("refuses what is not a number", () => {

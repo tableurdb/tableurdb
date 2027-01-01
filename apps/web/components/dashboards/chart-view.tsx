@@ -79,6 +79,8 @@ type ChartData = {
     /** Those past the first ones, added up in one. */
     others?: true;
     values: Array<number | null>;
+    /** By place, what those values are too long to say whole. */
+    exact?: Record<number, string>;
     /** The places no row stands at, whatever is drawn there. */
     bare?: number[];
   }>;
@@ -93,7 +95,11 @@ type ChartData = {
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
   /** A second figure of the same categories. */
-  second?: { fn: string; values: Array<number | null> };
+  second?: {
+    fn: string;
+    values: Array<number | null>;
+    exact?: Record<number, string>;
+  };
   /** A histogram's least and greatest value: its bins lie between them. */
   bounds?: { lo: number; hi: number } | null;
   /** Series side by side, where they would stand one on another. */
@@ -112,7 +118,11 @@ export type NamedChart = Omit<ChartData, "categories" | "series" | "second"> & {
   categories: string[];
   /** The keys behind those names; none for what is left put together. */
   keys?: ReadonlyArray<string | null | undefined>;
-  series: Array<{ name: string; values: Array<number | null> }>;
+  series: Array<{
+    name: string;
+    values: Array<number | null>;
+    exact?: Record<number, string> | undefined;
+  }>;
 };
 
 /** A contrast theme of the system, which draws the page in its colours. */
@@ -354,14 +364,17 @@ function DrawnChart(props: ChartProps) {
             {
               name: figure(props.data.fn, measured),
               values: props.data.series[0]?.values ?? [],
+              exact: props.data.series[0]?.exact,
             },
             {
               name: figure(props.data.second.fn, second),
               values: props.data.second.values,
+              exact: props.data.second.exact,
             },
           ]
         : props.data.series.map((item) => ({
             values: item.values,
+            exact: item.exact,
             name: item.others
               ? t`Others`
               : keyLabel(item.name, props.data.keyTypes.series, null, parted),
@@ -648,7 +661,11 @@ function DrawnChart(props: ChartProps) {
                         target={targetOf(row.index, index)}
                         className="-my-1 -mr-2 block py-1 pr-2"
                       >
-                        {format(index)?.format(item.values[row.index] ?? null)}
+                        {format(index)?.format(
+                          item.exact?.[row.index] ??
+                            item.values[row.index] ??
+                            null,
+                        )}
                       </RowsLink>
                     </td>
                   ))}

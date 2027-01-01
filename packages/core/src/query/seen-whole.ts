@@ -144,6 +144,28 @@ export function fieldsShown(
   return fieldsRead(engine, names, "shown");
 }
 
+/**
+ * Whether one of these fields, or something one of them is worked out from, is
+ * kept from the reader altogether: to them it reads as empty on every row, and
+ * a figure of it says nothing. One that is gone is kept from nobody.
+ */
+export function fieldsKept(
+  engine: EngineCatalog,
+  names: readonly string[],
+): boolean {
+  if (readsAll(engine)) return false;
+  const everyone: EngineCatalog = {
+    ...engine,
+    access: undefined,
+    readable: () => true,
+  };
+  return names.some(
+    (name) =>
+      !fieldsRead(engine, [name], "shown") &&
+      fieldsRead(everyone, [name], "shown"),
+  );
+}
+
 function fieldsRead(
   engine: EngineCatalog,
   names: readonly string[],

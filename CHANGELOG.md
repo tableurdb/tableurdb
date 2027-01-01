@@ -158,6 +158,11 @@ first.
   without its address, its bucket or one of its keys, and a mistyped entry of
   `TABLEURDB_SOURCES_ALLOWED_HOSTS`. Both passed, and stopped the application once its
   database had been moved to the new version.
+- **A widget on a formula, a lookup or a rollup of a field hidden from its reader says so,**
+  as one on the field itself does. It gave them a zero, a dash, or everything under "No
+  value".
+- **A chart's table of values writes a long number whole,** as a figure and a pivot table do:
+  past some sixteen digits, it rounded it.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
