@@ -256,7 +256,8 @@ but for this:
 
 On a Linux machine with systemd and no container engine, TableurDB runs as
 a service, built from a release's sources (ADR 0239). It needs PostgreSQL
-16 or later, on this machine in what follows, Node.js 26 or later with
+16 or later, on this machine in what follows, Node.js 26 or later in
+`/usr/local/bin` or `/usr/bin`, where the units look for it in that order,
 pnpm (`npm install --global pnpm`), `git`, `openssl`, and the port 4000
 free. Node.js's own build also asks for `libatomic1` on Debian and Ubuntu,
 `libatomic` on Fedora, Red Hat and what is built from it.

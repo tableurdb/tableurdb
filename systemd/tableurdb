@@ -8,12 +8,13 @@
 #   runuser -u tableurdb -- /usr/local/bin/tableurdb database indexes    # the tables' owner's
 #
 # By its whole path: root's own PATH leaves /usr/local/bin out after `sudo` on
-# Red Hat's family, and Node.js is then looked for there as the units do.
+# Red Hat's family. Node.js is looked for there first, as the units do: the
+# distribution's own, often older, may be in /usr/bin.
 #
 # TABLEURDB_HOME names another checkout, TABLEURDB_ENV another file of
 # settings.
 set -eu
-PATH="$PATH:/usr/local/bin"
+PATH="/usr/local/bin:$PATH"
 home="${TABLEURDB_HOME:-/opt/tableurdb}"
 settings="${TABLEURDB_ENV:-}"
 if [ -z "$settings" ]; then

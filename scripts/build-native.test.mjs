@@ -26,26 +26,33 @@ echo "${name} $* [version=\${TABLEURDB_VERSION:-} commit=\${TABLEURDB_COMMIT:-} 
 /**
  * A checkout that holds the script and the product's package.json, with a
  * `node` of the version given, a `pnpm` or none, and a `git` that knows no
- * checkout: only what the script itself does is played.
+ * checkout: only what the script itself does is played. `local` is the version
+ * of a second Node.js, in a folder that stands for /usr/local/bin.
  */
-async function played({ node, pnpm = true }) {
+async function played({ node, local, pnpm = true }) {
   const dir = await mkdtemp(join(tmpdir(), "build-native-"));
   try {
     await mkdir(join(dir, "scripts"));
     await mkdir(join(dir, "bin"));
-    await cp(
+    await mkdir(join(dir, "local"));
+    const script = await readFile(
       join(root, "scripts", "build-native.sh"),
+      "utf8",
+    );
+    await writeFile(
       join(dir, "scripts", "build-native.sh"),
+      script.replaceAll("/usr/local/bin", join(dir, "local")),
     );
     await cp(join(root, "package.json"), join(dir, "package.json"));
     const tools = {
-      node: `#!/bin/sh\necho "${node}"\n`,
-      git: "#!/bin/sh\nexit 1\n",
-      ...(pnpm ? { pnpm: said("pnpm") } : {}),
+      "bin/node": `#!/bin/sh\necho "${node}"\n`,
+      "bin/git": "#!/bin/sh\nexit 1\n",
+      ...(pnpm ? { "bin/pnpm": said("pnpm") } : {}),
+      ...(local ? { "local/node": `#!/bin/sh\necho "${local}"\n` } : {}),
     };
     for (const [name, text] of Object.entries(tools)) {
-      await writeFile(join(dir, "bin", name), text);
-      await chmod(join(dir, "bin", name), 0o755);
+      await writeFile(join(dir, name), text);
+      await chmod(join(dir, name), 0o755);
     }
     const calls = join(dir, "calls");
     await writeFile(calls, "");
@@ -110,7 +117,7 @@ describe("build-native.sh", () => {
     assert.match(
       earlier.stderr,
       new RegExp(
-        `Node\\.js ${asked} or later is needed, and node is ${asked - 2}\\.11\\.0`,
+        `Node\\.js ${asked} or later is needed, and \\S+/bin/node is ${asked - 2}\\.11\\.0`,
       ),
     );
     assert.deepEqual(earlier.calls, [""]);
@@ -118,6 +125,16 @@ describe("build-native.sh", () => {
     assert.equal(odd.code, 1);
     assert.match(odd.stderr, /names no version/);
     assert.deepEqual(odd.calls, [""]);
+  });
+
+  it("builds with the Node.js the units run, whatever root's PATH finds", async () => {
+    const [enough, older] = [`v${asked}.1.0`, `v${asked - 4}.24.0`];
+    const taken = await played({ node: older, local: enough });
+    assert.equal(taken.code, 0, taken.stderr);
+    const refused = await played({ node: enough, local: older });
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /\/local\/node is \d+\.24\.0/);
+    assert.deepEqual(refused.calls, [""]);
   });
 
   it("says that pnpm is missing", async () => {

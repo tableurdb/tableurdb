@@ -4,6 +4,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   writeFile,
@@ -21,23 +22,41 @@ const command = join(
 );
 
 /** Runs `tableurdb version` as an account, from a folder of its own, with a
- * `node` that says where it stands and what it was given. */
+ * `node` that says which one it is, where it stands and what it was given: one
+ * on the PATH, another in a folder that stands for /usr/local/bin. */
 async function typed(account, settings) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "native-command-")));
   try {
     const home = join(dir, "checkout");
     const from = join(dir, "from");
-    for (const made of [join(home, "apps/api"), join(dir, "bin"), from]) {
+    const local = join(dir, "local");
+    for (const made of [
+      join(home, "apps/api"),
+      join(dir, "bin"),
+      local,
+      from,
+    ]) {
       await mkdir(made, { recursive: true });
     }
-    for (const [name, text] of Object.entries({
-      node: '#!/bin/sh\npwd\necho "$PATH"\nfor said in "$@"; do echo "$said"; done\n',
-      id: `#!/bin/sh\necho "${account}"\n`,
-    })) {
-      await writeFile(join(dir, "bin", name), text);
-      await chmod(join(dir, "bin", name), 0o755);
+    const node =
+      '#!/bin/sh\necho "$0"\npwd\nfor said in "$@"; do echo "$said"; done\n';
+    const played = join(dir, "tableurdb");
+    for (const [file, text] of [
+      [join(dir, "bin", "node"), node],
+      [join(local, "node"), node],
+      [join(dir, "bin", "id"), `#!/bin/sh\necho "${account}"\n`],
+      [
+        played,
+        (await readFile(command, "utf8")).replace(
+          /\/usr\/local\/bin(?!\/)/g,
+          local,
+        ),
+      ],
+    ]) {
+      await writeFile(file, text);
+      await chmod(file, 0o755);
     }
-    const { code, stdout, stderr } = await exec(command, ["version"], {
+    const { code, stdout, stderr } = await exec(played, ["version"], {
       cwd: from,
       env: {
         PATH: `${join(dir, "bin")}:/usr/bin:/bin`,
@@ -52,10 +71,11 @@ async function typed(account, settings) {
     return {
       code,
       stderr,
-      stands: lines[0],
-      path: lines[1],
+      ran: lines[0],
+      stands: lines[1],
       given: lines.slice(2),
       home,
+      local,
       from,
     };
   } finally {
@@ -85,9 +105,9 @@ describe("tableurdb, without a container", () => {
     assert.equal(whole.given[0], "--env-file=/srv/trial.env");
   });
 
-  it("finds Node.js where the units do, when root's PATH leaves that place out", async () => {
-    const { path } = await typed("tableurdb_app");
-    assert.match(path, /^.+\/bin:\/usr\/bin:\/bin:\/usr\/local\/bin$/);
+  it("runs the Node.js the units run, where root's PATH finds another", async () => {
+    const { ran, local } = await typed("tableurdb_app");
+    assert.equal(ran, join(local, "node"));
   });
 
   it("refuses anyone else", async () => {
