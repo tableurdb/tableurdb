@@ -1244,7 +1244,10 @@ test.describe("a linked row searched from the keyboard", () => {
     await page.unroute("**/trpc/rows.insert**");
     await adds.click();
     await expect(dialog).toHaveCount(0);
-    await expect(option("Acme")).toHaveAttribute("aria-selected", "true");
+    // With what tells it from its namesakes, once the list is read again.
+    await expect(
+      page.getByRole("option", { name: /^Acme( Lyon)?$/ }),
+    ).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Escape");
     await expect(partners).toHaveText("Acme");
     expect(await named()).toEqual(["Acme, Lyon"]);
