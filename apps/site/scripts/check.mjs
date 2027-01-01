@@ -2,11 +2,13 @@
 // together. Every file and anchor its pages name is there, and every file of
 // the repository is in this tree; each page has one heading, a title and a
 // description of its own, and its other language; the product's former name
-// is nowhere but where the guide tells how to leave it. With --outside, the
+// is nowhere but where the guide tells how to leave it; robots are told of
+// the map of the site at the site's address (address.mjs). With --outside, the
 // addresses of other sites are asked too: one of them down is no fault of a
 // change, so a schedule asks them, and no pull request waits for them.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { address as home } from "../address.mjs";
 
 const asked = process.argv.slice(2);
 const askOutside = asked.includes("--outside");
@@ -14,7 +16,6 @@ const root =
   asked.find((word) => !word.startsWith("--")) ??
   new URL("../dist", import.meta.url).pathname;
 const tree = new URL("../../..", import.meta.url).pathname;
-const home = "https://tableurdb.github.io";
 const wrong = [];
 
 const files = readdirSync(root, { recursive: true }).map(String);
@@ -131,6 +132,14 @@ for (const file of files.filter((name) => name.endsWith(".css"))) {
   for (const [, name] of css.matchAll(/url\("?([^")]+)"?\)/g)) {
     follow(name, `/${file}`);
   }
+}
+// Robots are told where the map of the site is: at the site's own address.
+const robots = join(root, "robots.txt");
+if (
+  existsSync(robots) &&
+  !readFileSync(robots, "utf8").includes(`Sitemap: ${home}/sitemap.xml\n`)
+) {
+  wrong.push("/robots.txt: the map of the site is not at its address");
 }
 for (const [, address] of readFileSync(
   join(root, "sitemap.xml"),

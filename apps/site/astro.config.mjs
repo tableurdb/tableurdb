@@ -1,7 +1,8 @@
 import { defineConfig } from "astro/config";
+import { address } from "./address.mjs";
 
 export default defineConfig({
-  site: "https://tableurdb.github.io",
+  site: address,
   // A line break before a link is a space, as in HTML.
   compressHTML: true,
   trailingSlash: "always",
