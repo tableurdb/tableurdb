@@ -390,6 +390,9 @@ first.
   automations that wait for a new row, or for one that comes to meet a filter, so that a
   welcome message left twice, and told again the people it is assigned to. A webhook still
   says it, as an added row, for whoever keeps a copy of the table.
+- **A table's trash holds the row just deleted:** opened twice within ten seconds, it showed
+  the list of the first time, without it. Later than that it showed this list for a moment
+  first, and a click meant for one row could fall on another.
 - **A failed run is in the history whatever its message holds:** one cut in the middle of an
   emoji left no trace of it, and its author was not told.
 - **What follows "Update the row" tells the row as it is then.** The mails, notices, calls,
