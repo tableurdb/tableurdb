@@ -29,7 +29,7 @@ qui les relient. Pour chaque étape, choisissez qui peut la franchir et ce
 qu’elle demande : des champs remplis, un motif, une autre personne, une
 signature.
 
-Partez d’un des trois circuits proposés (conformité, relecture simple, double
+Partez d’un des trois circuits proposés (conformité, revue simple, double
 approbation) et adaptez-le.
 
 ![Le circuit d’une table : quatre états, ce que chacun permet, et la première des étapes qui les relient.](shot:circuit)

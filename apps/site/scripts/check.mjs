@@ -104,8 +104,12 @@ for (const [path, { html }] of pages) {
   else if (titles.has(title)) {
     wrong.push(`${path}: the title of ${titles.get(title)}`);
   } else titles.set(title, path);
-  if (!/<meta name="description" content="[^"]{20,}"/.test(html)) {
-    wrong.push(`${path}: no description`);
+  const description = /<meta name="description" content="([^"]{20,})"/.exec(
+    html,
+  )?.[1];
+  if (!description) wrong.push(`${path}: no description`);
+  else if (/^\p{Ll}/u.test(description)) {
+    wrong.push(`${path}: its description begins inside a sentence`);
   }
   if (!html.includes("Content-Security-Policy")) {
     wrong.push(`${path}: no policy`);

@@ -587,6 +587,21 @@ describe("isLoopback", () => {
     );
   });
 
+  it("refuses a host the operator mistyped among those of client databases", () => {
+    const hosts = (named: string) =>
+      readEnv({ ...base, TABLEURDB_SOURCES_ALLOWED_HOSTS: named })
+        .SOURCES_ALLOWED_HOSTS;
+    expect(hosts("10.0.0.0/8, db.example.org").entries).toEqual([
+      "10.0.0.0/8",
+      "db.example.org",
+    ]);
+    expect(readEnv(base).SOURCES_ALLOWED_HOSTS.entries).toEqual([]);
+    expect(() => hosts("10.0.0.0/99")).toThrow(SettingRefused);
+    expect(() => hosts("10.0.0.0/99")).toThrow(
+      "TABLEURDB_SOURCES_ALLOWED_HOSTS: invalid range 10.0.0.0/99",
+    );
+  });
+
   it("reads the proxy calls go out by, and never quotes its password", () => {
     expect(readEnv(base).OUTBOUND_PROXY).toBeNull();
     const read = readEnv({
@@ -655,6 +670,30 @@ describe("readFileSettings", () => {
     expect(() =>
       readFileSettings({ ...unset, S3_ENDPOINT: "http://objects.example.org" }),
     ).toThrow(/S3_ENDPOINT/);
+  });
+
+  // `tableurdb settings check` reads them as a start does: what it takes
+  // stops no start once the migrations have run.
+  it("refuses the operator's store while one of its settings is missing", () => {
+    const whole = {
+      ...unset,
+      STORAGE_DRIVER: "s3",
+      S3_ENDPOINT: "https://objects.example.org",
+      S3_ACCESS_KEY: "access",
+      S3_SECRET_KEY: "secret",
+      S3_BUCKET: "files",
+    };
+    expect(readFileSettings(whole).STORAGE_DRIVER).toBe("s3");
+    for (const name of [
+      "S3_ENDPOINT",
+      "S3_BUCKET",
+      "S3_ACCESS_KEY",
+      "S3_SECRET_KEY",
+    ]) {
+      expect(() => readFileSettings({ ...whole, [name]: "" }), name).toThrow(
+        /^STORAGE_DRIVER=s3 needs S3_ENDPOINT/,
+      );
+    }
   });
 });
 

@@ -36,6 +36,7 @@ export const guides = [
     "health",
     "metrics",
     "errors",
+    "extensions",
   ].map((name) => ({
     from: `docs/integrations/${name}.md`,
     to: `integrations/${name}`,
@@ -88,8 +89,11 @@ const plain = (text) =>
 /** What a search engine shows: the first sentences that say something. */
 function describe(lines) {
   const paragraph = [];
+  let item = false;
   for (const { line, code } of lines) {
-    if (code || /^\s*([#|>-]|\d+\.|$)/.test(line)) {
+    // An item of a list goes on, indented, over the lines under it.
+    item = /^\s*(-|\d+\.) /.test(line) || (item && /^(\s|$)/.test(line));
+    if (code || item || /^\s*([#|>]|$)/.test(line)) {
       if (paragraph.length > 0) break;
       continue;
     }

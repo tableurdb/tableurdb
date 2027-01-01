@@ -154,6 +154,10 @@ first.
   the view names its rows by another field.
 - **Rows that have come are shown,** even when someone changes the table just before they do:
   they were asked for again and the lines stayed empty until then.
+- **`tableurdb settings check` refuses what would stop the start:** a store of objects named
+  without its address, its bucket or one of its keys, and a mistyped entry of
+  `TABLEURDB_SOURCES_ALLOWED_HOSTS`. Both passed, and stopped the application once its
+  database had been moved to the new version.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.

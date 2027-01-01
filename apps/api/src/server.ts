@@ -32,7 +32,6 @@ import type { Bus } from "./realtime/bus.js";
 import { registerAttachmentRoutes } from "./attachments.js";
 import { uploadSlots } from "./upload-slots.js";
 import { registerClientErrors } from "./client-errors.js";
-import { HostList } from "./host-list.js";
 import { registerLogoRoute } from "./instance-logo.js";
 import { readExtensions, registerExtensionFiles } from "./extensions.js";
 import { registerCompression } from "./compression.js";
@@ -233,11 +232,7 @@ export async function createApp(deps: {
   });
   // Every route says what it asks; one that does not stops the start.
   declareRoutes(app);
-  // Read once at start: an entry the operator mistyped stops the API here.
-  const sourceHosts = new HostList(
-    "TABLEURDB_SOURCES_ALLOWED_HOSTS",
-    deps.env.SOURCES_ALLOWED_HOSTS,
-  );
+  const sourceHosts = deps.env.SOURCES_ALLOWED_HOSTS;
   const sources: SourceSettings = {
     allows: (host) => sourceHosts.holds(host),
     allowedHosts: sourceHosts.entries,
