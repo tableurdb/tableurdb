@@ -22,6 +22,7 @@ import {
   calendarFeedDocument,
   renewCalendarFeed,
 } from "../data/calendar-feeds.js";
+import { assertAutomation } from "../automations.js";
 import { readViewPrint } from "../data/view-print.js";
 import { widgetData } from "../data/dashboards.js";
 import { splitBaseRole, grantMember } from "../data/members.js";
@@ -426,6 +427,44 @@ describe("a member limited to some views", () => {
         ...absent,
       });
     }
+    // Nor by an automation of hers: the form its links open, the answers it
+    // starts on.
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const automated = async (author: string, viewId: string) => {
+      const links = { type: "make_link" as const, viewId };
+      const submitted = { type: "form_submitted" as const, viewId };
+      const added = { type: "row_created" as const };
+      const gone = { type: "delete_record" as const };
+      return [
+        await errorCode(
+          assertAutomation(
+            db,
+            table,
+            { trigger: added, actions: [links] },
+            author,
+          ),
+        ),
+        await errorCode(
+          assertAutomation(
+            db,
+            table,
+            { trigger: submitted, actions: [gone] },
+            author,
+          ),
+        ),
+      ];
+    };
+    for (const viewId of [form, invented]) {
+      expect(await automated(nina, viewId)).toEqual([
+        "unknown_view",
+        "unknown_view",
+      ]);
+    }
+    expect(await automated(owner, form)).toEqual(["form_asks_all", "ok"]);
     // An address made while the view was on her list tells no more of it.
     await limitNina([northId, calendar]);
     const address = await renewCalendarFeed(db, nina, calendar);
