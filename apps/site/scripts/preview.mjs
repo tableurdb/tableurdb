@@ -1,8 +1,9 @@
 // node scripts/preview.mjs: the picture a link to the site shows where it is
 // shared, one for each language (public/images/preview-en.png, -fr.png). It
 // is the top of the home page as dist/ holds it, 1200 by 630, read without
-// its scripts so that the row's history is there whole. Taken again when
-// that part of the page changes.
+// its scripts so that the row's history is there whole, and without the line
+// that names the latest version, which the next one would make false. Taken
+// again when that part of the page changes.
 //
 // It draws with the browser of the app's journeys, so it is run from there,
 // once the site is built:
@@ -58,6 +59,8 @@ if (started) {
         viewport: { width: 1200, height: 630 },
         colorScheme: "light",
         javaScriptEnabled: false,
+        // The site's own policy would refuse the line's style below.
+        bypassCSP: true,
       });
       // Nothing is asked of the network: the site's address answers from dist/.
       await context.route("**/*", (route) => {
@@ -66,7 +69,10 @@ if (started) {
       });
       const page = await context.newPage();
       await page.goto(`${home}${path}`, { waitUntil: "networkidle" });
-      await page.screenshot({ path: join(site, picture) });
+      await page.screenshot({
+        path: join(site, picture),
+        style: ".latest { display: none }",
+      });
       await context.close();
       console.log(picture);
     }
