@@ -268,6 +268,38 @@ describe("the backup service", () => {
     expect(await readdir(folder)).toEqual([]);
   });
 
+  it("says who asked for the backup it was making when it was killed", async () => {
+    const startedAt = new Date("2026-12-12T02:00:00.250Z");
+    const before = new Date("2026-12-11T02:00:00Z");
+    for (const at of [before, startedAt]) {
+      await mkdir(join(folder, `.${backupName("grid", at)}.partial`));
+    }
+    await db
+      .updateTable("backupService")
+      .set({ runningSince: startedAt, askedBy: userId })
+      .execute();
+    await service().start();
+    const runs = await db
+      .selectFrom("backupRuns")
+      .select(["name", "origin", "askedBy", "failure"])
+      .orderBy("startedAt", "desc")
+      .execute();
+    expect(runs).toEqual([
+      {
+        name: backupName("grid", startedAt),
+        origin: "person",
+        askedBy: userId,
+        failure: "interrupted",
+      },
+      {
+        name: backupName("grid", before),
+        origin: "schedule",
+        askedBy: null,
+        failure: "interrupted",
+      },
+    ]);
+  });
+
   it("stops at once when told to, and writes down what it cut short", async () => {
     const running = service({ dump: shell("sleep 60") });
     await running.tick();

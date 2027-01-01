@@ -797,7 +797,8 @@ Then `docker compose up -d`. The certificate names the host of
 `PUBLIC_URL`; a private root may be left out. To renew it, replace both
 files: they are read again within a minute. A pair that does not match is
 refused (`TLS certificate check failed` in the log, with the reason), and
-the one before stays.
+the one before stays. The health check trusts the certificate the process
+serves: a file replaced under it does not make the container unhealthy.
 
 A container that is not healthy says why (a certificate lapsed, or for
 another name than `PUBLIC_URL`'s):
@@ -1538,6 +1539,13 @@ Supported shape: **one** API process. Multiple behind a balancer:
 
 Balancer: `/ready` (Postgres ≤ 2 s) / `/readyz` (+ migrations). `/health` /
 `/healthz` = process up. See [Health](integrations/health.md).
+
+A stop (`docker compose stop`, an update, `systemctl stop`) ends in order,
+with pages open too: new requests are refused and each page told to connect
+again, what is under way is given ten seconds to end, a long download or a
+stream of events is cut after that, and the jobs that were running are put
+back for the next start. The process ends within twenty seconds: leave its
+supervisor thirty, as the shipped files do.
 
 While PostgreSQL gives no connection (down, refusing the sign-in, or out
 of connections), a request answers `503 database_unreachable` with

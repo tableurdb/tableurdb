@@ -30,14 +30,18 @@ export function publicHost(env: NodeJS.ProcessEnv, port: number): string {
 
 /**
  * The system's authorities, the instance's own (TLS_DIR), and the
- * operator's certificate chain (TLS_CERT_FILE), whichever exist.
+ * operator's certificate chain, whichever exist: the one served, which the
+ * application keeps in TLS_DIR, and the one TLS_CERT_FILE holds now.
  */
 export async function healthAuthorities(
   env: NodeJS.ProcessEnv,
 ): Promise<string[]> {
+  const folder = env.TLS_DIR || "./data/tls";
   const files = [
-    join(env.TLS_DIR || "./data/tls", "authority.crt"),
-    ...(env.TLS_CERT_FILE ? [env.TLS_CERT_FILE] : []),
+    join(folder, "authority.crt"),
+    ...(env.TLS_CERT_FILE
+      ? [join(folder, "served.crt"), env.TLS_CERT_FILE]
+      : []),
   ];
   const found = await Promise.all(
     files.map((file) => readFile(file, "utf8").catch(() => null)),
