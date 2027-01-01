@@ -201,6 +201,31 @@ test("a kanban has a column for each person, and a card dropped in one is theirs
   await expect(reader.getByText("Bo Guest")).toHaveCount(0);
   await someone.close();
   await own.close();
+
+  // Once they have left the base, their column shows its cards and takes none.
+  const left = await page.request.get(
+    `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 10 }))}`,
+  );
+  const { result } = (await left.json()) as {
+    result: { data: { rows: Array<{ owner?: string[] | null }> } };
+  };
+  const bo = result.data.rows.flatMap(({ owner }) => owner ?? [])[0];
+  await send(page, "catalog.revoke", { baseId, userId: bo });
+  await page.reload();
+  const gone = column("Bo Guest");
+  await expect(gone.getByRole("button", { name: /^Move / })).toHaveCount(1);
+  await expect(
+    column("Ada Board").getByRole("button", { name: "Add a card" }),
+  ).toBeVisible();
+  await expect(gone.getByRole("button", { name: "Add a card" })).toHaveCount(0);
+  await carry(page, card(column("No value"), "Ash"), gone);
+  await expect(
+    page.getByText(
+      "Nothing goes there any more: its person has left the base, or its option was removed.",
+    ),
+  ).toBeVisible();
+  await expect(card(column("No value"), "Ash")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
 });
 
 test("a kanban has a column for each linked row, two of one name apart, and so does its link", async ({
@@ -947,6 +972,170 @@ test("a card is drawn where it is dropped while it is saved, and goes back when 
   await expect.poll(() => cards("To do")).toEqual(["Cedar", "Elm"]);
 });
 
+test("Undo takes back the last thing done on a board while it is still being saved", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Undo Board");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Elm", status: "In progress" },
+      { name: "Ash", status: "To do" },
+      { name: "Birch", status: "To do" },
+      { name: "Cedar", status: "To do" },
+    ],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const cards = (name: string) =>
+    column(name)
+      .getByRole("group")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  /** The rows in the table's own order, whatever column each is in. */
+  const order = async () => {
+    const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 100 }));
+    const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
+    const { result } = (await read.json()) as {
+      result: { data: { rows: Array<{ name: string }> } };
+    };
+    return result.data.rows.map(({ name }) => name);
+  };
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+
+  // Alone in its column, a card goes back to its place among all the rows.
+  await carry(page, card(column("In progress"), "Elm"), column("To do"));
+  await expect.poll(order).toEqual(["Ash", "Birch", "Cedar", "Elm"]);
+  await undo.click();
+  await expect.poll(() => cards("In progress")).toEqual(["Elm"]);
+  await expect.poll(order).toEqual(["Elm", "Ash", "Birch", "Cedar"]);
+  await expect(undo).toBeDisabled();
+
+  /** Holds what is written until it is called: the network is slow. */
+  const holdWrites = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((done) => (letGo = done));
+    await page.route(
+      /\/trpc\/[^?]*rows\.(updateMany|move|insertMany)/,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+    return async () => {
+      letGo();
+      await expect.poll(() => allSent(page)).toBe(true);
+      await page.unrouteAll();
+    };
+  };
+  // Two cards sent one after the other: the last one comes back.
+  let letGo = await holdWrites();
+  await carry(page, card(column("To do"), "Ash"), column("In progress"));
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Ash"]);
+  await carry(page, card(column("To do"), "Birch"), column("In progress"));
+  await expect
+    .poll(() => cards("In progress"))
+    .toEqual(["Elm", "Ash", "Birch"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await letGo();
+  await expect.poll(() => cards("To do")).toEqual(["Birch", "Cedar"]);
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Ash"]);
+
+  // So does a card typed, and not the one moved before it.
+  letGo = await holdWrites();
+  await column("Done").getByRole("button", { name: "Add a card" }).click();
+  await page.keyboard.type("Oak");
+  await page.keyboard.press("Enter");
+  await expect(column("Done").getByText("Oak")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+z");
+  await letGo();
+  await expect(column("Done").getByText("Oak")).toHaveCount(0);
+  await expect.poll(() => cards("In progress")).toEqual(["Elm", "Ash"]);
+  await undo.click();
+  await expect.poll(() => cards("To do")).toEqual(["Ash", "Birch", "Cedar"]);
+
+  // Refused, a move leaves nothing to undo, nor a word nobody typed.
+  await expect(undo).toBeDisabled();
+  await page.route("**/trpc/rows.updateMany**", (route) => route.abort());
+  await carry(page, card(column("To do"), "Cedar"), column("Done"));
+  await expect(
+    page.getByText(/^The server could not be reached/),
+  ).toBeVisible();
+  await expect.poll(() => cards("Done")).toEqual([]);
+  await expect(undo).toBeDisabled();
+  await expect(page.getByText(/^What you typed/)).toHaveCount(0);
+});
+
+test("a card held while its long column is scrolled goes between the cards it is dropped on", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Far Carrier");
+  const { tableId } = idsIn(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 120 }, (_, at) => ({
+      name: `Oak ${String(at + 1)}`,
+      status: "To do",
+    })),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Steps", exact: true }).click();
+  const { column, card } = boardOf(page);
+  const oak = (at: number) => card(column("To do"), `Oak ${String(at)}`);
+  const box = await oak(1).boundingBox();
+  if (!box) throw new Error("no card to carry");
+  await page.mouse.move(box.x + 30, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 200, { steps: 6 });
+  await column("To do")
+    .getByRole("group", { name: "Oak 2", exact: true })
+    .evaluate((node) => {
+      let list: Element | null = node;
+      while (list && list.scrollHeight <= list.clientHeight + 1)
+        list = list.parentElement;
+      list?.scrollTo(0, list.scrollHeight / 2);
+    });
+  await expect(oak(1)).toHaveCount(0);
+  // Between two cards, in the middle of those now drawn.
+  const drawn = await column("To do")
+    .getByRole("group")
+    .evaluateAll((all) =>
+      all
+        .map((one) => ({
+          name: one.getAttribute("aria-label") ?? "",
+          bottom: one.getBoundingClientRect().bottom,
+        }))
+        .filter(({ bottom }) => bottom > 300),
+    );
+  const above = drawn[1];
+  if (!above) throw new Error("no card to drop it under");
+  await page.mouse.move(box.x + 45, above.bottom + 3, { steps: 6 });
+  await page.mouse.up();
+  const order = async () => {
+    const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 200 }));
+    const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
+    const { result } = (await read.json()) as {
+      result: { data: { rows: Array<{ name: string }> } };
+    };
+    const names = result.data.rows.map(({ name }) => name);
+    return names[names.indexOf("Oak 1") - 1];
+  };
+  await expect.poll(order).toBe(above.name);
+});
+
 test("a card shows a picture of the row's files, and is carried by it", async ({
   page,
 }) => {
@@ -1210,6 +1399,11 @@ test("a finger finds a card's menu without a pointer over it", async ({
   await expect(
     boardOf(held).column("Done").getByRole("button", { name: "Move Ash" }),
   ).toHaveCount(1);
+
+  // What says so lies over the foot of the column: a finger that meets it as it
+  // comes in would keep it there.
+  await held.getByRole("button", { name: "Close toast" }).tap();
+  await expect(held.getByText("Moved to Done")).toHaveCount(0);
 
   // "Add and open" with nothing typed, where a button pressed takes no focus
   // and the field loses its own once the finger is up.

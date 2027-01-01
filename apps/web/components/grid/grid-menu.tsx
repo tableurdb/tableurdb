@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
-import { placeBetween, type RowPlace } from "../../lib/row-place";
+import type { RowPlace } from "../../lib/row-place";
 import { tableAddress } from "../../lib/table-address";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { linkTarget, namesRows } from "../fields/link-actions";
@@ -48,9 +48,7 @@ export function GridMenuItems(props: {
   canAdd: boolean;
   canDelete: boolean;
   onInsertBeside: ((place: RowPlace) => void) | undefined;
-  onMove:
-    | ((rowId: string, place: RowPlace, back: RowPlace | null) => void)
-    | undefined;
+  onMove: ((rowId: string, place: RowPlace) => void) | undefined;
   /** How many rows under the selection a series can reach. */
   seriesRoom: () => number;
   /** Unset for a reader who cannot change the cells. */
@@ -80,7 +78,6 @@ export function GridMenuItems(props: {
   const comments = cell && row ? props.commentsAt(row.id, cell.name) : 0;
   const above = active ? props.rowAtPosition(active.r - 1) : undefined;
   const below = active ? props.rowAtPosition(active.r + 1) : undefined;
-  const back = placeBetween(above?.id, below?.id);
   const onInsertBeside = props.canAdd ? props.onInsertBeside : undefined;
   const onMove = row && !isFixed(row, table.states) ? props.onMove : undefined;
   const { onContinueSeries, onSaveTemplate } = props;
@@ -168,17 +165,13 @@ export function GridMenuItems(props: {
         </>
       ) : null}
       {row && onMove && above ? (
-        <ContextMenuItem
-          onSelect={() => onMove(row.id, { before: above.id }, back)}
-        >
+        <ContextMenuItem onSelect={() => onMove(row.id, { before: above.id })}>
           <ArrowUp className="h-4 w-4" aria-hidden />
           {t`Move the row up`}
         </ContextMenuItem>
       ) : null}
       {row && onMove && below ? (
-        <ContextMenuItem
-          onSelect={() => onMove(row.id, { after: below.id }, back)}
-        >
+        <ContextMenuItem onSelect={() => onMove(row.id, { after: below.id })}>
           <ArrowDown className="h-4 w-4" aria-hidden />
           {t`Move the row down`}
         </ContextMenuItem>

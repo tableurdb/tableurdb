@@ -97,7 +97,7 @@ export function useUndatedRows(input: UndatedRead) {
     const seen = Object.fromEntries(
       Object.keys(values).map((name) => [name, ownValue(row, name) ?? null]),
     ) as Record<string, CellValue>;
-    const written = await table.carryRow(row.id, values, undefined, seen);
+    const written = await table.carryRow(row.id, values, { seen });
     if (written) await Promise.all([readView(), refetch()]);
     setPlacing((rows) => rows.filter((item) => item.id !== row.id));
   };

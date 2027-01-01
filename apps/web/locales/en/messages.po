@@ -172,6 +172,10 @@ msgstr "“{name}” shows every field, in the table's order."
 msgid "“{name}” was not kept. {reason}"
 msgstr "“{name}” was not kept. {reason}"
 
+#: components/record/take-step.tsx
+msgid "“{step}” is a step of the circuit: Undo does not take it back, only another step does."
+msgstr "“{step}” is a step of the circuit: Undo does not take it back, only another step does."
+
 #: components/views/use-card-moves.ts
 msgid "“{step}” needs a value in {field}: change its lane first."
 msgstr "“{step}” needs a value in {field}: change its lane first."
@@ -3414,7 +3418,7 @@ msgstr "A value"
 msgid "A value cannot go in the address of a call: it is empty, or it would call another address"
 msgstr "A value cannot go in the address of a call: it is empty, or it would call another address"
 
-#: components/views/use-card-moves.ts
+#: components/grid/group-refusal.ts
 #: lib/errors.ts
 msgid "A value is required"
 msgstr "A value is required"
@@ -11192,7 +11196,6 @@ msgstr "Invalid TOTP secret"
 msgid "Invalid unit"
 msgstr "Invalid unit"
 
-#: components/views/use-card-moves.ts
 #: lib/errors.ts
 msgid "Invalid value"
 msgstr "Invalid value"
@@ -14459,6 +14462,10 @@ msgstr "Nothing else in the base uses it."
 #: components/table/automation-runs.tsx
 msgid "Nothing goes on: it did already, or the automation has changed"
 msgstr "Nothing goes on: it did already, or the automation has changed"
+
+#: components/grid/group-refusal.ts
+msgid "Nothing goes there any more: its person has left the base, or its option was removed."
+msgstr "Nothing goes there any more: its person has left the base, or its option was removed."
 
 #: components/settings/restore-points.tsx
 msgid "Nothing had changed on {date}."

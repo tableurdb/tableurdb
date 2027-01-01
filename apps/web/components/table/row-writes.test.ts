@@ -59,16 +59,30 @@ describe("touchedFields", () => {
 });
 
 describe("typedText", () => {
+  const fields = [
+    ...columns,
+    { name: "price", fieldType: "number", kind: "number", access: "write" },
+    {
+      name: "stage",
+      fieldType: "single_select",
+      kind: "text",
+      access: "write",
+    },
+    { name: "stars", fieldType: "rating", kind: "number", access: "write" },
+  ] as unknown as CatalogColumn[];
   const typed = (...values: Array<CellUpdate["values"]>) =>
     typedText(
       values.map((cells, index) => ({ rowId: `r${index}`, values: cells })),
-      (value, field) => `${field}: ${value}`,
+      fields,
+      (value, { name }) => `${name}: ${value}`,
     );
 
   it("gives back the text or the number typed in the one cell refused, as its field writes it", () => {
     expect(typed({ name: "Draft line" })).toBe("name: Draft line");
-    expect(typed({ total: 12.5 })).toBe("total: 12.5");
-    expect(typed({ total: 0 })).toBe("total: 0");
+    expect(typed({ price: 12.5 })).toBe("price: 12.5");
+    expect(typed({ price: 0 })).toBe("price: 0");
+    // Its field deleted since, the text is all there is of it.
+    expect(typed({ gone: "Half a thought" })).toBe("Half a thought");
   });
 
   it("gives back nothing for several cells, a blank, or a value nobody types", () => {
@@ -76,6 +90,8 @@ describe("typedText", () => {
     expect(typed({ name: "a", tags: ["x"] })).toBeUndefined();
     expect(typed({ name: "  " })).toBeUndefined();
     expect(typed({ tags: ["x"] })).toBeUndefined();
+    expect(typed({ stage: "Blue" })).toBeUndefined();
+    expect(typed({ stars: 4 })).toBeUndefined();
     expect(typed({ name: null })).toBeUndefined();
     expect(typed()).toBeUndefined();
   });

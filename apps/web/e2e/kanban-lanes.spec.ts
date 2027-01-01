@@ -15,18 +15,23 @@ async function send<Answer = unknown>(
   return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
-/** Carries a card over an element, and lets go there: `at` from its top. */
+/**
+ * Carries a card over an element, and lets go there: `at` from its top, once
+ * what happens `meanwhile` has.
+ */
 async function carry(
   page: Page,
   card: Locator,
   onto: Locator,
   at: number,
+  meanwhile?: () => Promise<void>,
 ): Promise<void> {
   const start = await card.boundingBox();
   if (!start) throw new Error("nothing to carry");
   await page.mouse.move(start.x + 30, start.y + 8);
   await page.mouse.down();
   await page.mouse.move(start.x + 40, start.y + 20, { steps: 4 });
+  await meanwhile?.();
   const end = await onto.boundingBox();
   if (!end) throw new Error("nowhere to carry it");
   await page.mouse.move(end.x + 60, end.y + at, { steps: 12 });
@@ -201,6 +206,87 @@ test("a kanban puts its cards in lanes, and a card goes to another by the pointe
   await expect(lane("Red")).toBeVisible();
 });
 
+// While a card is held, someone else puts its row elsewhere: dropped, it does
+// not take their change back.
+test("a card that someone else moves while it is carried stays where they put it", async ({
+  page,
+}) => {
+  const { tableId, lane, head, cards, card, lanesBy } = await openTeams(
+    page,
+    "Card Holder",
+    [
+      { name: "Ash", status: "To do", team: "Red" },
+      { name: "Birch", status: "To do", team: "Red" },
+    ],
+  );
+  await lanesBy.selectOption({ label: "Team" });
+  await expect.poll(() => cards("To do", "Red")).toEqual(["Ash", "Birch"]);
+  const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 10 }));
+  const read = await page.request.get(`/trpc/rows.read?input=${asked}`);
+  const { result } = (await read.json()) as {
+    result: { data: { rows: Array<{ id: string; name: string }> } };
+  };
+  const ash = result.data.rows.find(({ name }) => name === "Ash")?.id;
+  /** Someone else's change, once the board shows it. */
+  const puts = async (status: string, team: string) => {
+    const held = team === "No value" ? null : team;
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: ash, values: { status, team: held } }],
+    });
+    await expect.poll(() => cards(status, team)).toContain("Ash");
+  };
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  const close = async () => {
+    await expect(told).toBeVisible();
+    await page.getByRole("button", { name: "Close toast" }).first().click();
+    await expect(told).toHaveCount(0);
+  };
+
+  // Meant for another lane alone.
+  await carry(page, card("Ash"), lane("To do, Blue"), 90, () =>
+    puts("Done", "Red"),
+  );
+  await close();
+  await expect.poll(() => cards("Done", "Red")).toEqual(["Ash"]);
+  // Let go of in the column it was taken from.
+  await carry(page, card("Ash"), lane("Done, Red"), 90, () =>
+    puts("In progress", "Red"),
+  );
+  await close();
+  await expect.poll(() => cards("In progress", "Red")).toEqual(["Ash"]);
+  // From the keyboard.
+  await page.getByRole("button", { name: "Move Ash" }).focus();
+  await page.keyboard.press("Enter");
+  await puts("Done", "Red");
+  const target = lane("To do, Blue");
+  for (let step = 0; step < 40; step += 1) {
+    if (await target.evaluate((it) => it === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Enter");
+  await close();
+  await expect.poll(() => cards("Done", "Red")).toEqual(["Ash"]);
+
+  // A lane's name takes the team alone: their column stays, unless it is the
+  // team they have changed.
+  await carry(page, card("Ash"), head("Blue"), 12, () =>
+    puts("In progress", "Red"),
+  );
+  await expect.poll(() => cards("In progress", "Blue")).toEqual(["Ash"]);
+  await expect(told).toHaveCount(0);
+  await carry(page, card("Ash"), head("Red"), 12, () =>
+    puts("In progress", "No value"),
+  );
+  await close();
+  await expect.poll(() => cards("In progress", "No value")).toEqual(["Ash"]);
+  await page.reload();
+  await expect.poll(() => cards("In progress", "No value")).toEqual(["Ash"]);
+});
+
 // A card that goes to another state as well takes the step first, which may
 // be given up, then its lane.
 test("a kanban by the rows' state has lanes too, and a card takes its step before it changes lanes", async ({
@@ -285,11 +371,33 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   // Closing, it still takes the press meant for a card.
   await expect(asked).toHaveCount(0);
   await expect.poll(() => cards("Draft", "Red")).toEqual(["Ash", "Birch"]);
+  await expect(undo).toBeDisabled();
 
+  await carry(page, card("Cedar"), place("Draft, Red"), 90);
+  await expect
+    .poll(async () => (await cards("Draft", "Red")).toSorted())
+    .toEqual(["Ash", "Birch", "Cedar"]);
   await carry(page, card("Ash"), place("In review, Blue"), 90);
   await asked.getByRole("textbox").fill("Ready");
   await asked.getByRole("button", { name: "Confirm" }).click();
   await expect(asked).toHaveCount(0);
+  await expect.poll(() => cards("In review", "Blue")).toEqual(["Ash"]);
+  // A step is not undone, nor the lane it took the card to: said once, then
+  // Undo goes on to the change before it.
+  await expect.poll(() => allSent(page)).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(
+    page.getByText(
+      "“Submit” is a step of the circuit: Undo does not take it back, only another step does.",
+    ),
+  ).toBeVisible();
+  await expect.poll(() => cards("In review", "Blue")).toEqual(["Ash"]);
+  await expect(card("Cedar")).toBeVisible();
+  await expect
+    .poll(async () => (await cards("Draft", "Red")).toSorted())
+    .toEqual(["Birch", "Cedar"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => cards("Draft", "Blue")).toEqual(["Cedar"]);
   await expect.poll(() => cards("In review", "Blue")).toEqual(["Ash"]);
 
   // A state that lets nothing change would leave it in its lane: said, and
@@ -335,13 +443,20 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   await carry(page, card("Birch"), place("Draft, Blue"), 130);
   await expect.poll(() => cards("Draft", "Blue")).toEqual(["Cedar", "Birch"]);
   await carry(page, card("Birch"), place("Kept, Blue"), 90);
-  await expect.poll(() => cards("Kept", "Blue")).toEqual(["Birch"]);
+  const kept = place("Kept, Blue").getByRole("button", {
+    name: "Birch",
+    exact: true,
+  });
+  await expect(kept).toBeVisible();
   release();
   await expect(page.getByText("Saved at")).toBeVisible();
   await expect.poll(() => allSent(page)).toBe(true);
   await page.unroute(/rows\.update/);
   await page.reload();
-  await expect.poll(() => cards("Kept", "Blue")).toEqual(["Birch"]);
+  await expect(kept).toBeVisible();
+  // Nothing changes there, and no step leads out of it: it has no handle.
+  await expect.poll(() => cards("Draft", "Blue")).toEqual(["Cedar"]);
+  await expect.poll(() => cards("Kept", "Blue")).toEqual([]);
 
   // A step that wants the lane's field filled reads the row as it is.
   await carry(page, card("Dogwood"), place("In review, Red"), 90);

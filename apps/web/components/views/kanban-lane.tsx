@@ -45,15 +45,14 @@ function LaneHead({
   folded: boolean;
   reachable: boolean;
   onToggle: () => void;
-  onDrop: (rowId: string, from: number | undefined) => void;
+  onDrop: (rowId: string, seen: string | undefined) => void;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const head = useRef<HTMLDivElement>(null);
   const { dropProps, isDropTarget } = useRowDrop(
     head,
-    (rowId, _from, at) =>
-      onDrop(rowId, at.carried?.rowId === rowId ? at.carried.index : undefined),
+    (rowId, _from, { seen }) => onDrop(rowId, seen),
     { enabled: reachable },
   );
   const Chevron = folded ? ChevronRight : ChevronDown;
@@ -117,8 +116,8 @@ export function KanbanLane({
   tallest: number;
   folded: boolean;
   onToggle: () => void;
-  /** A card dropped on its name, and where it was. */
-  onDrop: (rowId: string, from: number | undefined) => void;
+  /** A card dropped on its name; `seen` is as in `DroppedAt`. */
+  onDrop: (rowId: string, seen: string | undefined) => void;
   board: RefObject<HTMLElement | null>;
   /** Drawn wherever it is, for what is to be found in it. */
   wanted: boolean;

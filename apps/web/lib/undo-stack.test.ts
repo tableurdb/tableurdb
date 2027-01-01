@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { StepGivenUp, UndoStack, type UndoEntry } from "./undo-stack";
 
 /** An entry that writes what it does into `log`. */
-function entry(
-  log: string[],
-  name: string,
-  settled?: Promise<boolean>,
-): UndoEntry {
+function entry(log: string[], name: string): UndoEntry {
   return {
     label: name,
     undo: () => {
@@ -17,7 +13,6 @@ function entry(
       log.push(`redo ${name}`);
       return Promise.resolve();
     },
-    ...(settled ? { settled } : {}),
   };
 }
 
@@ -54,15 +49,18 @@ function slow(log: string[], name: string) {
   };
 }
 
-/** An entry whose save waits until `save` says whether it was applied. */
-function saving(log: string[], name: string) {
+/** A gesture whose save waits until `save` says whether it was applied. */
+function saving(stack: UndoStack, log: string[], name: string) {
   let save: (applied: boolean) => void = () => undefined;
   const settled = new Promise<boolean>((resolve) => {
     save = resolve;
   });
-  return {
-    step: entry(log, name, settled),
-    save: (applied: boolean) => save(applied),
+  const made = stack.gesture(async (keep) => {
+    if (await settled) keep(entry(log, name));
+  });
+  return (applied: boolean) => {
+    save(applied);
+    return made;
   };
 }
 
@@ -178,12 +176,11 @@ describe("UndoStack, a step made while another is undone or redone", () => {
     const log: string[] = [];
     const stack = new UndoStack(() => undefined);
     for (const name of under) stack.push(entry(log, name));
-    const b = saving(log, "b");
-    stack.push(b.step);
+    const save = saving(stack, log, "b");
     const undone = stack.undo();
     await settle();
     stack.push(entry(log, "c"));
-    b.save(false);
+    await save(false);
     expect((await undone)?.label).toBe(first);
     await expect(stack.undo()).resolves.toMatchObject({ label: "c" });
     expect(log).toEqual([...under.map((name) => `undo ${name}`), "undo c"]);
@@ -195,17 +192,44 @@ describe("UndoStack", () => {
     const log: string[] = [];
     const stack = new UndoStack(() => undefined);
     stack.push(entry(log, "a"));
-    const b = saving(log, "b");
-    stack.push(b.step);
+    const save = saving(stack, log, "b");
     // Ctrl Z, then Ctrl Y, before the edit is saved.
     const undone = stack.undo();
     const redone = stack.redo();
     await Promise.resolve();
     expect(log).toEqual([]);
-    b.save(true);
+    await save(true);
     await expect(undone).resolves.toMatchObject({ label: "b" });
     await expect(redone).resolves.toMatchObject({ label: "b" });
     expect(log).toEqual(["undo b", "redo b"]);
+  });
+
+  it("reaches the last gesture made, whichever is saved first", async () => {
+    const log: string[] = [];
+    const stack = new UndoStack(() => undefined);
+    const saveFirst = saving(stack, log, "first");
+    const saveLast = saving(stack, log, "last");
+    const undone = [stack.undo(), stack.undo()];
+    await saveFirst(true);
+    await settle();
+    expect(log).toEqual([]);
+    await saveLast(true);
+    await Promise.all(undone);
+    expect(log).toEqual(["undo last", "undo first"]);
+  });
+
+  it("counts a gesture from when it is made, and no more once it is refused", async () => {
+    const log: string[] = [];
+    const sizes: number[] = [];
+    const stack = new UndoStack((next) => sizes.push(next.past));
+    const save = saving(stack, log, "refused");
+    expect(sizes.at(-1)).toBe(1);
+    await save(false);
+    expect(sizes.at(-1)).toBe(0);
+    const failed = stack.gesture(() => Promise.reject(new Error("offline")));
+    await expect(failed).rejects.toThrow("offline");
+    expect(sizes.at(-1)).toBe(0);
+    await expect(stack.undo()).resolves.toBeUndefined();
   });
 
   it("passes over an edit whose save failed, and has nothing past the first", async () => {
@@ -213,11 +237,33 @@ describe("UndoStack", () => {
     const sizes: number[] = [];
     const stack = new UndoStack((next) => sizes.push(next.past));
     stack.push(entry(log, "a"));
-    stack.push(entry(log, "failed", Promise.resolve(false)));
+    await saving(stack, log, "failed")(false);
     await expect(stack.undo()).resolves.toMatchObject({ label: "a" });
     await expect(stack.undo()).resolves.toBeUndefined();
     expect(log).toEqual(["undo a"]);
     expect(sizes.at(-1)).toBe(0);
+  });
+
+  it("still redoes what it could before a gesture that was refused", async () => {
+    const log: string[] = [];
+    const sizes: Array<{ past: number; future: number }> = [];
+    const stack = new UndoStack((next) => sizes.push(next));
+    for (const name of ["a", "b", "c"]) stack.push(entry(log, name));
+    await stack.undo();
+    const save = saving(stack, log, "refused");
+    expect(sizes.at(-1)).toEqual({ past: 3, future: 0 });
+    // Another is undone while the gesture waits: it is redone first.
+    const undone = stack.undo();
+    await save(false);
+    await undone;
+    expect(sizes.at(-1)).toEqual({ past: 1, future: 2 });
+    await stack.redo();
+    await stack.redo();
+    expect(log).toEqual(["undo c", "undo b", "redo b", "redo c"]);
+    // One that was saved leaves nothing to redo, as ever.
+    await stack.undo();
+    await saving(stack, log, "saved")(true);
+    await expect(stack.redo()).resolves.toBeUndefined();
   });
 
   it("drops a step whose undo failed, so the one before still undoes", async () => {

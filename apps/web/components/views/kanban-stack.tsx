@@ -2,7 +2,13 @@ import { cn, DragHandle } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
-import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
+import {
+  type ListSlot,
+  type OnPlace,
+  useRowDrag,
+  useRowDrop,
+  useRowPlaceDrop,
+} from "../../lib/drag";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { placeAmong, type RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -33,13 +39,9 @@ export type Sending = {
   /** Whether its menu has anything to offer. */
   open: (row: RowItem) => boolean;
   waysOf: (row: RowItem, place: number) => CardWays;
-  /**
-   * Sends it to an end of a stack, from its place in the view's order, and
-   * says whether it went.
-   */
+  /** Sends it to an end of a stack, and says whether it went. */
   send: (
     row: RowItem,
-    from: number | undefined,
     to: { stack: string; end: StackEnd },
   ) => Promise<boolean>;
 };
@@ -59,8 +61,7 @@ export const DROP_FOCUS =
 
 function Card({
   row,
-  stack,
-  index,
+  slot,
   fields,
   draggable,
   narrow,
@@ -74,8 +75,7 @@ function Card({
 }: {
   row: RowItem;
   /** The stack the card is in, and its place in the view's order. */
-  stack: string;
-  index: number;
+  slot: ListSlot;
   fields: readonly CatalogColumn[];
   draggable: boolean;
   /** On a phone, whose columns are narrow: a name takes two lines. */
@@ -83,8 +83,8 @@ function Card({
   titleColumn?: string;
   cover: Cover;
   tint?: string;
-  /** A card dropped on this one: where it goes, and where it was. */
-  onPlace?: (rowId: string, place: RowPlace, from: number | undefined) => void;
+  /** A card dropped on this one: where it goes. */
+  onPlace?: OnPlace | undefined;
   /** Whether the fields it shows may be changed on it. */
   mayChange: boolean;
   /** A field is about to be changed from its menu. */
@@ -101,7 +101,6 @@ function Card({
   const picture = coverOf(coverFiles(row, cover.column));
   const changes = useCardChanges(row, fields, mayChange);
   const menu = moves !== undefined || changes.columns.length > 0;
-  const slot = { list: stack, index };
   const { dragProps, dragButtonProps, isDragging } = useRowDrag(
     row.id,
     name,
@@ -112,7 +111,7 @@ function Card({
   const { dropProps, side } = useRowPlaceDrop(
     ref,
     { ...slot, rowId: row.id },
-    (rowId, place, from) => onPlace?.(rowId, place, from),
+    (rowId, place, seen) => onPlace?.(rowId, place, seen),
     onPlace !== undefined,
   );
   return (
@@ -227,6 +226,7 @@ export function Stack({
   named,
   readsEnd,
   findPlace,
+  seenIn,
   onMove,
   onPlace,
   onLast,
@@ -269,21 +269,17 @@ export function Stack({
   named?: NamedRow | undefined;
   readsEnd: (() => Promise<void>) | undefined;
   findPlace: ViewProps["findPlace"];
-  /** A card was dropped here: put row `rowId` in stack `stackId`. */
-  onMove: (rowId: string, stackId: string) => void;
+  /** What a row's card is drawn in (`ListSlot`). */
+  seenIn: (row: RowItem) => string;
+  /** A card was dropped here: it goes in this stack. */
+  onMove: (rowId: string, seen: string | undefined) => void;
   /**
-   * A card was dropped on another of stack `stackId`: put it there, beside
-   * that card. `from` is where it was among the view's rows. Unset where
-   * cards keep no order of their own.
+   * A card was dropped beside another of this stack. Unset where cards keep
+   * no order of their own.
    */
-  onPlace?: (
-    rowId: string,
-    stackId: string,
-    place: RowPlace,
-    from: number | undefined,
-  ) => void;
-  /** A card put in the stack from the keyboard, and where it was. */
-  onLast: (rowId: string, from: number | undefined) => void;
+  onPlace?: OnPlace | undefined;
+  /** A card was put in the stack from the keyboard. */
+  onLast: (rowId: string, seen: string | undefined) => void;
   sending: Sending;
   /** Where it says how it brings a card into view, by its id. */
   shows: RefObject<ShowsCard>;
@@ -300,15 +296,15 @@ export function Stack({
     const own = from?.list === id;
     if (!at.pointed) {
       // From the keyboard, put in the stack and beside no card: last.
-      onLast(rowId, from?.index);
+      onLast(rowId, at.seen);
       return;
     }
     const place =
       onPlace && canEdit
         ? placeIn(at.down, own ? from.index : undefined)
         : null;
-    if (place) onPlace?.(rowId, id, place, from?.index);
-    else if (!own) onMove(rowId, id);
+    if (place) onPlace?.(rowId, place, at.seen);
+    else if (!own) onMove(rowId, at.seen);
   });
   // Every card of the stack has its place, read as it comes into view, and
   // is measured once drawn: its height follows its fields.
@@ -438,14 +434,12 @@ export function Stack({
                 {row ? (
                   <Card
                     row={row}
-                    stack={id}
-                    index={start + virtual.index}
-                    onPlace={
-                      onPlace && canEdit
-                        ? (rowId, place, from) =>
-                            onPlace(rowId, id, place, from)
-                        : undefined
-                    }
+                    slot={{
+                      list: id,
+                      index: start + virtual.index,
+                      seen: seenIn(row),
+                    }}
+                    onPlace={canEdit ? onPlace : undefined}
                     fields={fields}
                     titleColumn={titleColumn}
                     cover={cover}
@@ -469,7 +463,6 @@ export function Stack({
                               void sending
                                 .send(
                                   row,
-                                  place,
                                   "stack" in to
                                     ? { stack: to.stack.id, end: "bottom" }
                                     : { stack: id, end: to.end },

@@ -627,6 +627,7 @@ function OpenTable({
     locale,
     search,
     updateCells: writes.updateCells,
+    gesture: writes.gesture,
     carryRow: writes.carryRow,
     askReason: reason.ask,
     setLinks: (row, column, targetIds) =>
@@ -672,7 +673,12 @@ function OpenTable({
       viewType === "form"
         ? (values: Record<string, unknown>) => addRow(values)
         : newRow.addOne,
-    ...(external === null ? { onAddFilled: addRow, needed } : {}),
+    ...(external === null
+      ? {
+          onAddFilled: (values, keep) => addRow(values, undefined, keep),
+          needed,
+        }
+      : {}),
     tintOf,
     ...(byHand ? { onMoveRows: moveRows } : {}),
     groups: rows.groups,

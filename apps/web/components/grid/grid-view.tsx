@@ -29,7 +29,7 @@ import {
   useKeptPlace,
 } from "../../lib/kept-places";
 import { chooseOnceRead, goToFoundRow } from "./found-row";
-import { formerPlace, type RowPlace } from "../../lib/row-place";
+import type { RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -142,14 +142,10 @@ type GridProps = {
   /** A new row just above or just below another; unset where rows have no order of their own. */
   onInsertBeside?: (place: RowPlace) => Promise<string | undefined>;
   /**
-   * Rows put beside another by hand, and where they were (`back`, for
-   * undo); unset while the view sorts its rows, or where they cannot move.
+   * Puts rows beside another by hand; unset while the view sorts its rows, or
+   * where they cannot move.
    */
-  onMoveRows?: (
-    rowIds: string[],
-    place: RowPlace,
-    back: RowPlace | null,
-  ) => Promise<boolean>;
+  onMoveRows?: (rowIds: string[], place: RowPlace) => Promise<boolean>;
   onResize: (widths: Readonly<Record<string, number>>) => void;
   onReorder: (from: string, to: string) => void;
   onAggregate: (column: string, fn: AggregateFn | null) => void;
@@ -221,7 +217,6 @@ export function GridView(props: GridProps) {
     levels,
     columns: props.allColumns,
     canEdit: props.canEdit,
-    rowAt: rows.rowAt,
     ordered: props.onMoveRows !== undefined,
   });
   const onMoveRows = grouped ? undefined : props.onMoveRows;
@@ -385,15 +380,9 @@ export function GridView(props: GridProps) {
     return index === undefined ? undefined : rows.rowAt(index);
   };
   const positionOfRow = (index: number) => positionOf(visibleRowIndexes, index);
-  /** Moves a row beside another; it can be put back between its neighbours. */
-  const moveRow = (
-    rowId: string,
-    place: RowPlace,
-    from: number | undefined,
-  ) => {
-    if (!onMoveRows) return;
-    void onMoveRows([rowId], place, formerPlace(from, rows.rowAt));
-  };
+  const moveRow = onMoveRows
+    ? (rowId: string, place: RowPlace) => void onMoveRows([rowId], place)
+    : undefined;
   /** Reads the rows shown from one place to another, folded ones aside. */
   const waitForPositions = (from: number, to: number) => {
     const first = visibleRowIndexes[from];
@@ -757,7 +746,7 @@ export function GridView(props: GridProps) {
         }}
         slot={
           onMoveRows || regroup.canTake
-            ? { list: GRID_LIST, index: index }
+            ? { list: GRID_LIST, index, seen: row && regroup.seenIn(row) }
             : undefined
         }
         beside={props.onMoveRows !== undefined}
@@ -982,7 +971,8 @@ export function GridView(props: GridProps) {
                         adding={addingRow.busy}
                         onTake={
                           regroup.canTake
-                            ? (rowId) => regroup.take(rowId, item.values)
+                            ? (rowId, seen) =>
+                                regroup.take(rowId, item.values, seen)
                             : undefined
                         }
                       />
@@ -1079,11 +1069,7 @@ export function GridView(props: GridProps) {
                 ? (place) => void goToAdded(() => onInsertBeside(place))
                 : undefined
             }
-            onMove={
-              onMoveRows
-                ? (rowId, place, back) => void onMoveRows([rowId], place, back)
-                : undefined
-            }
+            onMove={moveRow}
             seriesRoom={seriesRoom}
             onContinueSeries={props.canEdit ? setSeriesRoomAsked : undefined}
             onCopy={() => void copyRange()}

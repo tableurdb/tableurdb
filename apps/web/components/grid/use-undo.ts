@@ -7,6 +7,7 @@ export function useUndo(options: { keepFailed?: boolean } = {}) {
   const [stack] = useState(() => new UndoStack(setSizes, options));
   return {
     push: stack.push,
+    gesture: stack.gesture,
     undo: stack.undo,
     undoStep: stack.undoStep,
     redo: stack.redo,

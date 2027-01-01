@@ -159,7 +159,7 @@ describe("rows in the order people give them", () => {
     const four = await add("Four");
     recorder.published.length = 0;
     // Asked in any order, the rows keep the order they had.
-    const moved = await moveRows(
+    const { ids: moved } = await moveRows(
       deps(),
       await scope(),
       [four, three],
@@ -206,6 +206,50 @@ describe("rows in the order people give them", () => {
     expect(final.slice(final.indexOf("End"), final.indexOf("End") + 5)).toEqual(
       ["End", "Three", "Four", "One", "Two"],
     );
+  });
+
+  it("says the place that puts moved rows back where they were", async () => {
+    const { engine } = await scope();
+    const [top] = (
+      await readPage(database, engine, { limit: 1 }, { total: false })
+    ).rows;
+    const first = await add("First", { before: String(top?.id) });
+    const second = await add("Second", { after: first });
+    const third = await add("Third", { after: second });
+    const fourth = await add("Fourth", { after: third });
+    const before = await titles();
+    const roundTrip = async (
+      rowIds: string[],
+      place: Parameters<typeof moveRows>[3],
+    ) => {
+      const move = async (to: typeof place) =>
+        (await moveRows(deps(), await scope(), rowIds, to, { source: "web" }))
+          .former;
+      const former = await move(place);
+      expect(await titles()).not.toEqual(before);
+      const again = await move(former);
+      expect(await titles()).toEqual(before);
+      // And the way back names where the move had put them.
+      await move(again);
+      expect(await titles()).not.toEqual(before);
+      await move(former);
+      expect(await titles()).toEqual(before);
+      return former;
+    };
+    // Between two rows, and the first of the table, which has none above.
+    expect(await roundTrip([third], { before: first })).toEqual({
+      after: second,
+    });
+    expect(await roundTrip([first], { after: fourth })).toEqual({
+      before: second,
+    });
+    // Several rows go back together: none of them is the one they go beside.
+    expect(await roundTrip([third, second], { after: fourth })).toEqual({
+      after: first,
+    });
+    expect(await roundTrip([first, second], { after: fourth })).toEqual({
+      before: third,
+    });
   });
 
   it("records a move on the trail without changing the row's last change", async () => {

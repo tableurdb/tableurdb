@@ -11,10 +11,14 @@ import {
   Plus,
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
-import { useRowDrag, useRowPlaceDrop, type ListSlot } from "../../lib/drag";
+import {
+  type ListSlot,
+  type OnPlace,
+  useRowDrag,
+  useRowPlaceDrop,
+} from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import type { RowPlace } from "../../lib/row-place";
 import type { RowItem } from "../../lib/types";
 import {
   type RowStateChoice,
@@ -163,7 +167,7 @@ export function GridDataRow(props: {
   slot: ListSlot | undefined;
   /** Whether a row dropped on it lands beside it, or only in its group. */
   beside: boolean;
-  onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
+  onPlace: OnPlace | undefined;
   /** Its cells. */
   children: ReactNode;
 }) {
@@ -346,7 +350,7 @@ function EditingRow(props: {
   drop?: ListSlot & {
     rowId: string;
     beside: boolean;
-    onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
+    onPlace: OnPlace | undefined;
   };
   children: ReactNode;
 }) {
@@ -360,7 +364,7 @@ function EditingRow(props: {
       index: drop?.index ?? -1,
       rowId: drop?.rowId ?? "",
     },
-    (rowId, place, from) => drop?.onPlace(rowId, place, from),
+    (rowId, place, seen) => drop?.onPlace?.(rowId, place, seen),
     drop !== undefined,
   );
   return (

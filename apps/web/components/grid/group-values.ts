@@ -66,10 +66,24 @@ export function valuesToMove(
 }
 
 /**
- * Whether the server would take a row to a group: not to that of no value
- * where a field asks for one, nor to that of an option its list has lost, or
- * of a person who has left the base.
+ * The field that would refuse the value a group gives it: none at all where
+ * it asks for one, an option its list has lost, a person who has left the
+ * base.
  */
+export function fieldRefusing(
+  values: Readonly<Record<string, HeldValue>>,
+  columns: readonly CatalogColumn[],
+  members: Members,
+): CatalogColumn | undefined {
+  return columns.find((column) => {
+    const value = values[column.name];
+    if (value === undefined) return false;
+    if (isBlankCell(value)) return column.required;
+    return !isLinkArray(value) && !takes(column, value, members);
+  });
+}
+
+/** Whether the server would take a row to a group (`fieldRefusing`). */
 export function groupTakes(
   row: RowItem,
   group: readonly unknown[],
@@ -78,11 +92,5 @@ export function groupTakes(
   members: Members,
 ): boolean {
   const values = valuesToMove(row, group, levels, columns);
-  if (!values) return false;
-  return columns.every((column) => {
-    const value = values[column.name];
-    if (value === undefined) return true;
-    if (isBlankCell(value)) return !column.required;
-    return isLinkArray(value) || takes(column, value, members);
-  });
+  return values !== null && !fieldRefusing(values, columns, members);
 }

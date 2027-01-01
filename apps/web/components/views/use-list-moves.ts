@@ -3,13 +3,14 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 import { sayAndReport } from "../../lib/act";
 import { useErrorText } from "../../lib/errors";
-import { formerPlace } from "../../lib/row-place";
 import { trpc } from "../../lib/trpc";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import { groupLevels } from "../grid/group-layout";
 import { groupTakes, valuesForGroup } from "../grid/group-values";
 import { rowLets } from "../record/row-status-model";
 import { cellLets, linkedRowLets } from "../table/cell-lets";
+import { useMovedSince } from "../table/moved-since";
 import { useTable } from "../table/table-context";
 import { linkAbove } from "./list-lines";
 import { liesUnder, type ListPlace, listTree, withMoved } from "./list-moves";
@@ -29,6 +30,7 @@ export function useListMoves(
   const { t } = useLingui();
   const table = useTable();
   const errorText = useErrorText();
+  const movedSince = useMovedSince();
   const { carried, carry } = useCarriedCards(props.readsEnd);
   const { rows: read, onMoveRows, canEdit, allColumns } = props;
   const name = parent?.name;
@@ -102,7 +104,7 @@ export function useListMoves(
   async function save(
     known: RowItem,
     { under, beside }: ListPlace,
-    former: ReturnType<typeof formerPlace>,
+    keep: Keep,
   ) {
     const held = linkAbove(known, name);
     const changes =
@@ -119,14 +121,14 @@ export function useListMoves(
       ? valuesForGroup([linkTo(under)], levels, allColumns)
       : {};
     if (!values) return null;
-    const went = await table.carryRow(
-      known.id,
-      values,
-      beside && { place: beside, back: former },
-      changes && name
-        ? { [name]: known[name as keyof RowItem] as never }
-        : undefined,
-    );
+    const went = await table.carryRow(known.id, values, {
+      to: beside,
+      seen:
+        changes && name
+          ? { [name]: known[name as keyof RowItem] as never }
+          : undefined,
+      keep,
+    });
     return went ? values : null;
   }
 
@@ -135,19 +137,20 @@ export function useListMoves(
     const row = read.find(({ id }) => id === rowId);
     if (!row || !goes(row, place)) return Promise.resolve(false);
     const beside = mayPlace(row) ? place.beside : undefined;
-    const former = formerPlace(
-      rows.findIndex(({ id }) => id === rowId),
-      (index) => rows[index],
-    );
-    return carry(row, { to: place.under?.id ?? "", place: beside }, (known) =>
-      save(known, { under: place.under, beside }, former).catch(
-        (cause: unknown) => {
-          sayAndReport(cause, errorText);
-          return null;
-        },
-      ),
+    return carry(
+      row,
+      { to: place.under?.id ?? "", place: beside },
+      (known, keep) =>
+        save(known, { under: place.under, beside }, keep).catch(
+          (cause: unknown) => {
+            sayAndReport(cause, errorText);
+            return null;
+          },
+        ),
     );
   }
+  /** The row that one is under, as a name for it (`ListSlot`). */
+  const seenIn = (rowId: string) => tree.named(rowId) ?? "";
 
   return {
     /** The rows read, each where it was last sent. */
@@ -158,5 +161,16 @@ export function useListMoves(
     movable: (row: RowItem) => mayPlace(row) || mayNest(row),
     goes,
     send,
+    seenIn,
+    /** Sends a row there by hand, unless someone has moved it meanwhile. */
+    drop: (
+      rowId: string,
+      place: ListPlace,
+      seen: string | undefined,
+    ): boolean => {
+      if (movedSince(seen, seenIn(rowId), place.under?.id ?? "")) return false;
+      void send(rowId, place);
+      return true;
+    },
   };
 }

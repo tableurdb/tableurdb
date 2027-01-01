@@ -1,7 +1,10 @@
-import { formerPlace, type RowPlace } from "../../lib/row-place";
+import { toast } from "sonner";
+import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { useMovedSince } from "../table/moved-since";
 import { useTable } from "../table/table-context";
 import { type GroupLevel, groupPath, groupValuesOf } from "./group-layout";
+import { useGroupRefusal } from "./group-refusal";
 import { valuesForGroup, valuesToMove } from "./group-values";
 
 /**
@@ -13,12 +16,13 @@ export function useRegroup(input: {
   levels: readonly GroupLevel[];
   columns: readonly CatalogColumn[];
   canEdit: boolean;
-  rowAt: (index: number) => RowItem | undefined;
   /** Whether rows keep the order given by hand: not where the view sorts. */
   ordered: boolean;
 }) {
   const { rowNow, carryRow } = useTable();
-  const { levels, columns, rowAt, ordered } = input;
+  const movedSince = useMovedSince();
+  const refusalOf = useGroupRefusal();
+  const { levels, columns, ordered } = input;
   /** Whether every field the groups are made by takes a value by hand. */
   const settable =
     levels.length > 0 &&
@@ -27,50 +31,52 @@ export function useRegroup(input: {
       levels,
       columns,
     ) !== null;
-  const groupOf = (row: RowItem) => groupPath(groupValuesOf(row, levels));
+  /** The group a row is in, by what it holds. */
+  const seenIn = (row: RowItem) => groupPath(groupValuesOf(row, levels));
 
-  /** Takes a row to a group, then beside another row where one is named. */
+  /**
+   * Takes a row to a group, then beside another row where one is named.
+   * `seen` is the group it was in as it was picked up (`seenIn`).
+   */
   function take(
     rowId: string,
     group: readonly unknown[],
-    beside?: { place: RowPlace; from: number | undefined },
+    seen: string | undefined,
+    place?: RowPlace,
   ): void {
     const row = rowNow(rowId);
     const values = row && valuesToMove(row, group, levels, columns);
     if (!row || !values) return;
-    const to =
-      beside && ordered
-        ? {
-            place: beside.place,
-            back: formerPlace(
-              beside.from,
-              rowAt,
-              (next) => groupOf(next) === groupOf(row),
-            ),
-          }
-        : undefined;
-    void carryRow(rowId, values, to);
+    if (movedSince(seen, seenIn(row), groupPath(group))) return;
+    const refused = refusalOf(values);
+    if (refused) {
+      toast.error(refused);
+      return;
+    }
+    void carryRow(rowId, values, { to: ordered ? place : undefined });
   }
 
   return {
     /** Whether rows go from a group to another. */
     canTake: settable && input.canEdit,
     take,
+    seenIn,
     /** The values that take a row to a group, or null where none do. */
     valuesTo: (row: RowItem, group: readonly unknown[]) =>
       valuesToMove(row, group, levels, columns),
     /** A row dropped on another goes to its group, and beside it. */
-    drop: (rowId: string, place: RowPlace, from: number | undefined) => {
+    drop: (rowId: string, place: RowPlace, seen: string | undefined) => {
       const target = rowNow("before" in place ? place.before : place.after);
-      if (target) take(rowId, groupValuesOf(target, levels), { place, from });
+      if (target) take(rowId, groupValuesOf(target, levels), seen, place);
     },
     /**
      * What a row added to a group holds; null for a group that holds groups,
-     * and where one of its fields takes no value by hand.
+     * and where one of its fields takes no value by hand, or not this one.
      */
-    valuesIn: (group: readonly unknown[]) =>
-      group.length === levels.length
-        ? valuesForGroup(group, levels, columns)
-        : null,
+    valuesIn: (group: readonly unknown[]) => {
+      if (group.length !== levels.length) return null;
+      const values = valuesForGroup(group, levels, columns);
+      return values && !refusalOf(values) ? values : null;
+    },
   };
 }

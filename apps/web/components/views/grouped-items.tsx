@@ -105,7 +105,7 @@ export function GroupHeader(props: {
   collapsed: boolean;
   onToggle: () => void;
   onAdd?: (() => void) | undefined;
-  onTake?: ((rowId: string) => void) | undefined;
+  onTake?: ((rowId: string, seen: string | undefined) => void) | undefined;
 }) {
   const { t } = useLingui();
   const { group, title, onAdd, onTake } = props;
@@ -115,7 +115,7 @@ export function GroupHeader(props: {
   const ref = useRef<HTMLDivElement>(null);
   const { dropProps, isDropTarget } = useRowDrop(
     ref,
-    (rowId) => onTake?.(rowId),
+    (rowId, _from, { seen }) => onTake?.(rowId, seen),
     { enabled: onTake !== undefined },
   );
   return (

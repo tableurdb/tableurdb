@@ -93,11 +93,12 @@ test("a card carried to another column of a kanban is put back by one undo", asy
 test("a row is added to a group, and carried to another", async ({ page }) => {
   await signUpWithTable(page, "Group Filler");
   const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  await send(page, "rows.insertMany", {
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
     tableId,
     rows: Array.from({ length: 6 }, (_, index) => ({
       name: `Row ${String(index + 1)}`,
       status: index < 3 ? "To do" : "Done",
+      notes: index < 3 ? "Dry" : "Wet",
     })),
   });
   const groupBy = [{ column: "status", direction: "asc" }];
@@ -109,6 +110,7 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
       { groupBy, sort: [{ column: "name", direction: "asc" }] },
     ],
     ["Cards", "gallery", { groupBy }],
+    ["By notes", "grid", { groupBy: [{ column: "notes", direction: "asc" }] }],
   ] as const) {
     await send(page, "catalog.createView", {
       tableId,
@@ -200,6 +202,33 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(group("Done 5")).toBeVisible();
 
+  // Moved by someone else while it is carried, it stays in their group.
+  const put = (status: string) =>
+    send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId: ids[5], values: { status } }],
+    });
+  const stateOf = (name: string) =>
+    line(name).locator('[data-column="status"]');
+  const told = page.getByText(
+    /^Someone changed this value while you were changing it/,
+  );
+  await carry(
+    page,
+    line("Row 6").getByRole("rowheader"),
+    header("To do 2"),
+    async () => {
+      await put("In progress");
+      await expect(stateOf("Row 6")).toHaveText("In progress");
+    },
+  );
+  await expect(told).toBeVisible();
+  await page.reload();
+  await expect(group("In progress 1")).toBeVisible();
+  await expect(group("To do 2")).toBeVisible();
+  await put("Done");
+  await expect(stateOf("Row 6")).toHaveText("Done");
+
   // Where the view sorts its rows, one changes group and takes its place there.
   await page.getByRole("link", { name: "Sorted" }).click();
   await expect(group("To do 2")).toBeVisible();
@@ -230,6 +259,19 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
   await expect(group("To do 3")).toBeVisible();
   await expect(group("Done 5")).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Carried to a group of a text and never saved, it gives back no word: none
+  // was typed.
+  await page.getByRole("link", { name: "By notes" }).click();
+  await expect(group("Dry 3")).toBeVisible();
+  await page.route("**/trpc/rows.updateMany**", (route) => route.abort());
+  await carry(page, line("Row 3").getByRole("rowheader"), line("Row 5"));
+  await expect(
+    page.getByText(/^The server could not be reached/),
+  ).toBeVisible();
+  await expect(group("Dry 3")).toBeVisible();
+  await expect(page.getByText(/^What you typed/)).toHaveCount(0);
+  await page.unrouteAll();
 
   // On a phone, the header of a group adds a row too.
   await page.getByRole("link", { name: "By status" }).click();

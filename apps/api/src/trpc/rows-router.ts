@@ -637,14 +637,9 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
-        const ids = await moveRows(
-          serviceDeps(ctx),
-          scope,
-          input.rowIds,
-          input.place,
-          { source: "web" },
-        );
-        return { ids };
+        return moveRows(serviceDeps(ctx), scope, input.rowIds, input.place, {
+          source: "web",
+        });
       }),
     ),
   updateMany: asking({ asks: ["rows.write"], also: ["rows.read"] })

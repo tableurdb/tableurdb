@@ -22,9 +22,9 @@ first.
 - **A kanban has lanes:** "Lanes by" draws its columns once more for each person, each
   project or each value of a list. A card carried to another lane, by the pointer, from the
   keyboard or from its menu, takes that value and its column's in one step to undo; dropped
-  on a lane's name, it keeps its column. By state, it takes its step first. A lane counts its
-  cards, each of its columns has its own figures, and it folds for whoever folds it. A
-  public link shows the columns without lanes.
+  on a lane's name, it keeps its column. By state, it takes its step first, and Undo takes
+  back neither. A lane counts its cards, each of its columns has its own figures, and it
+  folds for whoever folds it. A public link shows the columns without lanes.
 - **A row of a calendar or a timeline says the essentials where it is pointed at,** by the
   mouse or from the keyboard: its name in full, its dates and hours, and the fields chosen
   under "Details", without opening its panel. On their links too, of the fields these show.
@@ -157,6 +157,14 @@ first.
   card it is held over, between two cards, or last in the room under them. Until then it
   went above the card, or took a place of the table's own. From the keyboard, a card put in
   a column and beside no other is last.
+- **Undo puts a row moved by hand back where it was among all the rows,** those the view
+  leaves out too: a card alone in its column came back to that column, but kept in the table
+  the place it had been dropped at.
+- **A kanban by state gives a handle to the cards you may move,** and to no other: one that no
+  step of yours leads out of was carried for nothing.
+- **A column whose person has left the base, or whose option was removed, takes no card any
+  more:** "Add a card" was offered there, and refused. A card dropped on it is told why, and a
+  refusal names a field by its label, where it gave the name it has in the database.
 - **A row's panel offers every step out of its first state,** not the first alone: a request
   could be accepted from there and not refused. Its history says from which state to which a
   row was moved, where it said "transition".
@@ -174,6 +182,15 @@ first.
   server has answered. Refused, it goes back; moved meanwhile by someone else, it stays
   where they put it. Several dropped one after the other are saved in that order, and the
   browser asks before it leaves a page whose card is half saved.
+- **A card or a row changed by someone else while you hold it keeps their value:** dropped in
+  another column or another group, it replaced it without a word. You are told, and see what
+  they put.
+- **Undo takes back the last thing done, though it is still being saved:** after a row added,
+  moved or deleted on a slow network, it took back the change before it. What was refused is no
+  longer there to undo, and its message gives back what was typed alone, not the name of the
+  column a card was dropped in.
+- **A step of a circuit is not undone, and Undo says so:** it passed over the step, and took
+  back the change before it without a word. Asked again, it goes on to that change.
 - **"Previous" and "Next" in a row's panel follow what is drawn** on a kanban and a list:
   from the last card of a column to the first of the next one, a folded column passed over,
   and from a row to those under it. They followed the order the rows are read in. At the

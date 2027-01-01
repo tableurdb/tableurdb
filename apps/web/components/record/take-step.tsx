@@ -1,3 +1,4 @@
+import { msg } from "@lingui/core/macro";
 import type { StatusCircuit, StatusTransition } from "@tableurdb/core";
 import { stateByKey } from "@tableurdb/core";
 import {
@@ -9,12 +10,20 @@ import {
   Label,
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  type ReactNode,
+  type SubmitEvent,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { refusedAs, useErrorText } from "../../lib/errors";
+import { SaidNoFault } from "../../lib/no-fault";
 import { useSession } from "../../lib/session";
 import { trpc } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import {
   backToDialog,
   ConfirmDialog,
@@ -57,13 +66,16 @@ function reopens(step: Step): boolean {
  * said in the dialog that asked, which keeps what was typed. `take` starts
  * it, from the row's panel or a kanban's drop, and says in the end whether
  * the row has taken it; `dialogs` draws what it asks, where the caller puts
- * it.
+ * it. Only another step takes one back: undoing it says so, and changes
+ * nothing. It is a gesture of its own, or part of the one whose `keep` it is
+ * given.
  */
 export function useTakeStep(): {
   take: (
     row: RowItem,
     circuit: StatusCircuit,
     transition: StatusTransition,
+    keep?: Keep,
   ) => Promise<boolean>;
   busy: boolean;
   dialogs: ReactNode;
@@ -76,6 +88,12 @@ export function useTakeStep(): {
     null,
   );
   const [busy, setBusy] = useState(false);
+
+  // Left unanswered as its view goes, the step is not taken.
+  const leave = useEffectEvent(() => {
+    if (asking !== null && !busy) step?.settle(false);
+  });
+  useEffect(() => () => leave(), []);
 
   async function run(current: Step, input: Signed = {}): Promise<void> {
     setBusy(true);
@@ -94,7 +112,7 @@ export function useTakeStep(): {
     current.settle(true);
   }
 
-  function take(
+  function ask(
     row: RowItem,
     circuit: StatusCircuit,
     transition: StatusTransition,
@@ -121,6 +139,29 @@ export function useTakeStep(): {
         });
       }
     });
+  }
+
+  function take(
+    row: RowItem,
+    circuit: StatusCircuit,
+    transition: StatusTransition,
+    part?: Keep,
+  ): Promise<boolean> {
+    const taking = async (keep: Keep) => {
+      const taken = await ask(row, circuit, transition);
+      if (taken) {
+        const step = circuitWord(i18n, "transition", transition);
+        const stays = () =>
+          Promise.reject(
+            new SaidNoFault(
+              msg`“${{ step: step }}” is a step of the circuit: Undo does not take it back, only another step does.`,
+            ),
+          );
+        keep({ label: step, undo: stays, redo: stays });
+      }
+      return taken;
+    };
+    return part ? taking(part) : table.gesture(taking);
   }
 
   const close = () => {

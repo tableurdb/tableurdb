@@ -53,7 +53,6 @@ export function RowCards(
     levels,
     columns: props.allColumns,
     canEdit: props.canEdit,
-    rowAt,
     ordered: props.onMoveRows !== undefined,
   });
   const add = (values: Record<string, unknown>) =>

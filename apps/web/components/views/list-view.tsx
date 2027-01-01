@@ -339,12 +339,12 @@ export function ListView(props: ViewProps) {
     rowId: string,
     line: (typeof lines)[number],
     side: Parameters<typeof placeOnLine>[3],
+    seen: string | undefined,
   ) {
     const place = placeAt(rowId, line, side);
-    if (!place) return;
+    if (!place || !moves.drop(rowId, place, seen)) return;
     const { under } = place;
     if (under && folded.has(under.id)) folded.toggle(under.id);
-    void moves.send(rowId, place);
   }
 
   // A row under another holds it in the link the list nests by.
@@ -552,12 +552,14 @@ export function ListView(props: ViewProps) {
                     tint={tint}
                     moves={{
                       draggable: moves.movable(line.row),
+                      seen: moves.seenIn(line.row.id),
                       sides: moves.sides,
                       carrying: carried !== undefined,
                       onCarry: setCarried,
                       takes: (rowId, side) =>
                         placeAt(rowId, line, side) !== null,
-                      onDrop: (rowId, side) => drop(rowId, line, side),
+                      onDrop: (rowId, side, seen) =>
+                        drop(rowId, line, side, seen),
                       ways: stepsOf(line.row).map(([way, place]) => ({
                         way,
                         label: wayLabel(way, line.row, place),
@@ -599,7 +601,7 @@ export function ListView(props: ViewProps) {
             const place = placeAtEnd(moves.tree, rowId);
             return row && place && moves.goes(row, place) ? place : null;
           }}
-          onDrop={(rowId, place) => void moves.send(rowId, place)}
+          onDrop={moves.drop}
         >
           {props.canAdd && !(adding.open && adding.under === undefined) ? (
             <button
@@ -633,7 +635,7 @@ function ListEnd({
   /** Whether the pointer holds a row. */
   carrying: boolean;
   placeOf: (rowId: string) => ListPlace | null;
-  onDrop: (rowId: string, place: ListPlace) => void;
+  onDrop: (rowId: string, place: ListPlace, seen: string | undefined) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -641,9 +643,9 @@ function ListEnd({
   if (over && !carrying) setOver(false);
   const { dropProps } = useRowDrop(
     ref,
-    (rowId) => {
+    (rowId, _from, { seen }) => {
       const place = placeOf(rowId);
-      if (place) onDrop(rowId, place);
+      if (place) onDrop(rowId, place, seen);
     },
     {
       enabled,

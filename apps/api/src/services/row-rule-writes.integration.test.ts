@@ -27,6 +27,7 @@ import {
   deleteRows,
   findLiveTable,
   loadRowScope,
+  moveRows,
   replaceLinks,
   restoreRows,
   updateRows,
@@ -295,6 +296,29 @@ describe("a row rule on what is written", () => {
       META,
     );
     expect(await stored(rowId ?? "")).toBe("US");
+  });
+
+  it("puts a moved row back beside one of theirs, and names no other", async () => {
+    const [above, , row, below] = await createRows(
+      deps(),
+      await scopeOf(tableId, owner),
+      ["EU", "US", "EU", "EU"].map((region) => ({
+        values: { title: "order", region },
+      })),
+      META,
+    );
+    if (!above || !row || !below) throw new Error("no row");
+    const { former } = await moveRows(
+      deps(),
+      await scopeOf(tableId),
+      [row],
+      { after: below },
+      META,
+    );
+    expect(former).toEqual({ after: above });
+    await expect(
+      moveRows(deps(), await scopeOf(tableId), [row], former, META),
+    ).resolves.toMatchObject({ former: { after: below } });
   });
 
   it("asks a rule that reads a link once the new row has its links", async () => {

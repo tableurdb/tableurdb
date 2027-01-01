@@ -2,6 +2,7 @@ import { cellValueSchema, MAX_LINKS_WRITTEN } from "@tableurdb/core";
 import { reasonOf } from "../../lib/errors";
 import { isLinkArray, type LinkValue, toWriteValue } from "../../lib/format";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { editingOf } from "../fields/field-editing";
 import { isLinkField } from "../fields/field-meta";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import { isSharedLink } from "../grid/grid-links";
@@ -33,7 +34,10 @@ export type Along = Partial<
 > & {
   /** Rows are added, whose every field may want a reason. */
   adds?: boolean;
-  /** The rows changed go elsewhere in the view: its pages are read again. */
+  /**
+   * The rows changed go elsewhere in the view: its pages are read again. They
+   * are moved there, and nothing was typed.
+   */
   carries?: boolean;
 };
 
@@ -106,7 +110,8 @@ export function fieldsIn(rows: readonly object[]): string[] {
  */
 export function typedText(
   lost: readonly CellUpdate[],
-  shown: (value: string | number, field: string) => string,
+  columns: readonly CatalogColumn[],
+  shown: (value: string | number, column: CatalogColumn) => string,
 ): string | undefined {
   const [only, ...more] = lost;
   if (!only || more.length > 0) return;
@@ -117,7 +122,12 @@ export function typedText(
   const typed =
     (typeof value === "number" && Number.isFinite(value)) ||
     (typeof value === "string" && value.trim() !== "");
-  return typed ? shown(value, field) : undefined;
+  if (!typed) return;
+  const column = columns.find(({ name }) => name === field);
+  // Deleted meanwhile, its field takes no text of it along.
+  if (!column) return String(value);
+  const { by } = editingOf(column.fieldType);
+  return by === "typing" || by === "date" ? shown(value, column) : undefined;
 }
 
 /**

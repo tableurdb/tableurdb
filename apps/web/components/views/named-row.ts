@@ -1,4 +1,5 @@
 import type { CatalogColumn } from "../../lib/types";
+import type { Keep } from "../../lib/undo-stack";
 import { fieldTakesChanges } from "../table/cell-lets";
 import type { ViewProps } from "./view-common";
 
@@ -6,8 +7,8 @@ import type { ViewProps } from "./view-common";
 export type NamedRow = {
   /** The name of the field its title is. */
   label: string;
-  /** Adds it, and gives its id; none when it was refused. */
-  add: (title: string) => Promise<string | undefined>;
+  /** Adds it, as `keep` has it undone, and gives its id; none when refused. */
+  add: (title: string, keep: Keep) => Promise<string | undefined>;
 };
 
 /**
@@ -27,6 +28,6 @@ export function namedRow(
   if (needed && !needed.every(given)) return undefined;
   return {
     label: title.label,
-    add: (text) => onAddFilled({ ...added, [title.name]: text }),
+    add: (text, keep) => onAddFilled({ ...added, [title.name]: text }, keep),
   };
 }

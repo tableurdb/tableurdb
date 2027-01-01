@@ -90,6 +90,16 @@ describe("buildReadRows", () => {
       /where \(q\."tableurdb_order_0", q\."tableurdb_seq"\) > \(\$\d+::numeric, \$\d+::bigint\)/,
     );
     expect(sql.values).toEqual(expect.arrayContaining(["12.5", "40"]));
+    // Turned round, the order is read from there to its first row.
+    expect(
+      buildReadRows(catalogFor(), {
+        limit: 1,
+        newestFirst: true,
+        after: rowAfter({ tableurdb_place: "12.5", tableurdb_seq: 40 }),
+      }).text,
+    ).toMatch(
+      /where \(q\."tableurdb_order_0", q\."tableurdb_seq"\) < \(\$\d+::numeric, \$\d+::bigint\).* order by q\."tableurdb_order_0" desc, q\."tableurdb_seq" desc limit/,
+    );
     // A read answers without the place unless a whole read asks for it.
     expect(
       buildReadRows(catalogFor(), { limit: 10, fields: ["status"] }).text,
@@ -102,7 +112,6 @@ describe("buildReadRows", () => {
         after: "12:40",
         sort: [{ column: "total", direction: "asc" as const }],
       },
-      { after: "12:40", newestFirst: true },
       { after: "12; drop table t" },
       { after: "" },
     ]) {
