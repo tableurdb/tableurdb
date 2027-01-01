@@ -560,7 +560,7 @@ export function GridView(props: GridProps) {
     });
   });
 
-  const editedRow = useHeldEdit({
+  const heldEdit = useHeldEdit({
     selection,
     columns,
     rows,
@@ -828,23 +828,22 @@ export function GridView(props: GridProps) {
    * still goes to it.
    */
   function heldRowLine() {
-    const held = editedRowId ? editedRow.current : null;
-    if (!editedRowId || held?.row.id !== editedRowId) return [];
+    if (!editedRowId) return [];
     const index = rows.indexOfRow(editedRowId);
     const drawn = virtualRows.some((virtual) => {
       const item = items[virtual.index];
       return item?.type === "row" && item.index === index;
     });
-    if (drawn) return [];
+    const held = drawn ? null : heldEdit(editedRowId);
+    if (!held) return [];
     const position =
       index === undefined ? -1 : positionOf(visibleRowIndexes, index);
     return [
-      drawRow(
-        index ?? held.index,
-        position,
-        index === undefined ? held.row : (rows.rowAt(index) ?? held.row),
-        { top: held.top + HEADER, height: rowHeight, width: totalWidth },
-      ),
+      drawRow(held.index, position, held.row, {
+        top: held.top + HEADER,
+        height: rowHeight,
+        width: totalWidth,
+      }),
     ];
   }
 

@@ -17,8 +17,8 @@ import type { GridItem } from "./group-layout";
 import type { GridSelection } from "./selection";
 import type { RowsState } from "./use-rows";
 
-/** The row being edited, as last seen, and where it was drawn. */
-export type HeldEdit = { row: RowItem; index: number; top: number };
+/** The row being edited, and where it is drawn: as last seen, once gone. */
+type HeldEdit = { row: RowItem; index: number; top: number };
 
 /**
  * The row being edited, as last seen: it stays drawn, and its editor
@@ -36,11 +36,11 @@ export function useHeldEdit(input: {
   positionOfRow: (index: number) => number;
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   scroller: RefObject<HTMLDivElement | null>;
-}): RefObject<HeldEdit | null> {
+}): (rowId: string) => HeldEdit | null {
   const { selection, columns, rows, items } = input;
   const { t } = useLingui();
   const copy = useCopy();
-  const editedRow = useRef<HeldEdit | null>(null);
+  const lastSeen = useRef<HeldEdit | null>(null);
   const askedAfter = useRef<number | null>(null);
 
   // The grid itself gone, its view deleted or the session over: what its
@@ -72,7 +72,7 @@ export function useHeldEdit(input: {
     const text = selection.takeDraft().trim();
     // Gone before the keyboard moves: leaving an open editor saves it.
     flushSync(() => selection.update({ editing: null }));
-    editedRow.current = null;
+    lastSeen.current = null;
     input.scroller.current?.focus({ preventScroll: true });
     toast.warning(reason, {
       duration: Number.POSITIVE_INFINITY,
@@ -85,10 +85,26 @@ export function useHeldEdit(input: {
     });
   }
 
+  /**
+   * Read as the grid is drawn: an edit begun on a row out of sight has its
+   * editor at once, or the next keys would have none to go to.
+   */
+  function heldEdit(rowId: string): HeldEdit | null {
+    const last = lastSeen.current?.row.id === rowId ? lastSeen.current : null;
+    const index = rows.indexOfRow(rowId);
+    const row = index === undefined ? undefined : rows.rowAt(index);
+    if (index === undefined || !row) return last;
+    const line = items.findIndex(
+      (item) => item.type === "row" && item.index === index,
+    );
+    const top = input.rowVirtualizer.measurementsCache[line]?.start;
+    return { row, index, top: top ?? last?.top ?? 0 };
+  }
+
   useLayoutEffect(() => {
     const { editing } = selection.getState();
     if (!editing) {
-      editedRow.current = null;
+      lastSeen.current = null;
       return;
     }
     if (!columns.some(({ name }) => name === editing.column)) {
@@ -103,18 +119,7 @@ export function useHeldEdit(input: {
     }
     const index = rows.indexOfRow(editing.rowId);
     if (index !== undefined && input.positionOfRow(index) >= 0) {
-      const row = rows.rowAt(index);
-      const place = items.findIndex(
-        (item) => item.type === "row" && item.index === index,
-      );
-      const top = input.rowVirtualizer.measurementsCache[place]?.start;
-      if (row) {
-        editedRow.current = {
-          row,
-          index,
-          top: top ?? editedRow.current?.top ?? 0,
-        };
-      }
+      lastSeen.current = heldEdit(editing.rowId);
       return;
     }
     if (askedAfter.current === rows.version) return;
@@ -130,5 +135,5 @@ export function useHeldEdit(input: {
     });
   });
 
-  return editedRow;
+  return heldEdit;
 }

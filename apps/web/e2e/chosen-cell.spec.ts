@@ -284,6 +284,84 @@ test("an edit whose row leaves the view ends on no other row", async ({
   await other.close();
 });
 
+// A cell that went with its row may be far from what is shown.
+test("what is typed in a cell chosen out of sight is all written there", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(
+    page,
+    "Blind Typer",
+    NAMES,
+    [
+      { name: "extra", label: "Extra", fieldType: "text" },
+      { name: "paid", label: "Paid", fieldType: "boolean" },
+    ],
+    (name) => ({ extra: name }),
+  );
+  const names = cells(page, "name");
+  const editor = page.getByRole("textbox", { name: "Extra" });
+  /** Types a word at speed: all of it is in the editor, which is in sight. */
+  const write = async (text: string, opens?: string) => {
+    await expect(chosen(page)).toHaveCount(0);
+    if (opens) await page.keyboard.press(opens);
+    await page.keyboard.type(text);
+    await expect(editor).toHaveValue(text);
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    const saved = answered(page, "rows.updateMany");
+    await page.keyboard.press("Enter");
+    await saved;
+    await expect(editor).toHaveCount(0);
+  };
+
+  await cells(page, "extra").nth(2).click();
+  const other = await elsewhere(page, browser, baseURL);
+  await send(other, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 60 }, (_, index) => ({
+      name: `Tree ${String(index + 1)}`,
+      extra: "kept",
+    })),
+    place: { before: idOf("Ash") },
+  });
+  await expect(names.first()).toHaveText("Tree 1");
+  await write("come from above");
+  await expect(chosen(page)).toHaveAccessibleName("Extra: Dogwood");
+
+  await chosen(page).hover();
+  await page.mouse.wheel(0, -9000);
+  await expect(names.first()).toHaveText("Tree 1");
+  await write("gone by the wheel", "F2");
+  await expect(chosen(page)).toHaveAccessibleName("Extra: Elm");
+
+  // A box ticked there comes in sight too.
+  await cells(page, "paid")
+    .last()
+    .click({ position: { x: 90, y: 16 } });
+  await expect(chosen(page)).toHaveCount(1);
+  await chosen(page).hover();
+  await page.mouse.wheel(0, -9000);
+  await expect(chosen(page)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(chosen(page)).toBeInViewport({ ratio: 1 });
+  await expect(chosen(page).getByRole("checkbox")).toBeChecked();
+  const extras = await held(page, tableId, "extra");
+  expect(
+    Object.fromEntries(
+      Object.entries(extras).filter(([, value]) => value !== "kept"),
+    ),
+  ).toEqual({
+    Ash: "Ash",
+    Birch: "Birch",
+    Cedar: "come from above",
+    Dogwood: "gone by the wheel",
+    Elm: "Elm",
+    Fir: "Fir",
+  });
+  await other.close();
+});
+
 test("a range goes with its rows, and never takes one that comes among them", async ({
   page,
   browser,

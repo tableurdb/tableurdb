@@ -150,9 +150,11 @@ export function useGridKeys(input: {
         // The editor opens on what was typed, a panel's search included: not
         // every browser writes the key in the field that has just opened. A
         // character no editor took is left to the page: ? opens its help.
-        if (startEdit(active, action.text) || action.text === undefined) {
+        if (startEdit(active, action.text)) {
           event.preventDefault();
-        }
+          // It went out of sight with its row, or one scrolled away from it.
+          scrollTo(active);
+        } else if (action.text === undefined) event.preventDefault();
         return;
       case "open": {
         event.preventDefault();
