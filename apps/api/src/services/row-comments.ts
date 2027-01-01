@@ -16,6 +16,7 @@ import { type AttachmentMeta, loadAttachmentMeta } from "../attachments.js";
 import { assertFilesToCarry, placesShown } from "../data/comment-files.js";
 import {
   addComment,
+  commentNamed,
   commentPlace,
   type CommentPlace,
   type CommentSource,
@@ -26,6 +27,7 @@ import {
   threadPeople,
   updateComment,
 } from "../data/comments.js";
+import { overOthers } from "../data/over-others.js";
 import { rowFollowers } from "../data/row-followers.js";
 import {
   assertRowExists,
@@ -107,23 +109,39 @@ async function describeFiles(
   );
 }
 
-/** Comments a row, or answers a thread there, and tells whom it concerns. */
+type NewComment = {
+  /** The one its page gave it as it was sent. */
+  id?: string | undefined;
+  rowId: string;
+  authorId: string;
+  body: string;
+  /** The files it carries, by their keys: those its author sent. */
+  files?: readonly string[] | undefined;
+  parentId?: string | undefined;
+  field?: string | undefined;
+  source: CommentSource;
+};
+
+/**
+ * Comments a row, or answers a thread there, and tells whom it concerns.
+ * Sent again under its id, its answer lost, it is the one already there, and
+ * nobody is told of it again (ADR 0311).
+ */
 export async function commentOnRow(
   deps: CommentDeps,
   engine: EngineCatalog,
-  input: {
-    rowId: string;
-    authorId: string;
-    body: string;
-    /** The files it carries, by their keys: those its author sent. */
-    files?: readonly string[] | undefined;
-    parentId?: string | undefined;
-    field?: string | undefined;
-    source: CommentSource;
-  },
+  input: NewComment,
+): Promise<{ id: string }> {
+  return overOthers(() => commentOnce(deps, engine, input));
+}
+
+async function commentOnce(
+  deps: CommentDeps,
+  engine: EngineCatalog,
+  input: NewComment,
 ): Promise<{ id: string }> {
   const { db } = deps;
-  const { rowId, authorId, body, files = [], parentId, source } = input;
+  const { id, rowId, authorId, body, files = [], parentId, source } = input;
   const tableId = engine.table.id;
   await assertRowsInScope(db, engine, [rowId], "rows.comment");
   await assertRowExists(db, engine, rowId);
@@ -134,8 +152,21 @@ export async function commentOnRow(
   const column = field
     ? await commentedField(db, engine, rowId, field)
     : undefined;
+  const made = id ? await commentNamed(db, id) : undefined;
+  if (id && made) {
+    const here =
+      made.tableId === tableId &&
+      made.rowId === rowId &&
+      made.authorId === authorId &&
+      made.parentId === (parentId ?? null) &&
+      made.columnId === (column?.id ?? null);
+    // Someone else's says no more of itself than any id that is not theirs.
+    if (!here) throw new AppError("invalid_comment");
+    return { id };
+  }
   await assertFilesToCarry(db, { tableId, authorId, files });
   const created = await addComment(db, {
+    id,
     tableId,
     rowId,
     authorId,

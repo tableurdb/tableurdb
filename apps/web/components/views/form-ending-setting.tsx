@@ -6,7 +6,7 @@ import {
   MAX_FORM_ENDINGS,
   type ReplyTexts,
 } from "@tableurdb/core";
-import { Button, Input, Label, Textarea } from "@tableurdb/ui";
+import { Button, Label } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Filter, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -17,6 +17,7 @@ import { useConditionWords } from "../table/condition-words";
 import { isOwnLink } from "../table/new-row-fields";
 import { ConditionPanel } from "./display-condition";
 import { MoveItem, newPartName } from "./form-section-setting";
+import { SavedInput, SavedTextarea } from "./saved-text";
 
 /** What the form says of an answer, and where it leads: its own, or an ending's. */
 export function ReplySetting({
@@ -36,19 +37,16 @@ export function ReplySetting({
   return (
     <>
       <Label htmlFor={`${id}-message`}>{t`Message after submit`}</Label>
-      <Textarea
+      <SavedTextarea
         id={`${id}-message`}
         className="min-h-14"
         maxLength={1_000}
         aria-describedby={keysId}
-        defaultValue={texts.successMessage ?? ""}
-        onBlur={(event) =>
-          event.target.value !== (texts.successMessage ?? "") &&
-          onPatch({ successMessage: event.target.value || undefined })
-        }
+        stored={texts.successMessage}
+        onSave={(successMessage) => onPatch({ successMessage })}
       />
       <Label htmlFor={`${id}-address`}>{t`Redirect after submit`}</Label>
-      <Input
+      <SavedInput
         id={`${id}-address`}
         type="url"
         inputMode="url"
@@ -56,11 +54,11 @@ export function ReplySetting({
         maxLength={2_000}
         aria-invalid={bad !== undefined}
         aria-describedby={bad ? `${id}-bad ${keysId}` : keysId}
-        defaultValue={texts.redirectUrl ?? ""}
-        onBlur={(event) => {
-          // Kept in its field until it is one: sent as it is, the server
-          // refuses it, and with it all that is set after.
-          const address = event.target.value.trim();
+        stored={texts.redirectUrl}
+        onSave={(redirectUrl) => onPatch({ redirectUrl })}
+        // Kept in its field until it is one: sent as it is, the server
+        // refuses it, and with it all that is set after.
+        refuses={(address) => {
           const refused = address !== "" && !isReplyAddress(address);
           setBad(
             !refused
@@ -69,9 +67,7 @@ export function ReplySetting({
                 ? t`Write the site's name itself: an answer fills only what follows it.`
                 : t`Give an address that starts with https://.`,
           );
-          if (!refused && address !== (texts.redirectUrl ?? "")) {
-            onPatch({ redirectUrl: address || undefined });
-          }
+          return refused;
         }}
       />
       {bad ? (
@@ -105,7 +101,7 @@ export function FormEndingsSetting({
   columns: readonly CatalogColumn[];
   people: People;
   keysId: string;
-  onEndings: (endings: FormEndingConfig[] | undefined) => void;
+  onEndings: (endings: FormEndingConfig[]) => void;
 }) {
   const { t } = useLingui();
   const words = useConditionWords(columns, people);
@@ -118,8 +114,6 @@ export function FormEndingsSetting({
     ),
   );
   const readable = asked.filter((column) => !isOwnLink(column));
-  const set = (next: FormEndingConfig[]) =>
-    onEndings(next.length > 0 ? next : undefined);
   const faults = {
     no_condition: t`Without a condition, it is never said.`,
     not_asked: t`Its condition reads a field this form does not ask: it is never said.`,
@@ -155,7 +149,7 @@ export function FormEndingsSetting({
                 name={name}
                 place={place}
                 items={endings}
-                onItems={set}
+                onItems={onEndings}
               />
               <Button
                 size="icon"
@@ -163,7 +157,9 @@ export function FormEndingsSetting({
                 className="h-6 w-6"
                 aria-label={t`Remove: ${{ name }}`}
                 onClick={() =>
-                  set(endings.filter((other) => other.ending !== ending.ending))
+                  onEndings(
+                    endings.filter((other) => other.ending !== ending.ending),
+                  )
                 }
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
@@ -175,7 +171,7 @@ export function FormEndingsSetting({
               columns={readable}
               people={people}
               onChange={(showIf) =>
-                set(
+                onEndings(
                   endings.map((other) =>
                     other.ending === ending.ending
                       ? { ...other, showIf }
@@ -202,7 +198,7 @@ export function FormEndingsSetting({
               texts={ending}
               keysId={keysId}
               onPatch={(next) =>
-                set(
+                onEndings(
                   endings.map((other) =>
                     other.ending === ending.ending
                       ? { ...other, ...next }
@@ -220,7 +216,7 @@ export function FormEndingsSetting({
         className="self-start"
         disabled={endings.length >= MAX_FORM_ENDINGS || readable.length === 0}
         aria-describedby={`${id}-hint`}
-        onClick={() => set([...endings, { ending: newPartName() }])}
+        onClick={() => onEndings([...endings, { ending: newPartName() }])}
       >
         <Plus className="h-4 w-4" aria-hidden />
         {t`Add an ending`}

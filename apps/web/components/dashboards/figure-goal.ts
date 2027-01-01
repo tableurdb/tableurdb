@@ -10,6 +10,7 @@ import {
   type Locale,
   numberToDecimal,
   readCellValue,
+  toDecimalString,
 } from "@tableurdb/core";
 import { editableNumber, readingIn } from "../../lib/cell-reading";
 import { durationText } from "../fields/field-editing";
@@ -71,5 +72,5 @@ export function goalText(
 ): string {
   return durations && !goal.startsWith("-")
     ? durationText(Number(goal))
-    : editableNumber(goal, locale);
+    : editableNumber(toDecimalString(goal) ?? goal, locale);
 }

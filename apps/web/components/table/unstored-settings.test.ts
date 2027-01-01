@@ -1,3 +1,4 @@
+import { applyViewConfigPatch } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import {
   changed,
@@ -30,6 +31,19 @@ describe("what a page holds of its views beyond what is stored", () => {
     // Another view, one named like what every object has included.
     expect(unstoredOf(held, "other")).toEqual({});
     expect(unstoredOf(held, "constructor")).toEqual({});
+  });
+
+  it("takes up what someone else stores of a form while a text of it waits", () => {
+    let held = changed(NONE_UNSTORED, "v", { form: { title: "Pies" } });
+    held = changed(held, "v", { form: { submitLabel: null } });
+    expect(
+      applyViewConfigPatch(
+        { form: { title: "Cakes", submitLabel: "Order", allowAnother: false } },
+        unstoredOf(held, "v"),
+      ),
+    ).toEqual({ form: { title: "Pies", allowAnother: false } });
+    held = settled(held, "v", { form: { title: "Pies" } });
+    expect(unstoredOf(held, "v")).toEqual({ form: { submitLabel: null } });
   });
 
   it("sets a view's own filter aside for its reader, who may give that up", () => {

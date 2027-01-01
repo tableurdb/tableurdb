@@ -1530,6 +1530,21 @@ export type SettingsRewrite = {
 };
 
 /**
+ * Those of the settings read that `again` changes, held until the end and read
+ * once more: what someone saved there in between is written again too, where
+ * it was put back to what it had been. None is held where none changes, as
+ * when they are only read.
+ */
+async function heldToRewrite<Row extends { id: string }>(
+  read: readonly Row[],
+  again: (row: Row) => unknown,
+  hold: (ids: string[]) => Promise<Row[]>,
+): Promise<Row[]> {
+  const ids = read.filter((row) => again(row)).map((row) => row.id);
+  return ids.length > 0 ? hold(ids) : [];
+}
+
+/**
  * Writes again each setting of the base that names the field `name` of a
  * table and that `rewrite` changes: its views, its webhooks, its row rules,
  * the filters of the fields that read the table through a link, the
@@ -1553,29 +1568,41 @@ export async function rewriteSettings(
     const next = rewrite.filter(parsed.data, keeper);
     return isDeepStrictEqual(next, parsed.data) ? undefined : next;
   };
-  const views = await tx
+  const views = tx
     .selectFrom("views")
     .selectAll()
-    .where("tableId", "=", tableId)
-    .execute();
-  for (const view of views) {
+    .where("tableId", "=", tableId);
+  const viewAgain = (view: ViewRow): ViewConfig | undefined => {
     const config = normalizeViewConfig(view.config, view.viewType);
     const next = rewrite.view(config, view);
-    if (isDeepStrictEqual(next, config)) continue;
+    return isDeepStrictEqual(next, config) ? undefined : next;
+  };
+  for (const view of await heldToRewrite(
+    await views.execute(),
+    viewAgain,
+    (ids) => views.where("id", "in", ids).orderBy("id").forUpdate().execute(),
+  )) {
+    const next = viewAgain(view);
+    if (!next) continue;
     await tx
       .updateTable("views")
       .set({ config: next as Record<string, unknown> })
       .where("id", "=", view.id)
       .execute();
   }
-  const hooks = await tx
+  const hooks = tx
     .selectFrom("webhooks")
     .select(["id", "filter"])
     .where("tableId", "=", tableId)
-    .where("filter", "is not", null)
-    .execute();
-  for (const hook of hooks) {
-    const filter = refiltered(hook.filter, { kind: "webhook", id: hook.id });
+    .where("filter", "is not", null);
+  const hookAgain = (hook: { id: string; filter: unknown }) =>
+    refiltered(hook.filter, { kind: "webhook", id: hook.id });
+  for (const hook of await heldToRewrite(
+    await hooks.execute(),
+    hookAgain,
+    (ids) => hooks.where("id", "in", ids).orderBy("id").forUpdate().execute(),
+  )) {
+    const filter = hookAgain(hook);
     if (!filter) continue;
     await tx
       .updateTable("webhooks")
@@ -1647,21 +1674,21 @@ export async function rewriteSettings(
       .where("id", "=", column.id)
       .execute();
   }
-  const automations = await tx
+  const automations = tx
     .selectFrom("automations as a")
     .innerJoin("dataTables as t", "t.id", "a.tableId")
     .innerJoin("dataTables as purged", "purged.baseId", "t.baseId")
     .select(["a.id", "a.name", "a.tableId", "a.trigger", "a.actions"])
     .select("a.createdBy")
-    .where("purged.id", "=", tableId)
-    .execute();
-  for (const automation of automations) {
+    .where("purged.id", "=", tableId);
+  type Listed = Awaited<ReturnType<typeof automations.execute>>[number];
+  const automationAgain = (automation: Listed) => {
     const trigger = automationTriggerSchema.safeParse(automation.trigger);
     const actions = z
       .array(automationActionSchema)
       .safeParse(automation.actions);
-    if (!trigger.success || !actions.success) continue;
-    const next = rewrite.automation(
+    if (!trigger.success || !actions.success) return null;
+    return rewrite.automation(
       {
         tableId: automation.tableId,
         trigger: trigger.data,
@@ -1669,10 +1696,28 @@ export async function rewriteSettings(
       },
       automation,
     );
+  };
+  for (const automation of await heldToRewrite(
+    await automations.execute(),
+    automationAgain,
+    (ids) =>
+      automations
+        .where("a.id", "in", ids)
+        .orderBy("a.id")
+        .forUpdate("a")
+        .execute(),
+  )) {
+    const next = automationAgain(automation);
     if (!next) continue;
+    // Its date moves with what it does: an editor opened on what it was
+    // would put back the field that is gone (ADR 0311).
     await tx
       .updateTable("automations")
-      .set({ trigger: next.trigger, actions: [...next.actions] })
+      .set({
+        trigger: next.trigger,
+        actions: [...next.actions],
+        updatedAt: new Date(),
+      })
       .where("id", "=", automation.id)
       .execute();
   }

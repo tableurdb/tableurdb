@@ -1103,8 +1103,9 @@ export const rowsRouter = t.router({
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.comment");
         const { engine } = await engineFor(ctx, access);
-        const { rowId, body, files, parentId, field } = input;
+        const { id, rowId, body, files, parentId, field } = input;
         return commentOnRow(commentDeps(ctx), engine, {
+          id,
           rowId,
           authorId: access.user.id,
           body,

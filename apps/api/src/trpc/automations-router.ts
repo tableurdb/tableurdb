@@ -21,6 +21,7 @@ import {
   automationSeenBy,
   automationTableId,
   countWaiting,
+  createAutomation,
   deleteAutomation,
   listAutomations,
   readsWhole,
@@ -197,10 +198,11 @@ async function actionsHad(ctx: Context, automationId: string) {
 /** A saved automation, with its webhook address when one was just made. */
 function withAddress(
   ctx: { env: { PUBLIC_URL: string } },
-  saved: { id: string; webhookToken?: string },
-): { id: string; webhookUrl?: string } {
+  saved: { id: string; updatedAt: Date; webhookToken?: string },
+): { id: string; updatedAt: string; webhookUrl?: string } {
   return {
     id: saved.id,
+    updatedAt: saved.updatedAt.toISOString(),
     ...(saved.webhookToken
       ? {
           webhookUrl: `${ctx.env.PUBLIC_URL}/hooks/automations/${saved.webhookToken}`,
@@ -364,7 +366,7 @@ export const automationsRouter = t.router({
         await assertSaving(ctx, table, input, user.id);
         return withAddress(
           ctx,
-          await saveAutomation(
+          await createAutomation(
             ctx.db,
             { ...input, createdBy: user.id },
             ctx.env.AUTH_ENCRYPTION_KEY,
@@ -428,13 +430,17 @@ export const automationsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await automationAccess(ctx, input.automationId);
-        await setAutomationEnabled(
+        const { was, updatedAt } = await setAutomationEnabled(
           ctx.db,
           user.id,
           input.automationId,
           input.enabled,
         );
-        return { ok: true as const };
+        return {
+          ok: true as const,
+          was: was.toISOString(),
+          updatedAt: updatedAt.toISOString(),
+        };
       }),
     ),
   delete: asking({ asks: ["automations.manage"] })

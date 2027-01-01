@@ -455,7 +455,11 @@ export function ViewTabs(props: {
         />
       ) : null}
       {sharing ? (
-        <ShareDialog view={sharing} onClose={() => setSharing(null)} />
+        <ShareDialog
+          // As it now is: its form may still be being saved as this opens.
+          view={props.views.find(({ id }) => id === sharing.id) ?? sharing}
+          onClose={() => setSharing(null)}
+        />
       ) : null}
       {deleting ? (
         <ConfirmDialog

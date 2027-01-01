@@ -110,6 +110,7 @@ record, whose number and file never change.
 | ------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------- |
 | [0036](0036-formula-errors.md)                          | Formula errors returned beside values (`tableurdb_errors`)    | Accepted                                                   |
 | [0103](0103-a-write-compared-with-what-was-seen.md)     | Optimistic concurrency control on native table writes         | Accepted                                                   |
+| [0311](0311-a-setting-saved-meanwhile.md)               | A setting is never saved over a colleague's unknowingly       | Accepted                                                   |
 | [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                                                   |
 | [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254                      |
 | [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                                     |

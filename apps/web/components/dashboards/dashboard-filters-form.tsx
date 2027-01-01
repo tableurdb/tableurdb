@@ -21,7 +21,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import type { CatalogTable } from "../../lib/types";
-import { Refusal, useRefusal } from "../shell/dialogs";
+import { SavedMeanwhile, useAsking } from "../shell/dialogs";
 import {
   columnsAlong,
   draftOf,
@@ -31,27 +31,37 @@ import {
   withField,
 } from "./dashboard-filter-model";
 
+/** What the form starts on: a dashboard's filters, or a first one to fill. */
+function startOn(filters: readonly DashboardFilter[]) {
+  const drafts: readonly FilterDraft[] =
+    filters.length > 0
+      ? filters.map((filter) => draftOf(filter))
+      : [{ id: freshFilterId([]), label: "", fields: {} }];
+  return { filters, drafts };
+}
+
 export function DashboardFiltersForm(props: {
   filters: readonly DashboardFilter[];
   /** The base's tables, as their reader sees them. */
   tables: readonly CatalogTable[];
   /** Those the dashboard's widgets read, in the order they are drawn. */
   read: readonly string[];
-  onSubmit: (filters: DashboardFilter[]) => Promise<void>;
+  /** Saves them in place of those the form was opened on. */
+  onSubmit: (
+    filters: DashboardFilter[],
+    opened: readonly DashboardFilter[],
+  ) => Promise<void>;
+  /** The filters as they are now, whoever saved them. */
+  onRead: () => Promise<readonly DashboardFilter[]>;
   onCancel: () => void;
 }) {
   const { t } = useLingui();
-  const refusal = useRefusal();
-  const [opened] = useState(() =>
-    props.filters.length > 0
-      ? props.filters.map(draftOf)
-      : [{ id: freshFilterId([]), label: "", fields: {} }],
-  );
-  const [drafts, setDrafts] = useState<readonly FilterDraft[]>(opened);
-  const [busy, setBusy] = useState(false);
+  const { refusal, busy, ask } = useAsking();
+  const [opened, setOpened] = useState(() => startOn(props.filters));
+  const [drafts, setDrafts] = useState(opened.drafts);
   const named = new Set([
     ...props.read,
-    ...props.filters.flatMap(({ fields }) =>
+    ...opened.filters.flatMap(({ fields }) =>
       fields.map((item) => item.tableId),
     ),
   ]);
@@ -78,7 +88,8 @@ export function DashboardFiltersForm(props: {
     return "";
   };
 
-  function submit() {
+  /** Once someone else saved others, over theirs when `over` says so. */
+  function submit(over = false) {
     refusal.clear();
     const filters = drafts.flatMap(
       (draft) => filterOf(draft, suggested(draft)) ?? [],
@@ -89,12 +100,18 @@ export function DashboardFiltersForm(props: {
       refusal.show(t`Choose a field for each filter.`);
       return;
     }
-    setBusy(true);
-    props
-      .onSubmit(filters)
-      .catch((cause: unknown) => refusal.say(cause))
-      .finally(() => setBusy(false));
+    void ask(async () =>
+      props.onSubmit(filters, over ? await props.onRead() : opened.filters),
+    );
   }
+
+  const readTheirs = () =>
+    void ask(async () => {
+      const theirs = startOn(await props.onRead());
+      refusal.clear();
+      setOpened(theirs);
+      setDrafts(theirs.drafts);
+    });
 
   return (
     <form
@@ -103,7 +120,7 @@ export function DashboardFiltersForm(props: {
         submit();
       }}
     >
-      <DialogDraft changed={!sameDocument(drafts, opened)} />
+      <DialogDraft changed={!sameDocument(drafts, opened.drafts)} />
       <p className="mb-4 text-sm text-muted-foreground">
         {t`A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address.`}
       </p>
@@ -150,7 +167,12 @@ export function DashboardFiltersForm(props: {
           ) : null}
         </div>
       )}
-      <Refusal text={refusal.text} />
+      <SavedMeanwhile
+        refusal={refusal}
+        busy={busy}
+        onMine={() => submit(true)}
+        onTheirs={readTheirs}
+      />
       <DialogFooter>
         <Button variant="outline" onClick={props.onCancel}>
           {t`Cancel`}

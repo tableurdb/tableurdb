@@ -918,6 +918,7 @@ export {
 } from "./templates";
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
+export { partsChanged, partsJoined, partsLeft } from "./setting-parts";
 export {
   formConfigSchema,
   type FormFieldConfig,
@@ -960,11 +961,13 @@ export {
   viewConfigForReader,
   type ViewConfigPatch,
   partialSettings,
+  viewConfigSchema,
   viewConfigShown,
   viewConfigToRead,
   viewConfigWithin,
   viewFilter,
   type ViewType,
+  VIEW_SETTINGS,
   VIEW_TYPES,
   withPageSettings,
   keptFormFields,
@@ -1480,6 +1483,8 @@ export {
   measuresNumber,
   chartTakesSecond,
   firstFreeSpot,
+  movedAside,
+  widgetsOverlap,
   DEFAULT_HISTOGRAM_BINS,
   MAX_CHART_CATEGORIES,
   MAX_PIVOT_COLUMNS,

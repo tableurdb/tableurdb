@@ -1438,6 +1438,7 @@ refusal external_table_synced 400
 refusal source_sync_too_large 400
 refusal source_conflict 409
 refusal row_conflict 409
+refusal saved_meanwhile 409
 refusal revert_stale 409
 refusal matches_differ 409
 refusal revert_unavailable 400

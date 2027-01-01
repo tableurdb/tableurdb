@@ -2,11 +2,12 @@
  * A whole number a form is set with, or none: how many answers its links
  * take, for how many days one is corrected.
  */
-import { cn, Input, Label } from "@tableurdb/ui";
+import { cn, Label } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { wholeNumberIn } from "../grid/whole-number";
+import { SavedInput } from "./saved-text";
 
 export function FormNumberSetting({
   id,
@@ -29,25 +30,25 @@ export function FormNumberSetting({
 }) {
   const { t, i18n } = useLingui();
   const [bad, setBad] = useState(false);
+  const numberIn = (text: string) => wholeNumberIn(text, 1, most);
   return (
     <>
       <Label htmlFor={id} className="mt-1">
         {label}
       </Label>
-      <Input
+      <SavedInput
         id={id}
         inputMode="numeric"
         placeholder={none}
-        defaultValue={value ?? ""}
         aria-invalid={bad}
         aria-describedby={`${id}-said`}
-        onBlur={(event) => {
-          const typed = event.target.value.trim();
-          const next = wholeNumberIn(typed, 1, most);
-          // Kept in its field until it is one, as an address is.
-          setBad(typed !== "" && next === null);
-          if (typed !== "" && next === null) return;
-          if ((next ?? undefined) !== value) onValue(next ?? undefined);
+        stored={value?.toString()}
+        onSave={(text) => onValue(numberIn(text ?? "") ?? undefined)}
+        // Kept in its field until it is one, as an address is.
+        refuses={(text) => {
+          const refused = text !== "" && numberIn(text) === null;
+          setBad(refused);
+          return refused;
         }}
       />
       <p

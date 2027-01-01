@@ -8074,6 +8074,10 @@ msgstr "Legen Sie eine Arbeitsmappe (.xlsx) ab, um aus ihren Blättern eine Basi
 msgid "Drop files here"
 msgstr "Dateien hier ablegen"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Meine verwerfen und die andere lesen"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Verworfen: Sie hat länger gewartet, als diese Instanz erlaubt"
@@ -17751,6 +17755,10 @@ msgstr "Speichern fehlgeschlagen"
 msgid "Save for everyone"
 msgstr "Für alle speichern"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Meine stattdessen speichern"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Meine Attribute speichern"
@@ -19211,6 +19219,10 @@ msgstr "Jemand"
 #: lib/errors.ts
 msgid "Someone changed this value while you were changing it: the current value now shows, make your change again if needed"
 msgstr "Jemand hat diesen Wert geändert, während Sie ihn geändert haben: Jetzt wird der aktuelle Wert angezeigt, nehmen Sie Ihre Änderung bei Bedarf erneut vor"
+
+#: lib/errors.ts
+msgid "Someone else saved this meanwhile: your change is not saved"
+msgstr "Jemand anderes hat dies inzwischen gespeichert: Ihre Änderung ist nicht gespeichert"
 
 #: lib/errors.ts
 msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
@@ -24916,6 +24928,7 @@ msgstr "Warum Sie diese Basen übernehmen"
 msgid "Wider"
 msgstr "Breiter"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget nicht gefunden"

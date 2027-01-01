@@ -466,7 +466,7 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
       await owner
         .call()
         .automations.setEnabled({ automationId: id, enabled: false }),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     expect((await listed(tableId)).map((item) => item.enabled)).toEqual([
       false,
     ]);

@@ -8074,6 +8074,10 @@ msgstr "Suelte un libro (.xlsx) para crear una base con sus hojas."
 msgid "Drop files here"
 msgstr "Suelte los archivos aquí"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Descartar el mío y leer el otro"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Descartada: esperó su turno más tiempo del que permite esta instancia"
@@ -17751,6 +17755,10 @@ msgstr "No se ha podido guardar"
 msgid "Save for everyone"
 msgstr "Guardar para todos"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Guardar el mío en su lugar"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Guardar mis atributos"
@@ -19211,6 +19219,10 @@ msgstr "Alguien"
 #: lib/errors.ts
 msgid "Someone changed this value while you were changing it: the current value now shows, make your change again if needed"
 msgstr "Alguien cambió este valor mientras usted lo cambiaba: ahora se muestra el valor actual, repita su cambio si es necesario"
+
+#: lib/errors.ts
+msgid "Someone else saved this meanwhile: your change is not saved"
+msgstr "Otra persona ha guardado esto entretanto: su cambio no se ha guardado"
 
 #: lib/errors.ts
 msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
@@ -24916,6 +24928,7 @@ msgstr "Por qué se hace cargo de estas bases"
 msgid "Wider"
 msgstr "Más ancho"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget no encontrado"

@@ -1,4 +1,4 @@
-import { applyViewConfigPatch } from "@tableurdb/core";
+import { applyViewConfigPatch, type ViewConfigPatch } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
@@ -12,7 +12,7 @@ import type {
   ViewItem,
 } from "../../lib/types";
 import { keepsRows } from "./figure-scope";
-import { type AroundSaves, changeOf, SettingsSaves } from "./settings-saves";
+import { type AroundSaves, SettingsSaves } from "./settings-saves";
 import { canEditView } from "./table-rights";
 import { withLevelsLeft } from "./view-levels";
 import {
@@ -26,15 +26,16 @@ import {
   unstoredOf,
   waits,
 } from "./unstored-settings";
+import { patchOf } from "./view-patch";
 import type { ViewPatch } from "./view-toolbar";
 import { sayAndReport } from "../../lib/act";
 
-const NOTHING: ViewPatch = {};
+const NOTHING: ViewConfigPatch = {};
 
 /** What is stored of a view, under what is changed and not stored yet. */
 const shownConfig = (
   stored: ViewConfig,
-  local: ViewPatch,
+  local: ViewConfigPatch,
   columns: readonly CatalogColumn[] | undefined,
 ): ViewConfig => {
   const config = applyViewConfigPatch(stored, local) as ViewConfig;
@@ -108,10 +109,6 @@ export function useViewSettings(input: {
       const own: AroundSaves = {
         send: (change) =>
           trpc.catalog.updateView.mutate({ viewId, patch: change }),
-        stored: () =>
-          queryClient
-            .getQueryData(queryKey)
-            ?.views.find(({ id }) => id === viewId)?.config ?? {},
         readAgain,
         saved: (change) => setHeld((now) => settled(now, viewId, change)),
         refused: (change, cause) => {
@@ -149,11 +146,13 @@ export function useViewSettings(input: {
     [api, tableId, queryClient, errorText, t, saves],
   );
   const patch = useCallback(
-    async (change: ViewPatch) => {
+    async (settings: ViewPatch) => {
       if (!view) return;
+      const change = patchOf(settings, config);
+      if (Object.keys(change).length === 0) return;
       setHeld((now) => changed(now, view.id, change));
       if (!editable) return;
-      await saves.save(view.id, around(view.id), changeOf(change, config));
+      await saves.save(view.id, around(view.id), change);
     },
     [view, editable, config, saves, around],
   );
@@ -179,7 +178,7 @@ export function useViewSettings(input: {
           save: async () => {
             setHeld((now) => trying(now, view.id, false));
             const own = around(view.id);
-            const alone = (_: ViewPatch, cause: unknown) => {
+            const alone = (_: ViewConfigPatch, cause: unknown) => {
               saves.drop(view.id);
               sayAndReport(cause, errorText);
               setHeld((now) => trying(now, view.id, true));
@@ -187,14 +186,14 @@ export function useViewSettings(input: {
             await saves.save(
               view.id,
               { ...own, waits: alone, refused: alone },
-              changeOf(local, view.config),
+              local,
             );
           },
         }
       : undefined;
 
   /** What the page shows of a view beyond what is stored, by its id. */
-  const localOf = (viewId: string): ViewPatch => unstoredOf(held, viewId);
+  const localOf = (viewId: string): ViewConfigPatch => unstoredOf(held, viewId);
 
   /** Another view's settings, as its page would show them. */
   const configOf = (other: ViewItem): ViewConfig =>

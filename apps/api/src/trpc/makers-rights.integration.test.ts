@@ -321,7 +321,7 @@ describe("a view changed by a member who could not make its link", () => {
   });
 
   it("keeps a form's list of fields to those they see, once emptied", async () => {
-    for (const form of [null, { fields: [] }, { title: "Ask" }]) {
+    for (const form of [null, { fields: [] }, { title: "Ask", fields: null }]) {
       const viewId = await viewOf(tableId, "form", {
         form: { fields: [{ column: "title" }] },
       });

@@ -154,7 +154,6 @@ export const CEILING_EXCEPTIONS = {
   "apps/web/lib/sidebar-width.ts:SIDEBAR_WIDTH_MAX": REASONS.screen,
   "apps/web/lib/trpc.ts:MAX_URL": REASONS.mechanics,
   "packages/core/src/automation.ts:CHAT_TEXT_MAX": REASONS.format,
-  "packages/core/src/dashboards.ts:WIDGET_ROW_MAX": REASONS.screen,
   "packages/core/src/decimal.ts:MAX_DECIMAL_DIGITS": REASONS.format,
   "packages/core/src/query/digits.ts:MAX": REASONS.format,
   "packages/core/src/query/expressions.ts:MAX_STACK": REASONS.mechanics,

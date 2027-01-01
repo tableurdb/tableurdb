@@ -23,6 +23,8 @@ describe("a widget's goal", () => {
     expect(typedGoal("7:30", true, "fr")).toBe("27000");
     expect(goalText("50000.5", false, "fr")).toBe("50000,5");
     expect(goalText("50000.5", false, "en")).toBe("50000.5");
+    // As it would be read back, however it was written.
+    expect(goalText("1200.50", false, "en")).toBe("1200.5");
     expect(goalText("27000", true, "fr")).toBe("7:30");
     for (const goal of ["50000.5", "0", "-12.25"]) {
       expect(typedGoal(goalText(goal, false, "fr"), false, "fr")).toBe(goal);

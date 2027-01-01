@@ -34,7 +34,7 @@ import { useRefusedText } from "../../lib/cell-reading";
 import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
-import { Refusal, useRefusal } from "../shell/dialogs";
+import { SavedMeanwhile, useAsking } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import {
   choiceOf,
@@ -71,18 +71,22 @@ export function WidgetForm(props: {
   baseId: string;
   mode: "add" | "edit";
   initial: WidgetDraft | null;
-  onSubmit: (draft: WidgetDraft) => Promise<void>;
+  /** Saves it in place of what the form was opened on. */
+  onSubmit: (draft: WidgetDraft, opened: WidgetDraft | null) => Promise<void>;
+  /** The widget as it is now, whoever saved it. */
+  onRead: () => Promise<WidgetDraft | null>;
 }) {
   const { t } = useLingui();
-  const refusal = useRefusal();
+  const { refusal, busy, ask } = useAsking();
   const catalog = useCatalog();
   const api = useTRPC();
   const tables =
     catalog.data?.find((item) => item.id === props.baseId)?.tables ?? [];
   const { locale } = useLocale();
-  const [opened] = useState(() =>
-    choiceOf(props.initial, tables[0]?.id ?? "", (goal) => {
-      const config = props.initial?.config ?? {};
+  const startOn = (widget: WidgetDraft | null) => ({
+    widget,
+    choice: choiceOf(widget, tables[0]?.id ?? "", (goal) => {
+      const config = widget?.config ?? {};
       return goalText(
         goal,
         measuresDuration(
@@ -92,11 +96,11 @@ export function WidgetForm(props: {
         locale,
       );
     }),
-  );
-  const [choice, setChoice] = useState(opened);
+  });
+  const [opened, setOpened] = useState(() => startOn(props.initial));
+  const [choice, setChoice] = useState(opened.choice);
   const choose: Choose = (change) =>
     setChoice((current) => ({ ...current, ...change }));
-  const [busy, setBusy] = useState(false);
   const { kind, tableId } = choice;
   const isText = kind === "text";
   // What is made as a text stays one: nothing chosen for it serves another.
@@ -124,23 +128,38 @@ export function WidgetForm(props: {
     by: (table, field) => t`${table} by ${field}`,
   });
 
-  function submit() {
+  /** Once someone else saved it, over theirs when `over` says so. */
+  function submit(over = false) {
     if (!tableId && !isText) return;
     refusal.clear();
     if ((kind === "view_embed" || kind === "extension") && !shown.embedded) {
       refusal.show(t`Invalid view`);
       return;
     }
-    setBusy(true);
-    props
-      .onSubmit({
-        title: choice.title.trim() || suggested,
-        kind,
-        config: widgetConfig(choice, shown, columns),
-      })
-      .catch((cause: unknown) => refusal.say(cause))
-      .finally(() => setBusy(false));
+    const written = { kind, config: widgetConfig(choice, shown, columns) };
+    // What the form reads the same is left as it was written: a period left
+    // out is a day. Renamed alone, a widget is then no one's to refuse.
+    const reads = (widget: WidgetDraft) =>
+      startOn({ ...widget, title: "" }).choice;
+    const was = opened.widget;
+    const draft = {
+      title: choice.title.trim() || suggested,
+      ...(was && sameDocument(reads({ ...was, ...written }), reads(was))
+        ? { kind: was.kind, config: was.config }
+        : written),
+    };
+    void ask(async () =>
+      props.onSubmit(draft, over ? await props.onRead() : opened.widget),
+    );
   }
+
+  const readTheirs = () =>
+    void ask(async () => {
+      const theirs = startOn(await props.onRead());
+      refusal.clear();
+      setOpened(theirs);
+      setChoice(theirs.choice);
+    });
 
   return (
     <form
@@ -150,7 +169,7 @@ export function WidgetForm(props: {
         submit();
       }}
     >
-      <DialogDraft changed={!sameDocument(choice, opened)} />
+      <DialogDraft changed={!sameDocument(choice, opened.choice)} />
       <div className="flex flex-col gap-1 sm:col-span-2">
         <Label htmlFor="widget-title">{t`Title`}</Label>
         <Input
@@ -178,7 +197,7 @@ export function WidgetForm(props: {
             <option value="chart">{t`Chart`}</option>
             <option value="pivot">{t`Pivot table`}</option>
             <option value="view_embed">{t`Embedded view`}</option>
-            {extensions.length > 0 || opened.kind === "extension" ? (
+            {extensions.length > 0 || opened.choice.kind === "extension" ? (
               <option value="extension">{t`Extension`}</option>
             ) : null}
             {props.initial === null ? (
@@ -298,7 +317,13 @@ export function WidgetForm(props: {
           ) : null}
         </>
       )}
-      <Refusal text={refusal.text} className="sm:col-span-2" />
+      <SavedMeanwhile
+        refusal={refusal}
+        busy={busy}
+        onMine={() => submit(true)}
+        onTheirs={readTheirs}
+        className="sm:col-span-2"
+      />
       <div className="flex justify-end gap-2 sm:col-span-2">
         <Button
           type="submit"

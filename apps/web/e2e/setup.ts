@@ -190,6 +190,46 @@ export async function loseReplies(
 }
 
 /**
+ * Lets the calls whose procedure `held` matches reach the server, and keeps
+ * their answers from the page, as a slow network does, until what it returns
+ * is called.
+ */
+export async function holdReplies(
+  page: Page,
+  held: RegExp,
+): Promise<() => Promise<void>> {
+  let holding = true;
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const waiting = new Set<Promise<void>>();
+  const answerLate = async (route: Route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  };
+  const handle = async (route: Route) => {
+    const calls = proceduresOf(new URL(route.request().url()));
+    if (!holding || !calls.some((call) => held.test(call))) {
+      await route.fallback();
+      return;
+    }
+    const answered = answerLate(route);
+    waiting.add(answered);
+    await answered;
+  };
+  await page.route("**/trpc/**", handle);
+  // The route stays, and lets everything by: taken off, it would answer by
+  // itself a call on its way, which is then answered twice.
+  return async () => {
+    holding = false;
+    release();
+    await Promise.all(waiting);
+  };
+}
+
+/**
  * Collects what the page fails on with nobody to catch it: an exception
  * thrown, a promise refused. A refusal the page tells the person is no
  * such failure: a journey that meets some ends with this list empty.

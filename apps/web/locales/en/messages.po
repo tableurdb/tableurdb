@@ -8074,6 +8074,10 @@ msgstr "Drop a workbook (.xlsx) to make a base of its sheets."
 msgid "Drop files here"
 msgstr "Drop files here"
 
+#: components/shell/dialogs.tsx
+msgid "Drop mine and read theirs"
+msgstr "Drop mine and read theirs"
+
 #: lib/known-text.ts
 msgid "Dropped: it waited for its turn longer than this instance allows"
 msgstr "Dropped: it waited for its turn longer than this instance allows"
@@ -17751,6 +17755,10 @@ msgstr "Save failed"
 msgid "Save for everyone"
 msgstr "Save for everyone"
 
+#: components/shell/dialogs.tsx
+msgid "Save mine over it"
+msgstr "Save mine over it"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Save my attributes"
@@ -19211,6 +19219,10 @@ msgstr "Someone"
 #: lib/errors.ts
 msgid "Someone changed this value while you were changing it: the current value now shows, make your change again if needed"
 msgstr "Someone changed this value while you were changing it: the current value now shows, make your change again if needed"
+
+#: lib/errors.ts
+msgid "Someone else saved this meanwhile: your change is not saved"
+msgstr "Someone else saved this meanwhile: your change is not saved"
 
 #: lib/errors.ts
 msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
@@ -24916,6 +24928,7 @@ msgstr "Why you take these bases"
 msgid "Wider"
 msgstr "Wider"
 
+#: components/dashboards/dashboard-board.tsx
 #: lib/errors.ts
 msgid "Widget not found"
 msgstr "Widget not found"

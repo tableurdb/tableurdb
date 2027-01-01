@@ -606,6 +606,12 @@ The button with two arrows reads them all again, and the one beside it gives the
 screen. A table read from a copy is as old as its copy, which the page dates. For a screen on
 a wall, open the dashboard's public link there: nobody needs to stay signed in.
 
+Two people may set up one dashboard at once. Each widget stays where it is put, and one
+that another comes to cover goes to the next free place. Where someone else saved the same
+widget or the same filters while you had them open, yours are not saved over theirs: the
+window says so, keeps what you typed, and asks which of the two to keep. An automation does
+the same.
+
 In the list of a base's dashboards, "Duplicate" makes one again beside itself, with its
 filters and its widgets, and without its public links. A dashboard deleted goes to the
 base's trash with its widgets; its public links answer again once it is restored.

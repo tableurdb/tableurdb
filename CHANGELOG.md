@@ -119,6 +119,19 @@ first.
 
 ### Changed
 
+- **Two people who set up the same thing are told of each other:** an automation, a widget or
+  the filters of a dashboard saved by someone else since you opened them are no longer written
+  over without a word. What you typed stays, and you choose: "Save mine over it", or "Drop mine
+  and read theirs". A widget's name and its place, and the "Active" box of an automation, are
+  saved alone and never refused.
+- **For whoever calls the API of the application:** `automations.update` without `enabled`
+  leaves the automation switched as it is, where it switched it on. `catalog.updateView` changes
+  a form's settings, the widths of columns and their figures one by one: what is not sent stays,
+  and `null` takes one out, where the whole was replaced. A form's `fields` and `endings` are
+  still replaced by a list, and changed item by item by `items`, each under its key (the field,
+  `section:` and the section's name, the ending), and `order`. Send `opened`, the `updatedAt`
+  that `automations.list` now gives, to have a save refused (409, `saved_meanwhile`) once
+  someone else has saved the automation.
 - **Answers to public forms have a limit of their own:** 60 a minute from one address,
   where they counted with what a link shows, 240. A program that fills a form writes
   fewer rows before it is stopped, and a class may still answer together. Set it in
@@ -382,6 +395,29 @@ first.
   offers "Try again", the next change takes it along, and the page asks before it is left.
   It stayed on the screen as if it were saved, and was gone after a reload. A form's texts
   are saved one by one: what someone else set there meanwhile stays.
+- **Two changes made to a view at the same moment are both kept:** both people were told that
+  theirs was saved, and one was lost. A field just hidden from a public link could show on it
+  again.
+- **Going through a form's settings no longer undoes a colleague's words:** a text left without
+  typing anything was sent again as the page had it, with every other one. Each is now saved
+  alone, and a field nobody is typing in shows what someone else has just written there. So are
+  what each question, each section and each ending of a form says and asks, their order, the
+  width of each column of a grid, the figure under it, and each field a view hides.
+- **No widget covers another one on a dashboard arranged by two people:** one that someone had
+  just added, and that your page did not show yet, lay under the one you moved. It goes to the
+  first free place, and your page shows it.
+- **Two widgets moved or resized one after the other both end where you put them:** on a slow
+  network, the second change was worked out from the places of before the first, and sent a
+  widget below the others.
+- **A dashboard takes its 500 widgets, whatever their size:** past row 200, a new one was laid
+  over the first, and nothing could be moved any more.
+- **An automation, a widget or a comment saved again is there once:** when the answer to the
+  first save was lost on the way, a second click made another one. Everything the automation
+  does was done twice, and whoever the comment names was told twice. A webhook's address, lost
+  with that answer, is given anew.
+- **A refused save gives the keyboard back to the button it came from:** in a dialog, when the
+  answer took more than a moment, it went to the top of the dialog, and one had to go through
+  every field again.
 - **An account created or an invitation accepted by its link goes straight on.** The page
   said for an instant that the link no longer worked, to the person who had just used it.
 - **A notice's close button is named in the language the app is read in,** and so is the

@@ -1,17 +1,42 @@
+import {
+  partsChanged,
+  partsJoined,
+  partsLeft,
+  VIEW_SETTINGS,
+  type ViewConfigPatch,
+} from "@tableurdb/core";
 import { holdUntilSent } from "../../lib/unsent-changes";
+import type { ViewConfig } from "../../lib/types";
 import type { ViewPatch } from "./view-toolbar";
+
+/**
+ * What to keep and send of a change, given as the settings it leads to: of one
+ * that holds several (a form and what it asks, the widths by field, the fields
+ * hidden), the parts that differ from those `shown` alone. What someone else
+ * sets of the others meanwhile stays (ADR 0311).
+ */
+export function patchOf(change: ViewPatch, shown: ViewConfig): ViewConfigPatch {
+  return Object.fromEntries(
+    Object.entries(change).flatMap(([key, value]): [string, unknown][] => {
+      const parting = VIEW_SETTINGS.within(key);
+      if (!parting) return [[key, value]];
+      const was = shown[key as keyof ViewPatch];
+      const parts = partsChanged(parting, was, value);
+      return Object.keys(parts).length > 0 ? [[key, parts]] : [];
+    }),
+  );
+}
+
+/** One change after another, as one. */
+export const joined = (one: ViewConfigPatch, next: ViewConfigPatch) =>
+  partsJoined(VIEW_SETTINGS, one, next) as ViewConfigPatch;
 
 /**
  * The settings still waiting for their save once `saved` is stored: a
  * setting changed again meanwhile keeps its newer value.
  */
-export function withoutSaved(local: ViewPatch, saved: ViewPatch): ViewPatch {
-  const next: Record<string, unknown> = { ...local };
-  for (const [key, value] of Object.entries(saved)) {
-    if (next[key] === value) Reflect.deleteProperty(next, key);
-  }
-  return next;
-}
+export const withoutSaved = (local: ViewConfigPatch, saved: ViewConfigPatch) =>
+  (partsLeft(VIEW_SETTINGS, local, saved) ?? {}) as ViewConfigPatch;
 
 /**
  * Saves run one after another, in the order they were asked: two quick

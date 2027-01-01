@@ -214,7 +214,10 @@ export const dashboardsRouter = t.router({
             dashboard,
           );
         }
-        return updateDashboard(ctx.db, user.id, input);
+        return updateDashboard(ctx.db, user.id, input, "web", {
+          userId: user.id,
+          bindings,
+        });
       }),
     ),
   duplicate: asking({ asks: ["dashboards.manage"] })
@@ -296,7 +299,10 @@ export const dashboardsRouter = t.router({
             )) === named;
           if (!kept) assertInstalled(ctx, named);
         }
-        return upsertWidget(ctx.db, user.id, dashboard.baseId, input);
+        return upsertWidget(ctx.db, user.id, dashboard.baseId, input, "web", {
+          userId: user.id,
+          bindings,
+        });
       }),
     ),
   deleteWidget: asking({ asks: ["dashboards.manage"] })

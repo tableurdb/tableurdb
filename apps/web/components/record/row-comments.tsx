@@ -23,6 +23,7 @@ import {
   type CommentDraft,
   type DraftChange,
   saysSomething,
+  sentAs,
 } from "../../lib/unsent-words";
 import { AttachmentPreview } from "../fields/attachment-preview";
 import { FileChips } from "../fields/file-chips";
@@ -387,7 +388,10 @@ export function RowComments({
             if (coming.count > 0 || !saysSomething(shown)) return;
             void sending.guard(() =>
               run(async () => {
+                const sent = sentAs(shown);
+                onDraft((was) => ({ ...was, sent }));
                 await trpc.rows.addComment.mutate({
+                  id: sent.id,
                   tableId: table.table.id,
                   rowId,
                   body,

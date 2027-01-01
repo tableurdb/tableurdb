@@ -18,6 +18,15 @@ import { isIsoDateTime } from "./iso-date";
 import { columnNameSchema } from "./names";
 import { AGGREGATE_FNS, groupSpecSchema, rowSortSchema } from "./query/read";
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
+import { ownValue } from "./own-value";
+import {
+  byName,
+  ofItems,
+  ofNames,
+  type Parting,
+  reinsert,
+  withParts,
+} from "./setting-parts";
 import {
   formatRuleColumns,
   formatRulesSchema,
@@ -123,6 +132,14 @@ const formEndingSchema = z
   })
   .strict();
 
+const formEndingsSchema = z
+  .array(formEndingSchema)
+  .max(MAX_FORM_ENDINGS)
+  .refine(
+    (endings) =>
+      new Set(endings.map(({ ending }) => ending)).size === endings.length,
+  );
+
 /** What a form says instead of its own message, on a condition. */
 export type FormEndingConfig = z.infer<typeof formEndingSchema>;
 
@@ -165,14 +182,7 @@ export const formConfigSchema = z
     submitLabel: z.string().trim().max(60).optional(),
     ...replyTexts,
     /** What it says instead of these two, by what was answered. */
-    endings: z
-      .array(formEndingSchema)
-      .max(MAX_FORM_ENDINGS)
-      .refine(
-        (endings) =>
-          new Set(endings.map(({ ending }) => ending)).size === endings.length,
-      )
-      .optional(),
+    endings: formEndingsSchema.optional(),
     allowAnother: z.boolean().optional(),
     /**
      * For how many days whoever answers may correct what they sent, by the
@@ -483,12 +493,14 @@ const partialShape = Object.fromEntries(
   Object.entries(inputShape).map(([key, value]) => [key, value.optional()]),
 ) as { [K in keyof Shape]: z.ZodOptional<Shape[K]> };
 
-const nullableShape = Object.fromEntries(
-  Object.entries(inputShape).map(([key, value]) => [
-    key,
-    value.nullable().optional(),
-  ]),
-) as { [K in keyof Shape]: z.ZodOptional<z.ZodNullable<Shape[K]>> };
+/** Each thing of a shape by itself: set, or taken out (`null`). */
+const eachAlone = <Held extends Record<string, z.ZodType>>(held: Held) =>
+  Object.fromEntries(
+    Object.entries(held).map(([key, value]) => [
+      key,
+      value.nullable().optional(),
+    ]),
+  ) as { [K in keyof Held]: z.ZodOptional<z.ZodNullable<Held[K]>> };
 
 export const viewConfigSchema: z.ZodType<ViewConfig> = z
   .object(partialShape)
@@ -590,8 +602,92 @@ export function withPageSettings(
   return config;
 }
 
-/** A partial update: present keys replace, `null` removes. */
-export const viewConfigPatchSchema = z.object(nullableShape).strict();
+/**
+ * The settings that hold several things, each set by itself: what a form says
+ * and takes, what it asks item by item, a width by field, the fields hidden. A
+ * change of one names the parts it changes, and two people who each change
+ * another part both keep theirs (ADR 0311). An order, a filter, a list of rules
+ * are one thing each, and go whole.
+ */
+const PARTINGS: { [K in keyof Shape]?: Parting } = {
+  form: byName((part) =>
+    part === "fields"
+      ? ofItems(formItemKey)
+      : part === "endings"
+        ? ofItems(({ ending }: FormEndingConfig) => ending)
+        : undefined,
+  ),
+  columnWidths: byName(),
+  aggregations: byName(),
+  hiddenFields: ofNames,
+  collapsedStacks: ofNames,
+};
+
+/** A view's settings, by their names, and how each is parted. */
+export const VIEW_SETTINGS: Parting = byName((key) => ownValue(PARTINGS, key));
+
+/** Each of these names in, or out (`null`). */
+const named = (name: z.ZodType<string, string>) =>
+  z.record(name, z.literal(true).nullable());
+
+/** A list whole, or its items by their keys and their order (`ofItems`). */
+const itemsChange = <List extends z.ZodType, Item extends z.ZodType>(
+  list: List,
+  item: Item,
+) =>
+  z.union([
+    list,
+    z
+      .object({
+        items: z.record(z.string(), item.nullable()).optional(),
+        order: z.array(z.string()).optional(),
+      })
+      .strict(),
+  ]);
+
+/** How a change names the parts of those settings; `null` takes one away. */
+const partsShape = {
+  form: z
+    .object(
+      eachAlone({
+        ...formConfigSchema.shape,
+        fields: itemsChange(
+          formItemsSchema,
+          z.union([
+            z.object(eachAlone(formFieldSchema.shape)).strict(),
+            z.object(eachAlone(formSectionSchema.shape)).strict(),
+          ]),
+        ),
+        endings: itemsChange(
+          formEndingsSchema,
+          z.object(eachAlone(formEndingSchema.shape)).strict(),
+        ),
+      }),
+    )
+    .strict(),
+  columnWidths: z.record(
+    columnNameSchema,
+    shape.columnWidths.valueType.nullable(),
+  ),
+  aggregations: z.record(
+    columnNameSchema,
+    shape.aggregations.valueType.nullable(),
+  ),
+  // The whole list too, which takes the place of what is stored.
+  hiddenFields: z.union([shape.hiddenFields, named(columnNameSchema)]),
+  collapsedStacks: z.union([
+    shape.collapsedStacks,
+    named(shape.collapsedStacks.element),
+  ]),
+};
+
+/**
+ * A change of a view's settings: those it names replace, `null` removes, and
+ * a parted one (`PARTINGS`) is changed part by part.
+ */
+export const viewConfigPatchSchema = z
+  .object(eachAlone({ ...inputShape, ...partsShape }))
+  .strict();
 
 export type ViewConfigPatch = z.infer<typeof viewConfigPatchSchema>;
 
@@ -725,18 +821,28 @@ export function keepUnreadable(
   return out;
 }
 
+/**
+ * `current` with a change made to it. `shown` is what its author was shown of
+ * `current`, without the fields hidden from them or in the trash: the parts
+ * they changed go over that, and `keepUnseenParts` puts the rest back.
+ */
 export function applyViewConfigPatch(
   current: ViewConfig,
   patch: ViewConfigPatch,
+  shown: Omit<ViewConfig, "unreadable"> = current,
 ): ViewConfig {
   const next: Record<string, unknown> = { ...current };
   // The patch type is cast from the schema; `null` removes a key.
-  for (const [key, value] of Object.entries(patch) as Array<
+  for (const [key, change] of Object.entries(patch) as Array<
     [string, unknown]
   >) {
-    if (value === undefined) {
+    if (change === undefined) {
       continue;
     }
+    const parting = VIEW_SETTINGS.within(key);
+    const value = parting
+      ? withParts(parting, shown[key as keyof Shape], change)
+      : change;
     if (value === null) {
       Reflect.deleteProperty(next, key);
     } else {
@@ -1778,34 +1884,4 @@ function setChecked(
   } else if (isNarrowing(key)) {
     throw new AppError("invalid_view");
   }
-}
-
-/**
- * `next`, with the items of `stored` that `keep` picks and `next` lacks,
- * each after the nearest item it followed that `next` still has.
- */
-function reinsert<T>(
-  stored: readonly T[],
-  next: readonly T[],
-  keep: (item: T) => boolean,
-  same: (left: T, right: T) => boolean,
-): T[] {
-  const result = [...next];
-  stored.forEach((item, index) => {
-    if (!keep(item) || result.some((other) => same(other, item))) return;
-    let at = 0;
-    for (let before = index - 1; before >= 0; before -= 1) {
-      const previous = stored[before];
-      const found =
-        previous === undefined
-          ? -1
-          : result.findIndex((other) => same(other, previous));
-      if (found >= 0) {
-        at = found + 1;
-        break;
-      }
-    }
-    result.splice(at, 0, item);
-  });
-  return result;
 }

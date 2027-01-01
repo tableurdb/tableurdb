@@ -1,9 +1,8 @@
-import { ownValue } from "@tableurdb/core";
-import type { ViewPatch } from "./view-toolbar";
-import { withoutSaved } from "./view-patch";
+import { ownValue, type ViewConfigPatch } from "@tableurdb/core";
+import { joined, withoutSaved } from "./view-patch";
 
 /** A view whose settings are as stored. */
-const NOTHING: ViewPatch = {};
+const NOTHING: ViewConfigPatch = {};
 
 /**
  * What a table's page holds of its views beyond what is stored: what was
@@ -11,9 +10,9 @@ const NOTHING: ViewPatch = {};
  * they may change them for everyone, until they save it or give it up.
  */
 export type UnstoredSettings = {
-  changes: Readonly<Record<string, ViewPatch>>;
+  changes: Readonly<Record<string, ViewConfigPatch>>;
   /** Of these, those that wait to be sent again (`SettingsSaves`). */
-  waiting: Readonly<Record<string, ViewPatch>>;
+  waiting: Readonly<Record<string, ViewConfigPatch>>;
   tried: ReadonlySet<string>;
 };
 
@@ -24,13 +23,15 @@ export const NONE_UNSTORED: UnstoredSettings = {
 };
 
 /** What was changed on a view and is not stored. */
-export const unstoredOf = (held: UnstoredSettings, viewId: string): ViewPatch =>
-  ownValue(held.changes, viewId) ?? NOTHING;
+export const unstoredOf = (
+  held: UnstoredSettings,
+  viewId: string,
+): ViewConfigPatch => ownValue(held.changes, viewId) ?? NOTHING;
 
 const withChanges = (
   held: UnstoredSettings,
   viewId: string,
-  changes: ViewPatch,
+  changes: ViewConfigPatch,
 ): UnstoredSettings => ({
   ...held,
   changes: { ...held.changes, [viewId]: changes },
@@ -40,15 +41,15 @@ const withChanges = (
 export const changed = (
   held: UnstoredSettings,
   viewId: string,
-  change: ViewPatch,
+  change: ViewConfigPatch,
 ): UnstoredSettings =>
-  withChanges(held, viewId, { ...unstoredOf(held, viewId), ...change });
+  withChanges(held, viewId, joined(unstoredOf(held, viewId), change));
 
 /** A change not saved, still shown: it is sent again. */
 export const waits = (
   held: UnstoredSettings,
   viewId: string,
-  change: ViewPatch,
+  change: ViewConfigPatch,
 ): UnstoredSettings => ({
   ...held,
   waiting: { ...held.waiting, [viewId]: change },
@@ -61,7 +62,7 @@ export const waits = (
 export const settled = (
   held: UnstoredSettings,
   viewId: string,
-  change: ViewPatch,
+  change: ViewConfigPatch,
 ): UnstoredSettings =>
   withChanges(
     waits(held, viewId, NOTHING),

@@ -10,6 +10,7 @@ import {
   type RowsKept,
   type ShownDays,
   stackField,
+  type ViewConfigPatch,
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
@@ -18,7 +19,6 @@ import { writtenDate } from "./field-roles";
 import { fieldsWithin } from "./fields-across";
 import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
-import type { ViewPatch } from "./view-toolbar";
 
 /**
  * Whether a view that draws one page of rows may lack some of those it
@@ -35,7 +35,7 @@ export function pastOnePage(total: number, estimated: boolean): boolean {
  * groups, its filter set aside): not stored yet, or a person's own on a
  * view they may not change. Its reads, prints and files then say it.
  */
-export function keepsOwnRows(local: ViewPatch): boolean {
+export function keepsOwnRows(local: ViewConfigPatch): boolean {
   return (
     local.filter !== undefined ||
     local.sort !== undefined ||
@@ -52,7 +52,7 @@ export function keepsOwnRows(local: ViewPatch): boolean {
  */
 export function shownSettings(
   config: ViewConfig,
-  local: ViewPatch,
+  local: ViewConfigPatch,
   viewType: string,
 ): PageSettings {
   return {
@@ -86,7 +86,7 @@ export function rowsQuery(input: {
   viewId: string | undefined;
   search: string;
   config: ViewConfig;
-  local: ViewPatch;
+  local: ViewConfigPatch;
   scope: FilterGroup | undefined;
   /** The rows the table is opened on alone, a link's or a figure's. */
   only?: RowsKept | undefined;
