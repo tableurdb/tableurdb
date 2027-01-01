@@ -121,6 +121,11 @@ export type EarlierPart = {
   path: string[];
   before: string;
   after: string;
+  /**
+   * The table that what it stands in is about, when it names one: an action
+   * that writes in another table names the fields of that one.
+   */
+  table?: string;
 };
 
 export type EarlierChange = {
@@ -137,23 +142,28 @@ export type EarlierChange = {
 /** How many differences of a document are named: enough to recognize it. */
 const SHOWN_PARTS = 8;
 
-type Leaf = { path: string[]; value: string };
+type Leaf = { path: string[]; value: string; table: string | undefined };
 
 /** A document's values by where they are; what is empty is left out. */
 function leavesOf(
   value: unknown,
   path: string[] = [],
   into = new Map<string, Leaf>(),
+  table?: string,
 ): Map<string, Leaf> {
   if (value === null || value === undefined || value === "") return into;
   if (typeof value !== "object") {
-    into.set(JSON.stringify(path), { path, value: previewValue(value) });
+    into.set(JSON.stringify(path), { path, value: previewValue(value), table });
     return into;
   }
+  const named = asPayload(value)?.tableId;
+  const about = typeof named === "string" && named !== "" ? named : table;
   const entries = Array.isArray(value)
     ? value.map((item, index) => [String(index + 1), item] as const)
     : Object.entries(value);
-  for (const [key, item] of entries) leavesOf(item, [...path, key], into);
+  for (const [key, item] of entries) {
+    leavesOf(item, [...path, key], into, about);
+  }
   return into;
 }
 
@@ -172,10 +182,12 @@ function documentParts(
     const was = old.get(key);
     const is = next.get(key);
     if (was?.value === is?.value) continue;
+    const table = (is ?? was)?.table;
     parts.push({
       path: (was ?? is)?.path ?? [],
       before: was?.value ?? "",
       after: is?.value ?? "",
+      ...(table === undefined ? {} : { table }),
     });
   }
   const left = parts.length - SHOWN_PARTS;

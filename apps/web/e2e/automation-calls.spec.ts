@@ -47,9 +47,11 @@ test("an automation calls another about its row, and says when it no longer can"
   ).toBeVisible();
   await main.getByRole("button", { name: "Cancel" }).click();
 
-  // The one to call, made on the screen.
-  await main.getByRole("button", { name: "New automation" }).click();
-  await main.getByLabel("Name").fill("Write the note");
+  // The one to call, made on the screen: asked for from the keyboard, it
+  // starts at its name.
+  await main.getByRole("button", { name: "New automation" }).press("Enter");
+  await expect(main.getByLabel("Name")).toBeFocused();
+  await page.keyboard.type("Write the note");
   await main
     .getByLabel("When")
     .selectOption({ label: "Another automation calls it" });
@@ -80,6 +82,11 @@ test("an automation calls another about its row, and says when it no longer can"
   await page.setViewportSize({ width: 1280, height: 720 });
   await main.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(
+    main
+      .getByRole("region", { name: "Earlier" })
+      .getByText(/Automation\s+Write the note/),
+  ).toBeVisible();
 
   await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
   await main.getByRole("link", { name: "Runs" }).click();

@@ -27,6 +27,7 @@ export {
   cutTo,
   holdsUnwritableText,
   trimEndRun,
+  writableText,
 } from "./plain-text";
 export { accentPattern, folded, literalPattern } from "./accents";
 export { searchTerms } from "./search-terms";
@@ -557,6 +558,7 @@ export {
   nextRetryDelay,
   quietAfter,
   rowEventSchema,
+  rowPutBack,
   touchesWatched,
   type RowEvent,
 } from "./events";

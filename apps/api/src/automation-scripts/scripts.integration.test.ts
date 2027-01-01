@@ -464,15 +464,16 @@ describe("scripts in automations", () => {
 
   it("keeps in the history a failure whose message PostgreSQL would refuse", async () => {
     const saved = await automation(owner, "Unspeakable", { type: "webhook" }, [
-      script(`throw new Error("not\\u0000today");`),
+      // A NUL, and a character cut in its middle.
+      script(`throw new Error("not\\u0000today" + "\\u{1F600}".slice(0, 1));`),
     ]);
     await call(saved.webhookToken);
     await work();
     expect(await lastRun(saved.id)).toMatchObject({
       status: "failed",
-      error: "Error: not\uFFFDtoday (line 1)",
+      error: "Error: not\uFFFDtoday\uFFFD (line 1)",
       steps: [
-        { type: "1.run_script", error: "Error: not\uFFFDtoday (line 1)" },
+        { type: "1.run_script", error: "Error: not\uFFFDtoday\uFFFD (line 1)" },
       ],
     });
     await setAutomationEnabled(db, owner, saved.id, false);
