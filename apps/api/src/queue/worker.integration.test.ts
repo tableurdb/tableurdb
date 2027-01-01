@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { migrateQueue } from "./worker.js";
+import { migrateQueue, startQueue } from "./worker.js";
 
 describe("the queue's schema in a new database", () => {
   const adminUrl = inject("adminUrl");
@@ -114,5 +114,60 @@ describe("the queue's schema in a new database", () => {
       migrateQueue(shared.url, quiet),
     ]);
     expect(await installed(shared.url)).toEqual(await installed(alone.url));
+  }, 60_000);
+
+  it("says how a job ended once its database is back, and never does it again", async () => {
+    const { url } = await empty();
+    await migrateQueue(url, quiet);
+    const maker = new pg.Client({ connectionString: url });
+    await maker.connect();
+    // The connection is lost twice as a job's end is said, done or failed: a
+    // sequence keeps its count whatever is rolled back.
+    await maker.query(`
+      create sequence lost;
+      create function lose() returns trigger language plpgsql as $$
+      begin
+        if nextval('lost') <= 4 then
+          perform pg_terminate_backend(pg_backend_pid());
+        end if;
+        return coalesce(new, old);
+      end $$;
+      create trigger lose_done before delete on graphile_worker._private_jobs
+        for each row execute function lose();
+      create trigger lose_failed before update on graphile_worker._private_jobs
+        for each row when (new.last_error is not null) execute function lose();
+      select graphile_worker.add_job('done');
+      select graphile_worker.add_job('refused', max_attempts => 1);
+    `);
+    const ran: string[] = [];
+    const queue = await startQueue({
+      connectionString: url,
+      groups: [
+        {
+          concurrency: 1,
+          tasks: {
+            done: () => void ran.push("done"),
+            refused: () => {
+              ran.push("refused");
+              throw new Error("no");
+            },
+          },
+        },
+      ],
+      log: quiet,
+    });
+    try {
+      const left = async () => {
+        const { rows } = await maker.query<{ job: string }>(
+          "select task_identifier || ' ' || (locked_at is null) as job from graphile_worker.jobs",
+        );
+        return rows.map(({ job }) => job);
+      };
+      await expect.poll(left, { timeout: 20_000 }).toEqual(["refused true"]);
+      expect(ran.toSorted()).toEqual(["done", "refused"]);
+    } finally {
+      await queue.stop();
+      await maker.end();
+    }
   }, 60_000);
 });

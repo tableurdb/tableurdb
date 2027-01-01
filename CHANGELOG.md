@@ -151,6 +151,11 @@ first.
 - **A calendar, a timeline and a map show at once a row someone else brings into them,**
   and let go of one taken out: until then a row given a day of the month on the screen was
   drawn after a reload alone.
+- **The application stays up when its database goes away as a job ends:** the one moment at
+  which a mail, an automation or an export was being noted as done stopped it, and it
+  started again in a loop until the database was back, where it answers
+  `database_unreachable` meanwhile. What was done is noted once the database is there,
+  and not done a second time.
 - **A row whose date was just taken off is given another from the list beside the month:**
   dropped on a day, it stayed in the list until the calendar was read again.
 - **A timeline says every row that starts too soon,** though the row it comes after is

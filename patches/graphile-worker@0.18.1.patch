@@ -1,0 +1,49 @@
+diff --git a/dist/main.js b/dist/main.js
+index 7f90c1a5b5b31dd6865a4f70f77ded6e645007f9..3df48b31a4cb2f2d0cbdfe5286facc584cf6c1ac 100644
+--- a/dist/main.js
++++ b/dist/main.js
+@@ -879,6 +879,26 @@ export function _runTaskList(compiledSharedOptions, tasks, withPgClient, options
+             const jobs = await batchGetJobs(compiledSharedOptions, withPgClient, tasks, workerPool.id, flagsToSkip, 1);
+             return jobs[0];
+         };
++    /**
++     * Says how a job ended until the database hears it. The worker does not
++     * wait for the answer: a refusal stopped the whole process, and the job,
++     * still held, was done again. A pool that stops leaves it to whoever
++     * releases what this one held.
++     */
++    const untilHeard = (say) => async (ended) => {
++        for (let tries = 0;; tries++) {
++            try {
++                return await say(ended);
++            }
++            catch (error) {
++                logger.error(`Could not say how a job ended: ${coerceError(error).message}`, { error });
++                if (workerPool._shuttingDown || !workerPool._active) {
++                    return undefined;
++                }
++                await sleep(calculateDelay(tries, { minDelay: 200, maxDelay: 2_000 }));
++            }
++        }
++    };
+     const { release: releaseCompleteJob, fn: completeJob } = (completeJobBatchDelay >= 0
+         ? batch("completeJobs", completeJobBatchDelay, (jobs) => batchCompleteJobs(compiledSharedOptions, withPgClient, // batch handles retries and adds backpressure
+         workerPool, jobs), (error, jobs) => {
+@@ -899,7 +919,7 @@ export function _runTaskList(compiledSharedOptions, tasks, withPgClient, options
+         }, BATCH_RETRY_OPTIONS)
+         : {
+             release: null,
+-            fn: (job) => batchCompleteJobs(compiledSharedOptions, withPgClient.withRetries, workerPool, [job]),
++            fn: untilHeard((job) => batchCompleteJobs(compiledSharedOptions, withPgClient.withRetries, workerPool, [job])),
+         });
+     const { release: releaseFailJob, fn: failJob } = (failJobBatchDelay >= 0
+         ? batch("failJobs", failJobBatchDelay, (specs) => batchFailJobs(compiledSharedOptions, withPgClient, // batch handles retries and adds backpressure
+@@ -921,7 +941,7 @@ export function _runTaskList(compiledSharedOptions, tasks, withPgClient, options
+         }, BATCH_RETRY_OPTIONS)
+         : {
+             release: null,
+-            fn: (spec) => batchFailJobs(compiledSharedOptions, withPgClient.withRetries, workerPool, [spec]),
++            fn: untilHeard((spec) => batchFailJobs(compiledSharedOptions, withPgClient.withRetries, workerPool, [spec])),
+         });
+     const createNewWorkerInPool = () => {
+         const worker = makeNewWorker(workerShared, {
