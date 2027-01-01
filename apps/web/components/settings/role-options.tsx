@@ -37,7 +37,7 @@ export function RoleSelect({
   // Held, and not among them: read a moment later, or not read at all.
   const unnamed =
     list.value !== "" &&
-    !ROLES.some((value) => value === list.value) &&
+    !(ROLES as readonly string[]).includes(list.value) &&
     !roles.some((role) => role.id === list.value);
   return (
     <Select {...list}>
