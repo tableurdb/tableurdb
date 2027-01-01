@@ -16,6 +16,7 @@ import {
   entityHeading,
   Label,
   Sheet,
+  Spinner,
   Select,
   Tooltip,
 } from "@tableurdb/ui";
@@ -56,6 +57,7 @@ import { createPortal, flushSync } from "react-dom";
 import { rowLink } from "../../lib/address-search";
 import { drawnBefore } from "../../lib/caret-place";
 import { useCopy } from "../../lib/clipboard";
+import { useFileDrop } from "../../lib/file-drop";
 import { useGiveBack } from "../../lib/give-back";
 import { attachmentList } from "../../lib/format";
 import { isFormatted, shownText } from "../../lib/formatted-text";
@@ -206,6 +208,19 @@ function FieldRow({
   // its other lines stood out below.
   const covered = editing && !opensPanel(column.fieldType);
   const growing = editing && takesLines(column.fieldType);
+  // Files let go on the field join those it holds, its editor open or not.
+  const [sending, setSending] = useState(0);
+  const busy = sending > 0;
+  const { over, dropProps } = useFileDrop(
+    editable && column.fieldType === "attachment"
+      ? (given) => {
+          setSending((count) => count + 1);
+          void table
+            .addFiles(row, column, given)
+            .then(() => setSending((count) => count - 1));
+        }
+      : undefined,
+  );
   const toggle = () =>
     void table.updateCells([
       { rowId: row.id, values: { [column.name]: !value } },
@@ -222,6 +237,7 @@ function FieldRow({
   return (
     <div
       ref={box}
+      {...dropProps}
       className={cn(
         "group flex flex-col gap-1",
         asTitle ? "pt-4 pb-3" : "py-2.5",
@@ -256,6 +272,7 @@ function FieldRow({
             onPress={() => onComments(column.name)}
           />
         ) : null}
+        {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
       </div>
       <div // NOSONAR: keyboard edit is the button inside; click here is mouse-only
         {...(asTitle ? { role: "heading", "aria-level": 2 } : {})}
@@ -269,6 +286,7 @@ function FieldRow({
           editable && !editing && !ticks && "pr-9",
           !editing && formatClass(table.formatOf?.(row, column.name)),
           covered && !growing && "h-9",
+          over && "outline-2 outline-primary outline-dashed",
           // A long text's editor takes the place of its words, which do not
           // move, and pushes what is under it as it grows (`--lines-room`).
           growing &&

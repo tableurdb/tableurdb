@@ -321,3 +321,91 @@ test("Tab goes from field to field, and on past the last one", async ({
   ).toHaveCount(0);
   await expect.poll(() => allSent(page)).toBe(true);
 });
+
+/** Lets files go over an element; says whether the page kept them. */
+const drop = (where: Locator, files: string[]) =>
+  where.evaluate((place, names) => {
+    const dataTransfer = new DataTransfer();
+    for (const name of names)
+      dataTransfer.items.add(
+        new File([`In ${name}`], name, { type: "text/plain" }),
+      );
+    const tell = (type: string) =>
+      !place.dispatchEvent(
+        new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
+      );
+    tell("dragenter");
+    return tell("dragover") && tell("drop");
+  }, files);
+
+test("files dropped on their field join those it holds", async ({ page }) => {
+  await open(
+    page,
+    "Panel Files",
+    [{ name: "papers", label: "Papers", fieldType: "attachment" }],
+    { notes: "As it was" },
+  );
+  const panel = panelOf(page);
+  const label = panel.getByText("Papers", { exact: true }).first();
+  const files = panel.getByRole("button", { name: /\.txt$/ });
+
+  // Its editor closed, while the server is long to take them.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/attachments?**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  expect(await drop(label, ["north.txt", "south.txt"])).toBe(true);
+  await expect(
+    label.locator("xpath=..").getByRole("status", { name: "Loading" }),
+  ).toBeVisible();
+  expect(await allSent(page)).toBe(false);
+  release();
+  await expect(files).toHaveCount(2);
+  await expect.poll(() => allSent(page)).toBe(true);
+  await page.unroute("**/api/attachments?**");
+
+  // Its editor open, on the list and beside it: one more each time.
+  await edit(panel, "Papers").click();
+  const add = label
+    .locator("xpath=../..")
+    .getByRole("button", { name: "Add a file" });
+  await expect(add).toBeVisible();
+  expect(await drop(add, ["east.txt"])).toBe(true);
+  await expect(
+    panel.getByRole("button", { name: "Remove east.txt" }),
+  ).toBeVisible();
+  expect(await drop(label, ["west.txt"])).toBe(true);
+  await expect(
+    panel.getByRole("button", { name: "Remove west.txt" }),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Remove / })).toHaveCount(4);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  // From a button without a tooltip, which takes the first Escape.
+  await add.focus();
+  await page.keyboard.press("Escape");
+  await expect(add).toHaveCount(0);
+
+  // Refused, it is said, and the field keeps what it held.
+  await page.route("**/api/attachments?**", (route) =>
+    route.fulfill({ status: 413, json: {} }),
+  );
+  expect(await drop(label, ["heavy.txt"])).toBe(true);
+  await expect(page.getByText(/heavy\.txt/)).toBeVisible();
+  await expect(files).toHaveCount(4);
+
+  // Elsewhere in the panel the page stays, with what is being typed in it.
+  await edit(panel, "Notes").focus();
+  await page.keyboard.press("Enter");
+  const notes = panel.getByRole("textbox", { name: "Notes", exact: true });
+  await page.keyboard.type(", and more");
+  for (const beside of [
+    notes,
+    panel.getByText("Status", { exact: true }).first(),
+    panel,
+  ])
+    expect(await drop(beside, ["lost.txt"])).toBe(true);
+  await expect(notes).toHaveValue("As it was, and more");
+  await expect(files).toHaveCount(4);
+});
