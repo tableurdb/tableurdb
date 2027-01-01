@@ -225,7 +225,8 @@ export function PublicTimeline({
         <OpenedRow
           row={opened}
           title={names.title(opened)}
-          columns={columns.filter((column) => column !== names.titleField)}
+          titleField={names.titleField}
+          columns={columns}
           allowCopy={allowCopy}
           onClose={() => setOpened(null)}
         />

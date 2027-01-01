@@ -293,15 +293,19 @@ async function readAnswer(
   return written;
 }
 
-/** An answer's value as its field takes it. */
+/** An answer's value as its field takes it; refused, its field is named. */
 function valueOf(column: EngineColumn, raw: unknown): CellValue {
-  const value = coerceCellValue(column, raw);
-  if (value === undefined) {
-    throw new AppError(
-      column.fieldType === "attachment" ? "invalid_attachment" : "invalid_cell",
-    );
-  }
-  return value;
+  return aboutField(column.name, () => {
+    const value = coerceCellValue(column, raw);
+    if (value === undefined) {
+      throw new AppError(
+        column.fieldType === "attachment"
+          ? "invalid_attachment"
+          : "invalid_cell",
+      );
+    }
+    return value;
+  });
 }
 
 /**

@@ -407,6 +407,7 @@ their rows are placed by. A row without a date is on neither. A shared kanban is
 drawn as its columns, as long as the view shows the field it stacks by. A shared
 grid, gallery or timeline is drawn under its groups, those whose field the view
 shows, and a timeline's arrows are drawn when the view shows the link they come from.
+On each of them a row opens on all the link shows of it, its long texts whole.
 A link names nobody: a field of people is not on it, nor are the groups it makes. A
 kanban by person or by state is given as cards.
 

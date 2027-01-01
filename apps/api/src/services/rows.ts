@@ -47,7 +47,12 @@ import type { CatalogRows, TableRow } from "../data/engine.js";
 import type { FormMaker } from "../data/form-links.js";
 import { liveBase, liveTable } from "../data/live.js";
 import type { AuditTx } from "../data/audit-context.js";
-import { refusedUnique, valueTaken, violatedUnique } from "../data/pg-error.js";
+import {
+  refusedUnique,
+  tooLongForUnique,
+  valueTaken,
+  violatedUnique,
+} from "../data/pg-error.js";
 import { setLinks } from "../data/relations.js";
 import {
   LinkLists,
@@ -1120,6 +1125,37 @@ async function assertPlace(
   );
 }
 
+/** What PostgreSQL takes of one value in an index, whatever its page holds. */
+const INDEX_VALUE_BYTES = 8191;
+
+/**
+ * The field a text is too long for, where PostgreSQL names no index: the only
+ * one of the table that keeps each value once, or the only one of them given a
+ * text that could be over its limit. Of several, none is named.
+ */
+function tooLongIn(
+  scope: RowScope,
+  error: unknown,
+  records: ReadonlyArray<{ values: RowInput["values"] }>,
+): EngineColumn | undefined {
+  if (!tooLongForUnique(error)) return undefined;
+  const once = scope.catalog.columns
+    .filter((column) => column.tableId === scope.table.id && column.isUnique)
+    .map(({ name }) => name);
+  const over = once.filter((name) =>
+    records.some(({ values }) => {
+      const value = ownValue(values, name);
+      return (
+        typeof value === "string" &&
+        Buffer.byteLength(value) > INDEX_VALUE_BYTES
+      );
+    }),
+  );
+  const [named, another] = once.length === 1 ? once : over;
+  if (named === undefined || another !== undefined) return undefined;
+  return scope.engine.table.columns.find(({ name }) => name === named);
+}
+
 /**
  * What a write is refused for, when a field of unique values refused it: the
  * field, and which record of the batch gives a value another row holds. The
@@ -1132,8 +1168,10 @@ async function takenValue(
   error: unknown,
   records: ReadonlyArray<{ rowId?: string; values: RowInput["values"] }>,
 ): Promise<unknown> {
-  const refusal = valueTaken(scope.engine.table, error);
-  const column = refusedUnique(scope.engine.table, error);
+  const column =
+    refusedUnique(scope.engine.table, error) ??
+    tooLongIn(scope, error, records);
+  const refusal = valueTaken(scope.engine.table, error, column);
   if (!(refusal instanceof AppError) || !column) return refusal;
   if (refusal.code !== "value_duplicate") return refusal;
   const given = records.flatMap(({ rowId, values }, record) => {

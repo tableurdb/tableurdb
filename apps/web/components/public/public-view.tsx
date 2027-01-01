@@ -7,6 +7,7 @@ import {
   Select,
   SkeletonRows,
   textLink,
+  Tooltip,
 } from "@tableurdb/ui";
 import {
   keepPreviousData,
@@ -14,12 +15,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Maximize2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { calendarScale } from "../views/calendar-period";
+import { CardOpener } from "../views/card-opener";
 import { timelineScale } from "../views/timeline-period";
 import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
@@ -29,14 +32,14 @@ import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
 import { LoadFailed } from "../shell/load-failed";
 import {
-  CardName,
   copyGuard,
   type LinkRow,
   namedFields,
+  OpenedRow,
   RowFields,
   SearchField,
   TIME_ZONE,
-  titleFieldOf,
+  useRowNames,
 } from "./link-rows";
 import {
   GroupHeader,
@@ -182,13 +185,14 @@ export function PublicRows({
     placeholderData: keepPreviousData,
   });
   const rows = tableId ? baseRows : viewRows;
-  const titleField = titleFieldOf(columns, titleColumn);
+  const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
+  const [opened, setOpened] = useState<LinkRow | null>(null);
   const detailColumns = cardFields?.length
     ? namedFields(columns, cardFields).filter((column) => column !== titleField)
     : columns
         .filter((column) => column !== titleField)
         .slice(0, allFields ? undefined : CARD_FIELDS);
-  // What a card leaves out, the visitor can ask for: nothing opens a row.
+  // What a card leaves out, the visitor can ask for on all of them at once.
   const more = cardFields?.length
     ? 0
     : columns.length - (titleField ? 1 : 0) - CARD_FIELDS;
@@ -227,20 +231,37 @@ export function PublicRows({
     row ? (
       <li
         key={String(row.id)}
-        className="rounded-sm border border-border bg-card p-3"
+        className="relative rounded-sm border border-border bg-card p-3 hover:border-strong-border"
       >
-        <CardName
-          row={row}
-          columns={columns}
-          titleColumn={titleColumn}
+        <CardOpener
+          name={title(row)}
+          onOpen={() => setOpened(row)}
+          className={titleFormat(row)}
           twoLines={narrow}
         />
-        <RowFields row={row} columns={detailColumns} />
+        {/* A link among the fields stands above the button that covers the
+            card, tall enough to be pointed at. */}
+        <div className="[&_a]:relative [&_a]:py-1">
+          <RowFields row={row} columns={detailColumns} />
+        </div>
       </li>
     ) : null;
   const rowLine = (row: LinkRow | undefined) =>
     row ? (
       <tr key={String(row.id)} className="hover:bg-muted/50">
+        <td className="border-r border-b border-border px-1">
+          <Tooltip content={t`Open the row`}>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              aria-label={t`Open the row`}
+              onClick={() => setOpened(row)}
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+          </Tooltip>
+        </td>
         {columns.map((column) => (
           <td
             key={column.name}
@@ -303,12 +324,11 @@ export function PublicRows({
         ) : null}
       </div>
       {/* The rows scroll in a region of their own, which takes the
-          keyboard: cards hold nothing to focus, and scrolled only under
-          a pointer. */}
+          keyboard: from card to card, it goes one at a time. */}
       <div
         role="region"
         aria-label={t`Rows`}
-        tabIndex={0} // NOSONAR: scrollable region takes the keyboard (cards hold nothing to focus)
+        tabIndex={0} // NOSONAR: scrollable region takes the keyboard
         className="min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         {asCards ? (
@@ -332,6 +352,9 @@ export function PublicRows({
           <table className="w-max min-w-full border-collapse text-sm">
             <thead className="sticky top-0 z-header bg-muted">
               <tr>
+                <th scope="col" className="w-9 border-r border-b border-border">
+                  <span className="sr-only">{t`Open the row`}</span>
+                </th>
                 {columns.map((column) => (
                   <SortHeader
                     key={column.name}
@@ -365,7 +388,7 @@ export function PublicRows({
                 ) : (
                   <tr key={itemKey(item)}>
                     <td
-                      colSpan={columns.length}
+                      colSpan={columns.length + 1}
                       className="border-b border-border bg-muted/40 px-3"
                     >
                       {/* Kept in sight when the fields scroll sideways. */}
@@ -414,6 +437,16 @@ export function PublicRows({
           </div>
         ) : null}
       </div>
+      {opened ? (
+        <OpenedRow
+          row={opened}
+          title={title(opened)}
+          titleField={titleField}
+          columns={columns}
+          allowCopy={allowCopy}
+          onClose={() => setOpened(null)}
+        />
+      ) : null}
     </div>
   );
 }

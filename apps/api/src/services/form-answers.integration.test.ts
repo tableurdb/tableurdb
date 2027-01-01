@@ -136,6 +136,36 @@ describe("an answer to a public form", () => {
     });
   });
 
+  it("says which field no longer takes what was answered", async () => {
+    // Its author lowered what the field takes while a visitor filled it in.
+    await catalog().addColumn({
+      tableId,
+      name: "guests",
+      label: "Guests",
+      fieldType: "number",
+      config: { max: "10" },
+    });
+    const { viewId, token } = await linkTo({
+      fields: [{ column: "name" }, { column: "guests" }],
+    });
+    await expect(
+      submit(token, { name: "Ola", guests: 40 }),
+    ).rejects.toMatchObject({
+      cause: { code: "invalid_cell", field: "guests" },
+    });
+    expect(await named("Ola")).toEqual([]);
+    // Nor of a row it completes.
+    await submit(token, { name: "Pia", guests: 4 });
+    const [row] = await named("Pia");
+    const own = await catalog().createRowShare({
+      viewId,
+      rowId: String(row?.id),
+    });
+    await expect(submit(own.token, { guests: 40 })).rejects.toMatchObject({
+      cause: { code: "invalid_cell", field: "guests" },
+    });
+  });
+
   describe("that ends by what was answered", () => {
     const when = (column: string, value: boolean) => ({
       conjunction: "and" as const,

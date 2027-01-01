@@ -31,7 +31,7 @@ export type LinkRow = Readonly<Record<string, unknown>>;
  * The field a link's row is named by: the one its view names, else the
  * table's primary field, else the first the link shows.
  */
-export function titleFieldOf(
+function titleFieldOf(
   columns: readonly CatalogColumn[],
   titleColumn: string | undefined,
 ): CatalogColumn | undefined {
@@ -69,47 +69,6 @@ export function useRowNames(
     titleFormat: (row: LinkRow): string =>
       titleField ? formatClass(rowFormat(row, titleField.name)) : "",
   };
-}
-
-/**
- * A row's name at the head of its card: its title field's value, drawn as it
- * is anywhere else, or its number while that field holds nothing.
- */
-export function CardName({
-  row,
-  columns,
-  titleColumn,
-  twoLines,
-}: {
-  row: LinkRow;
-  columns: readonly CatalogColumn[];
-  titleColumn: string | undefined;
-  /** The name goes on to a second line before it is cut: a phone's card. */
-  twoLines: boolean;
-}) {
-  const { locale } = useLocale();
-  const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
-  const [held] = drawnFields(row, titleField ? [titleField] : []);
-  return (
-    <p
-      className={cn(
-        "font-medium",
-        twoLines ? "line-clamp-2 break-words" : "truncate",
-        titleFormat(row),
-      )}
-    >
-      {held ? (
-        <CellValueView
-          {...held}
-          locale={locale}
-          people={NO_PEOPLE}
-          wrap={twoLines}
-        />
-      ) : (
-        title(row)
-      )}
-    </p>
-  );
 }
 
 /** The fields a view names, in its order, among those a link shows. */
@@ -226,18 +185,42 @@ export function RowFields({
 }
 
 /**
- * A row opened from a page that draws it by its name: every field the
- * link shows of it, under that name.
+ * What the name of a row cannot say of its field: an address that opens, a
+ * file to look at.
+ */
+const MORE_THAN_TEXT: ReadonlySet<string> = new Set([
+  "url",
+  "email",
+  "phone",
+  "attachment",
+]);
+
+/** The fields a row opened by itself shows under its name, `titleField`'s. */
+export function fieldsUnderName(
+  columns: readonly CatalogColumn[],
+  titleField: CatalogColumn | undefined,
+): CatalogColumn[] {
+  return columns.filter(
+    (column) => column !== titleField || MORE_THAN_TEXT.has(column.fieldType),
+  );
+}
+
+/**
+ * A row opened from a page that draws it by its name, or cut: every field the
+ * link shows of it, whole, under that name.
  */
 export function OpenedRow({
   row,
   title,
+  titleField,
   columns,
   allowCopy,
   onClose,
 }: {
   row: LinkRow;
   title: string;
+  /** The field the title says: left out of the others when that is all of it. */
+  titleField: CatalogColumn | undefined;
   columns: readonly CatalogColumn[];
   allowCopy: boolean;
   onClose: () => void;
@@ -248,7 +231,11 @@ export function OpenedRow({
         {/* Drawn outside the page's box, whose rule on selecting it
             takes again; a copy from here still passes by the page. */}
         <div className={copyGuard(allowCopy).className}>
-          <RowFields row={row} columns={columns} whole />
+          <RowFields
+            row={row}
+            columns={fieldsUnderName(columns, titleField)}
+            whole
+          />
         </div>
       </DialogContent>
     </Dialog>

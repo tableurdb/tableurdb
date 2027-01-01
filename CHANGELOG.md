@@ -126,6 +126,15 @@ first.
   until a reload once that other row had changed.
 - **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
   when the rows were being read again for a change someone else had made.
+- **A row opens from the public link of a grid, a gallery or a list,** and of a base: a long
+  text was cut there, and nothing gave the rest of it. It opens on every field the link
+  shows, as on the link of a kanban, a calendar or a timeline.
+- **What a public form refuses is said under its field** also when the field has changed
+  since the page was opened: an option taken off its list, a lower limit. The page said
+  "Invalid value" at its foot, and marked nothing. By the API, `invalid_cell` and
+  `invalid_attachment` carry `field` there too.
+- **A text far too long for a field of unique values names that field** as one a little too
+  long does, in the application, in a form and by the API.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.

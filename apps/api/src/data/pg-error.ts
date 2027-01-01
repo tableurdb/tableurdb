@@ -56,7 +56,7 @@ export function violatedUnique(error: unknown): string | undefined {
  * bytes once compressed. PostgreSQL names the index, or no index at all for
  * a text far past it.
  */
-function tooLongForUnique(error: unknown): boolean {
+export function tooLongForUnique(error: unknown): boolean {
   if (postgresCode(error) !== "54000") return false;
   const index = constraintName(error);
   return index ? index.startsWith("uq_") : /index row/.test(errorText(error));
@@ -77,13 +77,16 @@ export function refusedUnique(
 
 /**
  * A value another row of `table` already holds, in a field that keeps each
- * value once, or one too long to be kept so: said as that, naming the field.
- * PostgreSQL names an index, which tells a person nothing, and the other
- * transports' own message speaks of making a field unique. Any other error
- * is given back as it is.
+ * value once, or one too long to be kept so: said as that, naming the field,
+ * which a caller may have found by what it was writing. PostgreSQL names an
+ * index, which tells a person nothing, and the other transports' own message
+ * speaks of making a field unique. Any other error is given back as it is.
  */
-export function valueTaken(table: EngineTable, error: unknown): unknown {
-  const column = refusedUnique(table, error);
+export function valueTaken(
+  table: EngineTable,
+  error: unknown,
+  column = refusedUnique(table, error),
+): unknown {
   const code = tooLongForUnique(error)
     ? "unique_value_too_long"
     : column && "value_duplicate";
