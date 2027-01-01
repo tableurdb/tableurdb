@@ -27,7 +27,7 @@ that failed goes on from the step that stopped it.
 
 An imported file starts none: its rows arrive in one go.
 
-[How to run an automation](/docs/guide/#run-an-automation)
+[How to run an automation](/docs/guide/run-an-automation/)
 
 ![An automation: when a sample's verdict changes, two people are told.](shot:automation)
 
