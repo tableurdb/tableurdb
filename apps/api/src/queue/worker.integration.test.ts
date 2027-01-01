@@ -164,7 +164,7 @@ describe("the queue's schema in a new database", () => {
         return rows.map(({ job }) => job);
       };
       await expect.poll(left, { timeout: 20_000 }).toEqual(["refused true"]);
-      expect(ran.toSorted()).toEqual(["done", "refused"]);
+      expect([...ran].sort()).toEqual(["done", "refused"]);
     } finally {
       await queue.stop();
       await maker.end();
