@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/base.astro";
 import RowStory from "./row-story.astro";
+import Views from "./views.astro";
 import { figure } from "../lib/pictures";
 import { pagesOf } from "../lib/tree";
 import { at, type Language } from "../lib/words";
@@ -19,8 +20,6 @@ const COPY = {
     work: "A spreadsheet to work in",
     workText:
       "Filters, sorts, groups and formulas run in the database that holds the rows. Colleagues see each other’s changes as they happen.",
-    gridAlt:
-      "A grid of water samples grouped by verdict: each sample, the day it was taken, and what was measured. One value above the limit stands out in red.",
     features: "What you can do with it",
     data: "On the database you already run",
     dataText:
@@ -53,8 +52,6 @@ const COPY = {
     work: "Un tableur pour travailler",
     workText:
       "Filtres, tris, groupes et formules s’exécutent dans la base qui contient les lignes. Chacun voit les changements des autres au moment où ils se font.",
-    gridAlt:
-      "Une grille d’échantillons d’eau groupés par verdict : chaque échantillon, le jour du prélèvement et les mesures. Une valeur au-dessus de la limite ressort en rouge.",
     features: "Ce que vous pouvez en faire",
     data: "Sur la base que vous avez déjà",
     dataText:
@@ -104,7 +101,7 @@ const under = (slug: string) =>
   <section class="wrap">
     <h2>{copy.work}</h2>
     <p>{copy.workText}</p>
-    <Fragment set:html={figure(language, "grid", copy.gridAlt)} />
+    <Views {language} />
   </section>
 
   <section class="wrap">
