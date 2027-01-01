@@ -46,7 +46,7 @@ function server() {
       }
       kept.actions = sent.actions as Listed["actions"];
       kept.updatedAt = now();
-      return answer(kept.updatedAt);
+      return answer({ updatedAt: kept.updatedAt });
     },
     flip: () => {
       const was = kept.updatedAt;
@@ -66,8 +66,8 @@ describe("an automation saved by the page that changed it", () => {
     const saved = saves.save(body("Second"), opened, read, put(body("Second")));
     const again = saves.switch({ ...kept }, flip);
     await Promise.all([flipped, again]);
-    const last = await saved;
-    await saves.save(body("Third"), last, read, put(body("Third")));
+    const { updatedAt } = await saved;
+    await saves.save(body("Third"), updatedAt, read, put(body("Third")));
     expect(kept.actions).toEqual(body("Third").actions);
   });
 
@@ -84,6 +84,20 @@ describe("an automation saved by the page that changed it", () => {
     heard.answers = true;
     await save("Fourth");
     expect(kept.actions).toEqual(body("Fourth").actions);
+  });
+
+  it("goes on from a lost switch of a list read before the last save", async () => {
+    const { kept, heard, read, put, flip } = server();
+    const saves = new AutomationSaves();
+    const listed = { ...kept };
+    const save = (notes: string, opened: string) =>
+      saves.save(body(notes), opened, read, put(body(notes)));
+    const { updatedAt } = await save("Second", listed.updatedAt);
+    heard.answers = false;
+    await expect(saves.switch(listed, flip)).rejects.toThrow("fetch");
+    heard.answers = true;
+    await save("Third", updatedAt);
+    expect(kept.actions).toEqual(body("Third").actions);
   });
 
   it("is refused what a colleague saved, after a lost answer too", async () => {
