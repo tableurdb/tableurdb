@@ -486,9 +486,10 @@ describe("row writes through the REST API", () => {
         ] as const) {
           const long = await call(method, clientsId, { records: [record] });
           expect(long.statusCode).toBe(400);
-          expect(long.json<{ code: string }>().code).toBe(
-            "unique_value_too_long",
-          );
+          expect(long.json()).toMatchObject({
+            code: "unique_value_too_long",
+            field: "name",
+          });
         }
       }
     } finally {
@@ -534,6 +535,22 @@ describe("row writes through the REST API", () => {
         detail,
       });
     }
+    // Past a second limit PostgreSQL names no index: the field is the one
+    // given such a text, and none is named where two were.
+    const long = () =>
+      Array.from({ length: 4_000 }, () =>
+        String.fromCodePoint(0x4e00 + randomInt(20_000)),
+      ).join("");
+    await expect(write({ holder: "Lin", badge: long() })).rejects.toMatchObject(
+      { code: "unique_value_too_long", detail: "Badge", field: "badge" },
+    );
+    await expect(
+      write({ holder: long(), badge: long() }),
+    ).rejects.toMatchObject({
+      code: "unique_value_too_long",
+      detail: undefined,
+      field: undefined,
+    });
   });
 
   it("refuses a whole update when one of its rows is missing", async () => {

@@ -15086,6 +15086,7 @@ msgstr "Abra la navegación para llegar a sus bases y tablas."
 msgid "Open the navigation, then Search, to jump to a base or a table. Press ? for every shortcut."
 msgstr "Abra la navegación y después Buscar para ir a una base o a una tabla. Pulse ? para ver todos los atajos."
 
+#: components/public/public-view.tsx
 #: components/shell/shortcut-list.ts
 msgid "Open the row"
 msgstr "Abrir la fila"

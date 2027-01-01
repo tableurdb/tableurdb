@@ -4,12 +4,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { CardName, type LinkRow, RowFields } from "./link-rows";
+import {
+  fieldsUnderName,
+  type LinkRow,
+  RowFields,
+  useRowNames,
+} from "./link-rows";
 
 i18n.load("en", {});
 i18n.activate("en");
 
-describe("a row's name on the card a link draws", () => {
+describe("a row's name on a link's page", () => {
   const column = (name: string, fieldType: string, isPrimary = false) =>
     ({
       name,
@@ -21,19 +26,15 @@ describe("a row's name on the card a link draws", () => {
     }) as unknown as CatalogColumn;
   const columns = [column("title", "text", true), column("cost", "number")];
   const named = (row: Record<string, unknown>, titleColumn?: string) => {
-    const drawn = renderToStaticMarkup(
-      createElement(
-        I18nProvider,
-        { i18n },
-        createElement(CardName, {
-          row: { id: "r1", tableurdb_seq: 8, ...row },
-          columns,
-          titleColumn,
-          twoLines: false,
-        }),
-      ),
+    const Name = () =>
+      useRowNames(columns, titleColumn).title({
+        id: "r1",
+        tableurdb_seq: 8,
+        ...row,
+      });
+    return renderToStaticMarkup(
+      createElement(I18nProvider, { i18n }, createElement(Name)),
     );
-    return />([^<>]+)</.exec(drawn)?.[1];
   };
 
   it("is its title field's value, a zero too", () => {
@@ -45,6 +46,16 @@ describe("a row's name on the card a link draws", () => {
     expect(named({ title: null, cost: 0 })).toBe("#8");
     expect(named({ title: "", cost: 0 })).toBe("#8");
     expect(named({ title: "Ash" }, "cost")).toBe("#8");
+  });
+
+  it("is not said again under it, unless it opens something", () => {
+    const [title, cost] = columns;
+    expect(fieldsUnderName(columns, title)).toEqual([cost]);
+    const site = column("site", "url");
+    expect(fieldsUnderName([site, ...columns], site)).toEqual([
+      site,
+      ...columns,
+    ]);
   });
 });
 

@@ -581,6 +581,40 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   await expect(reader.getByRole("cell", { name: "Beatrix" })).toBeVisible();
   // One row is counted as one.
   await expect(reader.getByText("1 row", { exact: true })).toBeVisible();
+  // A cell is cut at its column's width: its row opens on every field the
+  // link shows of it, each to its end.
+  const note = `${"A note that no column is wide enough for. ".repeat(40)}The end.`;
+  await makingAs(page)("catalog.addColumn", {
+    tableId,
+    name: "remark",
+    label: "Remark",
+    fieldType: "long_text",
+  });
+  await makingAs(page)("rows.insert", {
+    tableId,
+    values: { name: "Ample", remark: note },
+  });
+  await reader.reload();
+  await reader
+    .getByRole("row")
+    .filter({ hasText: "Ample" })
+    .getByRole("button", { name: "Open the row" })
+    .click();
+  const openedRow = reader.getByRole("dialog", { name: "Ample" });
+  const end = openedRow.getByText(/The end\.$/);
+  await end.evaluate((text) => text.scrollIntoView({ block: "end" }));
+  await expect(end).toBeInViewport();
+  /** Whether a text is drawn to its last line, where a cut one overflows. */
+  const whole = (text: Locator) =>
+    text.evaluate(
+      (drawn) =>
+        drawn.scrollHeight <= drawn.clientHeight + 1 &&
+        drawn.scrollWidth <= drawn.clientWidth + 1,
+    );
+  expect(await whole(end)).toBe(true);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await reader.keyboard.press("Escape");
+  await expect(openedRow).toHaveCount(0);
   // Someone without an account uses the software too: the notice of its
   // license is on their page.
   await reader.getByRole("button", { name: "About TableurDB" }).click();
@@ -591,9 +625,8 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   expect(await accessibilityViolations(reader)).toEqual([]);
 
   // A view drawn as cards, opened by its own link, scrolls from the
-  // keyboard. Its cards hold nothing to focus, so the region that holds
-  // them takes the keyboard: more rows than a window shows could only
-  // be reached with a pointer. Sixty rows, where a window shows thirty.
+  // keyboard: the region that holds them takes it, and is not gone through
+  // card by card. Sixty rows, where a window shows thirty.
   const filled = await page.request.post("/trpc/rows.insertMany", {
     data: {
       tableId,
@@ -630,6 +663,12 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   await cards.focus();
   await reader.keyboard.press("End");
   await expect(cards.getByText("Card 60", { exact: true })).toBeInViewport();
+  // A card opens on its row as a cell does, its long text to its end.
+  await reader.getByLabel("Search").fill("Ample");
+  await cards.getByRole("button", { name: "Ample", exact: true }).click();
+  expect(await whole(end)).toBe(true);
+  await reader.keyboard.press("Escape");
+  await expect(openedRow).toHaveCount(0);
   await reader.goto(link);
 
   // On a phone a link's grid has no room for its columns: its rows are

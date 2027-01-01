@@ -511,7 +511,8 @@ export function PublicCalendar({
         <OpenedRow
           row={opened}
           title={title(opened)}
-          columns={columns.filter((column) => column !== titleField)}
+          titleField={titleField}
+          columns={columns}
           allowCopy={allowCopy}
           onClose={() => setOpened(null)}
         />

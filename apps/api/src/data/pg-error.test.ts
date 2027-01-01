@@ -144,6 +144,12 @@ describe("a text too long for a field of unique values", () => {
       code: "unique_value_too_long",
       detail: undefined,
     });
+    // Whoever knows what was written says which it is.
+    expect(valueTaken(table, far, table.columns[0])).toMatchObject({
+      code: "unique_value_too_long",
+      detail: "Reference",
+      field: "ref",
+    });
   });
 
   it("says nothing of another limit of PostgreSQL, or of another index", () => {
