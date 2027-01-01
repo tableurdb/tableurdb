@@ -92,12 +92,12 @@ install -m 600 .env.example .env
 
 Fill in five lines of `.env`:
 
-| Line                           | What                                                                                                                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_USER`, `POSTGRES_DB` | Any names, such as `tableurdb`. The user may not be `postgres`: the start refuses it                                                              |
-| `POSTGRES_PASSWORD`            | `openssl rand -hex 24` makes one. Any character goes; between single quotes when it holds a `$` or a space                                        |
-| `AUTH_ENCRYPTION_KEY`          | `openssl rand -base64 32` makes one. It seals what the instance keeps secret: keep a copy elsewhere, since no backup holds it                     |
-| `PUBLIC_URL`                   | The address people will open, `https://grid.example.org:3000` ([which one](#address-people-open-public_url)). `https://localhost:3000` when empty |
+| Line                           | What                                                                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_USER`, `POSTGRES_DB` | Names such as `tableurdb`. The user holds no `/`, `?`, `#` or `:`, and is not `postgres`, `tableurdb_app` or `tableurdb_backup`; the database holds no `?` or `#`. The start refuses these before it creates anything |
+| `POSTGRES_PASSWORD`            | `openssl rand -hex 24` makes one. Any character goes; between single quotes when it holds a `$` or a space                                                                                                            |
+| `AUTH_ENCRYPTION_KEY`          | `openssl rand -base64 32` makes one. It seals what the instance keeps secret: keep a copy elsewhere, since no backup holds it                                                                                         |
+| `PUBLIC_URL`                   | The address people will open, `https://grid.example.org:3000` ([which one](#address-people-open-public_url)). `https://localhost:3000` when empty                                                                     |
 
 Then start it, and ask for the token that makes the first account:
 

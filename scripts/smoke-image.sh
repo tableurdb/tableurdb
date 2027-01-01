@@ -276,17 +276,20 @@ if [[ "$(ask "select word from smoke_kept")" != kept ]] ||
   exit 1
 fi
 
-# A stack asked to make TableurDB's role under the cluster's own superuser's
-# name stops before anything is created, and says what to choose.
+# A stack asked for the cluster's own superuser's name, or for one its
+# address cannot carry, stops before anything is created, and says what to
+# choose.
 "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1
-if said="$("${compose[@]}" run --rm --no-deps -e TABLEURDB_DB_USER=postgres role-check 2>&1)"; then
-  echo "The stack would start with the cluster's superuser as its role." >&2
-  exit 1
-fi
-if ! grep -Fq "Choose another name" <<<"$said"; then
-  echo "The check stopped without saying what to choose: $said" >&2
-  exit 1
-fi
+for name in TABLEURDB_DB_USER=postgres 'TABLEURDB_DB_USER=a#b' 'POSTGRES_DB=a?b'; do
+  if said="$("${compose[@]}" run --rm --no-deps -e "$name" role-check 2>&1)"; then
+    echo "The stack would start with $name." >&2
+    exit 1
+  fi
+  if ! grep -Fq "Choose another name" <<<"$said"; then
+    echo "The check stopped without saying what to choose: $said" >&2
+    exit 1
+  fi
+done
 "${compose[@]}" run --rm --no-deps role-check
 
 echo "The image started, reached PostgreSQL, and answers."
