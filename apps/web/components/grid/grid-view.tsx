@@ -747,6 +747,7 @@ export function GridView(props: GridProps) {
     commentsAt,
     onPointerDown: pointer.onPointerDown,
     onPointerEnter: pointer.onPointerEnter,
+    onValueClick: pointer.onValueClick,
     onFiles: props.canEdit ? dropFiles : undefined,
     onEdit: startEdit,
     onEditDone: endEdit,

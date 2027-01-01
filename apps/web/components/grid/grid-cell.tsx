@@ -4,7 +4,10 @@ import { cn } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { drawnBefore } from "../../lib/caret-place";
 import { useFileDrop } from "../../lib/file-drop";
 import { shownText } from "../../lib/formatted-text";
@@ -71,7 +74,9 @@ export function GridCell(props: {
   /** How many comments of an open thread are on it. */
   comments: number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
-  onPointerEnter: (cell: Cell) => void;
+  onPointerEnter: (event: ReactPointerEvent, cell: Cell) => void;
+  /** A click on what the cell shows, before the link it may be on has it. */
+  onValueClick: (event: ReactMouseEvent) => void;
   /** Files are let go on it; absent where its reader changes nothing. */
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
@@ -165,7 +170,7 @@ export function GridCell(props: {
         ...(props.heldAt === undefined ? {} : { position: "absolute" }),
       }}
       onPointerDown={(event) => props.onPointerDown(event, cell)}
-      onPointerEnter={() => props.onPointerEnter(cell)}
+      onPointerEnter={(event) => props.onPointerEnter(event, cell)}
       {...dropProps}
       // Edited, the cell is its editor's, and the dialogs' that one opens: a
       // right click there is the browser's, to paste or to mend a word, and a
@@ -184,7 +189,17 @@ export function GridCell(props: {
             // A button is taller than a line of text: it takes the cell's own
             // margin rather than be cut at the bottom of a short row.
             column.fieldType === "button" && "-my-1",
+            // A click on a link opens it from the cell already chosen.
+            !active && "[&_a]:cursor-default",
           )}
+          onClickCapture={props.onValueClick}
+          onMouseDown={(event) => {
+            // The keyboard stays on the grid, and the browser drags neither
+            // the link nor the picture pressed on: a range is drawn.
+            if (event.button === 0 && column.fieldType !== "button") {
+              event.preventDefault();
+            }
+          }}
         >
           {hiddenHere ? (
             <HiddenHere />

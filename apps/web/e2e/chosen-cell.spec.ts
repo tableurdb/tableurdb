@@ -1,6 +1,11 @@
 import type { Browser, BrowserContext } from "@playwright/test";
-import { expect, test, type Page } from "./journey";
-import { accessibilityViolations, answered, signUpWithTable } from "./setup.ts";
+import { expect, test, type Locator, type Page } from "./journey";
+import {
+  accessibilityViolations,
+  answered,
+  signUpWithTable,
+  watchPolicy,
+} from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send<Answer = unknown>(
@@ -70,6 +75,20 @@ async function openRows(
   await expect(cells(page, "name")).toHaveText([...names]);
   const idOf = (name: string) => ids[names.indexOf(name)] ?? "";
   return { tableId, idOf };
+}
+
+/** Presses on one element, goes over another, and lets go there. */
+async function drag(page: Page, from: Locator, onto: Locator): Promise<void> {
+  const start = await from.boundingBox();
+  const end = await onto.boundingBox();
+  if (!start || !end) throw new Error("nothing to drag, or nowhere");
+  await page.mouse.move(start.x + 12, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 16, start.y + start.height / 2 + 4, {
+    steps: 3,
+  });
+  await page.mouse.move(end.x + 12, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
 }
 
 const NAMES = ["Ash", "Birch", "Cedar", "Dogwood", "Elm", "Fir"];
@@ -397,4 +416,183 @@ test("a cell chosen goes with its row through a sort and the groups, and with it
   await expect(chosen(page)).toHaveCount(0);
   await fold("Birch").click();
   await expect(chosen(page)).toHaveAccessibleName("Notes: Birch");
+});
+
+/** Notes the links the page opens, whatever the browser does of them. */
+async function watchLinks(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    Object.assign(window, { openedLinks: opened });
+    for (const press of ["click", "auxclick"]) {
+      window.addEventListener(
+        press,
+        (event) => {
+          const link =
+            event.target instanceof Element && event.target.closest("a[href]");
+          if (!link) return;
+          // Once every listener has had its say.
+          window.setTimeout(() => {
+            if (!event.defaultPrevented)
+              opened.push(link.getAttribute("href") ?? "");
+          });
+        },
+        { capture: true },
+      );
+    }
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { openedLinks: string[] }).openedLinks,
+    );
+}
+
+const LINKED = [
+  { name: "mail", label: "Mail", fieldType: "email" },
+  { name: "site", label: "Site", fieldType: "url" },
+];
+const linked = (name: string) => ({
+  mail: `${name.toLowerCase()}@example.org`,
+  site: `https://example.org/${name.toLowerCase()}`,
+});
+
+test("a link's cell is chosen by a click, and its link opened by the next", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  await page
+    .context()
+    .route("https://example.org/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>there</title>" }),
+    );
+  await openRows(page, "Link Presser", NAMES.slice(0, 3), LINKED, linked);
+  const opened = await watchLinks(page);
+  const grid = page.getByRole("grid");
+  const link = (name: string) => grid.getByRole("link", { name });
+
+  // One click chooses, and the keyboard is on the sheet, not on the link.
+  await link("ash@example.org").click();
+  await expect(chosen(page)).toHaveAccessibleName("Mail: ash@example.org");
+  await expect(grid).toBeFocused();
+
+  // A double click edits, from a cell chosen or not, and opens nothing.
+  const editor = page.getByRole("textbox", { name: "Mail" });
+  for (const name of ["birch@example.org", "birch@example.org"]) {
+    await link(name).dblclick();
+    await expect(editor).toHaveValue(name);
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+  }
+
+  // The next click on the cell chosen opens, in a page of its own.
+  const site = (name: string) => `https://example.org/${name}`;
+  const opens = async (act: () => Promise<void>, address: string) => {
+    const other = page.context().waitForEvent("page");
+    await act();
+    await expect(await other).toHaveURL(address);
+    await page.bringToFront();
+  };
+  await link(site("ash")).click();
+  await expect(chosen(page)).toHaveAccessibleName(`Site: ${site("ash")}`);
+  expect(await opened()).toEqual([]);
+  await opens(() => link(site("ash")).click(), site("ash"));
+  // At once with Ctrl or Cmd, by the middle button, and from the keyboard.
+  await opens(
+    () => link(site("cedar")).click({ modifiers: ["ControlOrMeta"] }),
+    site("cedar"),
+  );
+  await opens(
+    () => link(site("birch")).click({ button: "middle" }),
+    site("birch"),
+  );
+  await opens(async () => {
+    await link(site("cedar")).focus();
+    await page.keyboard.press("Enter");
+  }, site("cedar"));
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // On a phone each row is a card: its links open at once.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(grid).toHaveCount(0);
+  await opens(
+    () => page.getByRole("link", { name: site("birch") }).click(),
+    site("birch"),
+  );
+
+  // An e-mail opens as an address does. Last, for a browser may ask then
+  // which program writes it.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await link("cedar@example.org").click();
+  await expect(chosen(page)).toHaveAccessibleName("Mail: cedar@example.org");
+  await link("cedar@example.org").click();
+  await expect
+    .poll(async () => (await opened()).at(-1))
+    .toBe("mailto:cedar@example.org");
+  expect(blocked).toEqual([]);
+});
+
+test("a drag begun on a link selects its cells, and ends with the button", async ({
+  page,
+}) => {
+  await openRows(page, "Range Puller", NAMES, LINKED, linked);
+  const mails = cells(page, "mail");
+  const grid = page.getByRole("grid");
+
+  await drag(page, mails.nth(1).getByRole("link"), mails.nth(3));
+  await expect(chosen(page)).toHaveCount(3);
+  // Let go, the range no longer follows the pointer.
+  await mails.nth(5).hover();
+  await expect(chosen(page)).toHaveCount(3);
+
+  // Taken by the browser for a gesture of its own, or let go out of sight,
+  // the press is over too.
+  await mails.nth(1).hover({ position: { x: 4, y: 4 } });
+  await page.mouse.down();
+  await mails.nth(2).hover({ position: { x: 4, y: 4 } });
+  await expect(chosen(page)).toHaveCount(2);
+  await grid.dispatchEvent("pointercancel");
+  await mails.nth(4).hover({ position: { x: 4, y: 4 } });
+  await expect(chosen(page)).toHaveCount(2);
+  await page.mouse.up();
+  await mails.nth(1).hover({ position: { x: 4, y: 4 } });
+  await page.mouse.down();
+  await page.evaluate(() => {
+    window.addEventListener(
+      "pointerup",
+      (event) => event.stopImmediatePropagation(),
+      { capture: true, once: true },
+    );
+  });
+  await page.mouse.up();
+  await expect(chosen(page)).toHaveCount(1);
+  await mails.nth(4).hover({ position: { x: 4, y: 4 } });
+  await expect(chosen(page)).toHaveCount(1);
+
+  // The corner that fills is there whichever way the range was drawn.
+  const corner = page.locator(".cursor-ns-resize");
+  await drag(page, mails.nth(4), mails.nth(2));
+  await expect(chosen(page)).toHaveCount(3);
+  await expect(mails.nth(4).locator(".cursor-ns-resize")).toHaveCount(1);
+  await expect(corner).toHaveCount(1);
+  const notes = cells(page, "notes");
+  await notes.nth(1).click();
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(notes.nth(1).locator(".cursor-ns-resize")).toHaveCount(1);
+  const written = answered(page, "rows.updateMany");
+  const from = await corner.boundingBox();
+  const to = await notes.nth(3).boundingBox();
+  if (!from || !to) throw new Error("no corner to drag");
+  await page.mouse.move(from.x + 4, from.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + 10, { steps: 6 });
+  await page.mouse.up();
+  await written;
+  await expect(notes).toHaveText([
+    "Ash",
+    "Birch",
+    "Ash",
+    "Birch",
+    "Elm",
+    "Fir",
+  ]);
+  await expect(chosen(page)).toHaveCount(4);
 });
