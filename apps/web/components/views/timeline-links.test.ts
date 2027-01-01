@@ -85,6 +85,14 @@ describe("the links a timeline draws dependencies by", () => {
     expect(predecessorsOf(row, "after")).toEqual([
       { id: "r1", label: "Design" },
     ]);
+    // By the field the page names its rows by, where it has read that row.
+    const named = (id: string) => (id === "r1" ? "J-1" : undefined);
+    expect(predecessorsOf(row, "after", named)).toEqual([
+      { id: "r1", label: "J-1" },
+    ]);
+    expect(predecessorsOf(row, "after", () => undefined)).toEqual([
+      { id: "r1", label: "Design" },
+    ]);
     expect(predecessorsOf(row, undefined)).toEqual([]);
     expect(predecessorsOf({ id: "r3" }, "after")).toEqual([]);
   });

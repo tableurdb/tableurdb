@@ -132,6 +132,17 @@ first.
 - **The browser asks before a change that waits for its turn is lost:** typed behind another
   of its row that was slow to be saved, a value had not left the page yet, and a reload or a
   closed tab lost it without a word.
+- **A row pressed twice stays the one open,** on a calendar, a timeline, a kanban, a gallery
+  and a list: its panel moved what was under the pointer, and the second press opened
+  another row in its place.
+- **A calendar's address keeps its past events as far as its 3,000 go:** once 2,000 were to
+  come, it told none of those before, though the dialog says six months of them.
+- **A calendar's address takes a row that ends on the last day of 9999,** as many databases
+  write "no end": its end was no date, and a calendar could refuse the whole address.
+- **The count of a day's other rows is written as your language writes it,** "+1,000", and a
+  screen reader says "+1 row".
+- **A bar of a timeline says what it comes after by the name the page gives that row,** where
+  the view names its rows by another field.
 - **Rows that have come are shown,** even when someone changes the table just before they do:
   they were asked for again and the lines stayed empty until then.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in

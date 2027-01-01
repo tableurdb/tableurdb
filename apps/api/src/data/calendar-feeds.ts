@@ -67,8 +67,8 @@ const TOKEN = /^tdbcal_[A-Za-z0-9_-]{43}$/;
  */
 const PAST_DAYS = ceilingOf("feed.past_days");
 const FUTURE_DAYS = ceilingOf("feed.future_days");
+const EVENTS = 3_000;
 const PAGE = 1_000;
-const PAGES = 3;
 /** The fields an event's description tells, and how much of each. */
 export const MAX_SAID = ceilingOf("feed.fields");
 const SAID_CHARS = ceilingOf("feed.value_chars");
@@ -454,7 +454,6 @@ export async function calendarFeedDocument(
   ];
   const holdFiles = fieldsHolding(engine, "files");
   const rows = new Map<string, RowRecord>();
-  let pages = PAGES;
   for (const { from, to, direction } of [
     { from: day(0), to: day(FUTURE_DAYS), direction: "asc" as const },
     { from: day(-PAST_DAYS), to: day(-1), direction: "desc" as const },
@@ -463,13 +462,13 @@ export async function calendarFeedDocument(
       kept.filter,
       rowsAcross(start.name, end?.name, { from, to }),
     );
-    for (let offset = 0; pages > 0; offset += PAGE) {
-      pages -= 1;
+    for (let offset = 0; rows.size < EVENTS; offset += PAGE) {
+      const limit = Math.min(PAGE, EVENTS - rows.size);
       const read = await readPage(
         db,
         engine,
         {
-          limit: PAGE,
+          limit,
           offset,
           sort: [{ column: start.name, direction }],
           fields,
@@ -482,7 +481,7 @@ export async function calendarFeedDocument(
       // A file is kept by its key: its name is what is said of it.
       await enrichAttachments(db, holdFiles, read.rows);
       for (const row of read.rows) rows.set(row.id, row);
-      if (read.rows.length < PAGE) break;
+      if (read.rows.length < limit) break;
     }
   }
   const holdPeople = fieldsHolding(engine, "people");
