@@ -30,6 +30,7 @@ import {
   queueOverWaits,
   runDueSchedules,
   runQueuedAutomation,
+  tellStopped,
   type AutomationDeps,
 } from "../automations.js";
 import type { Env } from "../env.js";
@@ -500,6 +501,8 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     [TASKS.queueRelease]: async () => {
       const released = await releaseStoppedWorkers(deps.db);
       queueJobsReleased(released);
+      if (released.stopped.length === 0) return;
+      await tellStopped(await automationDeps(), released.stopped);
     },
     [TASKS.deliverySweep]: async () => {
       await sweepDeliveries(deps.db);

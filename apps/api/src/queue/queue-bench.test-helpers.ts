@@ -6,6 +6,7 @@ import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
 import type pg from "pg";
 import { type Env, readEnv } from "../env.js";
+import type { SmtpConfig } from "../mail.js";
 import { DiskStore } from "../files/index.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { applicationPool } from "../test-database.js";
@@ -20,6 +21,10 @@ export async function queueBench(input: {
   db: Database;
   url: string;
   key: Env["AUTH_ENCRYPTION_KEY"];
+  /** The relay its mails go through; none when left out. */
+  mail?: Partial<SmtpConfig>;
+  /** Told of what its tasks log. */
+  log?: (error: unknown, message: string) => void;
 }): Promise<{ pool: pg.Pool; tasks: TaskList; work: () => Promise<void> }> {
   const pool = applicationPool(input.url, 4);
   const groups = taskGroups({
@@ -32,9 +37,10 @@ export async function queueBench(input: {
         PUBLIC_URL: "https://grid.example.org",
       }),
       AUTH_ENCRYPTION_KEY: input.key,
+      ...input.mail,
     },
     files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-files-"))),
-    log: () => undefined,
+    log: input.log ?? (() => undefined),
   });
   const tasks = Object.assign(
     {},

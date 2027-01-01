@@ -1434,7 +1434,10 @@ describe("a run that failed", () => {
       [automationId],
     );
     expect(rowCount).toBe(1);
-    expect(await releaseStoppedWorkers(db)).toEqual({ retried: 0, failed: 1 });
+    expect(await releaseStoppedWorkers(db)).toMatchObject({
+      retried: 0,
+      failed: 1,
+    });
   };
   const begun = async (automationId: string) =>
     (

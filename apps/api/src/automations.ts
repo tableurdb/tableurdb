@@ -226,7 +226,7 @@ import {
 } from "./observability.js";
 import { provesSender, type SentCall } from "./call-proof.js";
 import { addJob, addJobs, type calledSchema, TASKS } from "./queue/jobs.js";
-import { PROCESS_STOPPED } from "./queue/release.js";
+import { PROCESS_STOPPED, type StoppedRun } from "./queue/release.js";
 import {
   type ActionNumber,
   atLeast,
@@ -3181,7 +3181,10 @@ const FAILURE_TOLD_MS = 24 * 60 * 60 * 1000;
 async function tellFailure(
   deps: AutomationDeps,
   automation: RunnableAutomation,
-  request: RunRequest,
+  request: Pick<StoppedRun, "trigger"> & {
+    triggeredBy?: string | null;
+    resumed?: unknown;
+  },
   error: string | undefined,
 ): Promise<void> {
   const why = {
@@ -3210,6 +3213,24 @@ async function tellFailure(
     await tell(deps, automation, automation.createdBy, why);
   } catch (cause) {
     deps.log(cause, "failed automation notice failed");
+  }
+}
+
+/**
+ * Tells of the runs that their process left, and that the queue has said to
+ * have failed (ADR 0170), as of any other that fails.
+ */
+export async function tellStopped(
+  deps: AutomationDeps,
+  runs: readonly StoppedRun[],
+): Promise<void> {
+  for (const run of runs) {
+    const automation = await deps.db
+      .selectFrom("automations")
+      .selectAll()
+      .where("id", "=", run.automationId)
+      .executeTakeFirst();
+    if (automation) await tellFailure(deps, automation, run, PROCESS_STOPPED);
   }
 }
 

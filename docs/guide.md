@@ -913,8 +913,10 @@ The list says how each automation fares: when it ran or failed last, and
 when a schedule runs next. Each run is listed under the automation: when, on
 which row, what started it, whether it succeeded, failed, or was skipped, who
 started it, and how each of its steps went; one that stopped in the middle of
-other rows names the row it stopped at. A failed run also tells its author. Runs
-are kept 30 days.
+other rows names the row it stopped at. A failed run also tells its author, once a day
+at most for each automation. So does one that a stop of the instance cut, "Process
+stopped": it is not run again, since it may have done a part of its work. Runs are kept
+30 days.
 
 An automation runs with the access of whoever saved it last. When that person's account
 is switched off, or they lose the right to write the table's rows, it stops: the list says
