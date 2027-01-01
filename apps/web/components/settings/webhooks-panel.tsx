@@ -577,11 +577,14 @@ function WebhookForm(props: {
               id={id("kind")}
               className="w-28"
               value={draft.kind}
-              onChange={(event) =>
+              onChange={(event) => {
                 change({
                   kind: event.target.value === "smtp" ? "smtp" : "http",
-                })
-              }
+                });
+                // What was said was of the other channel's address.
+                needs.clear();
+                refusal.clear();
+              }}
             >
               <option value="http">HTTPS</option>
               <option value="smtp" disabled={mailMissing}>

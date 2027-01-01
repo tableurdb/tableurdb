@@ -3600,6 +3600,20 @@ test("a table leads to its webhooks, whose signing secret is copied, then made a
   }
   expect(await accessibilityViolations(page)).toEqual([]);
   expect(asked).toEqual([]);
+  // What was said is of the channel it was given for, by the form or by the
+  // server: another one is chosen, and nothing of it stays.
+  const channel = form.getByLabel("Channel");
+  const said = form.getByRole("alert");
+  await channel.selectOption({ label: "Email" });
+  await expect(said).toHaveCount(0);
+  await expect(target).not.toHaveAttribute("aria-invalid");
+  await channel.selectOption({ label: "HTTPS" });
+  await target.fill("https://127.0.0.1/orders");
+  await target.press("Enter");
+  await expect(said).toHaveCount(1);
+  await channel.selectOption({ label: "Email" });
+  await expect(said).toHaveCount(0);
+  await channel.selectOption({ label: "HTTPS" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await target.fill("https://1.1.1.1/orders");
   // Its calls carry as many headers as it is given; one the instance sets
