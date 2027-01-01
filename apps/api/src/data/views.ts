@@ -288,7 +288,7 @@ function assertViewConfig(
  * 0211).
  */
 export function canEditView(
-  view: ViewRow,
+  view: Pick<ViewRow, "ownerId" | "locked">,
   userId: string,
   role: Grant,
   reach: {

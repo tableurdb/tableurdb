@@ -7,17 +7,19 @@ import {
 
 /**
  * Whether a person's settings of a view are stored with it. A personal
- * view is its owner's, a locked one the base's owners', any other an
- * editor's too. Where they are not stored, they stay the person's own for
- * as long as the page is open.
+ * view is its owner's, the only one who has it, a locked one the base's
+ * owners', any other an editor's too; whoever is kept to some of a table's
+ * views (`bound`) changes none that is shared. Where they are not stored,
+ * they stay the person's own for as long as the page is open.
  */
 export function canEditView(
   view: ViewItem | undefined,
   role: Grant | null,
-  personalOwner: boolean,
+  bound: boolean,
 ): boolean {
   if (!view) return false;
-  if (view.personal) return personalOwner;
+  if (view.personal) return true;
+  if (bound) return false;
   return grants(role, view.locked ? "schema.manage" : "views.manage");
 }
 

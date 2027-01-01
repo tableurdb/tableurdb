@@ -178,7 +178,16 @@ test("a kanban has a column for each person, and a card dropped in one is theirs
   await page.getByRole("button", { name: "Remove filter" }).click();
   await expect.poll(names).toEqual(["No value", "Ada Board", "Bo Guest"]);
 
-  // On a public link no one is named: its rows are a list.
+  // On a public link no one is named: its rows are a list, as who shares it
+  // is told.
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog", { name: "Share “Team”" });
+  await expect(
+    sharing.getByText(/Columns by person, .* are given as cards/),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sharing).toBeHidden();
   const { token } = await send<{ token: string }>(page, "catalog.createShare", {
     viewId: view.id,
   });

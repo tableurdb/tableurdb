@@ -376,6 +376,10 @@ function CommentsButton(props: {
   );
 }
 
+/** An arrow to another row, where there is none. */
+const STEP =
+  "aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
+
 const SIDE_TAB_ICONS = {
   comments: MessageSquare,
   proposals: GitPullRequestArrow,
@@ -600,11 +604,15 @@ export function RecordPanel({
             ? row.id
             : t`No. ${{ number: cellText(row.tableurdb_seq) }}`}
         </p>
+        {/* At an end the arrow stays, and says so: turned off under the
+            keyboard, it dropped it out of the panel, which Escape then no
+            longer closed. */}
         <Button
           size="icon"
           variant="ghost"
           aria-label={t`Previous row`}
-          disabled={!onPrevious}
+          aria-disabled={!onPrevious || undefined}
+          className={STEP}
           onClick={onPrevious}
         >
           <ChevronUp className="h-4 w-4" aria-hidden />
@@ -613,7 +621,8 @@ export function RecordPanel({
           size="icon"
           variant="ghost"
           aria-label={t`Next row`}
-          disabled={!onNext}
+          aria-disabled={!onNext || undefined}
+          className={STEP}
           onClick={onNext}
         >
           <ChevronDown className="h-4 w-4" aria-hidden />

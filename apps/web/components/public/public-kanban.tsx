@@ -157,7 +157,7 @@ export function PublicKanban({
   access: string | undefined;
   columns: readonly CatalogColumn[];
   /** The field the server stacks the rows by, and counts them of. */
-  kanban: { stack: string; hideEmpty: boolean; closed: string[] };
+  kanban: { stack: string; hideEmpty: boolean };
   titleColumn?: string | undefined;
   /** The fields its view names for a card, among those the link shows. */
   cardFields?: readonly string[] | undefined;
@@ -194,7 +194,7 @@ export function PublicKanban({
   const { stacks: visible, cut } = boardStacks(
     stackColumn ? optionsOf(stackColumn) : [],
     counted.data?.stacks ?? [],
-    kanban,
+    kanban.hideEmpty,
     locale,
   );
   const fields = boardCardFields(columns, {

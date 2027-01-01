@@ -8,16 +8,21 @@ function view(partial: Partial<ViewItem>): ViewItem {
 
 describe("canEditView", () => {
   it("stores an editor's settings on a shared view, and an owner's on a locked one", () => {
-    expect(canEditView(view({}), "editor", true)).toBe(true);
-    expect(canEditView(view({ locked: true }), "owner", true)).toBe(true);
-    expect(canEditView(view({ personal: true }), "viewer", true)).toBe(true);
+    expect(canEditView(view({}), "editor", false)).toBe(true);
+    expect(canEditView(view({ locked: true }), "owner", false)).toBe(true);
+    expect(canEditView(view({ personal: true }), "viewer", false)).toBe(true);
   });
 
   it("keeps local what a viewer changes, and what an editor changes on a locked view", () => {
-    expect(canEditView(view({}), "viewer", true)).toBe(false);
-    expect(canEditView(view({ locked: true }), "editor", true)).toBe(false);
-    expect(canEditView(view({ personal: true }), "owner", false)).toBe(false);
-    expect(canEditView(undefined, "owner", true)).toBe(false);
+    expect(canEditView(view({}), "viewer", false)).toBe(false);
+    expect(canEditView(view({ locked: true }), "editor", false)).toBe(false);
+    expect(canEditView(undefined, "owner", false)).toBe(false);
+  });
+
+  it("keeps local what someone kept to some views changes there, and stores it on a view of their own", () => {
+    expect(canEditView(view({}), "editor", true)).toBe(false);
+    expect(canEditView(view({ locked: true }), "owner", true)).toBe(false);
+    expect(canEditView(view({ personal: true }), "editor", true)).toBe(true);
   });
 });
 

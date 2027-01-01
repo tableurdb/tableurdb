@@ -110,8 +110,16 @@ function UncaughtRefusals() {
 /** Toasts in the app's theme, which may differ from the system's. */
 function ThemedToaster() {
   const { theme } = useTheme();
+  const { t } = useLingui();
   return (
-    <Toaster richColors closeButton position="bottom-right" theme={theme} />
+    <Toaster
+      richColors
+      closeButton
+      position="bottom-right"
+      theme={theme}
+      containerAriaLabel={t`Notifications`}
+      toastOptions={{ closeButtonAriaLabel: t`Close the notice` }}
+    />
   );
 }
 

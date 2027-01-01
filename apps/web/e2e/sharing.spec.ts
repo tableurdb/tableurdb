@@ -1021,6 +1021,8 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
       })),
       { name: "Later", due: dayOf(1, 20) },
       { name: "Undated" },
+      // One its maker has not named yet.
+      { status: "In progress" },
     ],
   });
   const agenda = await made("catalog.createView", {
@@ -1195,6 +1197,10 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   const cards = reader.getByRole("region", { name: "Rows" });
   await expect(cards.getByText("Workshop", { exact: true })).toBeVisible();
   await expect(cards.getByText("Undated", { exact: true })).toBeVisible();
+  // A row without a name goes by its number there too.
+  await expect(
+    cards.getByRole("listitem").filter({ hasText: "In progress" }),
+  ).toContainText(/^#\d+/);
   await expect(reader.getByRole("button", { name: "Next month" })).toHaveCount(
     0,
   );
@@ -1203,6 +1209,121 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await expect(reader.getByRole("button", { name: "Next month" })).toHaveCount(
     0,
   );
+  await someone.close();
+});
+
+// A month of more rows than its page reads: a day counted those read alone,
+// and one whose rows came last seemed empty.
+test("a calendar's link counts every row of a day, and lists those its page did not read", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Cora Crowded");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "due",
+    label: "Due",
+    fieldType: "date",
+  });
+  // The last ones are past the thousand rows a calendar's page reads.
+  for (const [name, due, count] of [
+    ["Delivery", "2026-11-03", 500],
+    ["Visit", "2026-11-04", 500],
+    ["Visit", "2026-11-04", 50],
+    ["Fair", "2026-11-14", 4],
+    ["Audit", "2026-11-20", 3],
+  ] as const) {
+    await made("rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: count }, (_, index) => ({
+        name: `${name} ${String(index + 1)}`,
+        due,
+      })),
+    });
+  }
+  const agenda = await made("catalog.createView", {
+    tableId,
+    name: "Agenda",
+    viewType: "calendar",
+    config: { startColumn: "due" },
+  });
+  const { token } = await made("catalog.createShare", { viewId: agenda.id });
+
+  const someone = await browser.newContext(from("198.51.100.211"));
+  const reader = await someone.newPage();
+  await reader.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await reader.goto(`/s/${token}`);
+  const day = (number: number) =>
+    reader.getByRole("group", {
+      name: new RegExp(`\\b${String(number)} November 2026$`),
+    });
+  const more = (number: number) =>
+    day(number).getByRole("button", { name: /^\+\d+ rows on / });
+  await expect(reader.getByText("The first 1,000 of 1,057 rows")).toBeVisible();
+  await expect(more(3)).toHaveText("+494");
+  await expect(more(4)).toHaveText("+544");
+  await expect(more(14)).toHaveText("+4");
+  await expect(more(20)).toHaveText("+3");
+  await expect(day(21).getByRole("button")).toHaveCount(0);
+
+  // The count opens the day's own rows, which open as the others do.
+  const listed = reader.getByRole("dialog");
+  await more(20).click();
+  await expect(listed.getByRole("listitem")).toHaveText([
+    "Audit 1",
+    "Audit 2",
+    "Audit 3",
+  ]);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await listed.getByRole("button", { name: "Audit 2" }).click();
+  const audit = reader.getByRole("dialog", { name: "Audit 2" });
+  await expect(audit.getByText("20/11/2026")).toBeVisible();
+  await reader.keyboard.press("Escape");
+  await expect(audit).toBeHidden();
+  await more(4).click();
+  await expect(listed.getByText("The first 200 of 550 rows")).toBeVisible();
+  await reader.keyboard.press("Escape");
+  await expect(listed).toBeHidden();
+
+  // What a hidden weekend holds is counted so, and not "at least".
+  await reader.getByLabel("Hide weekends").check();
+  await expect(
+    reader.getByRole("button", { name: "4 rows on hidden weekends" }),
+  ).toBeVisible();
+
+  // On a phone too, in the day's square and under the month.
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await expect(day(4).getByText("550 rows")).toBeAttached();
+  await expect(day(20).getByText("3 rows")).toBeAttached();
+  await day(20).click();
+  const chosen = reader.getByRole("region", { name: /\b20 November 2026$/ });
+  await expect(chosen.getByText("No rows on this day.")).toHaveCount(0);
+  await chosen.getByRole("button", { name: /^\+3 rows on / }).click();
+  await expect(listed.getByRole("listitem")).toHaveCount(3);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+
+  // Where they could not be counted, a day says it has those read alone, is
+  // not said to be empty, and its list still holds its own.
+  await reader.route("**/trpc/share.rows**", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as
+      | { result: { data: { days?: unknown } } }
+      | { result: { data: { days?: unknown } } }[];
+    for (const { result } of [body].flat()) result.data.days = [];
+    await route.fulfill({ response: answer, json: body });
+  });
+  await reader.reload();
+  await expect(
+    reader.getByText("The first 1,000 of 1,057 rows: a day counts these alone"),
+  ).toBeVisible();
+  await day(20).click();
+  await expect(reader.getByText("No rows on this day.")).toHaveCount(0);
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  await expect(more(4)).toHaveText("+494");
+  await more(4).click();
+  await expect(listed.getByText("The first 200 of 550 rows")).toBeVisible();
   await someone.close();
 });
 
@@ -1258,6 +1379,16 @@ test("a timeline's link shows its bars, its groups and its arrows, and opens a r
     viewType: "timeline",
     config: settings,
   });
+  // Who shares it is told what its link shows.
+  await page.reload();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Share “Plan”" })
+      .getByText(/reads this view's rows on its timeline/),
+  ).toBeVisible();
   const { token } = await made("catalog.createShare", { viewId: plan.id });
 
   const someone = await browser.newContext(from("198.51.100.191"));

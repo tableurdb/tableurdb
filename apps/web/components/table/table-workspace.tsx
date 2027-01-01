@@ -253,6 +253,7 @@ function OpenTable({
     tableId,
     view: activeView,
     role,
+    bound: views.data?.bound ?? false,
     whole:
       figure.state === "waiting"
         ? undefined
@@ -695,6 +696,7 @@ function OpenTable({
           table={table}
           views={viewList}
           seesEveryField={views.data.seesEveryField}
+          bound={views.data.bound}
           activeId={activeView?.id}
           rowId={rowId}
           linked={linked}

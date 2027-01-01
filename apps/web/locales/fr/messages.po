@@ -4884,12 +4884,16 @@ msgid "Anyone with the link reads this view's rows as cards, with your rights, a
 msgstr "Toute personne qui a le lien lit les lignes de cette vue sous forme de cartes, avec vos droits, sans rien modifier. Les fichiers n’y sont pas."
 
 #: components/table/share-dialog.tsx
-msgid "Anyone with the link reads this view's rows in its columns, or as cards if the view hides the field they come from, with your rights, and changes nothing. Files stay out."
-msgstr "Toute personne qui a le lien lit les lignes de cette vue dans ses colonnes, ou sous forme de cartes si la vue masque le champ dont elles viennent, avec vos droits, sans rien modifier. Les fichiers n’y sont pas."
+msgid "Anyone with the link reads this view's rows in its columns, with your rights, and changes nothing. Columns by person, by state, or by a field the view hides are given as cards. Files stay out."
+msgstr "Toute personne qui a le lien lit les lignes de cette vue dans ses colonnes, avec vos droits, sans rien modifier. Des colonnes par personne, par état ou selon un champ que la vue masque deviennent une liste de cartes. Les fichiers n’y sont pas."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link reads this view's rows on its calendar, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
 msgstr "Toute personne qui a le lien lit les lignes de cette vue sur son calendrier, ou sous forme de cartes si la vue masque leur date, avec vos droits, sans rien modifier. Les fichiers n’y sont pas."
+
+#: components/table/share-dialog.tsx
+msgid "Anyone with the link reads this view's rows on its timeline, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out."
+msgstr "Toute personne qui a le lien lit les lignes de cette vue sur sa chronologie, ou sous forme de cartes si la vue masque leur date, avec vos droits, sans rien modifier. Les fichiers n’y sont pas."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link reads this view's rows, with your rights, and changes nothing. Files stay out."
@@ -6411,6 +6415,10 @@ msgstr "La refermer maintenant"
 #: components/shell/app-shell.tsx
 msgid "Close the navigation"
 msgstr "Fermer la navigation"
+
+#: app/providers.tsx
+msgid "Close the notice"
+msgstr "Fermer l’avis"
 
 #: components/admin/review-page.tsx
 msgid "Close the review"
@@ -13998,7 +14006,6 @@ msgid "No rows in this view."
 msgstr "Aucune ligne dans cette vue."
 
 #: components/views/calendar-parts.tsx
-#: components/views/calendar-view.tsx
 msgid "No rows on this day."
 msgstr "Aucune ligne ce jour-là."
 
@@ -14565,6 +14572,7 @@ msgstr "Canal de notification ({kind})"
 msgid "Notification channels"
 msgstr "Canaux de notification"
 
+#: app/providers.tsx
 #: components/admin/admin-sections.ts
 #: components/admin/notifications-tab.tsx
 #: components/settings/notification-preferences.tsx
@@ -20767,14 +20775,17 @@ msgid "The first {shown} of {total} places"
 msgstr "Les {shown} premiers lieux sur {total}"
 
 #: components/dashboards/view-widget.tsx
-#: components/public/public-calendar.tsx
 #: components/public/public-timeline.tsx
 #: components/settings/table-rules-panel.tsx
-#: components/views/calendar-view.tsx
+#: components/views/calendar-parts.tsx
 #: components/views/list-view.tsx
 #: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "Les {shown} premières lignes sur {total}"
+
+#: components/views/calendar-parts.tsx
+msgid "The first {shown} of {total} rows: a day counts these alone"
+msgstr "Les {shown} premières lignes sur {total} : un jour ne compte que celles-ci"
 
 #: components/admin/auth-labels.ts
 msgid "The first account needs the install token"
@@ -23592,6 +23603,7 @@ msgstr "Essayer"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/table/use-view-settings.ts
 #: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Réessayer"
@@ -25253,6 +25265,10 @@ msgstr "Vos bases et vos tables sont ici. Épinglez celles que vous ouvrez souve
 #: components/shell/home-page.tsx
 msgid "Your bases, and the tables they hold."
 msgstr "Vos bases, et les tables qu’elles contiennent."
+
+#: components/table/use-view-settings.ts
+msgid "Your change to the view was not saved."
+msgstr "Votre modification de la vue n’a pas été enregistrée."
 
 #: lib/errors.ts
 msgid "Your field or row rules on this table hide part of it: copy it without its rows"

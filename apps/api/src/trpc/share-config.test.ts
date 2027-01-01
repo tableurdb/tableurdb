@@ -6,6 +6,7 @@ import {
 } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import {
+  boardColumns,
   linkDates,
   linkGroups,
   linkKanban,
@@ -326,13 +327,11 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "size",
       byLinkedRow: false,
       hideEmpty: false,
-      closed: [],
     });
     expect(linkKanban("kanban", {}, columns, every)).toEqual({
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
-      closed: [],
     });
   });
 
@@ -343,39 +342,7 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: true,
-      closed: [],
     });
-  });
-
-  it("says which stacks its view's filter keeps empty", () => {
-    const options = [{ name: "To do" }, { name: "Done" }];
-    const board = (
-      filter: ViewConfig["filter"],
-      more: Pick<ViewConfig, "filtersDisabled"> = {},
-    ) =>
-      linkKanban(
-        "kanban",
-        { filter, ...more },
-        [{ name: "stage", fieldType: "single_select", config: { options } }],
-        ["stage"],
-      )?.closed;
-    const hidden = {
-      conjunction: "and" as const,
-      conditions: [
-        { column: "stage", op: "is_none_of" as const, value: ["Done"] },
-        // A field the link does not show: it settles no stack.
-        { column: "title", op: "is" as const, value: "Ash" },
-      ],
-    };
-    expect(board(undefined)).toEqual([]);
-    expect(board(hidden)).toEqual(["Done"]);
-    expect(board(hidden, { filtersDisabled: true })).toEqual([]);
-    expect(
-      board({
-        conjunction: "and",
-        conditions: [{ column: "stage", op: "is_not_empty" }],
-      }),
-    ).toEqual([""]);
   });
 
   it("is none for another kind of view, or a table without a list", () => {
@@ -455,7 +422,6 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "client",
       byLinkedRow: true,
       hideEmpty: false,
-      closed: [],
     });
     expect(board("title")?.stack).toBe("title");
     for (const name of ["owner", "parts", "tags", "sent"]) {
@@ -472,8 +438,92 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
-      closed: [],
     });
+  });
+});
+
+describe("the fields a board's link shows", () => {
+  const list = (name: string, ...options: string[]) => ({
+    name,
+    fieldType: "single_select",
+    config: { options: options.map((option) => ({ name: option })) },
+    options,
+    states: null,
+  });
+  const columns = [
+    { ...list("title"), fieldType: "text", config: {}, options: null },
+    list("stage", "To do", "Done"),
+    list("size", "Done", "Small"),
+    { ...list("tags", "Red", "Blue"), fieldType: "multi_select" },
+    {
+      ...list("state"),
+      fieldType: "row_state",
+      config: {},
+      options: null,
+      states: [{ key: "open" }, { key: "refused" }],
+    },
+  ];
+  const keeps = (
+    column: string,
+    op: "is_any_of" | "is_none_of",
+    ...value: string[]
+  ) => ({
+    conjunction: "and" as const,
+    conditions: [
+      { column, op, value },
+      // What another field says settles none of them.
+      { column: "title", op: "is" as const, value: "Ash" },
+    ],
+  });
+  /** What the link tells of a field's values, by the board's settings. */
+  const told = (
+    name: string,
+    config: Parameters<typeof boardColumns>[1],
+    viewType = "kanban",
+  ) => {
+    const column = boardColumns(viewType, config, columns, columns).find(
+      (item) => item.name === name,
+    );
+    const { options = [] } = column?.config as {
+      options?: { name: string }[];
+    };
+    expect(options.map((option) => option.name)).toEqual(column?.options ?? []);
+    return column?.options ?? column?.states?.map(({ key }) => key);
+  };
+
+  it("leave out the options, and the states, its filter keeps every row out of", () => {
+    const filter = keeps("stage", "is_none_of", "Done");
+    expect(told("stage", { filter })).toEqual(["To do"]);
+    // Another list says what it always does, an option of that name included.
+    expect(told("size", { filter })).toEqual(["Done", "Small"]);
+    expect(
+      told("stage", { filter: keeps("stage", "is_any_of", "Done") }),
+    ).toEqual(["Done"]);
+    expect(
+      told("state", {
+        stackColumn: "state",
+        filter: keeps("state", "is_none_of", "refused"),
+      }),
+    ).toEqual(["open"]);
+  });
+
+  it("keep them all on a board that hides none, and on another kind of view", () => {
+    const all = ["To do", "Done"];
+    const filter = keeps("stage", "is_none_of", "Done");
+    expect(told("stage", {})).toEqual(all);
+    expect(
+      told("stage", { filter: keeps("size", "is_any_of", "Small") }),
+    ).toEqual(all);
+    expect(told("stage", { filter, filtersDisabled: true })).toEqual(all);
+    expect(told("stage", { stackColumn: "size", filter })).toEqual(all);
+    // A row kept for one of its tags has others.
+    expect(
+      told("tags", {
+        stackColumn: "tags",
+        filter: keeps("tags", "is_any_of", "Red"),
+      }),
+    ).toEqual(["Red", "Blue"]);
+    expect(told("stage", { filter }, "gallery")).toEqual(all);
   });
 });
 

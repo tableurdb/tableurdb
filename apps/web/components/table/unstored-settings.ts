@@ -12,11 +12,14 @@ const NOTHING: ViewPatch = {};
  */
 export type UnstoredSettings = {
   changes: Readonly<Record<string, ViewPatch>>;
+  /** Of these, those that wait to be sent again (`SettingsSaves`). */
+  waiting: Readonly<Record<string, ViewPatch>>;
   tried: ReadonlySet<string>;
 };
 
 export const NONE_UNSTORED: UnstoredSettings = {
   changes: {},
+  waiting: {},
   tried: new Set(),
 };
 
@@ -41,13 +44,30 @@ export const changed = (
 ): UnstoredSettings =>
   withChanges(held, viewId, { ...unstoredOf(held, viewId), ...change });
 
-/** A change stored: what was changed again meanwhile stays. */
-export const stored = (
+/** A change not saved, still shown: it is sent again. */
+export const waits = (
+  held: UnstoredSettings,
+  viewId: string,
+  change: ViewPatch,
+): UnstoredSettings => ({
+  ...held,
+  waiting: { ...held.waiting, [viewId]: change },
+});
+
+/**
+ * A change stored, or refused: the view is as stored again, but for what was
+ * changed since.
+ */
+export const settled = (
   held: UnstoredSettings,
   viewId: string,
   change: ViewPatch,
 ): UnstoredSettings =>
-  withChanges(held, viewId, withoutSaved(unstoredOf(held, viewId), change));
+  withChanges(
+    waits(held, viewId, NOTHING),
+    viewId,
+    withoutSaved(unstoredOf(held, viewId), change),
+  );
 
 /** The view set for oneself alone from now on, or no longer. */
 export function trying(
@@ -58,7 +78,7 @@ export function trying(
   const tried = new Set(held.tried);
   if (alone) tried.add(viewId);
   else tried.delete(viewId);
-  return { ...held, tried };
+  return waits({ ...held, tried }, viewId, NOTHING);
 }
 
 /** The view's own filter set aside, for oneself alone. */
@@ -77,10 +97,13 @@ export const givenUp = (
 
 /**
  * A view its reader may change is left: it is as stored when it is opened
- * again, unless they were setting it for themselves alone.
+ * again, but for what waits to be sent, unless they were setting it for
+ * themselves alone.
  */
 export const left = (
   held: UnstoredSettings,
   viewId: string,
 ): UnstoredSettings =>
-  held.tried.has(viewId) ? held : withChanges(held, viewId, NOTHING);
+  held.tried.has(viewId)
+    ? held
+    : withChanges(held, viewId, ownValue(held.waiting, viewId) ?? NOTHING);

@@ -2,10 +2,12 @@ import {
   Button,
   Checkbox,
   cn,
+  Loading,
   Popover,
   PopoverContent,
   PopoverTrigger,
   Select,
+  SkeletonText,
 } from "@tableurdb/ui";
 import type { ShownDays } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
@@ -20,10 +22,11 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { intlLocale } from "../../lib/format";
+import { formatNumber, intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useWeekStart } from "../../lib/week";
+import { LoadFailed } from "../shell/load-failed";
 import {
   calendarPeriod,
   calendarScale,
@@ -42,6 +45,9 @@ import { dayDate, isWeekend, weekdayNames, type DayPart } from "./view-days";
 
 /** Rows a day names; the others are counted under them. */
 export const NAMED_ON_DAY = 6;
+
+/** Rows the list of a day reads; past them, it says how many there are. */
+export const DAY_ROWS = 200;
 
 /** How a period is written over the calendar: a week, by its first and last days. */
 function usePeriodName(day: string, scale: CalendarScale): string {
@@ -162,6 +168,35 @@ export function WeekendsChoice({
       />
       {t`Hide weekends`}
     </label>
+  );
+}
+
+/**
+ * What a calendar says when the page it reads does not hold every row of its
+ * days. Each then says how many more it has, and opens them, unless they could
+ * not be counted: there are too many pairs of a first and a last day, or it
+ * took too long.
+ */
+export function RowsPastPage({
+  read,
+  total,
+  counted,
+}: {
+  read: number;
+  total: number;
+  counted: boolean;
+}) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  if (total <= read) return null;
+  const shown = formatNumber(read, locale);
+  const all = formatNumber(total, locale);
+  return (
+    <span className="text-xs text-muted-foreground">
+      {counted
+        ? t`The first ${{ shown }} of ${{ total: all }} rows`
+        : t`The first ${{ shown }} of ${{ total: all }} rows: a day counts these alone`}
+    </span>
   );
 }
 
@@ -554,34 +589,53 @@ export function MoreOfDay({
 }
 
 /**
- * A day's rows by their names, under the day's: each name opens its row.
- * `before` is what stands for rows not there yet, `after` what the list
- * leaves out.
+ * A day's rows by their names, under the day's: each name opens its row. It
+ * says what became of reading them, and how many the list leaves out.
  */
 export function DayRowNames<Row extends Readonly<Record<string, unknown>>>({
   dayName,
+  read,
   rows,
+  total: all,
   title,
   timeOf,
   onOpen,
-  before,
-  after,
 }: {
   dayName: string;
+  read: {
+    isLoading: boolean;
+    isError: boolean;
+    isSuccess: boolean;
+    error: unknown;
+  };
   rows: readonly Row[];
+  /** How many the day holds. */
+  total: number;
   title: (row: Row) => string;
   /** The hour a row starts at on that day, as its chip writes it. */
   timeOf: (row: Row) => string;
   onOpen: (row: Row) => void;
-  before?: ReactNode;
-  after?: ReactNode;
 }) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  const shown = formatNumber(rows.length, locale);
+  const total = formatNumber(all, locale);
   return (
     <div className="flex max-h-80 flex-col">
       <p className="border-b border-border px-3 py-2 text-xs font-semibold first-letter:uppercase">
         {dayName}
       </p>
-      {before}
+      {read.isLoading ? (
+        <Loading className="p-3">
+          <SkeletonText lines={3} />
+        </Loading>
+      ) : null}
+      {read.isError ? <LoadFailed error={read.error} /> : null}
+      {read.isSuccess && rows.length === 0 ? (
+        <p className="px-3 py-2 text-xs text-muted-foreground">
+          {t`No rows on this day.`}
+        </p>
+      ) : null}
       <ul className="overflow-y-auto p-1">
         {rows.map((row) => (
           <li key={String(row.id)}>
@@ -596,7 +650,11 @@ export function DayRowNames<Row extends Readonly<Record<string, unknown>>>({
           </li>
         ))}
       </ul>
-      {after}
+      {all > rows.length ? (
+        <p className="border-t border-border px-3 py-1.5 text-micro text-muted-foreground">
+          {t`The first ${shown} of ${total} rows`}
+        </p>
+      ) : null}
     </div>
   );
 }

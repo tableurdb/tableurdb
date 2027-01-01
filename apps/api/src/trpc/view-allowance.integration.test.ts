@@ -208,6 +208,8 @@ describe("a member limited to some views", () => {
     expect(other).toBeDefined();
     const listed = await as(ninaToken).catalog.views({ tableId });
     expect(listed.views.map((view) => view.name)).toEqual(["North"]);
+    // Which says whose settings are stored: none of hers, on a shared view.
+    expect([grid.bound, listed.bound]).toEqual([false, true]);
     for (const asked of [
       { viewId: other?.id },
       { viewId: northId, ignoreViewFilter: true },
@@ -374,6 +376,27 @@ describe("a member limited to some views", () => {
       patch: { sort },
     });
     expect(kept.config).toMatchObject({ sort });
+  });
+
+  it("offers from the trash a view of her own, and no shared one", async () => {
+    const shared = await sharedView("Gone", {});
+    await as(ownerToken).catalog.deleteView({ viewId: shared });
+    const own = await as(ninaToken).catalog.createView({
+      tableId,
+      name: "Hers",
+      viewType: "grid",
+      personal: true,
+    });
+    await as(ninaToken).catalog.deleteView({ viewId: own.id });
+    const offered = async (token: string) =>
+      (await as(token).catalog.trash({ baseId })).items.map(({ name }) => name);
+    expect(await offered(ownerToken)).toEqual(["Gone"]);
+    expect(await offered(ninaToken)).toEqual(["Hers"]);
+    // What is offered comes back, and what is not is refused.
+    const restored = (token: string, id: string) =>
+      errorCode(as(token).catalog.restore({ kind: "view", id }));
+    expect(await restored(ninaToken, shared)).toBe("access_denied");
+    expect(await restored(ninaToken, own.id)).toBe("ok");
   });
 
   it("opens a view that hides the field it filters by, on every way in", async () => {
@@ -648,6 +671,12 @@ describe("a member limited to some views", () => {
     // A token never changes a member's rule, whoever made it (ADR 0151).
     expect(await remove(ownerToken, limit)).toBe("view_limits");
     expect(await remove(OWNER_SESSION, limit)).toBe("ok");
+    // The trash offers it to whoever may bring it back.
+    const offered = async (token: string) =>
+      (await caller(token).catalog.trash({ baseId })).items.map(({ id }) => id);
+    expect(await offered(edToken)).not.toContain(limit);
+    expect(await offered(ownerToken)).not.toContain(limit);
+    expect(await offered(OWNER_SESSION)).toContain(limit);
     expect(await restore(edToken, limit)).toBe("view_limits");
     expect(await restore(ownerToken, limit)).toBe("view_limits");
     expect(await restore(OWNER_SESSION, limit)).toBe("ok");

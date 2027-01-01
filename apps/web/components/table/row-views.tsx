@@ -73,6 +73,7 @@ export function RowViews(props: {
           pickedDay={read.pickedDay}
           onPickDay={read.setPickedDay}
           weekendCount={read.weekendCount}
+          uncounted={read.daysUncounted}
           countsFailed={read.dayCountsFailed}
           countsError={read.dayCountsError}
           undated={read.undated}

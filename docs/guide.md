@@ -383,7 +383,9 @@ the API. "Today", in a rule on rows, is the day it is where the instance is,
 whatever the time zone of whoever reads. Someone whose role is on one table alone can also be kept to some
 of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
-then changed only by someone who manages the table's members.
+then changed only by someone who manages the table's members. What they set on
+it themselves, a sort or a column hidden, is for them alone, until they leave the
+table; a view they add is their own.
 
 Someone a rule keeps from part of a table, some rows, a field or some views,
 does not change its fields, even where their role gives **Tables and fields**:
@@ -403,6 +405,8 @@ their rows are placed by. A row without a date is on neither. A shared kanban is
 drawn as its columns, as long as the view shows the field it stacks by. A shared
 grid, gallery or timeline is drawn under its groups, those whose field the view
 shows, and a timeline's arrows are drawn when the view shows the link they come from.
+A link names nobody: a field of people is not on it, nor are the groups it makes. A
+kanban by person or by state is given as cards.
 
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,

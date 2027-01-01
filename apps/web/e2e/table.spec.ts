@@ -812,13 +812,22 @@ test.describe("a table's rows", () => {
     await expect(
       panel.getByRole("button", { name: "Previous row" }),
     ).toBeDisabled();
-    await panel.getByRole("button", { name: "Next row" }).click();
+    const next = panel.getByRole("button", { name: "Next row" });
+    await next.press("Enter");
     await expect(title("Alpha")).toBeVisible();
-    await panel.getByRole("button", { name: "Next row" }).click();
+    await next.press("Enter");
     await expect(title("Charlie")).toBeVisible();
-    await expect(
-      panel.getByRole("button", { name: "Next row" }),
-    ).toBeDisabled();
+    // At the last row the arrow goes no further, and keeps the keyboard:
+    // Escape still closes the panel it is in.
+    await expect(next).toBeDisabled();
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(title("Charlie")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await names.nth(2).click();
+    await page.keyboard.press(" ");
+    await expect(title("Charlie")).toBeVisible();
     await panel.getByRole("button", { name: "Previous row" }).click();
     await expect(title("Alpha")).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);

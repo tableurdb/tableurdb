@@ -55,6 +55,8 @@ export function ViewTabs(props: {
   views: readonly ViewItem[];
   /** An earlier version says what it did of every field. */
   seesEveryField: boolean;
+  /** They are kept to some of the table's views, and change none of them. */
+  bound: boolean;
   activeId: string | undefined;
   /** The row open beside the view: it stays open beside another. */
   rowId: string | undefined;
@@ -90,6 +92,8 @@ export function ViewTabs(props: {
     openTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [props.activeId]);
   const collaborative = grants(props.role, "views.manage");
+  // Making a view for everyone and putting the tabs in order.
+  const arranges = collaborative && !props.bound;
   // A link is offered to whom the server lets make it: a view's shows its
   // rows, an export; a form's takes answers in.
   const mayLink = (view: ViewItem) =>
@@ -256,7 +260,7 @@ export function ViewTabs(props: {
                     <AlignLeft className="h-4 w-4" aria-hidden />
                     {t`Describe the view`}
                   </DropdownMenuItem>
-                  {collaborative ? (
+                  {arranges ? (
                     <>
                       <DropdownMenuItem
                         disabled={index === 0}
@@ -284,7 +288,9 @@ export function ViewTabs(props: {
                       {t`Take another view's settings`}
                     </DropdownMenuItem>
                   ) : null}
-                  {grants(props.role, "schema.manage") && !view.personal ? (
+                  {grants(props.role, "schema.manage") &&
+                  !props.bound &&
+                  !view.personal ? (
                     <DropdownMenuItem
                       onSelect={() =>
                         void run(() =>
@@ -339,7 +345,7 @@ export function ViewTabs(props: {
             return (
               <DropdownMenuItem
                 key={type}
-                onSelect={() => setCreating({ type, personal: !collaborative })}
+                onSelect={() => setCreating({ type, personal: !arranges })}
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {t(VIEW_LABELS[type])}
@@ -370,7 +376,7 @@ export function ViewTabs(props: {
             })
           }
         >
-          {collaborative ? (
+          {arranges ? (
             <label className="mt-1 flex items-start gap-2 text-sm">
               <Checkbox
                 className="mt-0.5"

@@ -1,10 +1,13 @@
 import { applyViewConfigPatch } from "@tableurdb/core";
+import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { Grant, ViewConfig, ViewItem } from "../../lib/types";
 import { keepsRows } from "./figure-scope";
+import { type AroundSaves, changeOf, SettingsSaves } from "./settings-saves";
 import { canEditView } from "./table-rights";
 import {
   changed,
@@ -12,11 +15,11 @@ import {
   givenUp,
   left,
   NONE_UNSTORED,
-  stored,
+  settled,
   trying,
   unstoredOf,
+  waits,
 } from "./unstored-settings";
-import { saveQueue } from "./view-patch";
 import type { ViewPatch } from "./view-toolbar";
 import { sayAndReport } from "../../lib/act";
 
@@ -26,11 +29,15 @@ const NOTHING: ViewPatch = {};
 const shownConfig = (stored: ViewConfig, local: ViewPatch): ViewConfig =>
   applyViewConfigPatch(stored, local) as ViewConfig;
 
+/** The notice that settings of a view wait to be saved: one for them all. */
+const unsavedNotice = (viewId: string): string => `${viewId} unsaved`;
+
 /**
  * A view's settings as the page shows them: what is stored, under what the
  * person changed and is not stored yet. A change shows at once and is
- * saved behind it, for everyone the view is shared with. It stays theirs,
- * for as long as the table is open, through the other views and back, on a
+ * saved behind it, for everyone the view is shared with. Refused, it is
+ * taken back; unanswered, it stays, under a notice that it is not saved,
+ * which sends it again, as the next change does. It stays theirs, for as long as the table is open, through the other views and back, on a
  * view they may not change, and on one they chose to set for themselves
  * alone: they save that one for everyone, or give it up.
  */
@@ -38,6 +45,8 @@ export function useViewSettings(input: {
   tableId: string;
   view: ViewItem | undefined;
   role: Grant | null;
+  /** They are kept to some of the table's views. */
+  bound: boolean;
   /**
    * The page was opened on rows this view's own filter was not asked about:
    * it is set aside, for its reader alone. Undefined until that is known; on
@@ -45,12 +54,13 @@ export function useViewSettings(input: {
    */
   whole?: boolean | undefined;
 }) {
-  const { tableId, view, role, whole } = input;
+  const { tableId, view, role, bound, whole } = input;
   const api = useTRPC();
   const queryClient = useQueryClient();
   const errorText = useErrorText();
+  const { t } = useLingui();
 
-  const mayEdit = canEditView(view, role, true);
+  const mayEdit = canEditView(view, role, bound);
   const [held, setHeld] = useState(NONE_UNSTORED);
   const alone = view !== undefined && held.tried.has(view.id);
   const editable = mayEdit && !alone;
@@ -76,33 +86,62 @@ export function useViewSettings(input: {
   // locally until its own save is stored: a quicker second change of the
   // same setting is neither undone nor saved first. A change waiting for
   // the save before it has not gone: leaving the page then asks first.
-  const [queueSave] = useState(saveQueue);
-  /** Stores a change of a view; whether it is. */
-  const store = useCallback(
-    (viewId: string, change: ViewPatch): Promise<boolean> =>
-      queueSave(async () => {
-        try {
-          await trpc.catalog.updateView.mutate({ viewId, patch: change });
-          await queryClient.invalidateQueries({
-            queryKey: api.catalog.views.queryKey({ tableId }),
-          });
-          setHeld((now) => stored(now, viewId, change));
-          return true;
-        } catch (cause) {
-          sayAndReport(cause, errorText);
-          return false;
-        }
-      }),
-    [queryClient, api, tableId, errorText, queueSave],
+  const [saves] = useState(() => new SettingsSaves());
+  const around = useCallback(
+    (viewId: string): AroundSaves => {
+      const queryKey = api.catalog.views.queryKey({ tableId });
+      const readAgain = () => queryClient.invalidateQueries({ queryKey });
+      const own: AroundSaves = {
+        send: (change) =>
+          trpc.catalog.updateView.mutate({ viewId, patch: change }),
+        stored: () =>
+          queryClient
+            .getQueryData(queryKey)
+            ?.views.find(({ id }) => id === viewId)?.config ?? {},
+        readAgain,
+        saved: (change) => setHeld((now) => settled(now, viewId, change)),
+        refused: (change, cause) => {
+          setHeld((now) => settled(now, viewId, change));
+          void readAgain();
+          sayAndReport(cause, errorText, (said) =>
+            toast.error(said, {
+              description: t`Your change to the view was not saved.`,
+            }),
+          );
+        },
+        waits: (change, cause) => {
+          setHeld((now) => waits(now, viewId, change));
+          sayAndReport(cause, errorText, (said) =>
+            toast.error(said, {
+              id: unsavedNotice(viewId),
+              description: t`Your change to the view was not saved.`,
+              // Something to act on stays until the person does, or closes it.
+              duration: Number.POSITIVE_INFINITY,
+              action: {
+                label: t`Try again`,
+                onClick: (event) => {
+                  // The notice stays until it is no longer so.
+                  event.preventDefault();
+                  void saves.save(viewId, own);
+                },
+              },
+            }),
+          );
+        },
+        done: () => toast.dismiss(unsavedNotice(viewId)),
+      };
+      return own;
+    },
+    [api, tableId, queryClient, errorText, t, saves],
   );
   const patch = useCallback(
     async (change: ViewPatch) => {
       if (!view) return;
-      const viewId = view.id;
-      setHeld((now) => changed(now, viewId, change));
-      if (editable) await store(viewId, change);
+      setHeld((now) => changed(now, view.id, change));
+      if (!editable) return;
+      await saves.save(view.id, around(view.id), changeOf(change, config));
     },
-    [view, editable, store],
+    [view, editable, config, saves, around],
   );
 
   /**
@@ -114,14 +153,28 @@ export function useViewSettings(input: {
       ? {
           alone,
           changed: Object.keys(local).length > 0,
-          start: () => setHeld((now) => trying(now, view.id, true)),
+          start: () => {
+            // What waited is theirs alone too, saved with the rest.
+            saves.drop(view.id);
+            toast.dismiss(unsavedNotice(view.id));
+            setHeld((now) => trying(now, view.id, true));
+          },
           giveUp: () => setHeld((now) => givenUp(now, view.id)),
           // What is changed while it is saved goes the usual way, after it.
           // Refused, it is theirs alone again, and is not lost.
           save: async () => {
             setHeld((now) => trying(now, view.id, false));
-            if (!(await store(view.id, local)))
+            const own = around(view.id);
+            const alone = (_: ViewPatch, cause: unknown) => {
+              saves.drop(view.id);
+              sayAndReport(cause, errorText);
               setHeld((now) => trying(now, view.id, true));
+            };
+            await saves.save(
+              view.id,
+              { ...own, waits: alone, refused: alone },
+              changeOf(local, view.config),
+            );
           },
         }
       : undefined;

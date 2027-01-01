@@ -346,6 +346,9 @@ export function useViewRows(input: {
     },
     counts,
     weekendCount,
+    /** Read, the days' counts do not say what each holds (`countsAcross`). */
+    daysUncounted:
+      countedBy !== undefined && dayCounts.data !== undefined && !counts,
     /** The days' counts could not be read: a day then counts only the rows drawn. */
     dayCountsFailed: countedBy !== undefined && dayCounts.isError,
     dayCountsError: dayCounts.error,

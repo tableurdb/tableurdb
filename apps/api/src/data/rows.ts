@@ -731,7 +731,7 @@ function isSourceTimeout(error: unknown): boolean {
 }
 
 /** Either: a client's table may be read there or from its copy. */
-function ranOutOfTime(error: unknown): boolean {
+export function ranOutOfTime(error: unknown): boolean {
   return isReadTimeout(error) || isSourceTimeout(error);
 }
 

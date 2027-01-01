@@ -48,9 +48,11 @@ export function ShareDialog({
               ? t`Anyone with the link reads this view's rows, with your rights, and changes nothing. Files stay out.`
               : view.viewType === "calendar"
                 ? t`Anyone with the link reads this view's rows on its calendar, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out.`
-                : view.viewType === "kanban"
-                  ? t`Anyone with the link reads this view's rows in its columns, or as cards if the view hides the field they come from, with your rights, and changes nothing. Files stay out.`
-                  : t`Anyone with the link reads this view's rows as cards, with your rights, and changes nothing. Files stay out.`
+                : view.viewType === "timeline"
+                  ? t`Anyone with the link reads this view's rows on its timeline, or as cards if the view hides their date, with your rights, and changes nothing. Files stay out.`
+                  : view.viewType === "kanban"
+                    ? t`Anyone with the link reads this view's rows in its columns, with your rights, and changes nothing. Columns by person, by state, or by a field the view hides are given as cards. Files stay out.`
+                    : t`Anyone with the link reads this view's rows as cards, with your rights, and changes nothing. Files stay out.`
         }
       >
         <NewLinkForm
