@@ -222,7 +222,7 @@ const MAIL_API = process.env.MAIL_API ?? "http://127.0.0.1:8026/api/v1";
  */
 export async function mailedLink(
   to: string,
-  kind: "signup" | "reset",
+  kind: "signup" | "reset" | "invite",
 ): Promise<string> {
   const link = new RegExp(`/${kind}/[A-Za-z0-9_-]{43}`);
   const deadline = Date.now() + 20_000;
@@ -317,6 +317,21 @@ async function hideFirstVisitChrome(
   );
 }
 
+/** Keeps what a page says in an alert, and gives all it has said, read since. */
+export async function alertsOf(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver(() => {
+      for (const alert of document.querySelectorAll('[role="alert"]')) {
+        said.push(alert.textContent);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
 /**
  * A new account, made as a person makes one, on the first-run page. Past
  * the instance's first account, the sign-up mails a link to the address,
@@ -333,29 +348,25 @@ export async function signUp(
   await page.getByLabel("Display name").fill(input.name);
   await page.getByLabel("Password").fill(input.password);
   await page.getByRole("button", { name: "Create an account" }).click();
-  const outcome = await Promise.race([
-    page.waitForURL(/\/welcome/).then(
-      () => "session" as const,
-      () => null,
-    ),
-    page
-      .getByRole("heading", { name: "Check your email" })
-      .waitFor()
-      .then(
-        () => "mailed" as const,
-        () => null,
-      ),
-  ]);
-  if (outcome === null) throw new Error(`sign-up of ${input.email} stalled`);
-  if (outcome === "mailed") {
+  // The address reads /welcome before the app has drawn the page: Firefox
+  // and WebKit drop a navigation started in between for the app's own.
+  const welcome = page.getByRole("list", { name: "Steps" });
+  const mailed = page.getByRole("heading", { name: "Check your email" });
+  const refused = page.getByRole("alert");
+  /** Waits for the page to go on, and says why where it is refused. */
+  const goesOn = async (to: Locator) => {
+    await to.or(refused).first().waitFor();
+    if (await to.isVisible()) return;
+    const said = (await refused.allInnerTexts()).join(" ");
+    throw new Error(`${input.email} is refused: ${said}`);
+  };
+  await goesOn(welcome.or(mailed));
+  if (await mailed.isVisible()) {
     await page.goto(await mailedLink(input.email, "signup"));
     await page.getByLabel("Password").fill(input.password);
     await page.getByRole("button", { name: "Create my account" }).click();
-    await page.waitForURL(/\/welcome/);
+    await goesOn(welcome);
   }
-  // The address reads /welcome before the app has drawn the page: Firefox
-  // and WebKit drop a navigation started in between for the app's own.
-  await page.getByRole("list", { name: "Steps" }).waitFor();
 }
 
 /** Signs in with a password, from the sign-in page. */

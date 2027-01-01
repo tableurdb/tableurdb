@@ -30,11 +30,9 @@ const cells = (page: Page, column: string) =>
 // The field dialog: each kind of field made as a person makes it, with its
 // settings; the dialog opened again shows them as they were kept, and the
 // grid draws its values by them. A window wide enough to draw every field
-// at once: a grid draws only the columns in view. It makes an account, so
-// it takes a client address of its own.
+// at once: a grid draws only the columns in view.
 test.describe("the field dialog", () => {
   test.use({
-    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.88" },
     viewport: { width: 3600, height: 900 },
   });
 
@@ -393,8 +391,6 @@ test.describe("the field dialog", () => {
 // A long text drawn from its Markdown: titles and lists in the row's panel,
 // its words alone in a cell, and what was typed in the editor.
 test.describe("a formatted text", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.141" } });
-
   test("is drawn in the panel, read in a cell, and kept as typed", async ({
     page,
   }) => {

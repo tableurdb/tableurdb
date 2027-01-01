@@ -222,6 +222,8 @@ first.
   offers "Try again", the next change takes it along, and the page asks before it is left.
   It stayed on the screen as if it were saved, and was gone after a reload. A form's texts
   are saved one by one: what someone else set there meanwhile stays.
+- **An account created or an invitation accepted by its link goes straight on.** The page
+  said for an instant that the link no longer worked, to the person who had just used it.
 - **A notice's close button is named in the language the app is read in,** and so is the
   region a screen reader finds the notices in: both were in English.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The

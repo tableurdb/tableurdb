@@ -23,6 +23,8 @@ export function InvitationPage({ token }: { token: string }) {
   const preview = useQuery({
     ...api.auth.invitation.queryOptions({ token }),
     retry: false,
+    // Accepted, it is gone: no fault to tell whoever has just done so.
+    staleTime: "static",
   });
   const instance = useQuery(api.auth.instance.queryOptions());
   const mayCreate =

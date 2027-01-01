@@ -390,12 +390,8 @@ test("a contrast theme shows what is chosen", async ({ page }) => {
 });
 
 // A phone, or a narrow window: the navigation folds away, opens over the
-// page from its button, and closes with Escape, giving the page back. It
-// makes an account, so it takes a client address of its own: sign-ups are
-// counted per address, and the other journeys share theirs.
+// page from its button, and closes with Escape, giving the page back.
 test.describe("a narrow screen", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.50" } });
-
   test("the navigation folds away on a narrow screen", async ({ page }) => {
     await signUpWithTable(page, "Narrow User", { gridTips: true });
     const navigation = page.locator("aside");
@@ -708,8 +704,6 @@ test.describe("a narrow screen", () => {
 // never draws. The page itself then says so and offers to reload, with
 // no script to run: it stayed blank.
 test.describe("what the keyboard reaches in a dialog", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.77" } });
-
   test("a search that finds nothing, a help longer than the screen, and no eval asked", async ({
     page,
   }) => {

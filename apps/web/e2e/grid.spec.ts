@@ -582,12 +582,8 @@ test("signup, second factor, base, table, then a typed cell survives a reload", 
 // A number field can refuse values under zero: the grid's editor marks
 // such a value and does not send it, and the write itself refuses it
 // whatever sends it (`assertCellValue`). Made required, it is filled
-// before a row is added and never emptied. It makes an
-// account, so it takes a client address of its own: sign-ups are counted
-// per address, and the other journeys share theirs.
+// before a row is added and never emptied.
 test.describe("a number field that refuses negatives, then empties", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.80" } });
-
   test("keeps them out of the grid", async ({ page }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Stock Keeper");
@@ -906,11 +902,8 @@ test.describe("a number field that refuses negatives, then empties", () => {
 
 // A file of more rows than one batch of the import (ADR 0064): read from
 // disk as its rows are written, every line arrives, and a key that comes
-// back in a later batch updates the row an earlier one added. It makes an
-// account, so it takes a client address of its own.
+// back in a later batch updates the row an earlier one added.
 test.describe("a file of more rows than one batch", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.81" } });
-
   test("is imported line for line", async ({ page }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Ida Importer");
@@ -1444,10 +1437,7 @@ test.describe("a file of more rows than one batch", () => {
 // instance as it was (ADR 0077): restored, it comes back as a new base
 // beside the first, which keeps what was written since. Its backup file
 // is kept elsewhere, and makes the base again wherever it is imported.
-// Both make an account, so they take a client address of their own.
 test.describe("a base kept for later", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.82" } });
-
   test("a restore point brings the base back as it was, beside it", async ({
     page,
   }) => {
@@ -1636,11 +1626,8 @@ test.describe("a base kept for later", () => {
 });
 
 // A workbook made a base (ADR 0078): a table exported as .xlsx comes back
-// as a new base, its sheet a table with the same rows. It makes an
-// account, so it takes a client address of its own.
+// as a new base, its sheet a table with the same rows.
 test.describe("a workbook", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.83" } });
-
   test("becomes a base, each sheet kept a table", async ({ page }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Wendy Workbook");
@@ -1741,11 +1728,8 @@ test.describe("a workbook", () => {
 
 // A gallery, a timeline, and a kanban's stacks read their rows as they
 // scroll, and a map only the rows that have a place: none stops at a first
-// page. A setting saved does not read the rows again. It makes an account,
-// so it takes a client address of its own.
+// page. A setting saved does not read the rows again.
 test.describe("a gallery, a timeline, a kanban, and a map past their first page", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.81" } });
-
   test("show every card, and every row that has a place", async ({ page }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Gallery Keeper");
@@ -2052,10 +2036,8 @@ test.describe("a gallery, a timeline, a kanban, and a map past their first page"
   });
 });
 
-// Puts earlier values back (ADR 0089). Its own address so parallel journeys
-// do not share the auth rate-limit bucket.
+// Puts earlier values back (ADR 0089).
 test.describe("putting a value back", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.84" } });
   test("an earlier cell, base name, and widget title go back", async ({
     page,
   }) => {
@@ -2204,10 +2186,8 @@ test.describe("putting a value back", () => {
 });
 
 // What is being typed, and what is copied, stays what it is while the
-// rows move. Each journey makes an account: an address of its own.
+// rows move.
 test.describe("a cell being edited, as another person changes the rows", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.98" } });
-
   test("keeps its row, and gives the text back when the row is gone", async ({
     page,
     browser,
@@ -2369,7 +2349,6 @@ test("an option is made from the cell that lacks it", async ({ page }) => {
 
 test.describe("what is copied, pasted, and typed in the grid", () => {
   test.use({
-    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.99" },
     // Playwright grants these in Chromium alone: another browser refuses
     // to open a page asked for them, and is asked for none. The journeys
     // that read or write the clipboard from the page run in Chromium.
