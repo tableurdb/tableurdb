@@ -4,6 +4,7 @@ import { journeysDatabaseUrl } from "./database-url";
 import { expect, test, type Page } from "./journey";
 import pg from "pg";
 import {
+  alertsOf,
   accessibilityViolations,
   answered,
   enableTotp,
@@ -399,8 +400,11 @@ test("the holder of an address chooses its password on a sign-up someone else ma
   await holder.getByLabel("New password", { exact: true }).fill(own);
   await holder.getByLabel("New password, again").fill(own);
   expect(await accessibilityViolations(holder)).toEqual([]);
+  const alerts = await alertsOf(holder);
   await holder.getByRole("button", { name: "Create my account" }).click();
-  await holder.waitForURL(/\/welcome/);
+  await expect(holder.getByRole("list", { name: "Steps" })).toBeVisible();
+  // The link is spent by then, which is no fault to tell who spent it.
+  expect(await alerts()).toEqual([]);
 
   // Only the password chosen on the link opens the account.
   const later = await (
@@ -417,6 +421,39 @@ test("the holder of an address chooses its password on a sign-up someone else ma
   await later.getByLabel("Password").fill(own);
   await later.getByRole("button", { name: "Sign in", exact: true }).click();
   await later.waitForURL((url) => !url.pathname.startsWith("/login"));
+});
+
+// Invited by mail with no account yet: the link leads to one, then to the base.
+test("an invitation is accepted by its link, and then says nothing of being spent", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ines Inviter");
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  const email = `invited-${uniqueStamp()}@example.org`;
+  await page.request.post("/trpc/catalog.invite", {
+    data: { baseId, email, role: "viewer" },
+  });
+  const guest = await (
+    await browser.newContext(from("198.51.100.46"))
+  ).newPage();
+  await guest.goto(await mailedLink(email, "invite"));
+  await expect(guest.getByText(`Sent to ${email}.`)).toBeVisible();
+  expect(await accessibilityViolations(guest)).toEqual([]);
+  await guest.getByRole("link", { name: "Create an account" }).click();
+  await guest.getByLabel("Email").fill(email);
+  await guest.getByLabel("Display name").fill("Gus Guest");
+  await guest.getByLabel("Password").fill("a passphrase of the guest's");
+  await guest.getByRole("button", { name: "Create an account" }).click();
+  const accept = guest.getByRole("button", { name: "Accept the invitation" });
+  await expect(accept).toBeVisible();
+  const alerts = await alertsOf(guest);
+  await accept.click();
+  await expect(guest).toHaveURL(new RegExp(`/b/${baseId}`));
+  await expect(
+    guest.getByRole("heading", { name: "Lab", level: 1 }),
+  ).toBeVisible();
+  expect(await alerts()).toEqual([]);
 });
 
 test("an administrator revokes every token and turns public links off", async ({

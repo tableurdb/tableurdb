@@ -37,6 +37,8 @@ export function ConfirmSignupPage({ token }: { token: string }) {
   const link = useQuery({
     ...api.auth.signupLink.queryOptions({ token }),
     retry: false,
+    // Used, it is no fault to tell whoever has just made their account by it.
+    staleTime: "static",
   });
   const instance = useQuery(api.auth.instance.queryOptions());
   const mayCreate =

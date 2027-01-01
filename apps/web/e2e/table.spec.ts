@@ -98,11 +98,8 @@ async function firstRowId(page: Page, search: string): Promise<string> {
 }
 
 // What a field's menu does to the view and to the table: each entry, as a
-// person picks it, and what stays after a reload. It makes an account, so
-// it takes a client address of its own.
+// person picks it, and what stays after a reload.
 test.describe("a field's menu", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.85" } });
-
   test("sorts, groups, filters, hides, and freezes the view, and adds, copies, and deletes fields", async ({
     page,
     browser,
@@ -756,11 +753,8 @@ test.describe("a field's menu", () => {
 
 // What happens to rows on a table's page, whichever view shows them: a
 // reason asked for, a summary under a field, rows ticked, copied, deleted,
-// brought back, and walked through in the row's panel. It makes an account,
-// so it takes a client address of its own.
+// brought back, and walked through in the row's panel.
 test.describe("a table's rows", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.86" } });
-
   test("ask for a reason, add up, go to the trash and come back, and open one after another", async ({
     page,
   }) => {
@@ -1165,11 +1159,8 @@ test.describe("a table's rows", () => {
 
 // The grid's own gestures: the keys that move the selection, a range
 // copied, pasted, cleared, filled down, and dragged further, a row's menu,
-// the rows' height, and a field moved by its header. It makes an account,
-// so it takes a client address of its own.
+// the rows' height, and a field moved by its header.
 test.describe("the grid", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.87" } });
-
   test("is walked by keys, copies and fills ranges, and moves its rows and fields", async ({
     page,
   }) => {
@@ -1798,11 +1789,8 @@ async function scriptsAsked(
 // that failed to load is asked for again at the next visit. A browser
 // asks the server for six files at a time, each round a round trip: a
 // first visit asks for few, and for its code and who asks while its
-// words are on their way. It makes an account, so it takes a client
-// address of its own.
+// words are on their way.
 test.describe("a table's page", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.89" } });
-
   // An upgrade takes the server away for some tens of seconds, and the
   // browser, whose network is there, says nothing of it.
   test("keeps the app when it is opened while the server is away, and opens once it is back", async ({
@@ -2647,8 +2635,6 @@ test("two options that exchange their names keep their rows, and the view its ow
 });
 
 test.describe("a row's panel", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.187" } });
-
   test("takes the whole view when it is asked to, and stays so", async ({
     page,
   }) => {

@@ -605,11 +605,7 @@ test("the grid, the record panel, and a form pass axe and work by keyboard", asy
 // kept in its one spelling. The grid draws the colour with its swatch, its
 // picker writes the same cell, and a map reads the place with no field to
 // choose.
-// It makes an account, so it takes a client address of its own: sign-ups
-// are counted per address, and the other journeys share theirs.
 test.describe("a colour and a place", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.91" } });
-
   test("a colour is typed or picked, and a map reads a place", async ({
     page,
   }) => {
@@ -732,10 +728,7 @@ test.describe("a colour and a place", () => {
 // A JSON field (ROADMAP #97): a document typed however it is spaced and
 // kept in one spelling, folded on the grid's line and laid out to be
 // edited, and read into by a formula. What is no document is refused.
-// It makes an account, so it takes a client address of its own.
 test.describe("a JSON field", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.93" } });
-
   test("a document is typed, folded, laid out to be edited, and read by a formula", async ({
     page,
   }) => {
@@ -811,10 +804,8 @@ test.describe("a JSON field", () => {
 });
 
 // Ctrl Z and Ctrl Y take back a list's last choice and a link while their
-// panel is still open, as the toolbar's Undo and Redo do. Its own address
-// so parallel journeys do not share the auth rate-limit bucket.
+// panel is still open, as the toolbar's Undo and Redo do.
 test.describe("undo with the panel open", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.94" } });
   test("a choice and a link are undone from the keyboard, the panel open", async ({
     page,
   }) => {
@@ -1047,10 +1038,8 @@ test.describe("a linked row searched from the keyboard", () => {
 
 // A list (ROADMAP #96): each row under the row its link to the same table
 // names, with nothing to choose, folded and walked from the keyboard as a
-// tree is. It makes an account, so it takes a client address of its own.
+// tree is.
 test.describe("a list", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.92" } });
-
   test("nests rows under their parent, and folds from the keyboard", async ({
     page,
   }) => {
@@ -1232,12 +1221,8 @@ test.describe("a list", () => {
 
 // A map over the tiles of the server an administrator names (ADR 0068):
 // moved by its buttons, by dragging, and by the wheel, brought back to
-// its rows by one button; and a pin still opens its row. It makes an
-// account, so it takes a client address of its own: sign-ups are counted
-// per address, and the other journeys share theirs.
+// its rows by one button; and a pin still opens its row.
 test.describe("a map over tiles", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.90" } });
-
   test("moves by its buttons, by dragging, and by the wheel", async ({
     page,
   }) => {

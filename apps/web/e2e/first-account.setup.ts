@@ -27,10 +27,6 @@ function installToken(): string {
 // its operator asks for where the instance runs (ADR 0080). It is made
 // here, once, before the journeys: each of them then signs up as anyone
 // does on an instance that is set up, by a link mailed to its address.
-// It signs up twice, so it takes a client address of its own: sign-ups
-// are counted per address, and the journeys share theirs.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.5" } });
-
 test("the first account takes the operator's token", async ({ page }) => {
   await page.goto("/signup");
   await page.getByLabel("Email").waitFor();

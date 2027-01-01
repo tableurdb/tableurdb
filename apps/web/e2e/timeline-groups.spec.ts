@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.188" } });
-
 /** Sends a change to the API with the page's session, as the app does. */
 async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
   const response = await page.request.post(`/trpc/${path}`, { data });

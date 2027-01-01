@@ -106,15 +106,10 @@ async function carry(
   await page.mouse.up();
 }
 
-// The views that draw rows as cards: what a person does to a card with the
-// keyboard and with the pointer, and what stays after a reload. It makes
-// an account, so it takes a client address of its own.
 // A kanban stacked by the row's state (ADR 0133): its stacks are the
 // circuit's states, a card moves by a step, a step it cannot take is said,
 // and one that asks a signature asks it.
 test.describe("a kanban by the row's state", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.101" } });
-
   test("moves a card by a step of its circuit", async ({ page }) => {
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "State Mover");
@@ -241,9 +236,9 @@ test.describe("a kanban by the row's state", () => {
   });
 });
 
+// The views that draw rows as cards: what a person does to a card with the
+// keyboard and with the pointer, and what stays after a reload.
 test.describe("a kanban, a gallery, and a calendar", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.95" } });
-
   test("open a card's row and move the card, from the keyboard and by the pointer", async ({
     page,
   }) => {
@@ -799,11 +794,8 @@ test.describe("a kanban, a gallery, and a calendar", () => {
 });
 
 // A chart on a table that has no row yet says so, and is drawn once there is
-// one: a dashboard is often made before its rows. It makes an account, so it
-// takes a client address of its own.
+// one: a dashboard is often made before its rows.
 test.describe("a chart with nothing to draw", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.114" } });
-
   test("is drawn once its table has a row, each time", async ({ page }) => {
     await signUpWithTable(page, "Early Charter");
     const tableId = tableIdOf(page);
@@ -1312,11 +1304,8 @@ test.describe("the row's panel and the browser's buttons", () => {
 
 // A dashboard's widgets are moved the same way while it is arranged: by
 // a handle, onto another widget, whose place the one moved takes. One of
-// them shows a view of a table. It makes an account, so it takes a client
-// address of its own.
+// them shows a view of a table.
 test.describe("a dashboard", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.96" } });
-
   test("moves a widget from the keyboard, and shows a table's only view", async ({
     page,
   }) => {
@@ -1865,10 +1854,6 @@ test.describe("a dashboard", () => {
   });
 });
 
-// A timeline is wider than the page at the scale of a year: it opens on
-// today, where what is under way shows. A bar too short for its row's
-// name leaves it to the head of its line. It makes an account, so it
-// takes a client address of its own.
 // An extension the operator installed (ADR 0240) is a page of its own on a
 // dashboard: it is given the view's rows as its reader reads them, opens
 // one of them, and reaches nothing else.
@@ -2084,9 +2069,10 @@ test("an extension draws a view's rows in a frame without an origin", async ({
   expect(asked).toEqual([]);
 });
 
+// A timeline is wider than the page at the scale of a year: it opens on
+// today, where what is under way shows. A bar too short for its row's
+// name leaves it to the head of its line.
 test.describe("a timeline", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.97" } });
-
   test("opens on today at every scale, and leaves a short bar bare", async ({
     page,
   }) => {
@@ -4574,8 +4560,6 @@ test("a calendar's address is cut only once it is confirmed", async ({
 });
 
 test.describe("a calendar of hours, and a list of many tables", () => {
-  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.97" } });
-
   test("a day reads in its order, the months go by from the keyboard, and the open table is in view", async ({
     page,
   }) => {
