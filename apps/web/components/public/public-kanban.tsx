@@ -219,6 +219,7 @@ export function PublicKanban({
         <SearchField value={search.typed} onChange={search.setTyped} />
         <RowsFound
           total={counted.data?.total}
+          within="all"
           searched={search.asked !== ""}
           className="text-muted-foreground"
         />

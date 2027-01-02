@@ -306,6 +306,7 @@ export function PublicRows({
         <SearchField value={search} onChange={setSearch} />
         <RowsFound
           total={rows.data?.total}
+          within="all"
           searched={debounced !== ""}
           className="text-muted-foreground"
         />

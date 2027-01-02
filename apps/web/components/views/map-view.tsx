@@ -308,7 +308,9 @@ export function MapView(props: ViewProps) {
           {notice === "choose-fields"
             ? t`Choose the fields that hold the latitude and the longitude.`
             : placed && props.total === 0
-              ? t`No row in this view has a place.`
+              ? table.search.trim() === ""
+                ? t`No row in this view has a place.`
+                : t`No row with a place matches this search.`
               : props.total > MAP_CEILING && placed
                 ? t`The first ${{ shown: formatNumber(MAP_CEILING, locale) }} of ${{ total: formatNumber(props.total, locale) }} places`
                 : plural(points.length, { one: `# point`, other: `# points` })}

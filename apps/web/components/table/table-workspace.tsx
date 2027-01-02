@@ -743,7 +743,11 @@ function OpenTable({
           found={
             search.trim() === "" || rows.loading || rows.error
               ? undefined
-              : { total: rows.total, estimated: rows.totalEstimated }
+              : {
+                  total: rows.total,
+                  estimated: rows.totalEstimated,
+                  within: read.within,
+                }
           }
           settingsOpen={settingsOpen}
           onSettingsOpen={setSettingsOpen}

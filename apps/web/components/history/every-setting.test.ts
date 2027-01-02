@@ -9,6 +9,7 @@ import {
   viewConfigSchema,
   WEBHOOK_EVENTS,
 } from "@tableurdb/core";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FIELD_WORDS, settingWords } from "./setting-words";
@@ -71,6 +72,17 @@ function settingsOf(
   }
 }
 
+/** The words a field's editor shows, as the catalog says where each is. */
+const EDITOR_WORDS = new Set(
+  readFileSync(new URL("../../locales/en/messages.po", import.meta.url), "utf8")
+    .split("\n\n")
+    .filter((entry) => /^#: components\/fields\//m.test(entry))
+    .flatMap((entry) => /^msgid "(.*)"$/m.exec(entry)?.[1] ?? []),
+);
+
+/** What no label of that editor says: a group of settings, or one it leaves. */
+const WITHOUT_LABEL = ["number", "button", "preventNewOptions", "inverseOf"];
+
 /** Written in every language as the program does. */
 const AS_IT_IS = new Set<string>([
   "",
@@ -120,6 +132,36 @@ describe("the settings earlier versions tell", () => {
       expect(unsaid(z.object({ config: schema }), type)).toEqual([]);
     },
   );
+
+  // A reader looks for the setting that changed in the dialog above.
+  it("names a field's settings as its editor does", () => {
+    const others = Object.entries(COLUMN_CONFIG_SCHEMAS).flatMap(
+      ([type, schema]) => {
+        const { place } = settingWords(
+          {
+            fields: new Map(),
+            ids: new Map(),
+            tables: new Map(),
+            fieldType: type,
+          },
+          (word) => word.message ?? "",
+          (kind) => kind,
+        );
+        return Object.keys((schema.def as unknown as Def).shape ?? {})
+          .filter((key) => !WITHOUT_LABEL.includes(key))
+          .filter((key) => !EDITOR_WORDS.has(place([key])))
+          .map((key) => `${type}.${key}: ${place([key])}`);
+      },
+    );
+    expect(others).toEqual([]);
+    expect(
+      REVERT_FIELDS.column
+        .filter((field) => field !== "config")
+        .filter(
+          (field) => !EDITOR_WORDS.has(FIELD_WORDS[field]?.message ?? ""),
+        ),
+    ).toEqual([]);
+  });
 
   it.each([
     ["a view", z.object({ config: viewConfigSchema })],

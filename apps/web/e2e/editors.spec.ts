@@ -761,6 +761,19 @@ test.describe("a colour and a place", () => {
     await expect(page.getByLabel("Latitude")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
 
+    // A search of it looks at the rows that have a place, and says so.
+    const search = page.getByLabel("Search this view");
+    await search.fill("nowhere");
+    await expect(
+      page.getByText("No row with a place matches this search."),
+    ).toHaveCount(2);
+    await search.fill("lyon");
+    await expect(
+      page.getByRole("status").filter({ hasText: "1 row with a place" }),
+    ).toHaveCount(1);
+    await search.fill("");
+    await expect(page.getByText("2 points", { exact: true })).toBeVisible();
+
     // On a phone the map stands over its list, each as wide as the page:
     // beside its list it was a strip a hundred pixels wide.
     await page.setViewportSize({ width: 390, height: 844 });

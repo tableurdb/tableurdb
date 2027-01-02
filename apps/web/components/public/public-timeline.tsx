@@ -185,6 +185,7 @@ export function PublicTimeline({
               ? read.data?.total
               : undefined
           }
+          within="period"
           searched
           className="text-muted-foreground"
         />

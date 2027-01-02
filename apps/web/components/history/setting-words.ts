@@ -61,10 +61,11 @@ const FILTER = msg({
 export const FIELD_WORDS: Record<string, MessageDescriptor> = {
   name: msg`Name`,
   description: msg`Description`,
-  label: msg`Label`,
+  // A field's own, as its editor names them.
+  label: msg`Field name`,
   config: msg`Configuration`,
-  requireReason: msg`Require a reason`,
-  required: msg`Required`,
+  requireReason: msg`Require a reason for every change`,
+  required: msg`Require a value in every row`,
   isUnique: msg`Unique values`,
   title: msg`Title`,
   kind: msg`Kind`,
@@ -77,7 +78,7 @@ export const FIELD_WORDS: Record<string, MessageDescriptor> = {
   filters: msg`Filters`,
   watchColumns: msg`Watched fields`,
   includeValues: msg`Row values`,
-  target: msg`Address`,
+  target: msg`Target`,
 };
 
 /** Apart from the others: an object with a `then` is taken for a promise. */
@@ -243,13 +244,13 @@ const KEYS: Record<Key, MessageDescriptor> &
   date: msg`Date format`,
   decimals: msg`Decimals`,
   defaultValue: msg`Default value`,
-  min: msg`Smallest`,
-  max: msg`Largest`,
-  appearance: msg`Appearance`,
-  richText: msg`Formatted text`,
+  min: msg`Smallest value`,
+  max: msg`Largest value`,
+  appearance: msg`Display`,
+  richText: msg`Display`,
   preventNewOptions: msg`No new options`,
-  multiple: msg`Several people`,
-  notify: msg`Notify them`,
+  multiple: msg`Allow several people`,
+  notify: msg`Notify people when they are assigned`,
   accepts: msg`Files taken`,
   expr: msg`Formula`,
   relation: msg`Link`,
@@ -276,7 +277,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   hours: msg`Hours`,
   attribute: msg`Attribute`,
   choice: msg({ message: "Choice", context: "of a dashboard's filter" }),
-  checked: msg`Checked`,
+  checked: msg({ message: "Checked", context: "a box" }),
   whole: msg`The whole text`,
   from: msg`First day`,
   extensionId: msg`Extension`,
@@ -298,6 +299,24 @@ const WITHIN: Record<string, Record<string, MessageDescriptor>> = {
   choice: { until: msg`Last day` },
   // The same key is a column of a file elsewhere.
   proof: { header: KEYS.headers },
+  button: {
+    label: msg`Button text`,
+    when: msg`Acts only on the rows that match`,
+  },
+};
+
+/** Keys a field's editor names by the field's type. */
+const DATE_LIMITS = { min: msg`Earliest`, max: msg`Latest` };
+const THROUGH_A_LINK = {
+  relation: msg`Through link`,
+  target: msg`Field to look up`,
+  filter: msg`Only the linked rows that match`,
+};
+const OF_A_FIELD: Record<string, Record<string, MessageDescriptor>> = {
+  date: DATE_LIMITS,
+  datetime: DATE_LIMITS,
+  lookup: THROUGH_A_LINK,
+  rollup: { ...THROUGH_A_LINK, fn: msg`Aggregation` },
 };
 
 /** Keys whose value is one of a few words, and those words. */
@@ -353,7 +372,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   },
   rowHeight: {
     short: msg`Short`,
-    medium: msg`Medium`,
+    medium: msg({ message: "Medium", context: "a row's height" }),
     tall: msg`Tall`,
     extra: msg`Extra tall`,
   },
@@ -407,6 +426,10 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     check: msg`Checkbox`,
     switch: msg`Switch`,
     yes_no: msg`Yes / No`,
+  },
+  richText: {
+    true: msg`Formatted text (Markdown)`,
+    false: msg`Plain text`,
   },
   style: {
     decimal: msg`Decimal`,
@@ -531,9 +554,11 @@ export function settingWords(
     // program gives that filter: the fields it reads, kept beside, say which.
     if (path[at - 1] === "filters") return "";
     if (part === "then") return say(THEN);
-    const known =
-      ownValue(ownValue(WITHIN, path[at - 1] ?? "") ?? {}, part) ??
-      ownValue(KEYS, part);
+    const own =
+      at === 0
+        ? ownValue(OF_A_FIELD, names.fieldType ?? "")
+        : ownValue(WITHIN, path[at - 1] ?? "");
+    const known = ownValue(own, part) ?? ownValue(KEYS, part);
     return known ? say(known) : part;
   };
   return {

@@ -392,6 +392,7 @@ export function PublicCalendar({
               ? read.data?.total
               : undefined
           }
+          within="period"
           searched
           className="text-muted-foreground"
         />
@@ -432,10 +433,9 @@ export function PublicCalendar({
                   weekends={weekends}
                   picked={narrow && key === chosenKey}
                   short={narrow}
-                  // On a phone a day is picked, to read its rows.
-                  onPick={
-                    narrow && inMonth ? () => setPickedDay(key) : undefined
-                  }
+                  // On a phone a day is picked, to read its rows. Wider, the
+                  // month scrolls: the keyboard needs a stop in it.
+                  onPick={inMonth ? () => setPickedDay(key) : undefined}
                 >
                   {narrow ? (
                     <DayCount total={counts?.get(key) ?? held.length} />

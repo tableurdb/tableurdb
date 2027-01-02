@@ -2019,6 +2019,14 @@ msgstr "{total, plural, one {# Konto} other {# Konten}}"
 msgid "{total, plural, one {# open session} other {# open sessions}}"
 msgstr "{total, plural, one {# offene Sitzung} other {# offene Sitzungen}}"
 
+#: components/table/rows-found.tsx
+msgid "{total, plural, one {# row in this period} other {# rows in this period}}"
+msgstr "{total, plural, one {# Zeile in diesem Zeitraum} other {# Zeilen in diesem Zeitraum}}"
+
+#: components/table/rows-found.tsx
+msgid "{total, plural, one {# row with a place} other {# rows with a place}}"
+msgstr "{total, plural, one {# Zeile mit einem Ort} other {# Zeilen mit einem Ort}}"
+
 #: components/shell/home-page.tsx
 #: components/table/rows-found.tsx
 #: components/views/calendar-parts.tsx
@@ -2028,10 +2036,6 @@ msgstr "{total, plural, one {# Zeile} other {# Zeilen}}"
 #: components/views/undated-rows.tsx
 msgid "{total, plural, one {# without a date} other {# without a date}}"
 msgstr "{total, plural, one {# ohne Datum} other {# ohne Datum}}"
-
-#: components/table/rows-found.tsx
-msgid "{total, plural, one {≈ # row} other {≈ # rows}}"
-msgstr "{total, plural, one {≈ # Zeile} other {≈ # Zeilen}}"
 
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
@@ -3801,6 +3805,7 @@ msgid "Activity"
 msgstr "Aktivität"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Acts only on the rows that match"
 msgstr "Wirkt nur auf die passenden Zeilen"
 
@@ -4152,7 +4157,6 @@ msgstr "Das Hinzufügen von Zeilen ist in dieser Tabelle nicht erlaubt: Ein Admi
 #: components/admin/notify-common.tsx
 #: components/admin/sign-in-trail.tsx
 #: components/admin/sources-tab.tsx
-#: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 msgid "Address"
 msgstr "Adresse"
@@ -4291,6 +4295,7 @@ msgid "After single sign-on"
 msgstr "Nach Single Sign-on"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Aggregation"
 msgstr "Aggregation"
 
@@ -4456,6 +4461,7 @@ msgid "Allow several linked rows"
 msgstr "Mehrere verknüpfte Zeilen erlauben"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Allow several people"
 msgstr "Mehrere Personen erlauben"
 
@@ -4987,10 +4993,6 @@ msgstr "API-Tokens widerrufen"
 #: components/admin/account-actions.tsx
 msgid "API tokens revoked for {name}"
 msgstr "API-Tokens von {name} widerrufen"
-
-#: components/history/setting-words.ts
-msgid "Appearance"
-msgstr "Darstellung"
 
 #: components/admin/accesses-tab.tsx
 msgid "Application"
@@ -5699,6 +5701,7 @@ msgid "button not carried over"
 msgstr "Schaltfläche nicht übernommen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Button text"
 msgstr "Text der Schaltfläche"
 
@@ -6242,11 +6245,11 @@ msgid "checked"
 msgstr "angekreuzt"
 
 #: components/admin/sources-tab.tsx
-#: components/history/setting-words.ts
 msgid "Checked"
 msgstr "Geprüft"
 
 #: components/dashboards/dashboard-filter-bar.tsx
+#: components/history/setting-words.ts
 msgctxt "a box"
 msgid "Checked"
 msgstr "Angekreuzt"
@@ -8115,6 +8118,7 @@ msgid "Dismiss the announcement"
 msgstr "Ankündigung ausblenden"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Display"
 msgstr "Anzeige"
 
@@ -8360,6 +8364,7 @@ msgid "Earlier versions"
 msgstr "Frühere Versionen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: lib/aggregate-labels.ts
 msgid "Earliest"
 msgstr "Frühestes"
@@ -9359,6 +9364,7 @@ msgstr "Feld in den Papierkorb verschoben"
 
 #: components/fields/field-editor.tsx
 #: components/fields/field-formula-settings.tsx
+#: components/history/setting-words.ts
 #: components/table/import-page.tsx
 msgid "Field name"
 msgstr "Feldname"
@@ -9374,6 +9380,7 @@ msgid "Field to fill"
 msgstr "Auszufüllendes Feld"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Field to look up"
 msgstr "Nachzuschlagendes Feld"
 
@@ -9965,11 +9972,8 @@ msgstr "Formatregeln"
 msgid "Format rules of a view"
 msgstr "Formatregeln einer Ansicht"
 
-#: components/history/setting-words.ts
-msgid "Formatted text"
-msgstr "Formatierter Text"
-
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Formatted text (Markdown)"
 msgstr "Formatierter Text (Markdown)"
 
@@ -12092,10 +12096,6 @@ msgstr "Sprache, Zeitzone und Woche"
 msgid "Large"
 msgstr "Groß"
 
-#: components/history/setting-words.ts
-msgid "Largest"
-msgstr "Größter Wert"
-
 #: components/admin/admin-settings.ts
 #: components/admin/settings-tab.tsx
 msgid "Largest attachment"
@@ -12106,6 +12106,7 @@ msgid "Largest file in a cell"
 msgstr "Größte Datei einer Zelle"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Largest value"
 msgstr "Größter Wert"
 
@@ -12210,6 +12211,7 @@ msgid "last year"
 msgstr "letztes Jahr"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: lib/aggregate-labels.ts
 msgid "Latest"
 msgstr "Spätestes"
@@ -12916,9 +12918,6 @@ msgid "Median"
 msgstr "Median"
 
 #: components/history/setting-words.ts
-msgid "Medium"
-msgstr "Mittel"
-
 #: components/table/view-tools.tsx
 msgctxt "a row's height"
 msgid "Medium"
@@ -14192,7 +14191,6 @@ msgid "No row matches this search."
 msgstr "Keine Zeile entspricht dieser Suche."
 
 #: components/table/empty-table-hint.tsx
-#: components/views/timeline-view.tsx
 msgid "No row matches this view's filters or search."
 msgstr "Keine Zeile passt zu den Filtern oder der Suche dieser Ansicht."
 
@@ -14204,6 +14202,14 @@ msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser ve
 msgid "No row of the linked table goes by this identifier or this title"
 msgstr "Keine Zeile der verknüpften Tabelle hat diese ID oder diesen Titel"
 
+#: components/table/rows-found.tsx
+msgid "No row of this period matches this search."
+msgstr "Keine Zeile dieses Zeitraums entspricht dieser Suche."
+
+#: components/views/timeline-view.tsx
+msgid "No row of this period matches this view's filters or search."
+msgstr "Keine Zeile dieses Zeitraums passt zu den Filtern oder der Suche dieser Ansicht."
+
 #: lib/errors.ts
 msgid "No row of this view holds a file you can read"
 msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
@@ -14213,6 +14219,11 @@ msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
 #: components/dashboards/pivot-view.tsx
 msgid "No row to count."
 msgstr "Keine Zeile zu zählen."
+
+#: components/table/rows-found.tsx
+#: components/views/map-view.tsx
+msgid "No row with a place matches this search."
+msgstr "Keine Zeile mit einem Ort entspricht dieser Suche."
 
 #: components/views/undated-rows.tsx
 msgid "No row without a date."
@@ -14878,12 +14889,9 @@ msgid "Notify collaborators"
 msgstr "Mitarbeiter benachrichtigen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Notify people when they are assigned"
 msgstr "Personen benachrichtigen, wenn sie zugewiesen werden"
-
-#: components/history/setting-words.ts
-msgid "Notify them"
-msgstr "Sie benachrichtigen"
 
 #: components/table/filter-builder.tsx
 msgid "now"
@@ -15232,6 +15240,7 @@ msgid "Only the first 1,000 rows are shown."
 msgstr "Es werden nur die ersten 1.000 Zeilen angezeigt."
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Only the linked rows that match"
 msgstr "Nur die passenden verknüpften Zeilen"
 
@@ -17129,15 +17138,13 @@ msgstr "Anfragen pro Minute und Adresse"
 msgid "Requests at once on one HTTP/2 connection"
 msgstr "Gleichzeitige Anfragen auf einer HTTP/2-Verbindung"
 
-#: components/history/setting-words.ts
-msgid "Require a reason"
-msgstr "Begründung verlangen"
-
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 msgid "Require a reason for every change"
 msgstr "Für jede Änderung eine Begründung verlangen"
 
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 msgid "Require a value in every row"
 msgstr "In jeder Zeile einen Wert verlangen"
 
@@ -18798,10 +18805,6 @@ msgstr "Mehrere Basen heißen {base}: Geben Sie stattdessen die ID aus der Adres
 msgid "Several options from a list"
 msgstr "Mehrere Optionen aus einer Liste"
 
-#: components/history/setting-words.ts
-msgid "Several people"
-msgstr "Mehrere Personen"
-
 #: components/shell/base-diagram.tsx
 msgid "several rows"
 msgstr "mehrere Zeilen"
@@ -19407,11 +19410,8 @@ msgstr "Langsam heißt eine Sekunde oder mehr. Die Zahlen stammen von allen Proz
 msgid "Small"
 msgstr "Klein"
 
-#: components/history/setting-words.ts
-msgid "Smallest"
-msgstr "Kleinster Wert"
-
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Smallest value"
 msgstr "Kleinster Wert"
 
@@ -20345,6 +20345,7 @@ msgstr "Tippen Sie auf eine Karte, um die Zeile mit ihren Feldern, Kommentaren u
 msgid "Tap a card to open the row."
 msgstr "Auf eine Karte tippen, um die Zeile zu öffnen."
 
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 msgid "Target"
 msgstr "Ziel"
@@ -23499,6 +23500,7 @@ msgid "Through {groups}"
 msgstr "Über {groups}"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Through link"
 msgstr "Über die Verknüpfung"
 
