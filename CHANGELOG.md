@@ -161,6 +161,15 @@ first.
   fewer rows before it is stopped, and a class may still answer together. Set it in
   Administration, "Limits and usage", "Answers to public forms": raise it when more
   people than that answer at once behind one address.
+- **A day a workbook cannot hold is written in it as a text:** a date before March 1900, and a
+  moment past the end of 9999 on its reader's clocks. Excel showed the day before or after, or
+  an error. An import reads it back as it was. A workbook follows Excel's count for January and
+  February 1900 too, both ways: one that LibreOffice or Google Sheets saved with such days, or
+  that an earlier version exported, is read one day later for those two months alone.
+- **A base's file is named as the other exports are,** by its base's name, whatever its script:
+  `Stock été 2026.tableurdb.zip`, where it was `Stock_ete_2026.tableurdb.zip`, and
+  `base.tableurdb.zip` for a name in Cyrillic, in Chinese or in Arabic. A program that looks
+  for the file by its former name has to follow.
 - **A day is written one way on every screen:** as a cell writes it, its zeros with it, in
   the logs, the alerts, the backups, the certificates and the notifications too, where
   some named the month and some left the zeros out. An instant gives its seconds.
@@ -280,6 +289,43 @@ first.
   value".
 - **A chart's table of values writes a long number whole,** as a figure and a pivot table do:
   past some sixteen digits, it rounded it.
+- **An import finds a row by its key however the file writes it:** a date and time, a number
+  written `1.50`, a document, or a key of a connected table. The row was not found and was
+  added again at each import; a table that follows a file put every row in the trash and added
+  new ones. Look for rows kept twice in a table imported by such a field.
+- **An import asked for twice is made once:** a button pressed again after its answer was lost
+  on the way goes on with the import under way, a base or a table made from a file included. An
+  import that was cancelled may still be started again.
+- **A base import that failed or was cancelled can be started again from its page:** its file is
+  kept two hours, as the file of an import of rows is. The workbook or the backup had to be
+  sent again, even where the page said only to start again.
+- **Two imports that update one table by a key go one after the other,** those of an automation
+  that follows a file included: both added the rows neither had found. An import that only adds
+  rows waits for none. An automation waits ten minutes, then says that another import is not
+  finished; run by hand, it says so at once.
+- **A server that ends idle sessions no longer turns a finished import into a failed one:** where
+  PostgreSQL sets `idle_session_timeout`, an automation that had written its whole file, and a
+  synced table just refreshed, could be said to have failed. TableurDB's sessions now ask not to
+  be ended so: some are idle on purpose, to hold a lock or to listen.
+- **An import offers a column only the fields it can fill:** no field of files, which had every
+  row rejected, nor one you may only read, which had the whole import refused. The page says
+  why such a column is skipped.
+- **The column that finds the rows may be skipped after it was chosen:** the page then said
+  that it would add every row, and the import was refused.
+- **A base made of a workbook takes its tables in the order of its tabs,** and a sheet that is
+  empty, or too wide, is named when it stops the import.
+- **An import given up says how many of its rows are in:** cut three times by a server that
+  stopped, it said only that it was interrupted.
+- **An export to Excel says how many texts it cut:** a workbook's cell holds 32,767 characters,
+  and nothing said that a longer one lost its end. CSV and JSON keep it whole.
+- **The keyboard stays where it was once a file is chosen,** in a cell, a comment and a form,
+  and Escape closes the cell's editor again.
+- **No file refused goes unsaid:** of several refused together, a form and a comment named the
+  last one only, and a cell's notices hid one another. A form and a comment now name each, with
+  the reason; a cell's notice names four, one of each reason first, and counts the others.
+- **A base copied with its rows, and a restore point restored as a new base, are on the change
+  trail,** as a table copied into another base is: who, which base, and how many rows. A base's
+  file gives its number of rows there too.
 - **A backup is restored on a new machine at once:** there, `scripts/restore.sh` started the
   database before its certificates were made. It left a cluster half made, which no later
   start could finish, and the restore failed until the volumes were removed and the stack
