@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
 import { withAudit } from "../data/audit-context.js";
 import { fakeSmtp } from "../mail.test-helpers.js";
-import { addDeliveries, runDelivery } from "../outbound/deliveries.js";
+import { runDelivery } from "../outbound/deliveries.js";
 import {
   handleWebhookEvent,
   testWebhook,
@@ -707,16 +707,55 @@ describe("a view changed by a member who could not make its link", () => {
       expect(comment.comment).toEqual({ id, replyTo: null, field: null });
     });
 
-    it("sends nothing while its table or its base is in the trash, whoever made it", async () => {
-      const mine = await kept({ rowId: rows.north, event: "insert" });
-      const nobodys = await kept({ rowId: rows.north, event: "insert" });
+    it("tells nothing once its maker's account is erased, of what comes nor of what waits", async () => {
+      const waiting = await kept({ rowId: rows.north, event: "insert" });
+      const { webhookId, target } = waiting;
+      await owner
+        .call()
+        .catalog.updateWebhook({ webhookId, filter: where("team", "North") });
+      // What an erasure leaves of its maker.
       await withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
         tx
           .updateTable("webhooks")
           .set({ createdBy: null })
-          .where("id", "=", nobodys.webhookId)
+          .where("id", "=", webhookId)
           .execute(),
       );
+      const made = () =>
+        db
+          .selectFrom("deliveries")
+          .select("id")
+          .where("webhookId", "=", webhookId)
+          .execute();
+      const before = await made();
+      const tell = async () => {
+        for (const event of [
+          { rowId: rows.north, event: "insert" },
+          { rowId: rows.south, event: "insert" },
+          { rowId: rows.north, event: "update", columns: ["salary"] },
+          { rowId: rows.north, event: "delete" },
+          { event: "import", count: 2 },
+        ]) {
+          await handleWebhookEvent(
+            { db, key: new Map() as never, smtp: {}, log: () => undefined },
+            { tableId: people, ...event } as never,
+          );
+        }
+      };
+      await tell();
+      expect(await made()).toEqual(before);
+      expect(await attempt(waiting.deliveryId, target)).toEqual(refused);
+      // Saved again, it is theirs who saved it.
+      await owner
+        .call()
+        .catalog.updateWebhook({ webhookId, filter: where("team", "North") });
+      await tell();
+      expect((await made()).length).toBeGreaterThan(before.length);
+      await owner.call().catalog.updateWebhook({ webhookId, active: false });
+    });
+
+    it("sends nothing while its table or its base is in the trash", async () => {
+      const mine = await kept({ rowId: rows.north, event: "insert" });
       const trashed = (table: "bases" | "dataTables", deletedAt: Date | null) =>
         withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
           tx
@@ -736,13 +775,11 @@ describe("a view changed by a member who could not make its link", () => {
         );
       for (const table of ["bases", "dataTables"] as const) {
         await trashed(table, new Date());
-        for (const { deliveryId, target } of [mine, nobodys]) {
-          expect(await attempt(deliveryId, target)).toEqual(refused);
-        }
+        expect(await attempt(mine.deliveryId, mine.target)).toEqual(refused);
         await trashed(table, null);
-        for (const { deliveryId } of [mine, nobodys]) {
-          await owner.call().catalog.retryDelivery({ deliveryId });
-        }
+        await owner
+          .call()
+          .catalog.retryDelivery({ deliveryId: mine.deliveryId });
       }
       expect(await attempt(mine.deliveryId, mine.target)).toMatchObject({
         row: { id: rows.north },
@@ -762,43 +799,6 @@ describe("a view changed by a member who could not make its link", () => {
       await owner
         .call()
         .catalog.setTableRole({ tableId: people, groupId, role: keeperRole });
-    });
-
-    it("says nothing of a row, nor of a comment, once its maker is gone", async () => {
-      const { webhookId, target } = await kept({
-        rowId: rows.north,
-        event: "insert",
-      });
-      await withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
-        tx
-          .updateTable("webhooks")
-          .set({ createdBy: null })
-          .where("id", "=", webhookId)
-          .execute(),
-      );
-      const add = async (event: string, comment?: { id: string }) => {
-        const [id = ""] = await addDeliveries(db, [
-          {
-            webhookId,
-            event,
-            rowId: rows.north,
-            payload: {
-              id: "d",
-              event,
-              occurredAt: "2026-12-29T08:00:00.000Z",
-              table: { id: people, name: "People" },
-              rowId: rows.north,
-              changed: null,
-              source: "web",
-              row: { id: rows.north, status: null, fields: { title: "Cy" } },
-              ...(comment ? { comment } : {}),
-            },
-          },
-        ]);
-        return attempt(id, target);
-      };
-      expect(await add("insert")).toMatchObject({ row: null });
-      expect(await add("comment", { id: "c" })).toEqual(refused);
     });
   });
 });

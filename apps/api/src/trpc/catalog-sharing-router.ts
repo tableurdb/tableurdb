@@ -78,6 +78,7 @@ import {
   baseAccess,
   guardBase,
   guardTable,
+  guardView,
   handle,
   rowsTheyRead,
   tableAccess,
@@ -220,16 +221,12 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
+        const { user, role, table, bindings, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
-        const reader = { userId: user.id, bindings: actor.bindings };
+        const reader = { userId: user.id, bindings };
         const listed = await listShares(ctx.db, input.viewId, user.id);
         const live = listed.some((share) => !share.revoked);
         const waiting = live
@@ -331,19 +328,15 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role } = await tableAccess(
+        const { user, role, bindings, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
         assertGrantsAll(role, LINK_PERMISSIONS.row);
         return makeRowLink(
           ctx.db,
-          { userId: user.id, bindings: actor.bindings },
+          { userId: user.id, bindings },
           {
             tableId: view.tableId,
             viewId: view.id,
@@ -417,14 +410,10 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role } = await tableAccess(
+        const { user, role, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
         // A view's link shows its rows to whoever holds it: an export.
         assertGrantsAll(
@@ -450,14 +439,10 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         return { feed: await calendarFeedOf(ctx.db, user.id, view.id) };
       }),
@@ -467,14 +452,10 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         const token = await renewCalendarFeed(ctx.db, user.id, view.id);
         return { url: `${ctx.env.PUBLIC_URL}/ical/${token}.ics` };
@@ -491,14 +472,10 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         await changeCalendarFeed(ctx.db, user.id, view.id, {
           place: input.place,
@@ -511,6 +488,7 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
+        // Theirs to cut, though they may no longer open the view it is of.
         const actor = await authorize(ctx);
         const view = await loadView(ctx.db, input.viewId);
         const { user } = await tableAccess(

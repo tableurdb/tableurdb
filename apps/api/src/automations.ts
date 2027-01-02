@@ -152,7 +152,7 @@ import {
   importFollowed,
 } from "./automation-import.js";
 import { ScriptFailure, ScriptRunner } from "./automation-scripts/sandbox.js";
-import { hiddenFrom, readerEngine } from "./data/acl.js";
+import { hiddenFrom, readerEngine, type Reader } from "./data/acl.js";
 import { withAudit, type AuditTx } from "./data/audit-context.js";
 import { buttonActs } from "./data/button-condition.js";
 import { loadEngine, type TableRow } from "./data/engine.js";
@@ -274,6 +274,7 @@ import { commentTold, type ToldComment } from "./services/row-comments.js";
 import {
   assertRowLink,
   chosenFormOf,
+  formOf,
   makeRowLink,
 } from "./services/row-completion-links.js";
 
@@ -550,6 +551,17 @@ async function assertNames(
   ) {
     throw new AppError("invalid_automation");
   }
+  const author = async (): Promise<Reader> => ({
+    userId: authorId,
+    bindings: (await reachOf(db, { author: authorId })).bindings,
+  });
+  // The answers of a form its author opens, as they would a link to it.
+  if (trigger.type === "form_submitted" && trigger.viewId) {
+    await formOf(db, await author(), {
+      tableId: table.id,
+      viewId: trigger.viewId,
+    });
+  }
   /** The live table `tableId`, in the automation's base. */
   const baseTable = async (tableId: string): Promise<TableRow> => {
     const known = rows.tables.find((item) => item.id === tableId);
@@ -606,7 +618,7 @@ async function assertNames(
       }
       if (action.type === "make_link") {
         // A form of the row's own table: the link asks its questions of it.
-        await chosenFormOf(db, {
+        await chosenFormOf(db, await author(), {
           tableId: writes.table.id,
           viewId: action.viewId,
         });
@@ -1914,6 +1926,9 @@ export function stepsOutline(
   );
 }
 
+/** Said where a script's reason was: the app tells them whom to ask. */
+const REASON_WITHHELD = "Script reason withheld";
+
 /**
  * A run as told to someone who reads less of the base than its scripts may
  * have: a script reads as the run's author, and its words may quote any
@@ -1928,7 +1943,12 @@ export function withoutScriptWords<
     steps:
       run.steps?.map((step) =>
         isScript(step)
-          ? { type: step.type, ok: step.ok, ...(step.row && { row: step.row }) }
+          ? {
+              type: step.type,
+              ok: step.ok,
+              ...(step.row && { row: step.row }),
+              ...(!step.ok && { error: REASON_WITHHELD }),
+            }
           : step,
       ) ?? null,
     // A run repeats the error of the step it stopped at; one that was passed
@@ -1939,7 +1959,7 @@ export function withoutScriptWords<
         !step.ok &&
         (step.error === undefined || step.error === run.error),
     )
-      ? null
+      ? REASON_WITHHELD
       : run.error,
   };
 }
@@ -2963,10 +2983,21 @@ export async function runAutomation(
   deps: AutomationDeps,
   automation: AutomationRow,
   request: RunRequest,
-): Promise<{ status: RunStatus; error?: string; passed?: number }> {
-  const { status, error, steps } = await executeRun(deps, automation, request);
+): Promise<RunOutcome> {
+  return outcomeOf(await executeRun(deps, automation, request));
+}
+
+/** How a run ended, for whoever started it. */
+type RunOutcome = { status: RunStatus; error?: string; passed?: number };
+
+function outcomeOf(run: {
+  status: RunStatus;
+  error?: string | null;
+  steps: readonly Step[] | null;
+}): RunOutcome {
+  const { status, error, steps } = run;
   const passed =
-    status === "failed" ? 0 : steps.filter((step) => !step.ok).length;
+    status === "failed" ? 0 : (steps?.filter((step) => !step.ok).length ?? 0);
   return {
     status,
     ...(error ? { error } : {}),
@@ -5034,7 +5065,7 @@ async function makeLinkStep(
   const give = (token: string) => {
     giveValues(frame, { [LINK_KEY]: `${webOrigin}/s/${token}` });
   };
-  await chosenFormOf(db, asked);
+  await chosenFormOf(db, maker, asked);
   if (run.request.trial) {
     const { view } = await assertRowLink(db, maker, asked);
     said.would = { form: view.name };
@@ -7341,6 +7372,8 @@ type ButtonPress = {
   rowId: string;
   column: string;
   timeZone?: string | undefined;
+  /** Whether they read all of the base: told what any script of it wrote. */
+  readsWhole: boolean;
 };
 
 /**
@@ -7348,11 +7381,8 @@ type ButtonPress = {
  * had just been pressed. `paced`: this minute's runs are all taken, and none of
  * the button's automations started.
  */
-type PressResult = {
+type PressResult = Omit<RunOutcome, "status"> & {
   status: RunStatus | "running" | "paced";
-  error?: string;
-  /** How many of its actions failed and were passed over. */
-  passed?: number;
 };
 
 /**
@@ -7393,16 +7423,26 @@ export async function pressButton(
   const results: PressResult[] = [];
   for (const { automation, startedAt } of places) {
     results.push(
-      await runAutomation(deps, automation, {
+      await executeRun(deps, automation, {
         rowId: press.rowId,
         depth: 0,
         trigger: "button",
         triggeredBy: press.userId,
         startedAt,
-      }).catch((error: unknown) => {
-        deps.log(error, "a button's automation failed");
-        return { status: "failed" as const, error: stepError(error) };
-      }),
+      }).then(
+        (run) => {
+          const told = { ...run, error: run.error ?? null };
+          // Its scripts read as its author: they quote only what that one reads.
+          const theirs = automation.createdBy === press.userId;
+          return outcomeOf(
+            press.readsWhole || theirs ? told : withoutScriptWords(told),
+          );
+        },
+        (error: unknown) => {
+          deps.log(error, "a button's automation failed");
+          return { status: "failed" as const, error: stepError(error) };
+        },
+      ),
     );
   }
   return results;

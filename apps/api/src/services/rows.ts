@@ -76,6 +76,7 @@ import {
   type KeyMatch,
   type KeysHeld,
   matchKeys,
+  namesField,
   moveRows as moveRowRecords,
   restoreRows as restoreRowRecords,
   readByIds,
@@ -693,8 +694,15 @@ async function prepare<Row extends RowInput>(
     );
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
+  const { access } = scope.engine;
   assertRequiredValues(
-    scope.catalog.columns.filter((column) => column.tableId === scope.table.id),
+    scope.catalog.columns
+      .filter((column) => column.tableId === scope.table.id)
+      // Waited for all the same, a field hidden from the writer is not named.
+      .map(({ label, ...column }) => ({
+        ...column,
+        label: access?.hidden(scope.table.id, column.name) ? undefined : label,
+      })),
     given.map((row) => ({ ...born, ...row.values })),
     existing.length > 0 ? "update" : "insert",
   );
@@ -2072,6 +2080,7 @@ export async function transitionRowAs(
     meaning: input.meaning,
     source: meta.source,
     depth: meta.depth ?? 0,
+    names: (field: string) => namesField(scope.engine, field),
   };
   const outcome = external
     ? await transitionExternalRow(deps.db, { ...step, table: scope.table })
@@ -2090,6 +2099,7 @@ export async function changeStatus(
   const external = isExternal(scope);
   if (!external && !UUID.test(rowId)) throw new AppError("invalid_row_id");
   await assertRowsInScope(deps.db, scope.engine, [rowId], "rows.transition");
+  const names = (field: string) => namesField(scope.engine, field);
   if (external) {
     // Kept by TableurDB beside the row, sealed by a fingerprint (ADR 0137).
     await transitionExternalRow(deps.db, {
@@ -2100,6 +2110,7 @@ export async function changeStatus(
       transitionKey: transitionKeyForStatus(status),
       source: meta.source,
       depth: meta.depth ?? 0,
+      names,
     });
     await announceRows(deps, scope.table.id, "update", [rowId], []);
     return;
@@ -2112,6 +2123,7 @@ export async function changeStatus(
     status,
     source: meta.source,
     depth: meta.depth ?? 0,
+    names,
   });
   await announceRows(deps, scope.table.id, "update", [rowId], []);
 }

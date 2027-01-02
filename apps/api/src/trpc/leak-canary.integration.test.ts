@@ -12,13 +12,15 @@
  * base and by an account with no base, its ids aimed at what is hidden in
  * turn: no answer, a refusal included, may hold a mark, a hidden day, or
  * a number as large as the hidden ones, which only a figure that read one
- * reaches.
+ * reaches. Whoever administers the instance is told what its bases are
+ * called, and is held to the same for what they hold.
  */
 import { randomBytes } from "node:crypto";
 import { PERMISSIONS } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { TRPCError } from "@trpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setInstanceAttribution } from "../auth/instance-roles.js";
 import { createApiToken } from "../auth/tokens.js";
 import { startReview } from "../data/access-reviews.js";
 import { withAudit } from "../data/audit-context.js";
@@ -28,6 +30,7 @@ import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import {
+  enrollTotp,
   plainBrowsers,
   signedInBrowser,
   type TestBrowser,
@@ -209,6 +212,44 @@ const NOT_CALLED: Record<string, string> = {
   "auth.logout": "ends the caller's own session",
   "admin.stepUp": "a wrong proof counts toward the caller's lock",
 };
+
+/**
+ * What Administration is told of bases its callers are not in: what things
+ * are called, and who reaches them (ADRs 0071, 0074, 0081).
+ */
+const TOLD_TO_ADMINISTRATION: ReadonlySet<string> = new Set([
+  "a base's name",
+  "a table's name",
+  "a table the reader holds no role on",
+  "a field's name",
+  "a field of a table the reader holds no role on",
+  "a hidden field's name",
+  "a hidden number field's name",
+  "a hidden date field's name",
+  "a view's name",
+  "a dashboard's name",
+  "an automation's name",
+  "a webhook's name",
+  "an access review's name",
+  "the name of an account the caller shares no base with",
+  "an address of an account the caller shares no base with",
+  "an invited address",
+]);
+
+/** The reads of Administration that say something of bases. */
+const ADMINISTRATION_READS = [
+  "exportAudit",
+  "access.hooks",
+  "access.list",
+  "accessReport",
+  "audit",
+  "baseOverview.get",
+  "baseOverview.list",
+  "failedDeliveries",
+  "invitations",
+  "jobs",
+  "usage",
+];
 
 function notCalled(walked: Walked): boolean {
   if (NOT_CALLED[walked.path] !== undefined) return true;
@@ -1075,5 +1116,125 @@ describe("no way in gives a caller what is hidden from them", () => {
     expect(codes.get("automations.list amount")).toBe("ok");
     expect(codes.get("catalog.webhooks amount")).toBe("ok");
     expect(codes.get("catalog.previewConversion amount")).toBe("access_denied");
+  }, 300_000);
+
+  it("tells whoever administers the instance what its bases are called, and nothing they hold", async () => {
+    const column = w.secretField ?? "";
+    // What is kept beside the rows holds values too: a task's, a delivery's,
+    // a run's, a file's name.
+    await withAudit(
+      db,
+      { userId: ids.owner, tableId: w.secretTable, source: "web" },
+      (tx) =>
+        tx
+          .insertInto("attachments")
+          .values({
+            key: randomBytes(16).toString("hex"),
+            tableId: w.secretTable ?? "",
+            filename: `${mark("a file's name")}.txt`,
+            mime: "text/plain",
+            size: 1,
+            createdBy: ids.owner,
+          })
+          .execute(),
+    );
+    await db
+      .insertInto("jobs")
+      .values({
+        kind: "import",
+        userId: ids.owner,
+        baseId: w.secretBase,
+        tableId: w.secretTable,
+        status: "failed",
+        input: { fileName: mark("the name of a file imported") },
+        result: {
+          failures: [{ column, value: mark("a value an import refused") }],
+        },
+      })
+      .execute();
+    await withAudit(
+      db,
+      { userId: ids.owner, tableId: w.secretTable, source: "web" },
+      (tx) =>
+        tx
+          .updateTable("webhooks")
+          .set({
+            target: `https://hooks.example.org/${mark("the path of a webhook's address")}`,
+            filter: filterOf(column, "is", mark("a webhook's condition")),
+          })
+          .where("id", "=", w.secretWebhook ?? "")
+          .execute(),
+    );
+    await db
+      .updateTable("deliveries")
+      .set({ payload: { row: { [column]: mark("a value a webhook sent") } } })
+      .where("id", "=", w.secretDelivery ?? "")
+      .execute();
+    await db
+      .insertInto("automationRuns")
+      .values({
+        automationId: w.secretAutomation ?? "",
+        rowId: w.secretRow,
+        trigger: "row_created",
+        status: "failed",
+        error: mark("what a run says of its row"),
+        finishedAt: new Date(),
+      })
+      .execute();
+
+    const roles = [
+      "administrator",
+      "auditor",
+      "support",
+      "account_manager",
+      "source_manager",
+    ] as const;
+    const walkers = new Map<string, TestBrowser>();
+    for (const role of roles) {
+      const { id } = await db
+        .insertInto("users")
+        .values({ email: `${role}@example.org`, displayName: role })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      const page = await signedInBrowser(browsers, db, id);
+      await enrollTotp(page);
+      await withAudit(db, { userId: ids.owner, source: "web" }, (tx) =>
+        setInstanceAttribution(tx, { userId: id, role, held: true }),
+      );
+      walkers.set(role, page);
+    }
+    const asked = walkRouter().filter(
+      (walked) =>
+        (walked.type === "query" ||
+          /^admin\..*(export|accessReport)/i.test(walked.path)) &&
+        !notCalled(walked),
+    );
+    const leaks = new Set<string>();
+    const codes = new Map<string, string>();
+    for (const [role, page] of walkers) {
+      for (const [about, aim] of aims().slice(0, 2)) {
+        for (const walked of asked) {
+          const input = inputFor(walked, aim);
+          const { code, body } = await told(ask(page, walked.path, input));
+          if (code === "ok") codes.set(`${walked.path} ${role}`, code);
+          for (const found of leaksIn(body, JSON.stringify(input ?? null))) {
+            if (
+              walked.path.startsWith("admin.") &&
+              TOLD_TO_ADMINISTRATION.has(found.what)
+            ) {
+              continue;
+            }
+            leaks.add(
+              `${walked.path} [${role}; ${about}; ${code}] ${found.at}: ${found.what}`,
+            );
+          }
+        }
+      }
+    }
+    expect([...leaks]).toEqual([]);
+    for (const path of ADMINISTRATION_READS) {
+      expect(codes.get(`admin.${path} administrator`), path).toBe("ok");
+      expect(codes.get(`admin.${path} auditor`), path).toBe("ok");
+    }
   }, 300_000);
 });
