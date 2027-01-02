@@ -311,9 +311,21 @@ test("what one was writing when the session ended is there after signing in", as
   const control = new pg.Client({ connectionString: clusterUrl() });
   await control.connect();
 
-  /** The session ends from another tab, and the same person signs in again. */
-  const endAndReturn = async (words: string) => {
+  /** The session ends from another tab, unless `end` is how it does. */
+  const fromElsewhere = async () => {
     await page.request.post("/trpc/auth.logout", { data: {} });
+  };
+  /** It is over, which the page hears of by what `press` sends. */
+  const unheard = (press: () => Promise<void>) => async () => {
+    await control.query(
+      "delete from sessions where user_id = (select id from users where email = $1)",
+      [email],
+    );
+    await press();
+  };
+  /** The session ends, and the same person signs in again. */
+  const endAndReturn = async (words: string, end = fromElsewhere) => {
+    await end();
     await page.waitForURL(/\/login/);
     await expect(page.getByLabel("Email")).toBeVisible();
     // Nothing of it on this page, which anyone may be reading, and which asks
@@ -409,6 +421,22 @@ test("what one was writing when the session ended is there after signing in", as
   await expect(widget).toHaveCount(0);
   await expect(main.getByText("month", { exact: true })).toBeVisible();
 
+  // Saved once the session was over, it is refused, and is there as well.
+  await main.getByRole("button", { name: "Edit", exact: true }).click();
+  await main.getByRole("button", { name: "Add a widget" }).click();
+  await widget.getByLabel("Type").selectOption({ label: "Text" });
+  await widget.getByLabel("Title").fill("Read me too");
+  await endAndReturn(
+    "Read me too",
+    unheard(() =>
+      widget.getByRole("button", { name: "Add", exact: true }).click(),
+    ),
+  );
+  await expect(widget.getByLabel("Title")).toHaveValue("Read me too");
+  await widget.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(widget).toHaveCount(0);
+  await expect(main.getByText("Read me too")).toBeVisible();
+
   // A text of a form's builder, saved field by field, is given back to copy.
   const { id: viewId } = await send<{ id: string }>(
     page,
@@ -425,5 +453,16 @@ test("what one was writing when the session ended is there after signing in", as
   await page.keyboard.type("Send it");
   await endAndReturn("Send it");
   await expect(page.getByText("What you typed: Send it")).toBeVisible();
+  // Left once the session was over, its save is refused.
+  const about = page.getByRole("textbox", { name: "Form description" });
+  await about.fill("Written with care");
+  await endAndReturn(
+    "Written with care",
+    unheard(() => page.keyboard.press("Tab")),
+  );
+  await expect(
+    page.getByText("What you typed: Written with care"),
+  ).toBeVisible();
+  await expect(about).toHaveValue("");
   await control.end();
 });

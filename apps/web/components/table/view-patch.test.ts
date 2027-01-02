@@ -5,8 +5,64 @@ import {
   patchOf,
   readKey,
   saveQueue,
+  textsOf,
   withoutSaved,
 } from "./view-patch";
+
+describe("the texts typed of a change to a form", () => {
+  it("are found wherever they are in it, and nothing that is chosen is", () => {
+    const shown = {
+      form: {
+        title: "Cakes",
+        fields: [
+          { column: "name" },
+          { column: "title" },
+          { section: "s1", title: "You" },
+        ],
+        endings: [{ ending: "e1", successMessage: "Bye" }],
+      },
+    };
+    const { form } = patchOf(
+      {
+        form: {
+          title: "Cakes",
+          description: "Order by noon",
+          submitLabel: "Order",
+          redirectUrl: "https://example.org/done",
+          maxAnswers: 20,
+          fields: [
+            { column: "name", label: "Who you are", required: true },
+            {
+              column: "title",
+              description: "As on your card",
+              showIf: {
+                conjunction: "and",
+                conditions: [{ column: "name", op: "is", value: "Ada" }],
+              },
+            },
+            { section: "s1", title: "You", text: "All of it is kept" },
+          ],
+          endings: [{ ending: "e1", successMessage: "See you" }],
+        },
+      },
+      shown,
+    );
+    expect(textsOf(form).sort()).toEqual([
+      "All of it is kept",
+      "As on your card",
+      "Order",
+      "Order by noon",
+      "See you",
+      "Who you are",
+      "https://example.org/done",
+    ]);
+  });
+
+  it("are none where one is taken away, or the form is not what changes", () => {
+    expect(textsOf({ title: null, fields: { order: ["b", "a"] } })).toEqual([]);
+    expect(textsOf(undefined)).toEqual([]);
+  });
+});
 
 describe("a change of a setting that holds several", () => {
   const shown = {

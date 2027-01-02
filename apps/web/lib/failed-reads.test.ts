@@ -145,6 +145,13 @@ describe("unreadable", () => {
     expect(await readAgain("figure", slow, answersLater)).toBe(true);
   });
 
+  it("keeps the page that leaves for the sign-in, its session over", async () => {
+    const over = new RefusedBeforeCall("unauthenticated");
+    expect(await readAgain("page", over)).toBe(false);
+    expect(await readAgain("figure", over, answersLater)).toBe(false);
+    expect(await readAgain(undefined, over)).toBe(true);
+  });
+
   // `if (read.isError) return <LoadFailed …/>` takes a whole page away for
   // one read made again in vain.
   const GIVEN_UP =

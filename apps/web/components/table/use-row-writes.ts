@@ -2,7 +2,6 @@ import { type FilterGroup, linksOneRow } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Additions } from "../../lib/additions";
@@ -10,7 +9,7 @@ import { useCopy } from "../../lib/clipboard";
 import { whileUndoing } from "../../lib/drag";
 import { refusedAs, unreached, useErrorText } from "../../lib/errors";
 import type { RowPlace } from "../../lib/row-place";
-import { trpc, useTRPC } from "../../lib/trpc";
+import { trpc } from "../../lib/trpc";
 import type { Keep, UndoEntry } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import { unsentWords } from "../../lib/unsent-words";
@@ -164,8 +163,6 @@ export function useRowWrites(input: {
     (rowId: string): RowItem | undefined => latest.current().get(rowId),
     [],
   );
-  const queryClient = useQueryClient();
-  const api = useTRPC();
   // The saves of cells in flight: what a failed one puts back.
   const [cellSaves] = useState(() => new CellSaves());
   const [additions] = useState(() => new Additions());
@@ -266,14 +263,10 @@ export function useRowWrites(input: {
           ? undefined
           : rows.indexOfRow(updates[place]?.rowId ?? "");
       const number = at === undefined ? undefined : at + 1;
-      if (refusedAs(cause, "unauthenticated")) {
-        // The session is over: the page leaves for the sign-in, and what
-        // was typed waits for its writer there.
-        if (text !== undefined) unsentWords.keepText(text);
-        void queryClient.invalidateQueries({
-          queryKey: api.session.current.queryKey(),
-        });
-      }
+      // The session is over: the page leaves for the sign-in, and what was
+      // typed waits for its writer there.
+      if (text !== undefined && refusedAs(cause, "unauthenticated"))
+        unsentWords.keepText(text);
       const sendAgain = how.resendable
         ? () =>
             void resend.current(
@@ -329,8 +322,6 @@ export function useRowWrites(input: {
       leaves,
       t,
       copy,
-      queryClient,
-      api,
       shown,
     ],
   );
