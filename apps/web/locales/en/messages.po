@@ -14350,6 +14350,10 @@ msgstr "No running tasks"
 msgid "No runs yet."
 msgstr "No runs yet."
 
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+
 #: components/admin/notify-channels.tsx
 msgid "No schedule"
 msgstr "No schedule"
@@ -21301,6 +21305,10 @@ msgstr "The group and its membership are removed. This cannot be undone."
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
 msgstr "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
@@ -22016,10 +22024,6 @@ msgstr "The smallest value, number or date."
 #: components/table/view-actions.tsx
 msgid "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
 msgstr "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
-
-#: components/admin/alerts-section.tsx
-msgid "The source {name} answers, and refuses to let some of its watched tables be read: the source's page says why for each."
-msgstr "The source {name} answers, and refuses to let some of its watched tables be read: the source's page says why for each."
 
 #: components/admin/alerts-section.tsx
 msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
@@ -24698,6 +24702,10 @@ msgstr "Warnings"
 #: components/history/setting-words.ts
 msgid "Watched fields"
 msgstr "Watched fields"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Watched tables of the source {name} could not be read: the source's page says why for each."
 
 #: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"

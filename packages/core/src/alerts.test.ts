@@ -235,11 +235,15 @@ describe("why a source cannot be read", () => {
     [undefined, "silent"],
     ["source_unreachable", "silent"],
     ["source_timeout", "silent"],
+    ["source_host_not_allowed", "host"],
+    ["source_tls_failed", "encryption"],
+    ["source_tls_unavailable", "encryption"],
     ["source_auth_failed", "sign_in"],
     ["source_address_refused", "sign_in"],
     ["source_unknown_database", "database"],
     ["source_table_missing", "tables"],
     ["source_query_failed", "tables"],
+    ["internal_error", "tables"],
   ])("takes %s for %s", (code, trouble) => {
     expect(sourceTrouble(code)).toBe(trouble);
   });
@@ -261,6 +265,9 @@ describe("why a source cannot be read", () => {
     ).toBe("source_auth_failed");
     expect(unreadCode(["source_auth_failed", "source_timeout"])).toBe(
       "source_timeout",
+    );
+    expect(unreadCode(["internal_error", "source_tls_failed"])).toBe(
+      "source_tls_failed",
     );
   });
 });

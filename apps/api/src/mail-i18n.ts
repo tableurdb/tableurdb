@@ -1615,6 +1615,22 @@ function sourceLine(
         es: `La fuente ${name} no responde: no se han podido leer sus tablas vigiladas.`,
         pt: `A fonte ${name} não responde: as tabelas vigiadas não puderam ser lidas.`,
       });
+    case "host":
+      return phrase(locale, {
+        en: `The host of the source ${name} is not allowed: its watched tables could not be read. The operator must allow it.`,
+        fr: `L’hôte de la source ${name} n’est pas autorisé\u00a0: ses tables surveillées n’ont pas pu être lues. L’opérateur doit l’autoriser.`,
+        de: `Der Host der Quelle ${name} ist nicht zugelassen: Ihre überwachten Tabellen konnten nicht gelesen werden. Der Betreiber muss ihn zulassen.`,
+        es: `El host de la fuente ${name} no está permitido: no se han podido leer sus tablas vigiladas. El operador debe permitirlo.`,
+        pt: `O anfitrião da fonte ${name} não é permitido: as tabelas vigiadas não puderam ser lidas. O operador tem de o permitir.`,
+      });
+    case "encryption":
+      return phrase(locale, {
+        en: `No secure connection could be made to the source ${name}: its watched tables could not be read. Check its certificate, and that it offers TLS.`,
+        fr: `Aucune connexion sécurisée n’a pu être établie avec la source ${name}\u00a0: ses tables surveillées n’ont pas pu être lues. Vérifiez son certificat, et qu’elle propose TLS.`,
+        de: `Mit der Quelle ${name} kam keine sichere Verbindung zustande: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie ihr Zertifikat und ob sie TLS anbietet.`,
+        es: `No se ha podido establecer una conexión segura con la fuente ${name}: no se han podido leer sus tablas vigiladas. Compruebe su certificado y que ofrezca TLS.`,
+        pt: `Não foi possível estabelecer uma ligação segura à fonte ${name}: as tabelas vigiadas não puderam ser lidas. Verifique o seu certificado e se oferece TLS.`,
+      });
     case "sign_in":
       return phrase(locale, {
         en: `The source ${name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from.`,
@@ -1633,11 +1649,11 @@ function sourceLine(
       });
     case "tables":
       return phrase(locale, {
-        en: `The source ${name} answers, and refuses to let some of its watched tables be read: the source's page says why for each.`,
-        fr: `La source ${name} répond, mais refuse la lecture de tables surveillées\u00a0: la page de la source dit pourquoi pour chacune.`,
-        de: `Die Quelle ${name} antwortet, verweigert aber das Lesen überwachter Tabellen: Die Seite der Quelle nennt für jede den Grund.`,
-        es: `La fuente ${name} responde, pero no deja leer algunas de sus tablas vigiladas: la página de la fuente dice el motivo de cada una.`,
-        pt: `A fonte ${name} responde, mas não deixa ler algumas das tabelas vigiadas: a página da fonte diz o motivo de cada uma.`,
+        en: `Watched tables of the source ${name} could not be read: the source's page says why for each.`,
+        fr: `Des tables surveillées de la source ${name} n’ont pas pu être lues\u00a0: la page de la source dit pourquoi pour chacune.`,
+        de: `Überwachte Tabellen der Quelle ${name} konnten nicht gelesen werden: Die Seite der Quelle nennt für jede den Grund.`,
+        es: `No se han podido leer tablas vigiladas de la fuente ${name}: la página de la fuente dice el motivo de cada una.`,
+        pt: `Não foi possível ler tabelas vigiadas da fonte ${name}: a página da fonte diz o motivo de cada uma.`,
       });
   }
 }

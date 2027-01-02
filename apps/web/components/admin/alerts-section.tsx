@@ -45,12 +45,16 @@ export function useAlertText(): (
     switch (sourceTrouble(code)) {
       case "silent":
         return t`The source ${{ name }} does not answer: its watched tables could not be read.`;
+      case "host":
+        return t`The host of the source ${{ name }} is not allowed: its watched tables could not be read. The operator must allow it.`;
+      case "encryption":
+        return t`No secure connection could be made to the source ${{ name }}: its watched tables could not be read. Check its certificate, and that it offers TLS.`;
       case "sign_in":
         return t`The source ${{ name }} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from.`;
       case "database":
         return t`The source ${{ name }} answers, without the database it reads: its watched tables could not be read.`;
       case "tables":
-        return t`The source ${{ name }} answers, and refuses to let some of its watched tables be read: the source's page says why for each.`;
+        return t`Watched tables of the source ${{ name }} could not be read: the source's page says why for each.`;
     }
   };
   return ({ kind, detail }) => {

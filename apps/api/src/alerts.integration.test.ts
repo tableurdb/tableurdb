@@ -420,12 +420,9 @@ describe("alerts for administrators", () => {
     for (const [hour, code, words] of [
       [10, "source_auth_failed", "refuses the sign-in"],
       [40, "source_unknown_database", "without the database it reads"],
-      [70, "source_query_failed", "refuses to let some of its watched tables"],
-      [
-        100,
-        "source_table_missing",
-        "refuses to let some of its watched tables",
-      ],
+      [70, "source_tls_failed", "No secure connection could be made"],
+      [100, "source_host_not_allowed", "is not allowed"],
+      [130, "source_table_missing", "Watched tables of the source"],
     ] as const) {
       smtp.received.length = 0;
       await says(code);
@@ -444,17 +441,17 @@ describe("alerts for administrators", () => {
     }
     // One trouble that becomes another is the same alert, with its new words.
     await says("source_timeout");
-    await checkAlerts(deps, later(130));
+    await checkAlerts(deps, later(160));
     const [first] = await open();
     await says("source_auth_failed");
-    await checkAlerts(deps, later(131));
+    await checkAlerts(deps, later(161));
     expect(await open()).toEqual([first]);
     expect(await detail()).toEqual([
       { name: "Lab results", code: "source_auth_failed" },
     ]);
     // What a check notes of rows it read all the same is no trouble.
     await says("source_watch_future");
-    await checkAlerts(deps, later(132));
+    await checkAlerts(deps, later(162));
     expect(await open()).toEqual([]);
     const told = await db
       .selectFrom("deliveries")
@@ -472,7 +469,9 @@ describe("alerts for administrators", () => {
       ["datasource.recovered", undefined],
       ["datasource.unreachable", "source_unknown_database"],
       ["datasource.recovered", undefined],
-      ["datasource.unreachable", "source_query_failed"],
+      ["datasource.unreachable", "source_tls_failed"],
+      ["datasource.recovered", undefined],
+      ["datasource.unreachable", "source_host_not_allowed"],
       ["datasource.recovered", undefined],
       ["datasource.unreachable", "source_table_missing"],
       ["datasource.recovered", undefined],

@@ -14350,6 +14350,10 @@ msgstr "Keine laufenden Aufgaben"
 msgid "No runs yet."
 msgstr "Noch keine Ausführungen."
 
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "Mit der Quelle {name} kam keine sichere Verbindung zustande: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie ihr Zertifikat und ob sie TLS anbietet."
+
 #: components/admin/notify-channels.tsx
 msgid "No schedule"
 msgstr "Kein Zeitplan"
@@ -21301,6 +21305,10 @@ msgstr "Die Gruppe und ihre Mitgliedschaften werden entfernt. Das kann nicht rü
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "Die Gruppe verlässt diese Basen, und ihre Mitglieder verlieren die Rollen, die sie ihnen gab: {bases}. Das kann nicht rückgängig gemacht werden."
 
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "Der Host der Quelle {name} ist nicht zugelassen: Ihre überwachten Tabellen konnten nicht gelesen werden. Der Betreiber muss ihn zulassen."
+
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
 msgstr "Der Header enthält den HMAC-SHA256 des Inhalts, hexadezimal oder in Base64, mit oder ohne „sha256=“ davor."
@@ -22016,10 +22024,6 @@ msgstr "Der kleinste Wert, Zahl oder Datum."
 #: components/table/view-actions.tsx
 msgid "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
 msgstr "Sortierung, Filter und Felder, die Sie hier wählen, sehen nur Sie, bis Sie sie für alle speichern oder die Tabelle verlassen."
-
-#: components/admin/alerts-section.tsx
-msgid "The source {name} answers, and refuses to let some of its watched tables be read: the source's page says why for each."
-msgstr "Die Quelle {name} antwortet, verweigert aber das Lesen überwachter Tabellen: Die Seite der Quelle nennt für jede den Grund."
 
 #: components/admin/alerts-section.tsx
 msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
@@ -24698,6 +24702,10 @@ msgstr "Warnungen"
 #: components/history/setting-words.ts
 msgid "Watched fields"
 msgstr "Überwachte Felder"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Überwachte Tabellen der Quelle {name} konnten nicht gelesen werden: Die Seite der Quelle nennt für jede den Grund."
 
 #: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"

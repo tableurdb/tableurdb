@@ -36,11 +36,19 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 /**
- * What keeps the watched tables of a source from being read: it does not
- * answer, it refuses the sign-in, it has no such database, or it refuses
- * tables, each for the reason its page says.
+ * What keeps the watched tables of a source from being read, the widest
+ * first: it does not answer, its host is not one the instance allows, no
+ * secure connection is made with it, it refuses the sign-in, it has no such
+ * database, or some tables are not read, each for the reason its page says.
  */
-const SOURCE_TROUBLES = ["silent", "sign_in", "database", "tables"] as const;
+const SOURCE_TROUBLES = [
+  "silent",
+  "host",
+  "encryption",
+  "sign_in",
+  "database",
+  "tables",
+] as const;
 type SourceTrouble = (typeof SOURCE_TROUBLES)[number];
 
 /**
@@ -55,6 +63,11 @@ export function sourceTrouble(
     case "source_unreachable":
     case "source_timeout":
       return "silent";
+    case "source_host_not_allowed":
+      return "host";
+    case "source_tls_failed":
+    case "source_tls_unavailable":
+      return "encryption";
     case "source_auth_failed":
     case "source_address_refused":
       return "sign_in";
