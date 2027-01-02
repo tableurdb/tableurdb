@@ -488,6 +488,44 @@ first.
   longer than the screen, it stopped on the way, at a card that took its own height.
 - **Home and End go to the first row and to the last in one press,** in the same views: they
   stopped on the way, in every browser.
+- **A phone turned on its side keeps what one was writing:** the page was drawn anew for its
+  width, and the field being written in went without having saved a word, in a row's panel,
+  in a dialog opened from it and in a form's builder. The field is now saved as it is when
+  one leaves it, and one still there, such as a search, goes on being written in. Under an
+  open dialog, that of a row made from a link included, the page waits for it to be closed.
+- **What one was writing when the session ended is there after signing in** for a change
+  being proposed, an automation and a widget of a dashboard too, as it was for a comment:
+  each opens again on what it held, for the same person alone. The text of a form's builder
+  is given back to copy. It is so as well for what is saved once the session is over, before
+  the page knows of it. The secrets typed in an automation are not kept, and the page asks
+  for them again.
+- **A step someone else takes leaves the reason one is writing for it:** the dialog went with
+  its button, and the words with it. It stays, and says that the row has moved on, and where.
+- **A window's buttons are in reach at 400 % of zoom:** with a long explanation, a dialog had
+  no height left to scroll in, and its button was past the edge of the screen. In a low
+  window, the whole of it scrolls.
+- **What explains a function covers none of those one may still choose:** on a phone it lay over
+  the list offered to a formula. It stands under the list, or over it.
+- **The groups under a group keep their names beside a figure of the first field:** they were cut
+  to a few letters, next to a single digit, and a long figure lost its first digits under
+  them. The figure takes the room it needs and no more, and what is still cut, name or
+  figure, is seen to be and is told in full where it is pointed at.
+- **A view of many conditions keeps its rows in sight:** each condition had its chip, and a
+  hundred of them left no room for the grid. They stay on one line, which says how many
+  more there are and opens the filter on all of them.
+- **A value another row has is said under its field wherever a row is filled:** the dialog of a
+  new row, a row made from a link and the form of a view said it in a corner of the page, and
+  marked no field.
+- **Who opens a table sees at once who is on it,** and the cell each is on. It took up to
+  fifteen seconds. A screen reader hears who is on a cell with its value.
+- **Of two languages chosen quickly, the last is kept:** they were sent together, and the account
+  could stay in the first.
+- **A base given another name has it on the pages already open,** as a table does. They kept the
+  old one until a reload.
+- **A pivot table shows its last line, or column, when it has exactly as many cells as it
+  reads,** 2,000. It was left out, and the table said there might be more.
+- **A base's trash opens on what it holds now:** it showed the list of its last opening for a
+  moment, and a click meant for one line could fall on another.
 - **A gallery opened by a row's address shows that row's card:** the panel takes some of the
   width, and the card, gone to another line, was out of sight. The card one is on stays in
   sight as the panel opens and closes.
