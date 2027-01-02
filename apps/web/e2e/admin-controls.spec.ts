@@ -17,6 +17,7 @@ import {
   failReads,
   findAccount,
   fitsAPhone,
+  holdReplies,
   loseReplies,
   loseWrites,
   mailedLink,
@@ -3141,12 +3142,24 @@ test("an administrator registers an application, and its secret is in sight", as
       await page
         .getByLabel("Redirect URIs")
         .fill("https://app.example.org/callback");
+      const readAgain = await holdReplies(page, /^admin\.oauthClients\.list$/);
       await page.getByRole("button", { name: "Register", exact: true }).click();
       if (name === first) await proveItIsYou(page);
       await expect(told).toBeFocused();
-      await expect(
-        told.getByRole("textbox", { name: "Client secret" }),
-      ).toBeInViewport();
+      const secret = told.getByRole("textbox", { name: "Client secret" });
+      await expect(secret).toBeInViewport();
+      // At the top of a page, no browser holds what is looked at where it is:
+      // here the window ends under the secret.
+      const ends = await told.evaluate((group) => {
+        document.querySelector("#page > div")?.scrollTo({ top: 0 });
+        return Math.ceil(group.getBoundingClientRect().bottom);
+      });
+      await page.setViewportSize({ width: 390, height: ends });
+      // The list above takes the line of the new one: the secret stays.
+      await readAgain();
+      await expect(page.getByRole("row", { name })).toHaveCount(1);
+      await expect(secret).toBeInViewport();
+      await page.setViewportSize({ width: 390, height: 844 });
       expect(await accessibilityViolations(page)).toEqual([]);
       await page.bringToFront();
       await told.getByRole("button", { name: "Done" }).click();

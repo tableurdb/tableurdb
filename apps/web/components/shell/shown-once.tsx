@@ -1,7 +1,21 @@
 import { type ReactNode, useId } from "react";
 
-/** It takes the keyboard as it appears: in sight, and read out. */
-const take = (element: HTMLElement | null) => element?.focus();
+/**
+ * It takes the keyboard as it appears: in sight, and read out. The list above
+ * it is then read again, and a line longer: it stays in sight as that grows,
+ * for as long as the keyboard is there.
+ */
+const take = (element: HTMLElement | null) => {
+  if (!element?.parentElement) return;
+  element.focus();
+  const observer = new ResizeObserver(() => {
+    if (element.contains(document.activeElement)) {
+      element.scrollIntoView({ block: "nearest" });
+    }
+  });
+  observer.observe(element.parentElement);
+  return () => observer.disconnect();
+};
 
 /**
  * What is shown one time only, a token or a secret just made, under the
