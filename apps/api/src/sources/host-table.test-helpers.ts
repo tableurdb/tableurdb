@@ -171,7 +171,7 @@ export async function exerciseHostedBase(input: {
       .map((one) =>
         one.status === "fulfilled"
           ? "made"
-          : (one.reason as { code?: string }).code,
+          : String((one.reason as { code?: string }).code),
       )
       .sort();
   };
