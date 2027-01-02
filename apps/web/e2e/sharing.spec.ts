@@ -3885,6 +3885,12 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
       .getByRole("group", { name: "People here" })
       .getByRole("button", { name: `Guest ${stamp}` }),
   ).toBeVisible({ timeout: 5_000 });
+  // The cell they are on says so, to whoever hears it too.
+  await expect(
+    page.getByRole("gridcell", {
+      name: `Name: Chair, Guest ${stamp} is on this cell`,
+    }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", {
       name: "Expand row, 1 proposed change waiting",
