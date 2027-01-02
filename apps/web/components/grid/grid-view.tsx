@@ -949,6 +949,7 @@ export function GridView(props: GridProps) {
             // A control that takes the keyboard among the columns that
             // scroll is brought clear of those that stay, not under them.
             style={{ scrollPaddingLeft: gutter + frozenWidth }}
+            onMouseDown={pointer.onMouseDown}
             onKeyDown={(event) => {
               if (!holdKey(event)) onKeyDown(event);
             }}

@@ -209,13 +209,7 @@ export function GridCell(props: {
             !active && "[&_a]:cursor-default",
           )}
           onClickCapture={props.onValueClick}
-          onMouseDown={(event) => {
-            // The keyboard stays on the grid, and the browser drags neither
-            // the link nor the picture pressed on: a range is drawn.
-            if (event.button === 0 && column.fieldType !== "button") {
-              event.preventDefault();
-            }
-          }}
+          data-pressed-for-range={column.fieldType !== "button" || undefined}
         >
           {hiddenHere ? (
             <HiddenHere />

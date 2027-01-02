@@ -26,6 +26,11 @@ export function useCellPointer(input: {
 }): {
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (event: ReactPointerEvent, cell: Cell) => void;
+  /**
+   * A press on what a cell shows, heard by the grid: the keyboard stays there,
+   * and the browser drags neither the link nor the picture pressed on.
+   */
+  onMouseDown: (event: ReactMouseEvent) => void;
   /** A click on what a cell shows, before the link it may be on has it. */
   onValueClick: (event: ReactMouseEvent) => void;
 } {
@@ -104,8 +109,9 @@ export function useCellPointer(input: {
   function onPointerEnter(event: ReactPointerEvent, cell: Cell) {
     const { active, anchor, fillTo } = selection.getState();
     if (!dragging.current && fillTo === null) return;
+    const held = (event.buttons & PRIMARY) !== 0;
     // Let go out of the window's sight.
-    if ((event.buttons & PRIMARY) === 0) {
+    if (!held) {
       giveUp();
       return;
     }
@@ -116,6 +122,16 @@ export function useCellPointer(input: {
       return;
     }
     if (active) selection.update({ anchor: anchor ?? active, active: cell });
+  }
+
+  function onMouseDown(event: ReactMouseEvent) {
+    if (
+      event.button === 0 &&
+      event.target instanceof Element &&
+      event.target.closest("[data-pressed-for-range]")
+    ) {
+      event.preventDefault();
+    }
   }
 
   function onValueClick(event: ReactMouseEvent) {
@@ -139,5 +155,5 @@ export function useCellPointer(input: {
     }
   }
 
-  return { onPointerDown, onPointerEnter, onValueClick };
+  return { onPointerDown, onPointerEnter, onMouseDown, onValueClick };
 }
