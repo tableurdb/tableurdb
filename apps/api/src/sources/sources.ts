@@ -333,7 +333,7 @@ async function changedSource(
       deps.key,
       "source",
     );
-  const storedReplicaPassword =
+  const storedReplicaPassword = () =>
     row.replicaPasswordCiphertext && row.replicaPasswordNonce
       ? decryptSecret(
           row.replicaPasswordCiphertext,
@@ -345,7 +345,7 @@ async function changedSource(
   // A replica without a password of its own uses the primary's, the new
   // one included when it changes.
   const replicaPassword =
-    (patch.replicaPassword || undefined) ?? storedReplicaPassword ?? password;
+    (patch.replicaPassword || undefined) ?? storedReplicaPassword() ?? password;
   const next: SourceInput = {
     name: patch.name ?? row.name,
     engine: patch.engine ?? row.engine,
@@ -405,9 +405,7 @@ export async function updateSource(
 ) {
   const row = await loadSource(deps.db, patch.id);
   const next = await changedSource(deps, row, patch);
-  assertOpenedAt(
-    row,
-    patch.opened,
+  await assertOpenedAt(row, patch.opened, async () =>
     sameDocument(next, await changedSource(deps, row, { id: row.id })),
   );
   const checked = await testSource(deps, next);

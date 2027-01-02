@@ -143,10 +143,11 @@ export async function saveSiem(
     nonce = sealed.nonce;
   }
   if (!ciphertext || !nonce) throw new AppError("invalid_webhook");
-  assertOpenedAt(
+  await assertOpenedAt(
     existing,
     input.opened,
-    existing?.url === input.url &&
+    () =>
+      existing?.url === input.url &&
       (input.secret === undefined ||
         input.secret ===
           decryptSecret(

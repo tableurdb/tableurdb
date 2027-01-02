@@ -239,10 +239,12 @@ export async function saveSmtp(
     SMTP_TLS_CA: tlsCa ?? undefined,
   };
 
-  assertOpenedAt(
+  await assertOpenedAt(
     existing,
     input.opened,
-    existing !== undefined && sameDocument(rowToConfig(existing, key), config),
+    () =>
+      existing !== undefined &&
+      sameDocument(rowToConfig(existing, key), config),
   );
   // Nothing is saved that the relay refuses.
   await verifySmtp(config);

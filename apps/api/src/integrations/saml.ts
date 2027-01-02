@@ -275,10 +275,11 @@ export async function saveSaml(
   if (!idpCert) throw new AppError("invalid_saml_certificate");
   const trustsAddresses =
     input.trustsAddresses ?? existing?.trustsAddresses ?? false;
-  assertOpenedAt(
+  await assertOpenedAt(
     existing,
     input.opened,
-    existing?.entryPoint === input.entryPoint &&
+    () =>
+      existing?.entryPoint === input.entryPoint &&
       existing.issuer === input.issuer &&
       existing.idpCert === idpCert &&
       existing.trustsAddresses === trustsAddresses,

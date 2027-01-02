@@ -337,7 +337,7 @@ export async function saveOidc(
     input.tlsCa === undefined ? (existing?.tlsCa ?? null) : input.tlsCa;
   const trustsAddresses =
     input.trustsAddresses ?? existing?.trustsAddresses ?? false;
-  const already =
+  const already = () =>
     existing !== undefined &&
     existing.issuer === input.issuer &&
     existing.clientId === input.clientId &&
@@ -351,7 +351,7 @@ export async function saveOidc(
           key,
           "oidc",
         ));
-  assertOpenedAt(existing, input.opened, already);
+  await assertOpenedAt(existing, input.opened, already);
   await proveOidcIssuer(input.issuer, { fetch: options.fetch, ca: tlsCa });
 
   let ciphertext = existing?.clientSecretCiphertext;

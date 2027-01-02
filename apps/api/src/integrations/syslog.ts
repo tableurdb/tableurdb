@@ -288,9 +288,7 @@ export async function saveSyslog(
     port: input.port,
     ...(ca ? { ca } : {}),
   };
-  assertOpenedAt(
-    existing,
-    input.opened,
+  await assertOpenedAt(existing, input.opened, () =>
     sameDocument(existing?.collector, collector),
   );
   try {
