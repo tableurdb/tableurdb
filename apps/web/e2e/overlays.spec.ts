@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test";
 import { expect, test } from "./journey";
 import {
   accessibilityViolations,
+  allSent,
   readIn,
   signUpWithTable,
   watchPolicy,
@@ -138,6 +139,41 @@ test("menus, submenus, a context menu, and a popover work from the keyboard", as
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     expect(await accessibilityViolations(page), language).toEqual([]);
   }
+
+  // Two chosen quickly, the first answered last: the account keeps the last
+  // chosen, and the page never goes back to the first.
+  let asked = 0;
+  let answered = 0;
+  await page.route("**/trpc/auth.setLanguage*", async (route) => {
+    asked += 1;
+    if (asked === 1) await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.fulfill({ response: await route.fetch() });
+    answered += 1;
+  });
+  const choose = async (language: string) => {
+    await page.getByRole("button", { name: "Menu User" }).click();
+    await page
+      .getByRole("menuitem", { name: /^(Idioma|Langue|Sprache)$/ })
+      .focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("menuitem", { name: language, exact: true }).click();
+  };
+  await choose("Français");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await choose("Deutsch");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  const seen = await page.evaluateHandle(() => {
+    const languages: string[] = [];
+    new MutationObserver(() => {
+      languages.push(document.documentElement.lang);
+    }).observe(document.documentElement, { attributeFilter: ["lang"] });
+    return languages;
+  });
+  await expect.poll(() => answered, { timeout: 10_000 }).toBe(2);
+  await expect.poll(() => allSent(page)).toBe(true);
+  expect(await seen.jsonValue()).toEqual([]);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
 
   expect(blocked).toEqual([]);
 });

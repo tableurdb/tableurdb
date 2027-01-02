@@ -91,7 +91,7 @@ describe("a pivot table", () => {
       columns: [],
     });
     // Said of the lines shown alone, though the other is left out.
-    const cut = pivotTable(columns, by, shared, { ...LIMITS, cells: 1 });
+    const cut = pivotTable(columns, by, shared, { ...LIMITS, cells: 0 });
     expect(cut.rows).toEqual([]);
     expect(cut.alike.rows).toEqual([]);
   });
@@ -165,7 +165,7 @@ describe("a pivot table", () => {
     ).toEqual(["false", "true"]);
   });
 
-  it("shows only the lines read whole when the cells fill the read", () => {
+  it("shows only the lines read whole when there are more cells than it reads", () => {
     const rowTotals = ["A", "B", "C", "D"].map((key) => ({ key, value: 3 }));
     const columnTotals = ["Lead", "Won", "Lost"].map((key) => ({
       key,
@@ -179,7 +179,7 @@ describe("a pivot table", () => {
       columns,
       { rowsBy: "region", columnsBy: "stage" },
       read({ rowTotals, columnTotals, cells: cells.slice(0, 7), total: 12 }),
-      { ...LIMITS, cells: 7 },
+      { ...LIMITS, cells: 6 },
     );
     expect(table.rows).toEqual(["A", "B"]);
     expect(table.rowTotals).toEqual([3, 3]);
@@ -187,7 +187,16 @@ describe("a pivot table", () => {
     // The columns' totals still count every line.
     expect(table.columnTotals).toEqual([4, 4, 4]);
     expect(table.total).toBe(12);
-    // Under the limit, every line is whole.
+    // As many as it reads and no more, every line is whole.
+    expect(
+      pivotTable(
+        columns,
+        { rowsBy: "region", columnsBy: "stage" },
+        read({ rowTotals: rowTotals.slice(0, 3), columnTotals, cells }),
+        { ...LIMITS, cells: 9 },
+      ).rows,
+    ).toEqual(["A", "B", "C"]);
+    // Under the limit too.
     expect(
       pivotTable(
         columns,
@@ -259,12 +268,12 @@ describe("a pivot table", () => {
       read({
         rowTotals,
         columnTotals: titles.map((key) => ({ key, value: 2 })),
-        // Five cells read of eight: a and b whole, c in part.
+        // Four cells at most of eight: a and b whole, c in part.
         cells: cells.slice(0, 5),
         byColumn: true,
         total: 6,
       }),
-      { cells: 5, groups: 2000, columns: 3 },
+      { cells: 4, groups: 2000, columns: 3 },
     );
     expect(table.rows).toEqual(["false", "true"]);
     expect(table.columns).toEqual(["a", "b"]);
@@ -319,7 +328,7 @@ describe("a pivot table", () => {
           columnTotals: [{ key: "Won", value: 1 }],
           cells: [{ row: "Elsewhere", column: "Won", value: 1 }],
         }),
-        { ...LIMITS, cells: 1 },
+        { ...LIMITS, cells: 0 },
       ).omitted.rows,
     ).toBe(1);
   });

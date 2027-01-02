@@ -638,6 +638,7 @@ export const catalogBaseProcedures = {
       handle(ctx, async () => {
         const { user } = await guardBase(ctx, input.baseId, "base.manage");
         await updateBase(ctx.db, user.id, input);
+        await publishCatalog(ctx.bus, input.baseId, logPublish(ctx));
         return { ok: true as const };
       }),
     ),

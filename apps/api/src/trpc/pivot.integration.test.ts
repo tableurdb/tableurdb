@@ -235,6 +235,40 @@ describe("a pivot table on a dashboard", () => {
     expect(read.omitted).toEqual({ rows: 0, columns: 10, more: false });
   });
 
+  it("shows the last line of as many cells as it reads, and not one past them", async () => {
+    const full = (
+      await world.owner.call().catalog.createTable({
+        baseId: world.baseId,
+        name: "Rounds",
+        columns: [
+          { name: "line", label: "Line", fieldType: "text" },
+          { name: "turn", label: "Turn", fieldType: "text" },
+        ],
+      })
+    ).id;
+    const two = (number: number) => String(number).padStart(2, "0");
+    const lines = (from: number, to: number) =>
+      Array.from({ length: (to - from) * 50 }, (_, index) => ({
+        line: `L${two(from + Math.floor(index / 50))}`,
+        turn: `T${two(index % 50)}`,
+      }));
+    for (const from of [0, 10, 20, 30])
+      await world.owner
+        .call()
+        .rows.insertMany({ tableId: full, rows: lines(from, from + 10) });
+    const config = { tableId: full, rowsBy: "line", columnsBy: "turn" };
+    const read = await pivot(config);
+    // 40 lines of 50 columns: 2,000 cells.
+    expect(read.rows).toHaveLength(40);
+    expect(read.omitted).toEqual({ rows: 0, columns: 0, more: false });
+    await world.owner
+      .call()
+      .rows.insertMany({ tableId: full, rows: lines(40, 41) });
+    const past = await pivot(config);
+    expect(past.rows).toHaveLength(40);
+    expect(past.omitted).toEqual({ rows: 1, columns: 0, more: false });
+  });
+
   it("groups by the month of a formula that gives a date, told as a date", async () => {
     await world.owner.call().catalog.addColumn({
       tableId,

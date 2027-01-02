@@ -3968,6 +3968,18 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
     }),
   ).toBeVisible();
 
+  // The base given another name has it on the pages already open.
+  const baseId = base.slice("/b/".length);
+  for (const name of ["Laboratory", "Lab"]) {
+    const renamed = await page.request.post("/trpc/catalog.updateBase", {
+      data: { baseId, name },
+    });
+    expect(renamed.ok(), await renamed.text()).toBe(true);
+    await expect(
+      guest.getByRole("main").getByText(name, { exact: true }),
+    ).toBeVisible({ timeout: 5_000 });
+  }
+
   // Read in one tab, a notice is read in the others; and the table taken
   // away, what an open page says of it goes, with no one loading it again.
   const elsewhere = await own.newPage();

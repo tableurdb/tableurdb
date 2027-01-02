@@ -206,9 +206,9 @@ const DEFAULT_LIMITS = {
 
 /**
  * The table from what the engine gave. The cells come in the engine's
- * order of lines then columns, or of columns then lines (`byColumn`), at
- * most `limits.cells` of them: when they fill the read, the last line (or
- * column) read may lack some, and only those before it are shown, whole.
+ * order of lines then columns, or of columns then lines (`byColumn`). One
+ * past `limits.cells` says there are more: the line (or column) it is of may
+ * lack some, and only those before it are shown, whole.
  * The columns are the first `limits.columns` of their order, the latest
  * ones when they are dates.
  */
@@ -228,18 +228,16 @@ export function pivotTable(
       : ordered(read.columnTotals, columns, config.columnsBy);
   const lineOf = finder(lines);
   const columnOf = finder(across);
-  const full =
-    config.columnsBy !== undefined && read.cells.length >= limits.cells;
+  const past = read.cells[limits.cells];
   // A key the totals do not hold cuts everything: no line is shown as
   // whole that might not be.
   const cut = (key: Key | undefined) =>
-    full ? (key?.place ?? 0) : Number.POSITIVE_INFINITY;
-  const last = read.cells.at(-1);
+    past ? (key?.place ?? 0) : Number.POSITIVE_INFINITY;
   const lineCut = read.byColumn
     ? Number.POSITIVE_INFINITY
-    : cut(lineOf(last?.row));
+    : cut(lineOf(past?.row));
   const columnCut = read.byColumn
-    ? cut(columnOf(last?.column))
+    ? cut(columnOf(past?.column))
     : Number.POSITIVE_INFINITY;
   const shown = lines.filter((line) => line.place < lineCut);
   // The engine gives the latest dates first: those a table keeps, in the
@@ -311,13 +309,18 @@ export async function readPivot(
     inOneSnapshot(db, engine, (within) =>
       readTransaction(within, guarded, async (run): Promise<PivotRead> => {
         const { limit: _limit, ...spec } = scoped;
-        const groups = async (names: string[], spans: (typeof rowSpan)[]) =>
+        const groups = async (
+          names: string[],
+          spans: (typeof rowSpan)[],
+          limit = MAX_GROUPS,
+        ) =>
           (
             await run(
               buildGroupAggregates(guarded, spec, {
                 groups: names,
                 item,
                 spans,
+                limit,
               }),
             )
           ).map((row) => ({ k0: row.k0, k1: row.k1, value: row.a0 }));
@@ -338,13 +341,14 @@ export async function readPivot(
         }
         const columnTotals = await groups([by], [columnSpan]);
         const byColumn = columnTotals.length > MAX_PIVOT_COLUMNS;
+        const onePast = MAX_GROUPS + 1;
         const cells = byColumn
-          ? (await groups([by, config.rowsBy], [columnSpan, rowSpan])).map(
-              (row) => ({ row: row.k1, column: row.k0, value: row.value }),
-            )
-          : (await groups([config.rowsBy, by], [rowSpan, columnSpan])).map(
-              (row) => ({ row: row.k0, column: row.k1, value: row.value }),
-            );
+          ? (
+              await groups([by, config.rowsBy], [columnSpan, rowSpan], onePast)
+            ).map((row) => ({ row: row.k1, column: row.k0, value: row.value }))
+          : (
+              await groups([config.rowsBy, by], [rowSpan, columnSpan], onePast)
+            ).map((row) => ({ row: row.k0, column: row.k1, value: row.value }));
         return {
           rowTotals: rowTotals.map((row) => ({
             key: row.k0,
