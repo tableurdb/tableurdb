@@ -2963,10 +2963,21 @@ export async function runAutomation(
   deps: AutomationDeps,
   automation: AutomationRow,
   request: RunRequest,
-): Promise<{ status: RunStatus; error?: string; passed?: number }> {
-  const { status, error, steps } = await executeRun(deps, automation, request);
+): Promise<RunOutcome> {
+  return outcomeOf(await executeRun(deps, automation, request));
+}
+
+/** How a run ended, for whoever started it. */
+type RunOutcome = { status: RunStatus; error?: string; passed?: number };
+
+function outcomeOf(run: {
+  status: RunStatus;
+  error?: string | null;
+  steps: readonly Step[] | null;
+}): RunOutcome {
+  const { status, error, steps } = run;
   const passed =
-    status === "failed" ? 0 : steps.filter((step) => !step.ok).length;
+    status === "failed" ? 0 : (steps?.filter((step) => !step.ok).length ?? 0);
   return {
     status,
     ...(error ? { error } : {}),
@@ -7341,6 +7352,8 @@ type ButtonPress = {
   rowId: string;
   column: string;
   timeZone?: string | undefined;
+  /** Whether they read all its scripts may have: told what these wrote. */
+  readsWhole: boolean;
 };
 
 /**
@@ -7348,11 +7361,8 @@ type ButtonPress = {
  * had just been pressed. `paced`: this minute's runs are all taken, and none of
  * the button's automations started.
  */
-type PressResult = {
+type PressResult = Omit<RunOutcome, "status"> & {
   status: RunStatus | "running" | "paced";
-  error?: string;
-  /** How many of its actions failed and were passed over. */
-  passed?: number;
 };
 
 /**
@@ -7393,16 +7403,22 @@ export async function pressButton(
   const results: PressResult[] = [];
   for (const { automation, startedAt } of places) {
     results.push(
-      await runAutomation(deps, automation, {
+      await executeRun(deps, automation, {
         rowId: press.rowId,
         depth: 0,
         trigger: "button",
         triggeredBy: press.userId,
         startedAt,
-      }).catch((error: unknown) => {
-        deps.log(error, "a button's automation failed");
-        return { status: "failed" as const, error: stepError(error) };
-      }),
+      }).then(
+        (run) => {
+          const told = { ...run, error: run.error ?? null };
+          return outcomeOf(press.readsWhole ? told : withoutScriptWords(told));
+        },
+        (error: unknown) => {
+          deps.log(error, "a button's automation failed");
+          return { status: "failed" as const, error: stepError(error) };
+        },
+      ),
     );
   }
   return results;

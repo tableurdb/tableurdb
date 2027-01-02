@@ -430,6 +430,74 @@ describe("an automation started by hand", () => {
       expect(JSON.stringify(await told(keeper))).not.toContain("Kim");
     });
 
+    it("tell whoever pressed a button what a script wrote only when they read all it may have", async () => {
+      const buttonDoing = async (
+        label: string,
+        actions: AutomationAction[],
+      ) => {
+        const { name: column } = await owner.call().catalog.addColumn({
+          tableId,
+          label,
+          fieldType: "button",
+          config: { button: { label, action: "run_automation" } },
+        });
+        await owner.call().automations.create({
+          tableId,
+          name: label,
+          enabled: true,
+          trigger: { type: "button", column },
+          actions,
+        });
+        return column;
+      };
+      const count = await buttonDoing("Count", [
+        {
+          type: "run_script",
+          code: "const found = await records.list(input.table.id, {}); throw new Error(found.records.map((row) => row.fields.title).join());",
+        },
+      ]);
+      const write = await buttonDoing("Write", [
+        { type: "send_email", to: "{{title}}", subject: "x", body: "" },
+      ]);
+      const aide = browser();
+      await owner.call().catalog.setTableAcl({
+        tableId,
+        userId: await madeOnTable(
+          aide,
+          "aide",
+          ["rows.read", "rows.write"],
+          bench.admin,
+        ),
+        rowFilter: NORTH,
+        columns: [],
+      });
+      await patient("Ned", "south");
+      const north = await patient("Oda", "north");
+      const second = await patient("Pia", "north");
+      const pressed = await press(aide, north, count);
+      expect(JSON.stringify(pressed)).not.toContain("Ned");
+      expect(pressed).toEqual({ results: [{ status: "failed" }] });
+      // The same, on several rows at once.
+      expect(
+        await aide.call().automations.pressButtonOnRows({
+          tableId,
+          rowIds: [second],
+          column: count,
+        }),
+      ).toEqual({ rows: [{ rowId: second, status: "failed" }], paced: false });
+      const whole = await press(owner, await patient("Rex", "north"), count);
+      expect(whole.results[0]?.error).toContain("Ned");
+      // Any other step says to whoever pressed why it failed.
+      expect(await press(aide, await patient("Sam", "north"), write)).toEqual({
+        results: [
+          {
+            status: "failed",
+            error: "Recipients that are not email addresses",
+          },
+        ],
+      });
+    });
+
     it("tell neither the row a loop stopped at, nor how a hidden row went", async () => {
       const south = await patient("Lou", "south");
       const { id } = await owner.call().automations.create({
