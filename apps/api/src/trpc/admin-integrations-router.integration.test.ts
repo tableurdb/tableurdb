@@ -655,7 +655,10 @@ describe("collectors and identity providers, in Administration", () => {
   /** A connection, and what an administrator saves of it, one way or another. */
   type Connection = {
     get: () => Promise<{ updatedAt: string | null }>;
-    save: (way: number, opened?: string | null) => Promise<unknown>;
+    save: (
+      way: number,
+      opened?: string | null,
+    ) => Promise<{ updatedAt: string | null }>;
     clear: () => Promise<unknown>;
   };
   const connections: Record<string, () => Connection> = {
@@ -713,9 +716,10 @@ describe("collectors and identity providers, in Administration", () => {
       const theirs = await get();
       expect(await errorCode(save(2, first))).toBe("saved_meanwhile");
       expect(await get()).toEqual(theirs);
-      // Its answer lost, the first is sent again as it was.
-      expect(await errorCode(save(1, first))).toBe("ok");
-      const { updatedAt: now } = await get();
+      // Its answer lost, the first is sent again as it was, and answers by
+      // what the next one names it.
+      const { updatedAt: now } = await save(1, first);
+      expect(await get()).toMatchObject({ updatedAt: now });
       const sent = await Promise.all([
         errorCode(save(2, now)),
         errorCode(save(3, now)),

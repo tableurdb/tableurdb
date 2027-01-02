@@ -173,6 +173,24 @@ describe("notification channels", () => {
         notify().update({ ...again, config, secrets: { secret: SECRET } }),
       ),
     ).toBe("saved_meanwhile");
+    // Another secret alone is not what it is now, and nothing shows it.
+    expect(
+      await errorCode(
+        notify().update({
+          id: saved.id,
+          config: moved.config,
+          opened,
+          secrets: { secret: SECRET },
+        }),
+      ),
+    ).toBe("saved_meanwhile");
+    // Nor one opened before there was any.
+    const none = { name: "", events: [], schedules: [], config: {} };
+    expect(
+      await errorCode(
+        notify().update({ ...again, config: moved.config, opened: none }),
+      ),
+    ).toBe("saved_meanwhile");
     await notify().update({ id: saved.id, config: moved.config, opened });
     await notify().update({
       ...again,

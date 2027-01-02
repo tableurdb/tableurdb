@@ -474,7 +474,9 @@ function WebhookForm(props: {
   const eventLabel = useEventLabel();
   const api = useTRPC();
   const refusal = useRefusal();
-  const { hook } = props;
+  // As it opened, whatever the list reads since: what someone else set
+  // meanwhile would be sent back as it was, as if typed here.
+  const [hook] = useState(props.hook);
   const instance = useQuery(api.auth.instance.queryOptions());
   const [opened] = useState(() =>
     webhookDraft(hook, new Set(props.columns.map((column) => column.name))),

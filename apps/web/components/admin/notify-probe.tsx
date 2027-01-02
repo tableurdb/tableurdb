@@ -19,9 +19,9 @@ import { RuledSection } from "../shell/notebook-page";
 import {
   ProviderFieldInput,
   RemoveIntegrationDialog,
-  saveIntegration,
   useProviderHelp,
   useSavedNotice,
+  useSaveIntegration,
   useTestText,
 } from "./notify-common";
 import { fieldTexts, type Integration, type Provider } from "./notify-model";
@@ -49,6 +49,7 @@ export function ProbeCard({
   const errorText = useErrorText();
   const providerHelp = useProviderHelp();
   const savedNotice = useSavedNotice();
+  const saveIntegration = useSaveIntegration();
   const testText = useTestText();
   const [name, setName] = useState(row?.name ?? title);
   const [values, setValues] = useState(() => fieldTexts(provider.fields, row));
@@ -63,15 +64,12 @@ export function ProbeCard({
   function save(over = false) {
     setBusy(true);
     refusal.clear();
-    return saveIntegration({
-      id: row?.id ?? null,
-      opened: over ? null : (opened ?? null),
-      provider,
-      name,
-      events: [],
-      schedules: [],
-      values,
-    })
+    return saveIntegration(
+      row?.id ?? null,
+      opened ?? null,
+      { provider, name, events: [], schedules: [], values },
+      over,
+    )
       .then(async (saved) => {
         setNotice(savedNotice(saved.restartRequired, provider.id));
         setOpened(saved);

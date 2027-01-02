@@ -866,3 +866,47 @@ test("a name and a place are saved whatever a colleague draws, and one after ano
     });
   }
 });
+
+test("a webhook opened to be changed keeps what a colleague sets of it meanwhile", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Hook Pair");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const mail = { tableId, kind: "smtp", events: ["insert"] };
+  const { id } = await made("catalog.createWebhook", {
+    ...mail,
+    name: "Desk",
+    target: "desk@example.org",
+  });
+  await made("catalog.createWebhook", {
+    ...mail,
+    name: "Other",
+    target: "other@example.org",
+  });
+  const stored = async () =>
+    (
+      await read<{ webhooks: Array<{ id: string }> }>(
+        page,
+        "catalog.webhooks",
+        { tableId },
+      )
+    ).webhooks.find((hook) => hook.id === id);
+  await openBaseSettings(page, `/b/${baseId}`);
+  const main = page.getByRole("main");
+  const line = (name: string) =>
+    main.getByRole("listitem").filter({ hasText: `${name}@example.org` });
+  await line("desk").getByRole("button", { name: "Change" }).click();
+  const form = main.getByRole("form", { name: "Change the webhook" });
+  await form.getByLabel("Name", { exact: true }).fill("Front desk");
+
+  // They send it elsewhere, for other events. The list is read again under
+  // the form once another webhook is switched off.
+  const theirs = { target: "theirs@example.org", events: ["delete"] };
+  await made("catalog.updateWebhook", { webhookId: id, ...theirs });
+  await line("other").getByRole("checkbox", { name: "Active" }).click();
+  await expect(line("theirs")).toBeVisible();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(await stored()).toMatchObject({ name: "Front desk", ...theirs });
+});

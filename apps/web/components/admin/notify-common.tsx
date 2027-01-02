@@ -9,50 +9,81 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
+import { SecretWhole } from "../../lib/unheard";
 import { ConfirmDialog } from "../shell/dialogs";
 import { type Integration, splitFields, type Provider } from "./notify-model";
 
 type Field = Provider["fields"][number];
 type TestResult = RouterOutputs["admin"]["notify"]["test"];
+type Saved = RouterOutputs["admin"]["notify"]["update"];
 
-/** Adds an integration, or changes the one named, with its fields as typed. */
-export function saveIntegration(input: {
-  id: string | null;
-  /** The one its form was opened on; left out, it is saved over any. */
-  opened: Integration | null;
+/** An integration as its form sends it. */
+type Typed = {
   provider: Provider;
   name: string;
   events: InstanceEventType[];
   schedules: string[];
   values: Readonly<Record<string, string>>;
-}) {
-  const { config, secrets } = splitFields(input.provider.fields, input.values);
-  const sent = {
-    name: input.name.trim(),
-    events: input.events,
-    schedules: input.schedules,
-    config,
-    secrets,
+};
+
+/** What is shown of one, which its form was opened on. */
+type Shown = Pick<Integration, "name" | "events" | "schedules" | "config">;
+
+/** A probe's card shown before there was any. */
+const NONE: Shown = { name: "", events: [], schedules: [], config: {} };
+
+const shownOf = ({ name, events, schedules, config }: Shown): Shown => ({
+  name,
+  events,
+  schedules,
+  config,
+});
+
+function asSent({ provider, name, events, schedules, values }: Typed) {
+  return {
+    name: name.trim(),
+    events,
+    schedules,
+    ...splitFields(provider.fields, values),
   };
-  const { id, opened } = input;
-  return id
-    ? trpc.admin.notify.update.mutate({
-        id,
-        ...sent,
-        ...(opened
-          ? {
-              opened: {
-                name: opened.name,
-                events: opened.events,
-                schedules: opened.schedules,
-                config: opened.config,
-              },
-            }
-          : {}),
-      })
-    : trpc.admin.notify.create.mutate({ provider: input.provider.id, ...sent });
+}
+
+/**
+ * Adds an integration, or changes the one named, with its fields as typed:
+ * whole, in place of the one its form was opened on (ADR 0311), or of `any`.
+ */
+export function useSaveIntegration() {
+  const [whole] = useState(() => new SecretWhole<Shown, Typed>(shownOf));
+  return (
+    id: string | null,
+    opened: Integration | null,
+    typed: Typed,
+    any: boolean,
+  ): Promise<Saved> => {
+    if (id === null) {
+      return trpc.admin.notify.create.mutate({
+        provider: typed.provider.id,
+        ...asSent(typed),
+      });
+    }
+    return whole.save({
+      opened: opened ?? NONE,
+      sent: typed,
+      any,
+      read: async () => {
+        const list = await trpc.admin.notify.list.query();
+        return list.find((item) => item.id === id) ?? NONE;
+      },
+      write: (one, over) =>
+        trpc.admin.notify.update.mutate({
+          id,
+          ...asSent(one),
+          ...(over ? { opened: shownOf(over) } : {}),
+        }),
+    });
+  };
 }
 
 /**

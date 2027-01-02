@@ -10,6 +10,7 @@ import {
   failReads,
   findAccount,
   fitsAPhone,
+  loseReplies,
   loseWrites,
   mailedLink,
   mailedMessage,
@@ -2811,7 +2812,17 @@ test("an administrator adds an email channel, tests it, and removes it", async (
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "Day desk",
   );
-  await expect(form.getByLabel("Name", { exact: true })).toBeFocused();
+  await expect(
+    form.getByRole("button", { name: "Save changes" }),
+  ).toBeFocused();
+
+  // Their own, saved with its answer lost, is nobody else's: the next one
+  // goes over it, unasked.
+  const heard = await loseReplies(page, /^admin\.notify\.update$/);
+  await form.getByLabel("Name", { exact: true }).fill("Unheard desk");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await heard();
   await form.getByLabel("Name", { exact: true }).fill("Night desk");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(channel).toBeVisible();

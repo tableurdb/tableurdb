@@ -6,18 +6,18 @@ export function leavesPage(from: string, to: string): boolean {
   return trimmed(from) !== trimmed(to);
 }
 
-type Typed = string | number | boolean | null;
+type Typed = string | number | boolean | null | undefined;
 
 /**
  * Whether a form holds what was typed and not saved: each field as
- * typed, null while it was left alone, beside what is stored.
+ * typed, nothing while it was left alone, beside what is stored.
  */
 export function typedOver(
-  ...fields: ReadonlyArray<readonly [typed: Typed, stored: Typed | undefined]>
+  ...fields: ReadonlyArray<readonly [typed: Typed, stored: Typed]>
 ): boolean {
   return fields.some(
     ([typed, stored]) =>
-      typed !== null && String(typed) !== String(stored ?? ""),
+      (typed ?? null) !== null && String(typed) !== String(stored ?? ""),
   );
 }
 

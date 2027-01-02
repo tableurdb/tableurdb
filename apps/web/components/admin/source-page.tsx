@@ -34,7 +34,13 @@ import { useNeeds } from "../../lib/form-needs";
 import { ENGINE_NAMES } from "../../lib/limits";
 import { useSession } from "../../lib/session";
 import { TIME_ZONES } from "../../lib/time-zones";
-import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
+import {
+  trpc,
+  useTRPC,
+  type RouterInputs,
+  type RouterOutputs,
+} from "../../lib/trpc";
+import { SecretWhole } from "../../lib/unheard";
 import { ConfirmDialog, SavedMeanwhile, useRefusal } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
@@ -44,6 +50,7 @@ import { sourceNeeds } from "./source-needs";
 import { BackLink } from "../shell/back-link";
 
 type Source = RouterOutputs["admin"]["sources"]["list"][number];
+type Change = RouterInputs["admin"]["sources"]["update"];
 
 export function SourcePage(props: { sourceId: string | null }) {
   const { t } = useLingui();
@@ -147,6 +154,12 @@ function SourceForm(props: {
   const errorText = useErrorText();
   // As the form was opened on it: the list may be read again under it.
   const [existing] = useState(props.source);
+  const [whole] = useState(
+    () =>
+      new SecretWhole<Pick<Source, "updatedAt">, Change>(
+        (source) => source.updatedAt,
+      ),
+  );
   const [engine, setEngine] = useState<SourceEngine>(
     existing?.engine ?? "postgres",
   );
@@ -292,9 +305,19 @@ function SourceForm(props: {
   function save(over = false) {
     return run(async () => {
       if (existing) {
-        await trpc.admin.sources.update.mutate({
-          ...change(existing.id),
-          ...(over ? {} : { opened: existing.updatedAt }),
+        await whole.save({
+          opened: existing,
+          sent: change(existing.id),
+          any: over,
+          read: async () => {
+            const list = await trpc.admin.sources.list.query();
+            return list.find((item) => item.id === existing.id) ?? existing;
+          },
+          write: (one, kept) =>
+            trpc.admin.sources.update.mutate({
+              ...one,
+              ...(kept ? { opened: kept.updatedAt } : {}),
+            }),
         });
       } else {
         await trpc.admin.sources.create.mutate(input());

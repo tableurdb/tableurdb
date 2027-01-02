@@ -13,7 +13,12 @@ import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { CopyField } from "../shell/copy-field";
+import { useConnectionForm } from "./connection-form";
 import { ProviderStep, useSourceLabel } from "./provider-parts";
+
+const UNTOUCHED: Partial<
+  Record<"clientId" | "clientSecret" | "organization", string>
+> = {};
 
 export function GithubSection() {
   const { t } = useLingui();
@@ -21,17 +26,16 @@ export function GithubSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const github = useQuery(api.admin.github.get.queryOptions());
-  const [clientId, setClientId] = useState<string | null>(null);
-  const [clientSecret, setClientSecret] = useState("");
-  const [organization, setOrganization] = useState<string | null>(null);
+  const form = useConnectionForm(github, trpc.admin.github, UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useSaving();
   const leave = useLeaveGuard(
     typedOver(
-      [clientId, github.data?.clientId],
-      [clientSecret, ""],
-      [organization, github.data?.organization],
+      [typed.clientId, shown?.clientId],
+      [typed.clientSecret, ""],
+      [typed.organization, shown?.organization],
     ),
   );
 
@@ -47,53 +51,38 @@ export function GithubSection() {
   if (unreadable(github)) {
     return <LoadFailed error={github.error} />;
   }
-  if (!github.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
 
-  const { configured, hasClientSecret, callbackUrl } = github.data;
-  const clientIdValue = clientId ?? github.data.clientId ?? "";
-  const organizationValue = organization ?? github.data.organization ?? "";
+  const { configured, hasClientSecret, callbackUrl } = shown;
+  const clientIdValue = typed.clientId ?? shown.clientId ?? "";
+  const clientSecret = typed.clientSecret ?? "";
+  const organizationValue = typed.organization ?? shown.organization ?? "";
 
-  function forget() {
-    setClientSecret("");
-    setClientId(null);
-    setOrganization(null);
-  }
   /** Saves it over the one this page shows, or `over` whichever is kept now. */
   async function save(over = false) {
     setBusy(true);
     await saving.save("github", async () => {
-      await trpc.admin.github.update.mutate({
-        ...(over ? {} : { opened: github.data?.updatedAt }),
-        clientId: clientIdValue.trim(),
-        ...(clientSecret ? { clientSecret } : {}),
-        organization: organizationValue.trim() || null,
-      });
-      forget();
+      await form.save(
+        {
+          clientId: clientIdValue.trim(),
+          ...(clientSecret ? { clientSecret } : {}),
+          organization: organizationValue.trim() || null,
+        },
+        over,
+      );
       await refresh();
+      form.forget();
     });
     setBusy(false);
   }
 
   return (
     <RuledSection
-      status={
-        <SavedHere
-          saving={saving}
-          at="github"
-          whole={{
-            onMine: () => save(true),
-            onTheirs: async () => {
-              await github.refetch({ throwOnError: true });
-              forget();
-            },
-          }}
-        />
-      }
       title="GitHub"
       description={sourceLabel(configured ? "database" : "none")}
     >
@@ -123,7 +112,9 @@ export function GithubSection() {
               required
               autoComplete="off"
               value={clientIdValue}
-              onChange={(event) => setClientId(event.target.value)}
+              onChange={(event) =>
+                form.change({ clientId: event.target.value })
+              }
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -139,7 +130,9 @@ export function GithubSection() {
                   : undefined
               }
               value={clientSecret}
-              onChange={(event) => setClientSecret(event.target.value)}
+              onChange={(event) =>
+                form.change({ clientSecret: event.target.value })
+              }
             />
           </div>
         </ProviderStep>
@@ -152,7 +145,9 @@ export function GithubSection() {
               placeholder="example-org"
               aria-describedby="github-organization-help"
               value={organizationValue}
-              onChange={(event) => setOrganization(event.target.value)}
+              onChange={(event) =>
+                form.change({ organization: event.target.value })
+              }
             />
             <p
               id="github-organization-help"
@@ -162,7 +157,7 @@ export function GithubSection() {
             </p>
           </div>
         </ProviderStep>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={busy}>
             <Cable className="h-4 w-4" aria-hidden />
             {t`Check and save GitHub`}
@@ -178,6 +173,14 @@ export function GithubSection() {
               {t`Clear saved GitHub`}
             </Button>
           ) : null}
+          <SavedHere
+            saving={saving}
+            at="github"
+            whole={{
+              onMine: () => save(true),
+              onTheirs: form.readTheirs,
+            }}
+          />
         </div>
       </form>
       <ConfirmDialog
@@ -189,6 +192,7 @@ export function GithubSection() {
         onConfirm={async () => {
           await trpc.admin.github.clear.mutate();
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>

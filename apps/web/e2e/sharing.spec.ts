@@ -477,11 +477,12 @@ test("an owner invites an address, its account accepts, and reads what its permi
   };
   const notes = rules.getByLabel("What this member may do with Notes");
   const status = rules.getByLabel("What this member may do with Status");
+  const save = rules.getByRole("button", { name: "Save", exact: true });
   const mine = rules.getByRole("button", { name: "Save mine over it" });
   const before = await status.inputValue();
   await hidesNotes("hide");
   await status.selectOption({ label: "Hidden" });
-  await rules.getByRole("button", { name: "Save", exact: true }).click();
+  await save.click();
   await expect(rules.getByRole("alert")).toHaveText(SAVED_MEANWHILE);
   expect(await aclOf()).toMatchObject({ notes: "hide", status: before });
   await fitsAPhone(page);
@@ -491,13 +492,13 @@ test("an owner invites an address, its account accepts, and reads what its permi
   await expect(notes).toHaveValue("hide");
   await expect(status).toHaveValue(before);
   await expect(mine).toHaveCount(0);
-  await expect(rules.getByLabel("Whose permissions are set")).toBeFocused();
+  await expect(save).toBeFocused();
   await hidesNotes("read");
   await status.selectOption({ label: "Hidden" });
-  await rules.getByRole("button", { name: "Save", exact: true }).click();
+  await save.click();
   await mine.press("Enter");
   await expect(savedHere(rules)).toBeVisible();
-  await expect(rules.getByLabel("Whose permissions are set")).toBeFocused();
+  await expect(save).toBeFocused();
   expect(await aclOf()).toMatchObject({ notes: "hide", status: "hide" });
 
   // Cleared, they read every row and field again.

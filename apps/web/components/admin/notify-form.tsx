@@ -22,11 +22,11 @@ import { toast } from "sonner";
 import { useTRPC } from "../../lib/trpc";
 import {
   ProviderFieldInput,
-  saveIntegration,
   useEventLabel,
   useProviderHelp,
   useProviderLabel,
   useSavedNotice,
+  useSaveIntegration,
   useSystemSchedules,
 } from "./notify-common";
 import {
@@ -53,6 +53,7 @@ export function IntegrationForm(props: {
   const providerHelp = useProviderHelp();
   const providerLabel = useProviderLabel();
   const savedNotice = useSavedNotice();
+  const saveIntegration = useSaveIntegration();
   const [busy, setBusy] = useState(false);
   const refusal = useRefusal();
   const { draft, onDraft } = props;
@@ -67,15 +68,18 @@ export function IntegrationForm(props: {
     if (!provider) return;
     setBusy(true);
     refusal.clear();
-    return saveIntegration({
-      id: draft.editing,
-      opened: over ? null : draft.opened,
-      provider,
-      name: draft.name,
-      events: draft.events,
-      schedules: provider.subscribes ? [] : draft.schedules,
-      values: draft.values,
-    })
+    return saveIntegration(
+      draft.editing,
+      draft.opened,
+      {
+        provider,
+        name: draft.name,
+        events: draft.events,
+        schedules: provider.subscribes ? [] : draft.schedules,
+        values: draft.values,
+      },
+      over,
+    )
       .then(async (saved) => {
         const notice = savedNotice(saved.restartRequired, provider.id);
         if (notice) toast.message(notice);

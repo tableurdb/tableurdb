@@ -7,7 +7,13 @@ import {
   Input,
   Label,
 } from "@tableurdb/ui";
-import { useState, type SubmitEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type ReactNode,
+} from "react";
 import { useLingui } from "@lingui/react/macro";
 import { refusedAs, useErrorText } from "../../lib/errors";
 import { useNeeds } from "../../lib/form-needs";
@@ -89,11 +95,31 @@ export function SavedMeanwhile({
   );
 }
 
+/** What holds a button, the nearest first, up to the form or section it is in. */
+function around(button: Element): Element[] {
+  const last = button.closest("form, section");
+  const places: Element[] = [];
+  let at = last && button.parentElement;
+  while (at) {
+    places.push(at);
+    at = at === last ? null : at.parentElement;
+  }
+  return places;
+}
+
+/** The control to go on from in there: what saves it, or the first. */
+const controlOf = (place: Element) =>
+  place.querySelector<HTMLElement>("button[type=submit]:enabled") ??
+  place.querySelector<HTMLElement>(
+    "select:enabled, input:enabled, textarea:enabled, button:enabled",
+  );
+
 /**
- * Which of the two is kept, what was typed or what someone else saved. On a
+ * Which of the two is kept, what was typed or what someone else saved: asked
+ * where whoever saved is looking, in a form taller than the window too. On a
  * page, the button pressed goes with its answer: the keyboard returns to the
- * first control beside it, or it would begin again from the page's top. A
- * dialog keeps it by itself (`backToDialog`).
+ * nearest control, or it would begin again from the page's top. A dialog
+ * keeps it by itself (`backToDialog`).
  */
 export function MineOrTheirs(props: {
   busy: boolean;
@@ -101,22 +127,23 @@ export function MineOrTheirs(props: {
   onTheirs: () => unknown;
 }) {
   const { t } = useLingui();
+  const asked = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    asked.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const choose = (button: HTMLElement, answer: unknown) => {
-    const beside = button.closest("form, section");
-    if (!(answer instanceof Promise) || !beside) return;
+    if (!(answer instanceof Promise)) return;
+    const places = around(button);
     void answer.then(() => {
       setTimeout(() => {
         if (document.activeElement !== document.body) return;
-        beside
-          .querySelector<HTMLElement>(
-            "select:enabled, input:enabled, textarea:enabled, button:enabled",
-          )
-          ?.focus();
+        const left = places.filter((place) => place.isConnected);
+        left.map(controlOf).find(Boolean)?.focus();
       }, 50);
     });
   };
   return (
-    <div className="mt-2 flex flex-wrap gap-2">
+    <div ref={asked} className="mt-2 flex flex-wrap gap-2">
       <Button
         size="sm"
         variant="outline"
