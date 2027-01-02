@@ -255,7 +255,7 @@ export const catalogFieldProcedures = {
           "schema.manage",
         );
         await assertNamesLeft(ctx.db, await standing(ctx, user), table, input);
-        await trashColumn(
+        const { views } = await trashColumn(
           ctx.db,
           user.id,
           table,
@@ -268,6 +268,9 @@ export const catalogFieldProcedures = {
           ),
         );
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        if (views) {
+          await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
+        }
         return { ok: true as const };
       }),
     ),

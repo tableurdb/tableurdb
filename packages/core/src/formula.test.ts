@@ -9,6 +9,7 @@ import {
   formulaReferences,
   formulaTokens,
   parseFormula,
+  readsLastChange,
   type FormulaExpr,
 } from "./formula";
 
@@ -131,6 +132,16 @@ describe("formatFormula", () => {
     expect(formatFormula(expr, refs)).toBe("({Prix TTC} + 1) * 2");
     expect(parseFormula(formatFormula(expr, refs), refs)).toEqual(expr);
     expect(formulaReferences(expr)).toEqual(["price"]);
+  });
+
+  it("says whether the time of the last change is read, however deep", () => {
+    const reads = (text: string) => readsLastChange(parseFormula(text, refs));
+    expect(reads("LAST_MODIFIED_TIME()")).toBe(true);
+    expect(
+      reads('IF(done, DATETIME_DIFF(NOW(), LAST_MODIFIED_TIME(), "days"), 0)'),
+    ).toBe(true);
+    expect(reads("{Prix TTC} * 2")).toBe(false);
+    expect(reads("YEAR(NOW())")).toBe(false);
   });
 
   it("writes a field by its name when another has its label, whatever their order", () => {

@@ -26,6 +26,7 @@ import {
 } from "@tableurdb/core";
 import { granted, runDeclared } from "./access/declaration.js";
 import { JOB_ASKS } from "./job-runners.js";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { Database, JobRow, Tx } from "@tableurdb/db";
 import type { KeyRing } from "./auth/key-ring.js";
@@ -459,6 +460,25 @@ async function finishJob(
     .returningAll()
     .executeTakeFirst();
 }
+
+/**
+ * Waits in a job, where a cancel or a stop ends it as at any progress. That
+ * its progress could not be kept meanwhile ends nothing: what the job waits
+ * for may have gone with its database, and come back with it.
+ */
+export const jobPause =
+  (
+    progress: () => Promise<void>,
+    log: (error: unknown, message: string) => void,
+    wait: (ms: number) => Promise<unknown> = sleep,
+  ) =>
+  async (ms: number): Promise<void> => {
+    await wait(ms);
+    await progress().catch((error: unknown) => {
+      if (error instanceof JobCancelled) throw error;
+      log(error, "job progress not kept");
+    });
+  };
 
 /**
  * A job that failed with part of its work already kept: the failure, and

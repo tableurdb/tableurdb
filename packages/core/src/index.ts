@@ -264,6 +264,7 @@ export {
   nextMainField,
   isRelationType,
   isSystemType,
+  SYSTEM_COLUMN,
   isWritableType,
   canBeRequired,
   canBeUnique,
@@ -365,6 +366,7 @@ export {
   formulaField,
   FORMULA_FNS,
   formulaChildren,
+  readsLastChange,
   type FormulaExpr,
   type FormulaFn,
   type FormulaRef,
@@ -677,6 +679,7 @@ export {
   NOT_IN_A_NAME,
   onOneLine,
   PASSWORD_CHARS,
+  shortFilename,
   tidyLabel,
   FIELD_LABEL_CHARS,
 } from "./names";
@@ -1055,7 +1058,11 @@ export {
 } from "./ical";
 
 export {
+  airtableFilesIn,
   airtableToSnapshot,
+  type AirtableFile,
+  type AirtableFileNote,
+  type AirtableFilePlace,
   type AirtableNote,
   type AirtableRecord,
   type AirtableTable,

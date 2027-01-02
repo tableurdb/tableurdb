@@ -170,10 +170,11 @@ function rowsFollow(input: {
 
 /**
  * What a change of a row may move in a view, and what is then read again
- * (`Standing`): a calendar's dates and a map's places, what a grid's groups
- * are made by and its filter asks, and the order too where rows follow their
- * change (`rowsFollow`): there, what other cards say of the row is read again
- * too. Nothing where every row stays where it is until the view is read anew.
+ * (`Standing`): a calendar's dates and a map's places, what a filter asks and
+ * groups are made by, and the order too but for a grid's groups, whose counts
+ * it does not change. What other rows say of the one changed is read again
+ * everywhere: with the rest where they follow (`rowsFollow`), each in its place
+ * elsewhere.
  */
 export function standingOf(input: {
   viewType: string;
@@ -189,30 +190,31 @@ export function standingOf(input: {
   columns: Parameters<typeof fieldsWithin>[0];
   /** Kept to those a search finds, or to those of a link or a figure. */
   among: boolean;
-}): Standing | undefined {
-  const { config, scope, layout } = input;
+}): Standing {
+  const { config, scope, layout, across } = input;
+  const placed = scope ? filterColumnNames(scope) : [];
   const how = rowsFollow(input)
     ? "goes"
     : scope
       ? "placed"
       : layout === "grouped"
         ? "counted"
-        : undefined;
-  if (!how) return undefined;
-  const placed = scope ? filterColumnNames(scope) : [];
-  if (how === "placed") return { by: fieldsWithin(input.columns, placed), how };
-  if (input.among) return { by: "any", how };
+        : "stays";
+  if (how === "placed") {
+    return { by: fieldsWithin(input.columns, placed), how, across };
+  }
+  const told = how === "goes" ? {} : { across };
+  if (input.among) return { by: "any", how, ...told };
   const { filter, filtersDisabled, groupBy, sort } = config;
   const grouped = layout === "grouped" ? (groupBy ?? []) : input.stackedBy;
   const named = [
     ...placed,
     ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
     ...grouped.map(({ column }) => column),
-    ...(how === "goes"
-      ? [...(sort ?? []).map(({ column }) => column), ...input.across]
-      : []),
+    ...(how === "counted" ? [] : (sort ?? []).map(({ column }) => column)),
+    ...(how === "goes" ? across : []),
   ];
-  return { by: fieldsWithin(input.columns, named), how };
+  return { by: fieldsWithin(input.columns, named), how, ...told };
 }
 
 /** The people of the base, by whom a field of people is written. */

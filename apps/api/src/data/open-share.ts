@@ -194,28 +194,31 @@ function linkedView(
 /**
  * What a view's links would show besides, were they to know every field of
  * its table: for each link, by the fields it knows, those `reader` sees that
- * wait to be shown.
+ * wait to be shown. For links that have a row completed, they are among those
+ * `asked` of that row (`rowByForm`).
  */
 export async function fieldsWaiting(
   db: Database,
   reader: Reader,
   view: Pick<ViewRow, "tableId" | "config" | "viewType">,
+  asked?: readonly string[],
 ): Promise<(known: readonly string[]) => { id: string; label: string }[]> {
   const loaded = await readerEngine(db, view.tableId, {
     ...reader,
     bindings:
       view.viewType === "form" ? reader.bindings : takingOut(reader.bindings),
   });
-  const every = linkedView(loaded, view, null, reader.bindings).fields;
+  const shownTo = (known: ReadonlySet<string> | null) =>
+    linkedView(loaded, view, known, reader.bindings, asked !== undefined)
+      .fields;
+  const every = shownTo(null).filter((name) => asked?.includes(name) ?? true);
   const columns = new Map(
     loaded.rows.columns
       .filter((column) => column.tableId === loaded.engine.table.id)
       .map((column) => [column.name, column]),
   );
   return (known) => {
-    const shown = new Set(
-      linkedView(loaded, view, new Set(known), reader.bindings).fields,
-    );
+    const shown = new Set(shownTo(new Set(known)));
     return every.flatMap((name) => {
       const column = columns.get(name);
       return column && !shown.has(name)

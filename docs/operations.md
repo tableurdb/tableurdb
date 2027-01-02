@@ -1016,8 +1016,10 @@ webhooks and automations' calls, the files they follow, the hosts of application
 introduce themselves (none by default), notification channels, the trails'
 collectors, traces (OTLP), an error store, the release check (Health, off by default), and
 the map's tiles (fetched by the browser, none by default). An import from
-Airtable calls it with the token the person gives. Offline, those fail;
-the rest works.
+Airtable calls `api.airtable.com` with the token the person gives, and reads the
+attached files, without it, at the addresses Airtable answers with
+(`v5.airtableusercontent.com` today): a proxy or a firewall that names the hosts
+to reach needs both. Offline, those fail; the rest works.
 
 To install or update a machine with no way out, start on one that has it,
 with the same processor: `tableurdb.tar.gz` unpacked, `.env` filled in, then,
@@ -1468,7 +1470,9 @@ and `docker compose up -d`.
 - Up to 25 connections a process by default: `DATABASE_POOL_MAX` (4–64, default 10) for what people ask, 13 for the queue, one to listen, one for its lock.
   A base's export, copy or restore point holds one of them while it reads
   the base at one instant, and an automation while it imports the file it
-  follows: keep `JOB_CONCURRENCY` below it.
+  follows: keep `JOB_CONCURRENCY` below it. An Airtable base with many files
+  holds one of its places for hours, and a restart ends that import and removes
+  what it began.
 - Backups: provider tools + copy `files_data` / `tls_data` yourself.
 
 ### A role of its own for the application
@@ -1759,7 +1763,7 @@ scrape_configs:
 | `tableurdb_error_store_unread_total`                                                   | reads of the error store's settings that failed                         |
 | `tableurdb_mail_failed_total`                                                          | queued mail the relay did not take: retried / refused / gave up         |
 | `tableurdb_source_operation_duration_seconds`, `tableurdb_source_operations_in_flight` | client-DB ops: ok / error / timeout / left (its reader gone)            |
-| `tableurdb_job_duration_seconds` / `tableurdb_queue_jobs`                              | jobs                                                                    |
+| `tableurdb_job_duration_seconds` / `tableurdb_queue_jobs`                              | jobs; one that runs past four hours counts as failed until it ends      |
 | `tableurdb_queue_jobs_released_total`                                                  | jobs a stopped process held: rerun / failed                             |
 | `tableurdb_client_errors_total`                                                        | browser-reported failures                                               |
 | `tableurdb_websocket_connections`, `tableurdb_websocket_refused_total`                 | sockets / refusals                                                      |

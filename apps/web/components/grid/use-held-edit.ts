@@ -13,33 +13,34 @@ import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { editingOf } from "../fields/field-editing";
-import { type GridItem, positionOf } from "./group-layout";
+import type { GridItem } from "./group-layout";
 import type { GridSelection } from "./selection";
 import type { RowsState } from "./use-rows";
 
-/** The row being edited, as last seen, and where it was drawn. */
-export type HeldEdit = { row: RowItem; index: number; top: number };
+/** The row being edited, and where it is drawn: as last seen, once gone. */
+type HeldEdit = { row: RowItem; index: number; top: number };
 
 /**
  * The row being edited, as last seen: it stays drawn, and its editor
  * open, while it is out of the rows read or scrolled out of view. Rows
- * added or removed around it move it: the edit goes with it. A field or
- * a row that is gone ends the edit, with nothing written, and gives back
- * what was typed.
+ * added or removed around it move it: the edit goes with it
+ * (`GridSelection.follow`). A field or a row that is gone ends the edit,
+ * with nothing written, and gives back what was typed.
  */
 export function useHeldEdit(input: {
   selection: GridSelection;
   columns: readonly CatalogColumn[];
   rows: RowsState;
   items: readonly GridItem[];
-  visibleRowIndexes: readonly number[];
+  /** Where a row of the view is shown; -1 in a folded group. */
+  positionOfRow: (index: number) => number;
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   scroller: RefObject<HTMLDivElement | null>;
-}): RefObject<HeldEdit | null> {
-  const { selection, columns, rows, items, visibleRowIndexes } = input;
+}): (rowId: string) => HeldEdit | null {
+  const { selection, columns, rows, items } = input;
   const { t } = useLingui();
   const copy = useCopy();
-  const editedRow = useRef<HeldEdit | null>(null);
+  const lastSeen = useRef<HeldEdit | null>(null);
   const askedAfter = useRef<number | null>(null);
 
   // The grid itself gone, its view deleted or the session over: what its
@@ -70,12 +71,8 @@ export function useHeldEdit(input: {
     if (selection.getState().editing?.rowId !== rowId) return;
     const text = selection.takeDraft().trim();
     // Gone before the keyboard moves: leaving an open editor saves it.
-    // No cell stays active: the next keys would start an edit of whichever
-    // row came to that place.
-    flushSync(() =>
-      selection.update({ editing: null, anchor: null, active: null }),
-    );
-    editedRow.current = null;
+    flushSync(() => selection.update({ editing: null }));
+    lastSeen.current = null;
     input.scroller.current?.focus({ preventScroll: true });
     toast.warning(reason, {
       duration: Number.POSITIVE_INFINITY,
@@ -88,14 +85,29 @@ export function useHeldEdit(input: {
     });
   }
 
+  /**
+   * Read as the grid is drawn: an edit begun on a row out of sight has its
+   * editor at once, or the next keys would have none to go to.
+   */
+  function heldEdit(rowId: string): HeldEdit | null {
+    const last = lastSeen.current?.row.id === rowId ? lastSeen.current : null;
+    const index = rows.indexOfRow(rowId);
+    const row = index === undefined ? undefined : rows.rowAt(index);
+    if (index === undefined || !row) return last;
+    const line = items.findIndex(
+      (item) => item.type === "row" && item.index === index,
+    );
+    const top = input.rowVirtualizer.measurementsCache[line]?.start;
+    return { row, index, top: top ?? last?.top ?? 0 };
+  }
+
   useLayoutEffect(() => {
     const { editing } = selection.getState();
     if (!editing) {
-      editedRow.current = null;
+      lastSeen.current = null;
       return;
     }
-    const c = columns.findIndex((column) => column.name === editing.column);
-    if (c < 0) {
+    if (!columns.some(({ name }) => name === editing.column)) {
       const { rowId } = editing;
       queueMicrotask(() =>
         giveUpEdit(
@@ -106,21 +118,8 @@ export function useHeldEdit(input: {
       return;
     }
     const index = rows.indexOfRow(editing.rowId);
-    const r = index === undefined ? -1 : positionOf(visibleRowIndexes, index);
-    if (index !== undefined && r >= 0) {
-      const row = rows.rowAt(index);
-      const place = items.findIndex(
-        (item) => item.type === "row" && item.index === index,
-      );
-      const top = input.rowVirtualizer.measurementsCache[place]?.start;
-      if (row) {
-        editedRow.current = {
-          row,
-          index,
-          top: top ?? editedRow.current?.top ?? 0,
-        };
-      }
-      selection.followEdit({ r, c });
+    if (index !== undefined && input.positionOfRow(index) >= 0) {
+      lastSeen.current = heldEdit(editing.rowId);
       return;
     }
     if (askedAfter.current === rows.version) return;
@@ -136,5 +135,5 @@ export function useHeldEdit(input: {
     });
   });
 
-  return editedRow;
+  return heldEdit;
 }

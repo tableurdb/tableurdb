@@ -841,9 +841,11 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Eine Rolle nur in # Tabelle} other {Eine Rolle nur in # Tabellen}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: files.more
 #. placeholder {0}: names.length - SHOWN
 #: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
+#: components/shell/airtable-report.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {und # weitere} other {und # weitere}}"
 
@@ -2669,6 +2671,10 @@ msgid "a file no longer kept"
 msgstr "eine nicht mehr vorhandene Datei"
 
 #: components/admin/limits-tab.tsx
+msgid "A file of an import from another product, for each MiB, beside the wait for a file read from a link"
+msgstr "Datei eines Imports aus einem anderen Produkt, je MiB, zusätzlich zur Wartezeit für eine über einen Link gelesene Datei"
+
+#: components/admin/limits-tab.tsx
 msgid "A file of people"
 msgstr "Datei mit Personen"
 
@@ -4141,7 +4147,7 @@ msgstr "Webhook hinzufügen"
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
 msgstr "Wird einer Einladung zu einer Basis hinzugefügt, zwischen dem Namen der einladenden Person und dem Link. Der Link und sein Ablaufdatum stehen immer darin."
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Added to the table since, and not on this link: {fields}"
 msgstr "Seitdem zur Tabelle hinzugefügt und nicht in diesem Link: {fields}"
 
@@ -5463,6 +5469,10 @@ msgstr "Basis erstellt, mit Lücken"
 #: components/shell/jobs-menu.tsx
 msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}, {failed, plural, one {# left out} other {# left out}}."
 msgstr "Basis erstellt: {tables, plural, one {# Tabelle} other {# Tabellen}}, {rows, plural, one {# Zeile} other {# Zeilen}}, {failed, plural, one {# ausgelassen} other {# ausgelassen}}."
+
+#: components/shell/jobs-menu.tsx
+msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}, {files, plural, one {# file} other {# files}}."
+msgstr "Basis erstellt: {tables, plural, one {# Tabelle} other {# Tabellen}}, {rows, plural, one {# Zeile} other {# Zeilen}}, {files, plural, one {# Datei} other {# Dateien}}."
 
 #: components/shell/jobs-menu.tsx
 msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}."
@@ -7092,6 +7102,10 @@ msgstr "Adresse kopieren"
 msgid "Copy the address of the API"
 msgstr "Adresse der API kopieren"
 
+#: components/shell/new-base-page.tsx
+msgid "Copy the attached files"
+msgstr "Angehängte Dateien kopieren"
+
 #: components/admin/integrations-tab.tsx
 msgid "Copy the back-channel logout URL"
 msgstr "Back-Channel-Logout-URL kopieren"
@@ -7296,8 +7310,8 @@ msgid "Create field"
 msgstr "Feld erstellen"
 
 #: components/shell/new-base-page.tsx
-msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. Attachments, view filters, and rollup calculations do not come over: the report will say so."
-msgstr "Erstellen Sie es in Airtable mit data.records:read und schema.bases:read für diese Basis. TableurDB verwendet es, verschlüsselt, nur für den Import und vergisst es dann. Anhänge, Ansichtsfilter und Rollup-Berechnungen werden nicht übernommen: Der Bericht weist darauf hin."
+msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. View filters and rollup calculations do not come over: the report will say so."
+msgstr "Erstellen Sie es in Airtable mit data.records:read und schema.bases:read für diese Basis. TableurDB verwendet es, verschlüsselt, nur für den Import und vergisst es dann. Ansichtsfilter und Rollup-Berechnungen werden nicht übernommen: Der Bericht weist darauf hin."
 
 #: components/auth/confirm-signup-page.tsx
 msgid "Create my account"
@@ -9588,6 +9602,26 @@ msgstr "Dateien in einem Kommentar"
 msgid "Files into a table, and a workbook as new tables."
 msgstr "Dateien in eine Tabelle und eine Arbeitsmappe als neue Tabellen."
 
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a cell holds 20 at most here"
+msgstr "Dateien in Airtable belassen: Eine Zelle fasst hier höchstens 20"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a storage quota has no room for them"
+msgstr "Dateien in Airtable belassen: Ein Speicherkontingent hat keinen Platz für sie"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: larger than this instance takes"
+msgstr "Dateien in Airtable belassen: größer, als diese Instanz annimmt"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: of a kind this instance refuses"
+msgstr "Dateien in Airtable belassen: von einer Art, die diese Instanz ablehnt"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: they could not be read"
+msgstr "Dateien in Airtable belassen: Sie konnten nicht gelesen werden"
+
 #: components/shell/jobs-menu.tsx
 msgid "Files of {table}"
 msgstr "Dateien von {table}"
@@ -9599,6 +9633,10 @@ msgstr "Dateien eines Snapshots"
 #: components/admin/limits-tab.tsx
 msgid "Files of an automation's mail, in all"
 msgstr "Dateien der E-Mail einer Automatisierung, insgesamt"
+
+#: components/admin/limits-tab.tsx
+msgid "Files of an import from another product read at the same time"
+msgstr "Gleichzeitig gelesene Dateien eines Imports aus einem anderen Produkt"
 
 #: components/admin/limits-tab.tsx
 msgid "Files read at once"
@@ -9987,8 +10025,8 @@ msgid "Formula"
 msgstr "Formel"
 
 #: components/shell/airtable-report.tsx
-msgid "formula carried over as values: it reads a field or a function TableurDB does not have"
-msgstr "Formel als Werte übernommen: Sie liest ein Feld oder eine Funktion, die es in TableurDB nicht gibt"
+msgid "formula carried over as values: it reads a field or a function that does not work the same here"
+msgstr "Formel als Werte übernommen: Sie liest ein Feld oder eine Funktion, die hier nicht gleich funktioniert"
 
 #: components/fields/cell-value.tsx
 msgid "Formula error"
@@ -13577,6 +13615,10 @@ msgstr "Neue Rolle"
 #: components/views/list-view.tsx
 msgid "New row"
 msgstr "Neue Zeile"
+
+#: components/table/linked-row-dialog.tsx
+msgid "New row in {table}"
+msgstr "Neue Zeile in {table}"
 
 #: components/table/row-templates.tsx
 msgid "New row template"
@@ -17828,6 +17870,10 @@ msgstr "Zeilen, die eine Änderung schreibt"
 msgid "Rows one request presses a button on"
 msgstr "Zeilen, für die eine Anfrage eine Schaltfläche drückt"
 
+#: components/grid/selection-lost.tsx
+msgid "Rows or fields moved within the selection: one cell is left selected."
+msgstr "Innerhalb der Auswahl wurden Zeilen oder Felder verschoben: Nur eine Zelle bleibt ausgewählt."
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 msgid "Rows ordered by"
@@ -18960,11 +19006,11 @@ msgstr "Liste anzeigen"
 msgid "Show the table of values"
 msgstr "Wertetabelle anzeigen"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Show them"
 msgstr "Anzeigen"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "Show them on the link created by {name}"
 msgstr "Anzeigen im Link, den {name} erstellt hat"
 
@@ -19434,6 +19480,10 @@ msgstr "Einige Zahlen wurden seit {moment} nicht neu gelesen."
 #: components/dashboards/figures-read.tsx
 msgid "Some figures have not been read again since {time}."
 msgstr "Einige Zahlen wurden seit {time} nicht neu gelesen."
+
+#: components/shell/new-base-page.tsx
+msgid "Some files stayed in Airtable: see why in Tasks"
+msgstr "Einige Dateien sind in Airtable geblieben: Der Grund steht unter „Aufgaben“"
 
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
@@ -21406,7 +21456,7 @@ msgstr "Der Link ist geändert. Seine Adresse ist dieselbe."
 msgid "The link is shown only once. Existing links:"
 msgstr "Der Link wird nur einmal angezeigt. Vorhandene Links:"
 
-#: components/table/share-dialog.tsx
+#: components/table/fields-waiting.tsx
 msgid "The link now shows them."
 msgstr "Der Link zeigt sie jetzt an."
 
@@ -21774,6 +21824,10 @@ msgstr "die Zeile passte"
 msgid "The row names more people than one action notifies"
 msgstr "Die Zeile nennt mehr Personen, als eine Aktion benachrichtigt"
 
+#: components/grid/selection-lost.tsx
+msgid "The row or the field selected is no longer shown: no cell is selected."
+msgstr "Die ausgewählte Zeile oder das ausgewählte Feld wird nicht mehr angezeigt: Es ist keine Zelle ausgewählt."
+
 #: components/table/automations-page.tsx
 msgid "The row the run is about, with its id and its fields; none when the trigger has no row."
 msgstr "Die Zeile, um die es in der Ausführung geht, mit ihrer ID und ihren Feldern; keine, wenn der Auslöser keine Zeile hat."
@@ -21801,6 +21855,14 @@ msgstr "der Status der Zeile"
 #: components/table/row-templates.tsx
 msgid "The rows already added from it stay as they are."
 msgstr "Die daraus bereits hinzugefügten Zeilen bleiben unverändert."
+
+#: components/grid/replace-dialog.tsx
+msgid "The rows changed meanwhile: select the cells again."
+msgstr "Die Zeilen haben sich inzwischen geändert: Wählen Sie die Zellen erneut aus."
+
+#: components/grid/use-range-edits.ts
+msgid "The rows changed meanwhile. Nothing was filled."
+msgstr "Die Zeilen haben sich inzwischen geändert. Nichts wurde ausgefüllt."
 
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
@@ -22313,6 +22375,10 @@ msgstr "Die Personen werden sofort abgemeldet, und ihre API-Tokens funktionieren
 #: components/admin/account-actions.tsx
 msgid "They connect client databases, and bring their tables into the bases they own. They open no account, no setting, and no base they are not a member of."
 msgstr "Diese Person verbindet Kundendatenbanken und holt deren Tabellen in die Basen, deren Eigentümer sie ist. Sie öffnet kein Konto, keine Einstellung und keine Basis, in der sie nicht Mitglied ist."
+
+#: components/shell/new-base-page.tsx
+msgid "They count toward the storage quotas, and many of them take time. Without them, attachment fields come as text, with the files' names."
+msgstr "Sie werden auf die Speicherkontingente angerechnet, und bei vielen dauert es. Ohne sie werden Anhangfelder als Text übernommen, mit den Dateinamen."
 
 #: components/admin/accounts-tab.tsx
 msgid "They get a link by email to choose their password, valid a week."

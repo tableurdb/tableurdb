@@ -44,7 +44,7 @@ import {
 } from "../data/sharing.js";
 import { dashboardOnLink } from "../data/dashboard-links.js";
 import { loadDashboard } from "../data/dashboards.js";
-import { fieldsWaiting } from "../data/open-share.js";
+import { fieldsWaiting, rowByForm } from "../data/open-share.js";
 import { makeRowLink } from "../services/row-completion-links.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { hiddenFrom, readerEngine, seesEveryField } from "../data/acl.js";
@@ -252,30 +252,58 @@ export const catalogSharingProcedures = {
       }),
     ),
   /** The links by which a form of its table completes a row (ADR 0266). */
-  rowShares: asking({ asks: ["publish"], also: ["rows.read"] })
+  rowShares: asking({
+    asks: ["publish"],
+    also: ["rows.read", "rows.write", "data.export"],
+  })
     .input(z.object({ tableId: z.uuid(), rowId: rowIdSchema }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
-        const { user, table } = await tableAccess(
+        const { user, role, table } = await tableAccess(
           ctx,
           actor,
           input.tableId,
           "publish",
           "unknown_table",
         );
-        const { engine } = await readerEngine(ctx.db, table, {
-          userId: user.id,
-          bindings: actor.bindings,
-        });
+        const reader = { userId: user.id, bindings: actor.bindings };
+        const { engine } = await readerEngine(ctx.db, table, reader);
         const [row] = await readByIds(ctx.db, engine, [input.rowId], "UTC", []);
         if (!row) throw new AppError("no_row");
+        const links = await listRowShares(
+          ctx.db,
+          { tableId: table.id, recordId: row.id },
+          user.id,
+        );
+        // Fields the table gained since, of each form with a link that opens.
+        const waiting = new Map<
+          string,
+          Awaited<ReturnType<typeof fieldsWaiting>>
+        >();
+        let mayShowFields = false;
+        for (const { viewId, revoked, ended } of links) {
+          if (!viewId || revoked || ended || waiting.has(viewId)) continue;
+          const view = await loadView(ctx.db, viewId);
+          const asked = await rowByForm(ctx.db, reader, view, row.id);
+          waiting.set(
+            viewId,
+            await fieldsWaiting(ctx.db, reader, view, asked?.fields ?? []),
+          );
+          mayShowFields ||= (
+            await viewAuthor(ctx.db, reader, table, view, role, false)
+          ).completes();
+        }
         return {
-          shares: await listRowShares(
-            ctx.db,
-            { tableId: table.id, recordId: row.id },
-            user.id,
-          ),
+          shares: links.map(({ viewId, knownFields, ...share }) => ({
+            ...share,
+            waiting:
+              share.revoked || share.ended
+                ? []
+                : (waiting.get(viewId ?? "")?.(knownFields) ?? []),
+          })),
+          /** Whether they may have a link show them (`showFieldsOnShare`). */
+          mayShowFields,
         };
       }),
     ),

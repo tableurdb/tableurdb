@@ -233,12 +233,12 @@ describe("standingOf", () => {
       among: false,
       ...more,
     });
-    return (
-      said && {
-        how: said.how,
-        by: said.by === "any" ? said.by : [...said.by].sort(),
-      }
-    );
+    const across = [...(said.across ?? [])].sort();
+    return {
+      how: said.how,
+      by: said.by === "any" ? said.by : [...said.by].sort(),
+      ...(across.length > 0 ? { across } : {}),
+    };
   };
 
   it("has a row go where it belongs wherever rows are drawn as cards", () => {
@@ -250,16 +250,25 @@ describe("standingOf", () => {
     expect(standing("grid", "grouped", { narrow: true })).toEqual(grouped);
   });
 
-  it("has cards follow a field that other rows are worked out from, and lines stay", () => {
-    const more = { across: ["hours"] };
-    expect(standing("gallery", "pages", more)).toEqual({
-      by: ["done", "hours", "rank"],
+  it("reads again what other rows are worked out from: with the cards, or each line in its place", () => {
+    const across = ["days"];
+    expect(standing("gallery", "pages", { across })).toEqual({
+      by: ["days", "done", "rank"],
       how: "goes",
     });
-    expect(standing("grid", "grouped", more)).toEqual(
-      standing("grid", "grouped"),
-    );
-    expect(standing("grid", "pages", more)).toBeUndefined();
+    for (const [view, layout, rest] of [
+      ["grid", "pages", {}],
+      ["grid", "pages", { among: true }],
+      ["list", "onePage", {}],
+      ["grid", "grouped", {}],
+      ["grid", "grouped", { among: true }],
+      ["calendar", "onePage", { scope }],
+    ] as const) {
+      expect(standing(view, layout, { across, ...rest })).toEqual({
+        ...standing(view, layout, rest),
+        across,
+      });
+    }
   });
 
   it("places a kanban's cards by its stacks and its lanes, not by groups it keeps", () => {
@@ -304,7 +313,7 @@ describe("standingOf", () => {
       config: { expr: { op: "col", name: "paid" } },
     } as (typeof columns)[number];
     const more = { columns: [late] };
-    expect(standing("grid", "grouped", more)?.by).toEqual([
+    expect(standing("grid", "grouped", more).by).toEqual([
       "done",
       "paid",
       "who",
@@ -316,19 +325,28 @@ describe("standingOf", () => {
           to: "2026-11-30",
         }),
         ...more,
-      })?.by,
+      }).by,
     ).toEqual(["paid", "who"]);
   });
 
   it("is any field under a search, or among the rows of a link", () => {
-    expect(standing("grid", "grouped", { among: true })?.by).toBe("any");
-    expect(standing("gallery", "pages", { among: true })?.by).toBe("any");
+    expect(standing("grid", "grouped", { among: true }).by).toBe("any");
+    expect(standing("gallery", "pages", { among: true }).by).toBe("any");
   });
 
-  it("is nothing for the lines of a grid without groups, nor for a list", () => {
-    expect(standing("grid", "pages")).toBeUndefined();
-    expect(standing("grid", "pages", { among: true })).toBeUndefined();
-    expect(standing("list", "onePage", { narrow: true })).toBeUndefined();
+  it("leaves the lines of a grid without groups, and those of a list, where they are", () => {
+    const stays = { by: ["done", "rank"], how: "stays" };
+    expect(standing("grid", "pages")).toEqual(stays);
+    expect(standing("list", "onePage", { narrow: true })).toEqual(stays);
+    expect(standing("grid", "pages", { among: true })).toEqual({
+      by: "any",
+      how: "stays",
+    });
+    // Nothing chooses its rows, nor orders them: none comes in, nor goes.
+    expect(standing("grid", "pages", { config: {} })).toEqual({
+      by: [],
+      how: "stays",
+    });
   });
 });
 

@@ -8,7 +8,7 @@ import { editingOf } from "../fields/field-editing";
 import { cellLets, fieldTakesChanges } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import type { EditDirection } from "./grid-cell";
-import { gridKeyAction, togglesCheckbox } from "./grid-keys";
+import { cellAfterEdit, gridKeyAction, togglesCheckbox } from "./grid-keys";
 import type { Cell, GridSelection, Range } from "./selection";
 
 /**
@@ -34,8 +34,8 @@ export function useGridKeys(input: {
   openReplace: (() => void) | undefined;
 }): {
   /** Says whether the cell answered: a field only read has nothing to say. */
-  startEdit: (cell: Cell, text?: string) => boolean;
-  endEdit: (done: Cell, direction: EditDirection) => void;
+  startEdit: (cell: Cell, text?: string, clickedAfter?: string) => boolean;
+  endEdit: (direction: EditDirection) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 } {
   const { selection, columns, rowCount, rowAt, scrollTo } = input;
@@ -55,7 +55,11 @@ export function useGridKeys(input: {
     scrollTo(next);
   }
 
-  function startEdit(cell: Cell, text?: string): boolean {
+  function startEdit(
+    cell: Cell,
+    text?: string,
+    clickedAfter?: string,
+  ): boolean {
     const column = columns[cell.c];
     const row = rowAt(cell.r);
     if (
@@ -84,31 +88,29 @@ export function useGridKeys(input: {
       editing: {
         rowId: row.id,
         column: column.name,
-        cell,
         text,
+        clickedAfter,
       },
     });
     return true;
   }
 
-  function endEdit(done: Cell, direction: EditDirection) {
-    // Where the row now stands, if it moved while it was edited.
-    const cell = selection.getState().editing?.cell ?? done;
+  function endEdit(direction: EditDirection) {
     selection.update({ editing: null });
     input.scroller.current?.focus({ preventScroll: true });
-    if (direction === "down") move({ r: cell.r + 1, c: cell.c }, false);
-    if (direction === "right") move({ r: cell.r, c: cell.c + 1 }, false);
-    if (direction === "left") move({ r: cell.r, c: cell.c - 1 }, false);
+    const next = cellAfterEdit(selection.getState().active, direction);
+    if (next) move(next, false);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Keys pressed on a control the grid holds (a field's menu, the line
     // that adds a row) are that control's: only the grid's own drive it.
     if (event.target !== event.currentTarget) return;
-    const { active, editing } = selection.getState();
+    const { active, editing, lost } = selection.getState();
     if (editing) return;
     const action = gridKeyAction(event, {
       active,
+      left: lost?.at,
       rows: rowCount,
       columns: columns.length,
       adds: input.goToAddLine !== undefined,
@@ -148,9 +150,11 @@ export function useGridKeys(input: {
         // The editor opens on what was typed, a panel's search included: not
         // every browser writes the key in the field that has just opened. A
         // character no editor took is left to the page: ? opens its help.
-        if (startEdit(active, action.text) || action.text === undefined) {
+        if (startEdit(active, action.text)) {
           event.preventDefault();
-        }
+          // It went out of sight with its row, or one scrolled away from it.
+          scrollTo(active);
+        } else if (action.text === undefined) event.preventDefault();
         return;
       case "open": {
         event.preventDefault();

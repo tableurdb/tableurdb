@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useWhen } from "../../lib/i18n";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { LoadFailed } from "../shell/load-failed";
+import { FieldsWaiting } from "../table/fields-waiting";
 import { LinkList } from "../table/link-list";
 import { NewLinkForm } from "../table/new-link";
 
@@ -111,12 +112,20 @@ export function CompleteRowDialog({
               {t`The link is shown only once. Existing links:`}
             </p>
             <LinkList links={shares.data.shares} form onChanged={refresh}>
-              {(link) => (
-                <span className="block break-words text-xs text-muted-foreground">
-                  {link.answeredAt === null
-                    ? t`${{ form: link.form }}: no answer yet`
-                    : t`${{ form: link.form }}: answered on ${{ date: when.instant(link.answeredAt) }}`}
-                </span>
+              {(link, say) => (
+                <>
+                  <span className="block break-words text-xs text-muted-foreground">
+                    {link.answeredAt === null
+                      ? t`${{ form: link.form }}: no answer yet`
+                      : t`${{ form: link.form }}: answered on ${{ date: when.instant(link.answeredAt) }}`}
+                  </span>
+                  <FieldsWaiting
+                    link={link}
+                    mayShow={shares.data.mayShowFields}
+                    say={say}
+                    onShown={refresh}
+                  />
+                </>
               )}
             </LinkList>
           </>

@@ -10,6 +10,7 @@ import {
   AppError,
   type AirtableRecord,
   type AirtableTable,
+  airtableFilesIn,
   MAX_SNAPSHOT_ROWS,
   ceilingOf,
 } from "@tableurdb/core";
@@ -57,20 +58,28 @@ const metaSchema = z.object({
     .max(500),
 });
 
+const recordSchema = z.object({
+  id: z.string().min(1).max(64),
+  createdTime: z.string().max(40).optional(),
+  fields: z.record(z.string(), z.unknown()),
+});
+
 const pageSchema = z.object({
-  records: z.array(
-    z.object({
-      id: z.string().min(1).max(64),
-      createdTime: z.string().max(40).optional(),
-      fields: z.record(z.string(), z.unknown()),
-    }),
-  ),
+  records: z.array(recordSchema),
   offset: z.string().max(200).optional(),
 });
 
 type AirtableBase = {
   tables: AirtableTable[];
   records: Map<string, AirtableRecord[]>;
+  /**
+   * The addresses of a record's files, by their ids, asked again: those of
+   * the first reading stop answering after about two hours.
+   */
+  fileAddresses: (
+    tableId: string,
+    recordId: string,
+  ) => Promise<Map<string, string>>;
 };
 
 type Fetch = typeof fetch;
@@ -81,12 +90,15 @@ function client(
   fetcher: Fetch,
   wait: (ms: number) => Promise<void>,
 ) {
-  let last = 0;
+  // When the next request may leave: each takes its turn before it waits, so
+  // that those asked at the same time leave one after the other.
+  let next = 0;
   return async function get(path: string): Promise<unknown> {
     for (let attempt = 0; ; attempt += 1) {
-      const gap = last + SPACING_MS - Date.now();
-      if (gap > 0) await wait(gap);
-      last = Date.now();
+      const now = Date.now();
+      const turn = Math.max(now, next);
+      next = turn + SPACING_MS;
+      if (turn > now) await wait(turn - now);
       let response: Response;
       try {
         response = await fetcher(`${API}${path}`, {
@@ -162,5 +174,20 @@ export async function readAirtableBase(
     records.set(table.id, rows);
     await options.onProgress?.(index + 1, tables.length);
   }
-  return { tables, records };
+  const fileAddresses: AirtableBase["fileAddresses"] = async (
+    tableId,
+    recordId,
+  ) => {
+    const record = recordSchema.parse(
+      await get(
+        `/${baseId}/${encodeURIComponent(tableId)}/${encodeURIComponent(recordId)}?returnFieldsByFieldId=true`,
+      ),
+    );
+    return new Map(
+      Object.values(record.fields)
+        .flatMap((value) => airtableFilesIn(value).files)
+        .map(({ id, url }) => [id, url]),
+    );
+  };
+  return { tables, records, fileAddresses };
 }

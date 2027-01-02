@@ -763,19 +763,20 @@ function DashboardEditor(props: BoardProps) {
         onSubmit={(name) =>
           history.rename(dashboard.name, name.trim(), t`Rename`)
         }
-      >
-        <Earlier
-          kind="dashboard"
-          id={props.dashboardId}
-          seen={() => ({
-            name: dashboard.name,
-            description: dashboard.description,
-            filters: dashboard.filters,
-          })}
-          baseId={props.baseId}
-          onReverted={() => void reread()}
-        />
-      </PromptDialog>
+        under={
+          <Earlier
+            kind="dashboard"
+            id={props.dashboardId}
+            seen={() => ({
+              name: dashboard.name,
+              description: dashboard.description,
+              filters: dashboard.filters,
+            })}
+            baseId={props.baseId}
+            onReverted={() => void reread()}
+          />
+        }
+      />
     </div>
   );
 }

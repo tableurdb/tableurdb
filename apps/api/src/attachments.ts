@@ -9,7 +9,6 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import multipart, { type MultipartFile } from "@fastify/multipart";
 import {
-  cutTo,
   AppError,
   ATTACHMENT_HEAD_BYTES,
   ATTACHMENT_KEY,
@@ -28,6 +27,7 @@ import {
   NOT_IN_A_NAME,
   resolveAttachmentMaxBytes,
   ownValue,
+  shortFilename,
   takesFile,
 } from "@tableurdb/core";
 import { type Database, runStatement } from "@tableurdb/db";
@@ -113,17 +113,6 @@ function newKey(): string {
 
 const NOT_IN_A_FILENAME = new RegExp(`[${NOT_IN_A_NAME}"<>|*?:]`, "gu");
 
-/** The most characters a file's name keeps, its extension included. */
-const FILENAME_LENGTH = 200;
-
-/** Cuts a name too long before its extension, never inside a character. */
-function shortened(name: string): string {
-  if (name.length <= FILENAME_LENGTH) return name;
-  const extension = /\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
-  const kept = cutTo(name, FILENAME_LENGTH - extension.length);
-  return `${kept.replace(/[\uD800-\uDBFF]$/, "").trim()}${extension}`;
-}
-
 /**
  * Keeps a printable, bounded file name: path separators go, and what no
  * name holds (`NOT_IN_A_NAME`), so that a file reads as what it is.
@@ -131,7 +120,7 @@ function shortened(name: string): string {
 export function cleanFilename(raw: string | undefined): string {
   const base = (raw ?? "").split(/[\\/]/).pop() ?? "";
   const cleaned = base.replace(NOT_IN_A_FILENAME, "").trim();
-  return shortened(cleaned) || "file";
+  return shortFilename(cleaned) || "file";
 }
 
 /**

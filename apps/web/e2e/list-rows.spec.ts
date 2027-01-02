@@ -313,11 +313,7 @@ test("a list whose link goes nests by no other, and gives back what was typed", 
     kind: "one_to_many",
     targetTableId: tableId,
   });
-  const viewId = page.url().split("/").at(-1);
-  await send(page, "catalog.updateView", {
-    viewId,
-    config: { parentColumn: "parent" },
-  });
+  // Nobody chose the field it nests by: the table's first link, as it was made.
   await page.reload();
   const nests = page.getByRole("combobox", { name: "Rows under" });
   await expect(nests).toHaveValue("parent");

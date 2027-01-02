@@ -1214,9 +1214,11 @@ async function linksTo(
       "a.signedInOnly",
       "a.knownFields",
       "a.authorId",
+      "a.viewId",
       "a.lastUsedAt",
       "u.displayName as createdBy",
       "v.name as viewName",
+      "v.deletedAt as viewDeletedAt",
     ])
     .where("a.kind", "=", "link")
     .where((eb) =>
@@ -1254,6 +1256,8 @@ async function linksTo(
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
     knownFields: row.knownFields ?? [],
+    /** The view it opens: none while that view is in the trash. */
+    viewId: row.viewDeletedAt ? null : row.viewId,
     /** Of a link that completes a row: its form, and its last answer. */
     form: row.viewName ?? "",
     answeredAt: row.lastUsedAt?.toISOString() ?? null,
@@ -1281,10 +1285,12 @@ export async function listRowShares(
   readerId: string,
 ) {
   const links = await linksTo(db, row, readerId);
-  return links.map(({ link, form, answeredAt }) => ({
+  return links.map(({ link, form, answeredAt, viewId, knownFields }) => ({
     ...link,
     form,
     answeredAt,
+    viewId,
+    knownFields,
   }));
 }
 

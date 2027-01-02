@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { observeDown, useEndKeys } from "../../lib/scrolled-down";
 import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -163,6 +164,7 @@ export function ListView(props: ViewProps) {
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LINE_ESTIMATE,
     getItemKey: lineKey,
+    observeElementOffset: observeDown,
     overscan: 12,
     // What is being typed, or carried, stays there however far the list is
     // scrolled.
@@ -171,6 +173,7 @@ export function ListView(props: ViewProps) {
         (a, b) => a - b,
       ),
   });
+  useEndKeys(virtualizer);
   // The title asked for is seen, under the rows added before it.
   useEffect(() => {
     if (asked !== null) virtualizer.scrollToIndex(asked, { align: "auto" });
@@ -223,13 +226,15 @@ export function ListView(props: ViewProps) {
     scrollRef.current?.querySelector<HTMLElement>(
       `[data-line="${String(index)}"]`,
     );
-  const focusNext = useRef(false);
+  /** The row whose line the keyboard is to go to, once it is the one held. */
+  const focusNext = useRef<string>(undefined);
   useEffect(() => {
-    if (!focusNext.current) return;
+    if (focusNext.current === undefined || focusNext.current !== active.rowId)
+      return;
     const line = lineAt(at);
     // A line far from here is drawn once the scroll has reached it.
     if (!line) return;
-    focusNext.current = false;
+    focusNext.current = undefined;
     line.focus();
   });
   const go = (index: number) => {
@@ -238,7 +243,7 @@ export function ListView(props: ViewProps) {
     // On the line held already, nothing is drawn again to wait for.
     const held = next === heldAt && lineAt(next);
     if (held) held.focus();
-    else focusNext.current = true;
+    else focusNext.current = lines[next]?.row.id;
     hold(next);
   };
 
@@ -275,10 +280,11 @@ export function ListView(props: ViewProps) {
     const further = followed.current !== line;
     if (!further && !(dropped && own)) return;
     followed.current = line;
+    const rowId = lines[line]?.row.id ?? "";
     // On one of its buttons, the keyboard stays there.
-    focusNext.current = dropped || on === own;
+    focusNext.current = dropped || on === own ? rowId : undefined;
     if (further) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
-    setActive({ rowId: lines[line]?.row.id ?? "", at: line });
+    setActive({ rowId, at: line });
   }, [lines, placeOf, virtualizer]);
 
   /** The steps a row may take, each to where it leads. */

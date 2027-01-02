@@ -16,6 +16,11 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+A click chooses a cell, which stays on its row and its field while others add,
+delete or move some. An address, an e-mail or a phone number opens from the cell
+already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held. A
+checkbox is ticked by a click on its box, and a double click edits any other cell.
+
 Lines copied and pasted on more cells than they fill are repeated, as long as
 they fit them whole; otherwise they are pasted once, which the page says. Lines
 pasted past the last row add rows, which take what the view's filter asks for
@@ -138,6 +143,10 @@ company or a date. Two rows of the same name are told apart by them, and typing
 one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
+
+Type a name that no row has, and "Create" adds a row of that name to the other
+table, then links it. Where that table requires other fields, you are asked for
+them first. It is offered to those who may add rows there.
 
 ## Know when a field last changed
 
@@ -307,6 +316,11 @@ that sorts keeps the order of its sort: there, a row is only put under another.
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them. "Enlarge"
 gives the panel the whole view, to read a long text with its comments beside it.
+
+To fill a row from the keyboard, open a field of its panel: Tab keeps what you
+typed and opens the next field you may change, Shift+Tab the one before. Escape
+leaves the value as it was; a long text you had begun to change is offered back,
+to copy. Files dropped on a field of files are added to it.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,
@@ -673,6 +687,22 @@ often to read it. A row found is updated, another is added, and a row gone from
 the file stays in the table, or goes to the trash if you choose so. A cell changed by hand in a field the file fills
 takes the file's value again at the next reading. What follows is an automation
 of the table, where it is changed, paused, or deleted.
+
+**A base comes from Airtable** when you make a new one: under "Or import a base",
+"from Airtable" takes its address and a token you create there, which is forgotten
+once the import ends. Its tables, fields, links and rows come, up to 100,000 rows in
+all, and the files of its attachment fields with them. Many files take time: the
+import goes on in the tasks menu, and can be cancelled there. Wait for its end before
+you work in the base: a table stays empty until its files have come, and a cancel
+removes the base with whatever was added to it. The files count toward the storage
+quotas. Without "Copy the attached files", only their names come, as text.
+
+What did not come over as it was is listed with the import's result: the filters
+of the views and the calculations of rollups, which Airtable does not give, and
+the files left there, counted by field with the first ten names and the reason:
+too large, of a kind the instance refuses, past the twenty a cell holds, past a
+quota, or not to be read. Read it before you close the base in Airtable: those
+files are there alone.
 
 ## Go back to an earlier state
 

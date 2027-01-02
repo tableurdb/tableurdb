@@ -435,6 +435,7 @@ function OpenTable({
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },
     reason,
+    onRemoved: record.onRemoved,
   });
   const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
   useUndoKeys(writes.undo, writes.redo);
@@ -1051,6 +1052,7 @@ function OpenTable({
                   : undefined
               }
               askReason={reason.ask}
+              asking={asking !== undefined}
               asked={panelAsk?.rowId === openRow.id ? panelAsk : undefined}
               wide={widePanel}
               onWide={(wide) => {

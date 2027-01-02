@@ -3,6 +3,7 @@ import { journeysDatabaseUrl } from "./database-url";
 import { expect, test, type Page, type Route } from "./journey";
 import {
   accessibilityViolations,
+  allSent,
   clusterUrl,
   enableTotp,
   failReads,
@@ -733,6 +734,8 @@ test("a session is kept while its person writes, and what they wrote when it end
   await page.waitForURL(/\/login/);
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByText("Private words")).toHaveCount(0);
+  // They would be lost with the page, which asks before it is left.
+  expect(await allSent(page)).toBe(false);
 
   // The same person finds it all again.
   await page.getByLabel("Email").fill(email);
@@ -749,6 +752,7 @@ test("a session is kept while its person writes, and what they wrote when it end
   await page.waitForURL(/\/login/);
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByText("Private words")).toHaveCount(0);
+  expect(await allSent(page)).toBe(true);
 });
 
 // One browser, two people: the second signs in from another tab, by their

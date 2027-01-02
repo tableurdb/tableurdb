@@ -3,6 +3,7 @@ import {
   fieldBeside,
   orderColumns,
   placeAfterMove,
+  sideOfMove,
   visibleColumns,
 } from "./column-layout";
 
@@ -28,6 +29,50 @@ describe("placeAfterMove", () => {
   it("answers the field's own place when either name is unknown", () => {
     expect(placeAfterMove(columns, "role", "gone")).toBe(2);
     expect(placeAfterMove(columns, "gone", "role")).toBe(-1);
+  });
+});
+
+describe("sideOfMove", () => {
+  const columns = [
+    { name: "name", isPrimary: true },
+    { name: "notes", isPrimary: false },
+    { name: "status", isPrimary: false },
+    { name: "amount", isPrimary: false },
+  ];
+
+  it("is the side of the field where the one dropped will stand", () => {
+    for (const { name: from } of columns.slice(1))
+      for (const { name: to } of columns) {
+        const side = sideOfMove(columns, from, to);
+        const place = placeAfterMove(columns, from, to);
+        const order = columns
+          .map(({ name }) => name)
+          .filter((name) => name !== from);
+        order.splice(place, 0, from);
+        const beside = order.indexOf(from) - order.indexOf(to);
+        expect([from, to, side]).toEqual([
+          from,
+          to,
+          from === to || order.join() === columns.map((c) => c.name).join()
+            ? null
+            : beside > 0
+              ? "after"
+              : "before",
+        ]);
+      }
+  });
+
+  it("is told of each way, and of the field that stays first", () => {
+    expect(sideOfMove(columns, "notes", "amount")).toBe("after");
+    expect(sideOfMove(columns, "amount", "notes")).toBe("before");
+    expect(sideOfMove(columns, "amount", "name")).toBe("after");
+  });
+
+  it("is none where nothing would move", () => {
+    expect(sideOfMove(columns, "notes", "notes")).toBeNull();
+    expect(sideOfMove(columns, "notes", "name")).toBeNull();
+    expect(sideOfMove(columns, "name", "amount")).toBeNull();
+    expect(sideOfMove(columns, "gone", "amount")).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { byName } from "../../lib/format";
 import { useFolds } from "../../lib/kept-folds";
+import { atGesture } from "../../lib/gestures";
 import { useKeptPlace } from "../../lib/kept-places";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { bringIntoSight, OwnScrolls } from "../../lib/own-scrolls";
@@ -44,7 +45,7 @@ import {
   stateStacks,
 } from "./kanban-stacks";
 import { namedRow } from "./named-row";
-import { atGesture, useOpenRowInView } from "./open-row";
+import { useOpenRowInView } from "./open-row";
 import { StackFigures } from "./stack-figures";
 import {
   filterToOnly,

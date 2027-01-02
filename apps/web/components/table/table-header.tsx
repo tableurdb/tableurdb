@@ -3,6 +3,8 @@ import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { intlLocale } from "../../lib/format";
+import { useLocale } from "../../lib/i18n";
 import { ENGINE_NAMES } from "../../lib/limits";
 import { peopleOf, type Presence } from "../../lib/presence";
 import { useCatalog } from "../../lib/session";
@@ -48,6 +50,7 @@ export function TableHeader({
   onTakeSettings: (() => void) | undefined;
 }) {
   const { t } = useLingui();
+  const { locale } = useLocale();
   const navigate = useNavigate();
   const catalog = useCatalog();
   const baseName = catalog.data?.find((item) => item.id === baseId)?.name;
@@ -57,6 +60,11 @@ export function TableHeader({
   const writes = table.external?.writes;
   const readOnly =
     writes !== undefined && !writes.insert && !writes.update && !writes.delete;
+  const here = peopleOf(presence);
+  const more = `+${here.others.length}`;
+  const others = new Intl.ListFormat(intlLocale(locale)).format(
+    here.others.map((peer) => peer.name),
+  );
   return (
     // On a phone the views have a line of their own, under the table's name:
     // beside it they were left the width of one icon, and none on a page
@@ -146,22 +154,31 @@ export function TableHeader({
       />
       <div
         role="group"
-        className="flex shrink-0 -space-x-1.5"
+        className="flex shrink-0 items-center gap-1"
         aria-label={t`People here`}
       >
-        {peopleOf(presence)
-          .slice(0, 6)
-          .map((peer) => (
-            <Tooltip key={peer.userId} content={peer.name}>
-              <button
-                type="button"
-                aria-label={peer.name}
-                className="rounded-full ring-2 ring-card focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <Avatar name={peer.name} />
-              </button>
-            </Tooltip>
-          ))}
+        {here.named.map((peer) => (
+          <Tooltip key={peer.userId} content={peer.name}>
+            <button
+              type="button"
+              aria-label={peer.name}
+              className="rounded-full focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <Avatar name={peer.name} />
+            </button>
+          </Tooltip>
+        ))}
+        {here.others.length > 0 ? (
+          <Tooltip content={others}>
+            <button
+              type="button"
+              aria-label={`${more} ${others}`}
+              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-1 text-micro font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {more}
+            </button>
+          </Tooltip>
+        ) : null}
       </div>
     </header>
   );

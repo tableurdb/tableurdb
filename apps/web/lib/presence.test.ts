@@ -41,9 +41,26 @@ describe("who else is on a table", () => {
       (open: Peers, message) => peersAfter(open, message, 0),
       new Map(),
     );
-    expect(peopleOf([...peers.values()]).map((peer) => peer.userId)).toEqual([
+    const { named, others } = peopleOf([...peers.values()]);
+    expect(named.map((peer) => peer.userId)).toEqual(["u1", "u2"]);
+    expect(others).toEqual([]);
+  });
+
+  it("leaves none out: those past the sixth are the others", () => {
+    const people = [1, 2, 3, 4, 5, 6, 7, 8, 8].map((n) => ({
+      userId: `u${n}`,
+      name: `Person ${n}`,
+      seen: 0,
+    }));
+    const { named, others } = peopleOf(people);
+    expect(named.map((peer) => peer.userId)).toEqual([
       "u1",
       "u2",
+      "u3",
+      "u4",
+      "u5",
+      "u6",
     ]);
+    expect(others.map((peer) => peer.userId)).toEqual(["u7", "u8"]);
   });
 });

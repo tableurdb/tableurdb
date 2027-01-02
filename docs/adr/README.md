@@ -353,7 +353,8 @@ record, whose number and file never change.
 | #                                                            | Decision                                                  | Status                                                     |
 | ------------------------------------------------------------ | --------------------------------------------------------- | ---------------------------------------------------------- |
 | [0025](0025-isolated-xlsx-parsing.md)                        | XLSX parsing in an isolated worker                        | Accepted; amended by 0183, 0203                            |
-| [0037](0037-airtable-import.md)                              | Airtable import through its Web API                       | Accepted                                                   |
+| [0037](0037-airtable-import.md)                              | Airtable import through its Web API                       | Accepted; amended by 0312                                  |
+| [0312](0312-an-airtable-base-brings-its-files.md)            | An Airtable base brings its files                         | Accepted (amends 0037)                                     |
 | [0039](0039-snapshot-archives.md)                            | Base snapshots as ZIP archives, with files and members    | Accepted; amended by 0108                                  |
 | [0064](0064-imports-read-as-they-are-written.md)             | Streaming imports                                         | Accepted; amended by 0188, 0226                            |
 | [0065](0065-table-copies-in-sql.md)                          | Table copies executed in SQL                              | Accepted; amended by 0117, 0271, 0280                      |

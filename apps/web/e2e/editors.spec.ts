@@ -5,6 +5,8 @@ import pg from "pg";
 import {
   accessibilityViolations,
   readIn,
+  holdReplies,
+  loseReplies,
   signUpWithTable,
   watchPolicy,
 } from "./setup.ts";
@@ -1154,6 +1156,159 @@ test.describe("a linked row searched from the keyboard", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("is asked what else its table requires before it is made", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Whole Maker");
+    const place = page.url();
+    const ids = /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(place) ?? [];
+    const [, baseId, tableId = ""] = ids;
+    const made = await page.request.post("/trpc/catalog.createTable", {
+      data: {
+        baseId,
+        name: "Companies",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const companies =
+      /"id":"([0-9a-f-]{36})"/.exec(await made.text())?.[1] ?? "";
+    await addField(page, companies, {
+      name: "city",
+      label: "City",
+      fieldType: "text",
+      required: true,
+    });
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: companies,
+    });
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "partners",
+      label: "Partners",
+      kind: "many_to_many",
+      targetTableId: companies,
+    });
+    await send(page, "rows.insertMany", { tableId, rows: [{ name: "Order" }] });
+    await page.reload();
+    const named = async () => {
+      const read = await page.request.get(
+        `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId: companies }))}`,
+      );
+      const { rows } = (
+        (await read.json()) as {
+          result: {
+            data: { rows: Array<{ name: string | null; city: string }> };
+          };
+        }
+      ).result.data;
+      return rows.map(({ name, city }) => `${name ?? ""}, ${city}`).sort();
+    };
+    const dialog = page.getByRole("dialog", { name: "New row in Companies" });
+    const option = (name: string) =>
+      page.getByRole("option", { name, exact: true });
+    const city = dialog.getByLabel("City");
+
+    // From the grid, by the keyboard. Given up, nothing is made, and the list
+    // is there with what was typed.
+    const partners = cell(page, "partners");
+    await partners.click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Acme");
+    await expect(option("Create “Acme”")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByLabel("Name")).toHaveValue("Acme");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: "Search a linked row" }),
+    ).toBeFocused();
+    await expect(option("Create “Acme”")).toBeVisible();
+    expect(await named()).toEqual([]);
+
+    // Sent without it, the form says what is missing; refused by the server,
+    // it keeps what was typed.
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    const adds = dialog.getByRole("button", { name: "Add the row" });
+    await adds.click();
+    await expect(city).toHaveAttribute("aria-invalid", "true");
+    await city.fill("Lyon");
+    // A right click in it is the browser's, to paste: the grid's menu, which
+    // deletes the row in view, stays closed.
+    await page.evaluate(() => {
+      window.addEventListener(
+        "contextmenu",
+        (event) =>
+          setTimeout(() => {
+            document.body.dataset.menu = event.defaultPrevented
+              ? "grid"
+              : "own";
+          }),
+        { once: true, capture: true },
+      );
+    });
+    await city.click({ button: "right" });
+    await expect(page.locator("body")).toHaveAttribute("data-menu", "own");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    // Its answer lost on the way, the row is asked for again, and made once.
+    const repliesBack = await loseReplies(page, /^rows\.insert/);
+    await adds.click();
+    await expect(page.getByText(/connection/i).first()).toBeVisible();
+    await expect(city).toHaveValue("Lyon");
+    await repliesBack();
+    await adds.click();
+    await expect(dialog).toHaveCount(0);
+    // With what tells it from its namesakes, once the list is read again.
+    await expect(
+      page.getByRole("option", { name: /^Acme( Lyon)?$/ }),
+    ).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(partners).toHaveText("Acme");
+    expect(await named()).toEqual(["Acme, Lyon"]);
+
+    // From the row's panel, one row at most: made, it is linked, and the
+    // keyboard is back on the field.
+    await cell(page, "name").click();
+    await page.keyboard.press(" ");
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    await panel.getByRole("button", { name: "Edit Client" }).click();
+    await page.keyboard.type("Bolt");
+    await option("Create “Bolt”").click();
+    await city.fill("Nice");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByText("Bolt")).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Edit Client" }),
+    ).toBeFocused();
+    await expect(cell(page, "client")).toHaveText("Bolt");
+    expect(await named()).toEqual(["Acme, Lyon", "Bolt, Nice"]);
+
+    // From the grid, the same one: the keyboard is the grid's again.
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await cell(page, "client").click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Cord");
+    await expect(option("Create “Cord”")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await city.fill("Metz");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(cell(page, "client")).toHaveText("Cord");
+    await expect(page.getByRole("grid")).toBeFocused();
+    await page.keyboard.press("F2");
+    await expect(
+      page.getByRole("textbox", { name: "Search a linked row" }),
+    ).toBeFocused();
+  });
+
   test("tells two rows of one name apart, and finds one by what it shows", async ({
     page,
   }) => {
@@ -1584,4 +1739,106 @@ test.describe("a touch screen", () => {
     expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
   });
+});
+
+// A notice pressed takes the keyboard. It gives it back as it goes away, unless
+// one has gone on to something else: what one types then goes there.
+test("the keyboard stays in the cell one goes to from a notice", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Notice Reader");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 6 }, (_, index) => ({
+      name: `Row ${String(index + 1)}`,
+    })),
+  });
+  const names = page.locator('[role="gridcell"][data-column="name"]');
+  const search = page.getByLabel("Search this view");
+  const notices = page.locator("[data-sonner-toast]");
+  const deleteLast = async (left: number) => {
+    await names.last().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete row" }).click();
+    await expect(names).toHaveCount(left);
+  };
+  await expect(names).toHaveCount(6);
+
+  // One closed and another still there: a cell is being written in as the last
+  // of them goes.
+  await deleteLast(5);
+  await deleteLast(4);
+  await expect(notices).toHaveCount(2);
+  await search.click();
+  await notices
+    .first()
+    .getByRole("button", { name: "Close the notice" })
+    .click();
+  await names.first().click();
+  await page.keyboard.type("Ty");
+  await expect(notices).toHaveCount(0);
+  await page.keyboard.type("ped");
+  await page.keyboard.press("Enter");
+  await expect(names.first()).toHaveText("Typed");
+
+  // Gone on to from the notice itself, before it goes.
+  await deleteLast(3);
+  await search.click();
+  await notices.getByText("1 row deleted").click();
+  await names.first().click();
+  await page.keyboard.type("Again");
+  await page.keyboard.press("Enter");
+  await expect(names.first()).toHaveText("Again");
+  await expect(search).toHaveValue("");
+
+  // Nowhere else to be, one is where one was.
+  await expect(notices).toHaveCount(0);
+  await deleteLast(2);
+  await search.click();
+  await notices.getByRole("button", { name: "Close the notice" }).click();
+  await expect(notices).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
+// What a dialog edits has a history, which comes after the dialog: drawn above
+// its buttons, it took "Save" from under a button already pressed, and the
+// click reached nothing.
+test("a dialog's button stays under the pointer as its history comes", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Quick Hand");
+  /** Presses "Save", has the history come, and lets the button go. */
+  const saveAsItComes = async (
+    dialog: Locator,
+    answer: () => Promise<void>,
+  ) => {
+    await dialog.getByRole("button", { name: "Save", exact: true }).hover();
+    await page.mouse.down();
+    await answer();
+    await expect(dialog.getByRole("region", { name: "Earlier" })).toBeVisible();
+    await page.mouse.up();
+    await expect(dialog).toBeHidden();
+  };
+
+  const field = await holdReplies(page, /^catalog\.earlier$/);
+  await page.getByRole("button", { name: "Name field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  const settings = page.getByRole("dialog", { name: "Edit field" });
+  await settings.getByLabel("Field name").fill("Title");
+  await saveAsItComes(settings, field);
+  await expect(
+    page.getByRole("button", { name: "Title field menu" }),
+  ).toBeVisible();
+
+  const base = await holdReplies(page, /^catalog\.earlier$/);
+  await page
+    .getByRole("button", { name: "Actions for Lab", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename base" });
+  await rename.getByLabel("Base name").fill("Workshop");
+  await saveAsItComes(rename, base);
+  await expect(
+    page.getByRole("button", { name: "Actions for Workshop", exact: true }),
+  ).toBeVisible();
 });

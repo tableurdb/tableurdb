@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { gridKeyAction, togglesCheckbox, type KeyPress } from "./grid-keys";
+import {
+  cellAfterEdit,
+  gridKeyAction,
+  togglesCheckbox,
+  type KeyPress,
+} from "./grid-keys";
 
 function press(key: string, held: Partial<KeyPress> = {}): KeyPress {
   return {
@@ -28,6 +33,21 @@ describe("gridKeyAction", () => {
     expect(gridKeyAction(press("h"), sheet)).toEqual({
       kind: "edit",
       text: "h",
+    });
+  });
+
+  it("goes on from the cell that went with its row, else from the first", () => {
+    const nowhere = { ...sheet, active: null };
+    const down = press("ArrowDown");
+    expect(gridKeyAction(down, nowhere)).toEqual({
+      kind: "move",
+      cell: { r: 0, c: 0 },
+      extend: false,
+    });
+    expect(gridKeyAction(down, { ...nowhere, left: { r: 4, c: 2 } })).toEqual({
+      kind: "move",
+      cell: { r: 4, c: 2 },
+      extend: false,
     });
   });
 
@@ -196,5 +216,19 @@ describe("togglesCheckbox", () => {
     for (const key of ["n", "y", "x", "0", "É"]) {
       expect(togglesCheckbox(key)).toBe(false);
     }
+  });
+});
+
+describe("the end of an edit", () => {
+  it("goes on from the active cell, the way asked", () => {
+    const active = { r: 2, c: 1 };
+    expect(cellAfterEdit(active, "down")).toEqual({ r: 3, c: 1 });
+    expect(cellAfterEdit(active, "right")).toEqual({ r: 2, c: 2 });
+    expect(cellAfterEdit(active, "left")).toEqual({ r: 2, c: 0 });
+  });
+
+  it("goes nowhere unasked, nor from a row no longer shown", () => {
+    expect(cellAfterEdit({ r: 2, c: 1 }, undefined)).toBeNull();
+    expect(cellAfterEdit(null, "down")).toBeNull();
   });
 });

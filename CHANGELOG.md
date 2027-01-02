@@ -10,6 +10,12 @@ first.
 
 ### Added
 
+- **An Airtable base brings its files:** the import copies what its attachment fields hold,
+  where it brought their names alone. What stays in Airtable (too large, of a kind refused,
+  past a quota or the twenty files of a cell, or not to be read) is counted in its report,
+  field by field, the first ten by name, and the base comes all the same. "Copy the attached
+  files" is unticked to keep the names only. An instance behind a proxy or a firewall that
+  names its hosts lets `v5.airtableusercontent.com` through.
 - **A timeline is sent as a timeline:** its public link shows its bars, its groups and the
   arrows between its rows, over four weeks, a month, a quarter or a year, in place of a
   list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row
@@ -119,6 +125,15 @@ first.
 - **A comment of the API is sent again without fear:** `Idempotency-Key` on
   `POST …/records/{recordId}/comments`, as for records. The same request under the same key is
   answered the comment of the first, and whoever it names is told once.
+- **A row is filled from the keyboard in its panel:** Tab keeps what was typed and opens the
+  next field you may change, Shift+Tab the one before, as in a grid. Computed, hidden and
+  folded fields are passed over, and a box waits to be ticked. A field that asks for a
+  reason asks for it first. Past the last field the keyboard goes on in the page; after
+  Escape too, which leaves the value as it was.
+- **Files dropped on their field in a row's panel are added to it,** its editor open or not.
+  Dropped beside it, they do nothing, and the page stays with what is being typed.
+- **An address written in a comment opens** in a tab of its own: a page of the web, or a
+  mailbox.
 
 ### Changed
 
@@ -183,6 +198,15 @@ first.
   no `?` or `#`; neither may hold a `%` before two of 0-9 and a-f. None of them ever
   started: each failed on a message about a connection. An instance that runs has nothing to
   do.
+- **A click on a link chooses its cell:** an address, an e-mail or a phone number in a grid
+  opened at the first click, so that its cell could not be chosen, edited or copied with the
+  mouse without leaving the page. It opens from the cell already chosen, by one more click,
+  half a second after it: a double click edits the cell, and opens nothing, nor does a click
+  followed at once by a key. With Ctrl or ⌘ held, or by the middle button, it opens at once.
+  Cards, a row's panel and public links open theirs at once, as before.
+- **A checkbox is ticked by one click on its box,** in a grid: it took a double click. An empty
+  cell shows its box where it is pointed at, or chosen; a click beside the box chooses the
+  cell. Each click is one step to undo, and the keyboard ticks as before.
 
 ### Fixed
 
@@ -194,9 +218,9 @@ first.
   gallery, a timeline and a phone's cards, the row goes under its new header too, or away
   once the filter leaves it out; a card given several values waits for their list to close.
   A grid keeps it in sight until it is read again.
-- **A card says what another one has become:** in a gallery and on a phone, a total worked
-  out from rows of the same table, or the name of the row one is under, stayed as it was
-  until a reload once that other row had changed.
+- **A row says what another one has become, in every view:** a total worked out from rows of
+  the same table, or the name of the row one is under, stayed as it was until a reload
+  once that other row had changed, whoever changed it.
 - **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
   when the rows were being read again for a change someone else had made.
 - **A row opens from the public link of a grid, a gallery or a list,** and of a base: a long
@@ -228,6 +252,37 @@ first.
   database, as well as files.
 - **A text far too long for a field of unique values names that field** as one a little too
   long does, in the application, in a form and by the API.
+- **The cell chosen stays on its row:** a grid kept its place alone. Someone else adding or
+  deleting a row above, a sort, a group folded or a field hidden put the frame on another row
+  or field, and what one typed, pasted or emptied went there. It now goes with its row and
+  its field. So does a range, less the rows that go, be it by an undo, as long as no row or
+  field comes between its own: then the cell one was on is all that is left. Once no row
+  chosen is left, no cell is chosen, which a screen reader is told, and the next arrow goes
+  on from there.
+- **A row that leaves the view as one types in it** (its filter, its sort, a group folded) keeps
+  its editor open, and Tab, Shift Tab or Enter then saves on that row and chooses no cell:
+  they went on from the row that had taken its place, and what was typed next was written
+  there.
+- **What is typed in a cell chosen out of sight is written there whole,** and the grid goes back
+  to it: scrolled away from, or gone down with its row, the cell took the first letter alone
+  and showed no editor. A box ticked there from the keyboard comes in sight too.
+- **A fill, a copy or a replacement over rows that moved while they were being read** writes
+  nothing, and says so. A fill under way when they move is given up, and so is a series asked
+  for by "Continue the series…", which says so: it went on from the one cell left selected.
+- **"Find and replace" looks in the cells it was opened on:** while its words were being typed,
+  other rows could take their places, and it looked in those, still naming the cells
+  selected. Once they are no longer together, it asks for them to be selected again.
+- **Undo brings back the rows a change had taken out of the view:** filled or emptied, the field
+  a filter reads had them leave a grid or a list as it was next read. Undone, they had their
+  values again, and were not shown until something else had the view read anew.
+- **A range is drawn from a link as from any cell:** the browser carried the link away instead,
+  and the grid, believing the button still held, chose every cell the pointer went over
+  afterwards.
+- **The line that shows where a field will fall is on the right side of it:** dragged to the
+  right, a field falls after the one it is dropped on, and the line was before it. Where it
+  would not move, no line is drawn.
+- **The corner that fills is there whichever way a range was drawn,** from its last cell up
+  too.
 - **Pasting a picture no longer empties cells:** a screenshot, or anything else without a
   text, pasted on cells wrote an empty text over each of them. Nothing is written, and the
   page says so. An empty cell copied still empties those it is pasted on, in another tab too.
@@ -246,6 +301,32 @@ first.
   the pointer carried the picture away in place of selecting the cells it passed over.
 - **"Saved" is said once everything is:** with two changes on their way, the bar of the view
   said it at the first answer. It says "Saving…" until the last one.
+- **A click on a long text no longer chooses all of it:** in a row's panel and in a cell, the
+  next key replaced the whole text, and leaving the field saved that. The caret goes where
+  you click, in a formatted text too, or to the end from the keyboard. A value of one line is
+  still chosen whole, to be typed over.
+- **Escape no longer throws away a long text being written:** what was typed is offered back,
+  to copy. Left as it was, the text closes without a word.
+- **The editor of a long text is as tall as its text,** where it showed eight lines: up to half
+  the window in a row's panel, where the next fields go down as it grows, and nearly all of
+  it once the panel is enlarged.
+- **A field left as it was saves nothing:** passed through while someone else changed it, it
+  was sent as a change of yours, refused, and a notice gave back a text you had not typed.
+- **A right click in a cell being written is the browser's,** to paste or to mend a word. It
+  opened the grid's menu over the editor, and closed it.
+- **A comment begun is not lost with the page:** the browser asks before a reload or a closed
+  tab takes a comment, an answer or a correction not sent yet. A correction left for another
+  comment, another row or the panel's other tabs is offered back, and so is a comment begun
+  on a row you then delete.
+- **A linked row is made in a table that requires other fields:** "Create", in a link's list,
+  was refused there. It now opens the form of a new row, with the name typed, and links the
+  row once it is added. Closed, it adds nothing. Asked for again after the connection was
+  lost, the row is made once.
+- **Everyone on a table is counted:** past the sixth, its header left the others out. It now
+  says "+2", and who they are when it is pointed at or reached from the keyboard.
+- **What one types after pressing a notice goes to the cell one clicked:** the keyboard went back
+  to where it was before the notice, a search or a link, at once or as the last notice left,
+  even out of a cell being written in.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
@@ -329,6 +410,13 @@ first.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
+- **The wheel goes to the last card in Safari:** in a gallery, a list and a kanban's column
+  longer than the screen, it stopped on the way, at a card that took its own height.
+- **Home and End go to the first row and to the last in one press,** in the same views: they
+  stopped on the way, in every browser.
+- **A gallery opened by a row's address shows that row's card:** the panel takes some of the
+  width, and the card, gone to another line, was out of sight. The card one is on stays in
+  sight as the panel opens and closes.
 - **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
   a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
   the other rows until one left the view.
@@ -345,6 +433,9 @@ first.
   automations that wait for a new row, or for one that comes to meet a filter, so that a
   welcome message left twice, and told again the people it is assigned to. A webhook still
   says it, as an added row, for whoever keeps a copy of the table.
+- **A table's trash holds the row just deleted:** opened twice within ten seconds, it showed
+  the list of the first time, without it. Later than that it showed this list for a moment
+  first, and a click meant for one row could fall on another.
 - **A failed run is in the history whatever its message holds:** one cut in the middle of an
   emoji left no trace of it, and its author was not told.
 - **What follows "Update the row" tells the row as it is then.** The mails, notices, calls,
@@ -406,6 +497,12 @@ first.
 - **A timeline and a calendar are found again where they were left,** as a grid is: on the
   same days and the same lines or hours, by their tab, by the browser's "Back" or after a
   reload, which opened them on today. On a calendar too, "Today" brings today in sight.
+- **"Save" stays under the pointer as a dialog's history comes:** in the settings of a field, and
+  where a base, a folder, a table, a view or a dashboard is renamed, the list of earlier
+  versions came above the buttons and pushed them down. A click made as it came saved nothing.
+  The list is now under them.
+- **Passing by a view does not lose one's place in another:** left before its rows had come, it
+  took one back to the top of a grid, or to a calendar's first hours.
 - **A row that ends at midnight does not take the day that begins there** on a month and a
   timeline, as it was along the hours. One that starts as a day begins keeps its last day,
   that of 23 hours included, which begins at one where the clocks go forward at midnight: by
@@ -537,6 +634,12 @@ first.
   region a screen reader finds the notices in: both were in English.
 - **A list whose "Rows under" field is deleted nests by nothing,** and no longer by another
   link of the table, which nobody had chosen. The field restored, its rows nest as before.
+  Where nobody chose the field, it is the first link of the table, and stays that one once
+  deleted.
+- **The dialog "Have this row completed" says which fields of the table its links leave out**
+  because they were added since, and shows them when asked, as "Share" does on a form.
+- **Each mark of the people who have the table open is a target of 24 pixels:** once two were
+  there, one lay over the other.
 - **A row many levels down a list keeps its name on a phone:** each level took its share of
   the width, until none was left.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The

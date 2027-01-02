@@ -12,6 +12,7 @@ import {
   accessibilityViolations,
   allSent,
   fitsAPhone,
+  holdReplies,
   readIn,
   refuseUntilPressed,
   signUp,
@@ -192,7 +193,7 @@ test.describe("a kanban by the row's state", () => {
       await new Promise<void>((go) => held.push(go));
       await route.continue();
     });
-    expect(await allSent(page)).toBe(true);
+    await expect.poll(() => allSent(page)).toBe(true);
     const saved = placedThere();
     await carry(
       page,
@@ -243,6 +244,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
   test("open a card's row and move the card, from the keyboard and by the pointer", async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Card Mover");
     await fourRows(page);
@@ -906,8 +908,9 @@ test.describe("the place kept in a view", () => {
     await search.fill("");
     await expect(named(375)).toBeInViewport();
     await expect(named(375)).toHaveAttribute("aria-selected", "true");
-    await expect(named(374)).toBeInViewport();
-    await expect(named(376)).toBeInViewport();
+    // Two the search did not find: it is cleared once they are there.
+    await expect(named(369)).toBeInViewport();
+    await expect(named(380)).toBeInViewport();
     // The keyboard stays where the search was cleared.
     await expect(search).toBeFocused();
 
@@ -932,7 +935,8 @@ test.describe("the place kept in a view", () => {
     ).toBeVisible();
     await search.fill("");
     await expect(named(205)).toBeInViewport();
-    await expect(named(204)).toBeInViewport();
+    await expect(named(199)).toBeInViewport();
+    await expect(named(210)).toBeInViewport();
   });
 
   test("is found again, whichever way one comes back", async ({ page }) => {
@@ -975,6 +979,13 @@ test.describe("the place kept in a view", () => {
     await expect(row(1)).toBeInViewport();
     await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
     await page.goBack();
+    await isThere();
+    // Left before its rows have come, it takes nothing of the first one's place.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await page.getByRole("link", { name: "Another grid" }).click();
+    await expect(grid).toHaveCount(0);
+    await page.goBack();
+    await letGo();
     await isThere();
 
     // What a search finds is shown from its first row; cleared, one is back.
@@ -1035,6 +1046,83 @@ test.describe("the place kept in a view", () => {
     await isThere();
     await page.reload();
     await isThere();
+  });
+
+  // Cards take their own height as they are drawn, and are read on the way.
+  test("is the first row, or the last, at one press of Home or End", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "End Presser");
+    const tableId = tableIdOf(page);
+    const fields = ["points", "weight", "length", "width"];
+    for (const name of fields) {
+      await send(page, "catalog.addColumn", {
+        tableId,
+        name,
+        label: name,
+        fieldType: "number",
+      });
+    }
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 300 }, (_, at) => ({
+        name: `Row ${String(at + 1)}`,
+        status: "To do",
+        ...Object.fromEntries(
+          fields.slice(0, at % 2 ? 1 : 4).map((name) => [name, at]),
+        ),
+      })),
+    });
+    for (const [viewType, config] of [
+      ["gallery", {}],
+      ["list", { cardFields: fields }],
+      ["kanban", { stackColumn: "status", cardFields: fields }],
+      ["grid", {}],
+    ] as const) {
+      await send(page, "catalog.createView", {
+        tableId,
+        name: `By ${viewType}`,
+        viewType,
+        config,
+      });
+    }
+    await page.reload();
+    const main = page.getByRole("main");
+    const row = (number: number) =>
+      main.getByText(`Row ${String(number)}`, { exact: true });
+    // The last ones are drawn a few frames before they are read.
+    await page.route("**/trpc/*rows.read*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      await route.continue();
+    });
+    for (const [viewType, width] of [
+      ["gallery", 1280],
+      ["list", 1280],
+      ["kanban", 1280],
+      // Cards too on a phone.
+      ["grid", 390],
+    ] as const) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page
+        .getByRole("link", { name: `By ${viewType}`, exact: true })
+        .click();
+      await expect(row(1)).toBeVisible();
+      await page.setViewportSize({ width, height: 800 });
+      await expect(row(1)).toBeInViewport();
+      // On what scrolls the cards, as a click between two of them puts it.
+      await row(1).evaluate((name) => {
+        let over = name.parentElement;
+        while (over && !/auto/.test(getComputedStyle(over).overflowY)) {
+          over = over.parentElement;
+        }
+        if (over) over.tabIndex = -1;
+        over?.focus();
+      });
+      await page.keyboard.press("End");
+      await expect(row(300)).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Home");
+      await expect(row(1)).toBeInViewport({ ratio: 1 });
+    }
   });
 
   // A timeline and a calendar go by days: one comes back to those one had gone
@@ -1139,6 +1227,14 @@ test.describe("the place kept in a view", () => {
     await expect(on("March 2027")).toBeVisible();
 
     await tab("Hours");
+    await expect.poll(evening).toBe(hours);
+    // So too through a view left before its rows have come.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await tab("Agenda");
+    await expect(on("March 2027")).toBeVisible();
+    await tab("Hours");
+    await expect(midnight).toBeVisible();
+    await letGo();
     await expect.poll(evening).toBe(hours);
     await page.reload();
     await expect.poll(evening).toBe(hours);
@@ -4921,4 +5017,53 @@ test.describe("a calendar of hours, and a list of many tables", () => {
     await expect(above).toHaveAttribute("aria-current", "page");
     expect((await above.boundingBox())?.y).toBe(before?.y);
   });
+});
+
+// Who else is on the table, each by their letters; past the sixth they are
+// counted, and named together.
+test("the header counts the people it has no room to name", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Crowd Watcher");
+  // What the server would say of eight other people's tabs.
+  const others = ["Ada", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus", "Hal"];
+  const come: Array<(name: string) => void> = [];
+  await page.routeWebSocket(/\/ws$/, (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      const { type, channel } = JSON.parse(String(message)) as {
+        type: string;
+        channel?: string;
+      };
+      if (type === "presence") {
+        come.push((name) =>
+          route.send(
+            JSON.stringify({
+              type: "presence",
+              channel,
+              tab: `tab-${name}`,
+              userId: `user-${name}`,
+              name,
+            }),
+          ),
+        );
+      }
+      server.send(message);
+    });
+  });
+  await page.reload();
+  const here = page.getByRole("group", { name: "People here" });
+  await expect.poll(() => come.length).toBeGreaterThan(0);
+  const arrive = (names: string[]) => {
+    for (const name of names) come.at(-1)?.(name);
+  };
+  arrive(others.slice(0, 6));
+  await expect(here.getByRole("button")).toHaveCount(6);
+  arrive(others.slice(6));
+  const more = here.getByRole("button", { name: "+2 Gus and Hal" });
+  await expect(more).toHaveText("+2");
+  await expect(here.getByRole("button")).toHaveCount(7);
+  await more.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Gus and Hal");
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

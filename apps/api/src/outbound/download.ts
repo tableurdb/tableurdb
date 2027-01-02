@@ -126,7 +126,8 @@ function get(
 /**
  * Reads `call.url` into `call.path`. Fails with `invalid_outbound_target`
  * when an address is refused, `download_unreadable` when no file comes (an
- * answer that is not a success, a redirect too many, the time out), and
+ * answer that is not a success, whose status is its cause's code, as
+ * `HTTP_404`; a redirect too many; the time out), and
  * `download_too_large` past `maxBytes`, leaving what was written for the
  * caller to remove.
  */
@@ -162,9 +163,12 @@ export async function downloadOutbound(
       continue;
     }
     if (status < 200 || status >= 300) {
+      const refused = Object.assign(new Error("Refused"), {
+        code: `HTTP_${String(status)}`,
+      });
       response.resume();
-      stop(new Error("Refused"));
-      throw new AppError("download_unreadable");
+      stop(refused);
+      throw new AppError("download_unreadable", { cause: refused });
     }
     let size = 0;
     const counted = new Transform({

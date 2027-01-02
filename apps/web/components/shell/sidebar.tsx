@@ -857,17 +857,18 @@ export function Sidebar({
               trpc.catalog.updateBase.mutate({ baseId: dialog.base.id, name }),
             )
           }
-        >
-          <Earlier
-            kind="base"
-            id={dialog.base.id}
-            seen={() => ({
-              name: dialog.base.name,
-              description: dialog.base.description,
-            })}
-            onReverted={() => invalidate()}
-          />
-        </PromptDialog>
+          under={
+            <Earlier
+              kind="base"
+              id={dialog.base.id}
+              seen={() => ({
+                name: dialog.base.name,
+                description: dialog.base.description,
+              })}
+              onReverted={() => invalidate()}
+            />
+          }
+        />
       ) : null}
       {dialog?.kind === "delete-base" ? (
         <ConfirmDialog
@@ -925,14 +926,15 @@ export function Sidebar({
               }),
             )
           }
-        >
-          <Earlier
-            kind="folder"
-            id={dialog.folder.id}
-            seen={() => ({ name: dialog.folder.name })}
-            onReverted={() => invalidate()}
-          />
-        </PromptDialog>
+          under={
+            <Earlier
+              kind="folder"
+              id={dialog.folder.id}
+              seen={() => ({ name: dialog.folder.name })}
+              onReverted={() => invalidate()}
+            />
+          }
+        />
       ) : null}
       {dialog?.kind === "delete-folder" ? (
         <ConfirmDialog
@@ -997,6 +999,17 @@ export function Sidebar({
               }),
             )
           }
+          under={
+            <Earlier
+              kind="table"
+              id={dialog.table.id}
+              seen={() => ({
+                name: dialog.table.name,
+                description: dialog.table.description,
+              })}
+              onReverted={() => invalidate()}
+            />
+          }
         >
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -1033,15 +1046,6 @@ export function Sidebar({
             />
             <span>{t`Record who opens this table on the change trail`}</span>
           </label>
-          <Earlier
-            kind="table"
-            id={dialog.table.id}
-            seen={() => ({
-              name: dialog.table.name,
-              description: dialog.table.description,
-            })}
-            onReverted={() => invalidate()}
-          />
         </PromptDialog>
       ) : null}
       {dialog?.kind === "copy-table" ? (

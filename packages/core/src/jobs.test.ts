@@ -226,6 +226,7 @@ describe("an Airtable base and its token", () => {
         name: " Clients ",
       }),
     ).toEqual({
+      files: true,
       base: `https://airtable.com/${base}/tblA`,
       token,
       name: "Clients",
@@ -255,7 +256,8 @@ describe("an Airtable base and its token", () => {
         airtableBaseId: base,
         token: sealed,
       }),
-    ).toEqual({ airtableBaseId: base, token: sealed });
+      // Queued by a version that did not ask, its files come.
+    ).toEqual({ airtableBaseId: base, files: true, token: sealed });
     for (const fields of [
       { airtableBaseId: `https://airtable.com/${base}` },
       { airtableBaseId: `${base}/tblA` },
