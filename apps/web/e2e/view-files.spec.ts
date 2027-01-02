@@ -64,5 +64,5 @@ test("the files of a view are downloaded in one archive, named after their rows"
   }
   // The tasks say what it held.
   await page.getByRole("button", { name: /^Tasks/ }).click();
-  await expect(page.getByText("2 files, available for 24 h")).toBeVisible();
+  await expect(page.getByText(/^2 files, available until /)).toBeVisible();
 });

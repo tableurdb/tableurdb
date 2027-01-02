@@ -278,7 +278,7 @@ export function TimelineView(
             {empty ? (
               <p className="p-6 text-sm text-muted-foreground">
                 {table.search.trim() !== "" || filtered
-                  ? t`No row matches this view's filters or search.`
+                  ? t`No row of this period matches this view's filters or search.`
                   : t`No rows in this period.`}
               </p>
             ) : null}

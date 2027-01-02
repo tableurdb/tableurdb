@@ -623,6 +623,7 @@ administration GET /invitations gives.invitations[].baseId: string uuid
 administration GET /invitations gives.invitations[].baseName: string
 administration GET /invitations gives.invitations[].email: string
 administration GET /invitations gives.invitations[].role: string|null
+administration GET /invitations gives.invitations[].madeName: string|null
 administration GET /invitations gives.invitations[].invitedByName: string|null
 administration GET /invitations gives.invitations[].createdAt: string date-time
 administration GET /invitations gives.invitations[].expiresAt: string date-time

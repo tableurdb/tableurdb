@@ -32,13 +32,12 @@ type InstanceHook = {
   failures: number;
 };
 
-function hostOf(target: string): string | null {
-  if (target.startsWith("mailto:") || target.includes("@")) return null;
-  try {
-    return new URL(target).host;
-  } catch {
-    return null;
-  }
+/**
+ * The host of an address, whatever its path and its query hold, which can
+ * carry a secret. Nothing for what is no address of the web.
+ */
+export function hostOf(target: string): string | null {
+  return URL.canParse(target) ? new URL(target).host || null : null;
 }
 
 type HooksPage = {

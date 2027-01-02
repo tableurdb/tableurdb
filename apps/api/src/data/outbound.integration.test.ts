@@ -190,7 +190,7 @@ describe("everything that reaches the instance without a session, for an adminis
             createdBy: owner,
             kind: "http",
             name: "Billing",
-            target: "https://hooks.example.com/in/secret-path?key=hidden",
+            target: "https://hooks.example.com/in/a@b/secret-path?key=hidden",
             events: ["row.created"],
             secretCiphertext: Buffer.alloc(16),
             secretNonce: Buffer.alloc(12),

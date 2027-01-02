@@ -18,6 +18,7 @@ import { useErrorText } from "../../lib/errors";
 import { useChannel } from "../../lib/realtime";
 import { mayRead, useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
   NOTIFICATION_ICONS,
@@ -86,8 +87,8 @@ export function NotificationBell() {
   // Until the first read, the badge stays off: a missing count is not zero.
   const pages = list.data?.pages ?? [];
   const unread = pages[0]?.unread;
-  const shown =
-    unread !== undefined && unread > 99 ? "99+" : String(unread ?? "");
+  const many = unread !== undefined && unread > 99;
+  const shown = many ? "99+" : String(unread ?? "");
   const items = pages.flatMap((page) => page.notifications);
   const takesKeyboard = firstOfEarlier(pages);
 
@@ -114,7 +115,12 @@ export function NotificationBell() {
           // (WCAG 2.5.3, label in name): "(1" is not "1" to a reader.
           aria-label={
             unread !== undefined && unread > 0
-              ? t`Notifications, ${{ count: shown }} unread`
+              ? many
+                ? t`Notifications, ${{ count: shown }} unread`
+                : t`Notifications, ${plural(unread, {
+                    one: "# unread",
+                    other: "# unread",
+                  })}`
               : t`Notifications`
           }
         >

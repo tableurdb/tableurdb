@@ -12,11 +12,9 @@ import {
   REMOVED_FIELD,
 } from "@tableurdb/core";
 import { cn, Input, Select } from "@tableurdb/ui";
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { type ReactNode, useState } from "react";
-import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { AGGREGATE_LABELS, FIGURE_PASSES } from "../../lib/aggregate-labels";
 import { useRefusedText } from "../../lib/cell-reading";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
@@ -24,14 +22,6 @@ import type { CatalogColumn } from "../../lib/types";
 import { goalRefusal, goalText, typedGoal } from "../dashboards/figure-goal";
 import { fieldShown, measurableFields } from "../dashboards/widget-view";
 import { PartMissing, usePart } from "./automation-part";
-
-/** How a figure passes its value, in words. */
-export const FIGURE_PASSES: Record<FigureTrigger["is"], MessageDescriptor> = {
-  lt: msg`falls below`,
-  lte: msg`falls to or below`,
-  gte: msg`rises to or above`,
-  gt: msg`rises above`,
-};
 
 /** What the trigger starts as: the count of the rows, to a value still to give. */
 export const FIRST_FIGURE: FigureTrigger = {

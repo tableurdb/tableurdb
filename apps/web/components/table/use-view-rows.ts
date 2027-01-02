@@ -36,6 +36,7 @@ import {
 } from "../views/view-days";
 import { dayField } from "./field-roles";
 import { fieldsAcross } from "./fields-across";
+import type { RowsWithin } from "./rows-found";
 import { readKey } from "./view-patch";
 import {
   kanbanFields,
@@ -369,9 +370,12 @@ export function useViewRows(input: {
         : undefined,
     [placedByName, endsByName, view?.id, search, config, local, only],
   );
+  const within: RowsWithin = placedBy ? "period" : scope ? "places" : "all";
   return {
     rows,
     layout,
+    /** Which of the view's rows are read: a search looks among them alone. */
+    within,
     /** What the rows shown were asked with, and what a kanban groups them by. */
     query,
     stackedBy,

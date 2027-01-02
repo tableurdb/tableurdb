@@ -13,7 +13,6 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { useNeeds } from "../../lib/form-needs";
-import { intlLocale } from "../../lib/format";
 import { useWhen } from "../../lib/i18n";
 import { trpc } from "../../lib/trpc";
 import { Refusal, useAction } from "../shell/dialogs";
@@ -92,7 +91,7 @@ export function RoleEnd(props: {
   of: RoleEndOf;
   onChanged: () => Promise<unknown>;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const words = useRoleEndWords(props.of);
   const when = useWhen();
   const zone = getLocalTimeZone();
@@ -137,7 +136,6 @@ export function RoleEnd(props: {
             <DatePicker
               id="role-end-day-field"
               aria-labelledby="role-end-day"
-              locale={intlLocale(i18n.locale)}
               className="w-56"
               isInvalid={needs.invalid("role-end-day-field")}
               value={day}

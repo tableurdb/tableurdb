@@ -69,7 +69,9 @@ export function FiguresPicker({
                     )
                   }
                 >
-                  <option value="">{t`None`}</option>
+                  <option value="">
+                    {t({ message: "None", context: "figure" })}
+                  </option>
                   {aggregatesByGroup(column).map((fn) => (
                     <option key={fn} value={fn}>
                       {t(AGGREGATE_LABELS[fn] ?? raw(fn))}

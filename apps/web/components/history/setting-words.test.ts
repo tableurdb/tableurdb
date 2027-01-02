@@ -1,3 +1,4 @@
+import { msg } from "@lingui/core/macro";
 import { describe, expect, it } from "vitest";
 import type { CatalogBase } from "../../lib/types";
 import { listsNamed, settingNames, settingWords } from "./setting-words";
@@ -100,6 +101,62 @@ describe("settingWords", () => {
     expect(value(["config", "timelineScale"], "week")).toBe("Quarter");
     expect(value(["config", "calendarScale"], "week")).toBe("Week");
     expect(value(["events", "1"], "update")).toBe("Change");
+  });
+
+  it("says a formula with its fields by their labels", () => {
+    const { value } = words(TASKS);
+    expect(value(["config", "expr"], '{due_date} > "{title}"')).toBe(
+      '{Échéance} > "{title}"',
+    );
+    expect(value(["config", "expr"], "{gone} + 1")).toBe("{gone} + 1");
+  });
+
+  it("says one key by what holds it", () => {
+    const { place } = words(TASKS);
+    expect(place(["format"])).toBe("Format rules");
+    expect(place(["date", "format"])).toBe("Date format › Format");
+    expect(place(["1", "value", "minutes"])).toBe("1 › Value › Minutes");
+    expect(place(["1", "values", "minutes"])).toBe("1 › Values › minutes");
+    // A dashboard's filter bears a name of the program's own.
+    expect(place(["1", "filters", "ab12", "choice", "checked"])).toBe(
+      "1 › Filters › Choice › Checked",
+    );
+  });
+
+  it("names a field's setting as the editor of its type does", () => {
+    const of = (fieldType: string) =>
+      settingWords(
+        { ...settingNames([base], TASKS), fieldType },
+        (word) => word.message ?? "",
+        (type) => type,
+      );
+    expect(of("date").place(["min"])).toBe("Earliest");
+    expect(of("datetime").place(["max"])).toBe("Latest");
+    expect(of("number").place(["min"])).toBe("Smallest value");
+    expect(of("single_line_text").place(["appearance"])).toBe("Display");
+    expect(of("long_text").value(["richText"], "true")).toBe(
+      "Formatted text (Markdown)",
+    );
+    expect(of("rollup").place(["fn"])).toBe("Aggregation");
+    expect(of("button").place(["button", "label"])).toBe(
+      "Button › Button text",
+    );
+    // A condition on the rows a rollup reads names its own parts.
+    expect(of("rollup").place(["filter", "conditions", "1", "value"])).toBe(
+      "Only the linked rows that match › Conditions › 1 › Value",
+    );
+  });
+
+  // The same word is said of a thing verified, which other languages tell apart.
+  it("calls a box checked as the dashboard's filter does", () => {
+    const { place } = settingWords(
+      settingNames([base], TASKS),
+      (word) => word.id,
+      (type) => type,
+    );
+    expect(place(["checked"])).toBe(
+      msg({ message: "Checked", context: "a box" }).id,
+    );
   });
 
   it("leaves what a person wrote as they wrote it", () => {

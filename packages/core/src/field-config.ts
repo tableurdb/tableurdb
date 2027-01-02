@@ -403,7 +403,11 @@ export function fitsTextRules(
   return "ok";
 }
 
-const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
+/** The settings a field of each type takes. */
+export const COLUMN_CONFIG_SCHEMAS: Record<
+  FieldType,
+  z.ZodType<ColumnConfig>
+> = {
   text: z
     .object({
       defaultValue: textDefault,
@@ -607,7 +611,7 @@ export function parseColumnConfig(
   if (source.fn === undefined) {
     delete source.fn;
   }
-  const parsed = CONFIG_SCHEMAS[fieldType].safeParse(source);
+  const parsed = COLUMN_CONFIG_SCHEMAS[fieldType].safeParse(source);
   if (!parsed.success) {
     // No screen shows a default: a refusal that is its own names it.
     throw new AppError(

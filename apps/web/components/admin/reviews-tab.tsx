@@ -25,7 +25,6 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { unreadable } from "../../lib/failed-reads";
 import { useNeeds } from "../../lib/form-needs";
-import { intlLocale } from "../../lib/format";
 import { useWhen } from "../../lib/i18n";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { endAfter, lastDayOf } from "../settings/role-end";
@@ -140,7 +139,7 @@ export function ReviewsTab() {
 
 /** What a review covers, its name and its last day, before it starts. */
 function StartReviewDialog({ onClose }: { onClose: () => void }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const api = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -251,7 +250,6 @@ function StartReviewDialog({ onClose }: { onClose: () => void }) {
             <DatePicker
               id="review-day-field"
               aria-labelledby="review-day"
-              locale={intlLocale(i18n.locale)}
               className="w-56"
               isInvalid={needs.invalid("review-day-field")}
               value={day}

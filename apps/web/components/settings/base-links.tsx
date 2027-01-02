@@ -87,11 +87,11 @@ export function BaseLinks({ baseId }: { baseId: string }) {
               onChange={(event) => setPassword(event.target.value)}
             />
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex max-w-full flex-col gap-1">
             <Label htmlFor="base-link-days">{t`Expiry`}</Label>
             <Select
               id="base-link-days"
-              className="w-56"
+              className="w-auto max-w-full min-w-56"
               value={days}
               onChange={(event) => setDays(event.target.value)}
             >

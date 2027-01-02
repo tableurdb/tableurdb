@@ -33,6 +33,7 @@ import {
 } from "./data/erasure.js";
 import { soleOwnerBases } from "./data/base-owners.js";
 import { hostSql, listOrder, sortText } from "./data/list-order.js";
+import { hostOf } from "./data/outbound.js";
 import type { Env } from "./env.js";
 import type { FileStore } from "./files/index.js";
 import { liveProviders } from "./integrations/sign-on.js";
@@ -698,12 +699,14 @@ export async function listPendingInvitations(db: Database) {
     .selectFrom("invitations as i")
     .innerJoin("bases as b", "b.id", "i.baseId")
     .leftJoin("users as u", "u.id", "i.invitedBy")
+    .leftJoin("madeRoles as m", "m.id", "i.madeRoleId")
     .select([
       "i.id",
       "i.baseId",
       "b.name as baseName",
       "i.email",
       "i.role",
+      "m.name as madeName",
       "u.displayName as invitedByName",
       "i.createdAt",
       "i.expiresAt",
@@ -926,14 +929,6 @@ export async function listFailedDeliveries(
       host: row.target ? hostOf(row.target) : null,
     })),
   };
-}
-
-function hostOf(target: string): string | null {
-  try {
-    return new URL(target).host;
-  } catch {
-    return null;
-  }
 }
 
 /* ------------------------------------------------------------------ */

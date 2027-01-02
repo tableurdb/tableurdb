@@ -132,6 +132,37 @@ describe("a notice of what someone did", () => {
     );
   });
 
+  it("says which webhook, and why it was turned off", () => {
+    const shipping = { ...ON_TABLE, name: "Shipping" };
+    expect(notificationSubject(EN, "webhook_failing", shipping)).toBe(
+      `Webhook "Shipping" on "${TABLE}" is not getting through`,
+    );
+    for (const locale of ["en", "fr", "de", "es", "pt"] as const) {
+      const said = (reason: string) =>
+        notificationSubject({ ...EN, locale }, "webhook_disabled", {
+          ...shipping,
+          reason,
+        });
+      expect(said("gone")).toContain("Shipping");
+      expect(said("failing")).toContain("Shipping");
+      expect(said("gone")).not.toBe(said("failing"));
+    }
+  });
+
+  it("tells of an address its host alone, and leaves any other name", () => {
+    const named = (name: string, kind: "webhook_failing" | "automation") =>
+      notificationSubject(EN, kind, { ...ON_TABLE, name });
+    const address = "https://hooks.example.org/in/g1@g2/s3cret?key=s3cret";
+    expect(named(address, "webhook_failing")).toBe(
+      `Webhook "hooks.example.org" on "${TABLE}" is not getting through`,
+    );
+    for (const name of ["ops@example.org", "Orders: shipped"]) {
+      expect(named(name, "webhook_failing")).toContain(`"${name}"`);
+    }
+    // An automation's name is its maker's words, an address among them.
+    expect(named(address, "automation")).toContain(address);
+  });
+
   it("counts the rows one gesture gave", () => {
     const many = { ...by, count: "1200" };
     expect(notificationSubject(EN, "assigned", many)).toBe(

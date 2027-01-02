@@ -24,8 +24,8 @@ import { formatClass } from "../table/cell-format";
 import { calendarScale } from "../views/calendar-period";
 import { CardOpener } from "../views/card-opener";
 import { timelineScale } from "../views/timeline-period";
-import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
+import { RowsFound } from "../table/rows-found";
 import { useLingui } from "@lingui/react/macro";
 import { InstanceMark, useInstanceIdentity } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
@@ -304,11 +304,12 @@ export function PublicRows({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
         <SearchField value={search} onChange={setSearch} />
-        {rows.data ? (
-          <span className="text-xs text-muted-foreground">
-            {plural(rows.data.total, { one: "# row", other: "# rows" })}
-          </span>
-        ) : null}
+        <RowsFound
+          total={rows.data?.total}
+          within="all"
+          searched={debounced !== ""}
+          className="text-muted-foreground"
+        />
         {asCards ? (
           <CardsOrder columns={columns} order={order} onOrder={setOrder} />
         ) : null}
@@ -410,11 +411,10 @@ export function PublicRows({
         {rows.isError && !rows.data ? (
           <LoadFailed error={rows.error} part />
         ) : null}
-        {!rows.isLoading && !rows.isError && rows.data && list.length === 0 ? (
+        {/* A search that finds none says so beside its field. */}
+        {!rows.isError && rows.data && list.length === 0 && !debounced ? (
           <p className="p-4 text-sm text-muted-foreground">
-            {debounced
-              ? t`No row matches this search.`
-              : t`No rows in this view.`}
+            {t`No rows in this view.`}
           </p>
         ) : null}
         {rows.data && list.length < rows.data.total ? (

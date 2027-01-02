@@ -309,7 +309,11 @@ const INVITATION = {
   baseId: { type: "string", format: "uuid" },
   baseName: TEXT,
   email: TEXT,
-  role: { type: ["string", "null"] },
+  role: {
+    type: ["string", "null"],
+    description: "null: a role made here, which `madeName` names",
+  },
+  madeName: { type: ["string", "null"] },
   invitedByName: { type: ["string", "null"] },
   createdAt: INSTANT,
   expiresAt: INSTANT,

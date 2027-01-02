@@ -5,9 +5,8 @@ import {
   rollupFitsTarget,
 } from "@tableurdb/core";
 import { Checkbox, Label, Select } from "@tableurdb/ui";
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { ROLLUP_LABELS } from "../../lib/aggregate-labels";
 import { raw } from "../../lib/known-text";
 import { distinctLimits, useLimitText } from "../../lib/limits";
 import type { CatalogTable } from "../../lib/types";
@@ -16,28 +15,6 @@ import { DRAFT_SPOT_CONTROLS } from "./field-draft";
 import { Missing, missingProps, type SettingsProps } from "./field-settings";
 import { LimitNotice } from "./limit-notice";
 import { NO_PEOPLE } from "../../lib/people";
-
-const ROLLUP_LABELS: Record<string, MessageDescriptor> = {
-  count: msg`Count of links`,
-  counta: msg`Count of values`,
-  count_unique: msg`Unique values`,
-  sum: msg`Sum`,
-  avg: msg`Average`,
-  sum_distinct: msg`Sum of distinct values`,
-  avg_distinct: msg`Mean of distinct values`,
-  std_dev: msg`Standard deviation (sample)`,
-  variance: msg`Variance (sample)`,
-  std_dev_pop: msg`Standard deviation (population)`,
-  variance_pop: msg`Variance (population)`,
-  min: msg`Minimum`,
-  max: msg`Maximum`,
-  and: msg`All true`,
-  or: msg`Any true`,
-  concatenate: msg`Concatenate`,
-  array_unique: msg`Unique list`,
-  earliest: msg`Earliest date`,
-  latest: msg`Latest date`,
-};
 
 /** A new link: the table it reaches, one row or several, and back. */
 export function NewLinkSettings({

@@ -35,6 +35,7 @@ export {
   parseDateTime,
   toCalendarDate,
   toZoned,
+  type DateOrder,
   type DateValue,
 } from "./date-picker";
 export { ListPicker, type PickerOption } from "./list-picker";

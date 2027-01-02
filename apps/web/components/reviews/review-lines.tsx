@@ -46,7 +46,10 @@ export function ShowChoice<Show extends string = ReviewShow>(props: {
     { value: "to_answer", label: t`To answer` },
     ...(props.between ? [props.between] : []),
     { value: "answered", label: t`Answered` },
-    { value: "all", label: t`All` },
+    {
+      value: "all",
+      label: t({ message: "All", context: "accesses under review" }),
+    },
   ];
   return (
     <div

@@ -1,13 +1,6 @@
 import { plural } from "@lingui/core/macro";
-import { CHANGE_ACTIONS } from "@tableurdb/core";
-import {
-  Button,
-  Input,
-  Label,
-  Loading,
-  Select,
-  SkeletonRows,
-} from "@tableurdb/ui";
+import { CHANGE_ACTIONS, CHANGE_SOURCES } from "@tableurdb/core";
+import { Button, Label, Loading, Select, SkeletonRows } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +8,8 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import { datedName, downloadCsv } from "../../lib/download";
 import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
-import { useWhen } from "../../lib/i18n";
+import { capitalised } from "../../lib/format";
+import { useLocale, useWhen } from "../../lib/i18n";
 import { SortHeader } from "../sort-header";
 import {
   adminCell,
@@ -33,6 +27,7 @@ import {
   trailRangeInvalid,
   type ChangesSearch,
 } from "./trail-search";
+import { changeSourceWord } from "../history/change-source";
 import { LoadFailed } from "../shell/load-failed";
 import { sayAndReport } from "../../lib/act";
 
@@ -53,6 +48,7 @@ export function ChangesTrail({
   onSearch: (update: (current: ChangesSearch) => ChangesSearch) => void;
 }) {
   const { t } = useLingui();
+  const { locale } = useLocale();
   const date = useWhen().instant;
   const errorText = useErrorText();
   // An auditor exports too: the export is on the trail under their name.
@@ -110,6 +106,8 @@ export function ChangesTrail({
       : `${what} · ${plural(item.rows, { one: "# row", other: "# rows" })}`;
   };
   const actionLabel = useChangeActionLabel();
+  const sourceLabel = (source: string) =>
+    capitalised(changeSourceWord(source, t), locale);
   // What an event of the catalog changed, by the table it wrote. Events
   // from before the trail kept that say "Structure", as they did.
   const accessLabel = (kind: string | null) =>
@@ -190,7 +188,9 @@ export function ChangesTrail({
               );
             }}
           >
-            <option value="">{t`All`}</option>
+            <option value="">
+              {t({ message: "All", context: "actions" })}
+            </option>
             {CHANGE_ACTIONS.map((value) => (
               <option key={value} value={value}>
                 {actionLabel(value)}
@@ -198,21 +198,34 @@ export function ChangesTrail({
             ))}
           </Select>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <Label htmlFor="audit-source">{t`Source`}</Label>
-          <Input
+          <Select
             reads
             id="audit-source"
-            className="w-44"
-            placeholder="web, api, import, automation…"
+            className="w-auto max-w-full min-w-44"
             value={search.source ?? ""}
             onChange={(event) => {
               const value = event.target.value;
               onSearch((current) =>
-                nextChanges(current, { source: value.trim() || undefined }),
+                nextChanges(current, { source: value || undefined }),
               );
             }}
-          />
+          >
+            <option value="">
+              {t({ message: "All", context: "what changes came through" })}
+            </option>
+            {/* One of an address kept from before, which has no word here. */}
+            {search.source &&
+            !(CHANGE_SOURCES as readonly string[]).includes(search.source) ? (
+              <option value={search.source}>{search.source}</option>
+            ) : null}
+            {CHANGE_SOURCES.map((value) => (
+              <option key={value} value={value}>
+                {sourceLabel(value)}
+              </option>
+            ))}
+          </Select>
         </div>
         <InstantRange
           from={search.from}
@@ -324,7 +337,9 @@ export function ChangesTrail({
                                 .join(", ") || "—"}
                   </td>
                   <td className={adminCell()}>{event.reason ?? "—"}</td>
-                  <td className={adminCell()}>{event.source ?? "—"}</td>
+                  <td className={adminCell()}>
+                    {event.source ? sourceLabel(event.source) : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>

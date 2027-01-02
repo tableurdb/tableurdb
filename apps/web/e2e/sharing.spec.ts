@@ -708,7 +708,11 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   const cards = reader.getByRole("region", { name: "Rows" });
   await expect(cards.getByText("Card 1", { exact: true })).toBeVisible();
   await reader.getByLabel("Search").fill("zzzz-no-such-card");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   await expect(cards.getByText("Card 1", { exact: true })).toBeVisible();
   expect(await accessibilityViolations(reader)).toEqual([]);
@@ -1246,8 +1250,21 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await reader.getByLabel("Search").fill("Review");
   await expect(day(7).getByRole("button")).toHaveCount(0);
   await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
-  await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  const said = reader.getByRole("status");
+  await expect(said.filter({ hasText: "1 row in this period" })).toBeVisible();
+  // It looks at the days shown, and says so: the next month's may match.
+  await reader.getByLabel("Search").fill("Later");
+  await expect(
+    said.filter({ hasText: "No row of this period matches this search." }),
+  ).toBeVisible();
+  // In a low window the month scrolls, with no row in it: the keyboard has a
+  // day to stop on, as in the week, and the arrows go from day to day.
+  await reader.setViewportSize({ width: 1280, height: 560 });
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await day(12).click({ position: { x: 4, y: 4 } });
+  await reader.keyboard.press("ArrowRight");
+  await expect(day(13)).toBeFocused();
+  await reader.setViewportSize({ width: 1280, height: 720 });
   await reader.getByLabel("Search").fill("");
   await expect(
     day(7).getByRole("button", { name: "Workshop, day 1 of 3" }),
@@ -1567,12 +1584,17 @@ test("a timeline's link shows its bars, its groups and its arrows, and opens a r
   await expect(line("Ship")).toHaveCount(2);
   await expect(line("Thaw")).toHaveCount(0);
 
-  // A search keeps the period, and says when it finds nothing in it.
+  // A search keeps the period, and says when it finds nothing in it: the
+  // next one holds the row searched.
   await reader.getByLabel("Search").fill("Ship");
   await expect(line("Design")).toHaveCount(0);
   await expect(line("Ship")).toHaveCount(2);
-  await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await reader.getByLabel("Search").fill("Thaw");
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row of this period matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   await expect(line("Design")).toHaveCount(2);
 
@@ -1894,7 +1916,11 @@ test("a kanban's link shows its columns, each card in its own, and opens a row's
   await expect(column("To do").getByText("11", { exact: true })).toBeVisible();
   await expect(cardsOf("In progress")).toHaveCount(0);
   await reader.getByLabel("Search").fill("zzzz-no-such-row");
-  await expect(reader.getByText("No row matches this search.")).toBeVisible();
+  await expect(
+    reader
+      .getByRole("status")
+      .filter({ hasText: "No row matches this search." }),
+  ).toBeVisible();
   await reader.getByLabel("Search").fill("");
   // The cards asked for before the search are all back.
   await expect(cardsOf("To do")).toHaveCount(30);

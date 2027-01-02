@@ -1,4 +1,4 @@
-import type { EarlierChange } from "@tableurdb/core";
+import { type EarlierChange, ownValue } from "@tableurdb/core";
 import { Button, Loading, SkeletonText, TableScroll } from "@tableurdb/ui";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,8 @@ import { useLocale } from "../../lib/i18n";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { formatInstant } from "../../lib/format";
 import { changeShown } from "./change-shown";
-import { useSettingWords } from "./setting-words";
+import { changeSourceWord } from "./change-source";
+import { FIELD_WORDS, useSettingWords } from "./setting-words";
 import { sayAndReport } from "../../lib/act";
 
 type Change = Pick<
@@ -62,7 +63,10 @@ function EarlierList(props: {
   const { t } = useLingui();
   const { locale } = useLocale();
   const [busy, setBusy] = useState<string | null>(null);
-  const label = useFieldLabel();
+  const label = (field: string) => {
+    const word = ownValue(FIELD_WORDS, field);
+    return word ? t(word) : field;
+  };
   const words = useSettingWords(props.tableId, {
     baseId: props.baseId,
     columnId: props.columnId,
@@ -102,7 +106,9 @@ function EarlierList(props: {
                   : t({ message: "edited", context: "what someone did" })}{" "}
               <span className="text-muted-foreground">
                 {formatInstant(event.occurredAt, locale)}
-                {event.source === "revert" ? ` · ${t`put back`}` : ""}
+                {event.source && event.source !== "web"
+                  ? ` · ${changeSourceWord(event.source, t)}`
+                  : ""}
               </span>
             </p>
             {event.changes.length > 0 ? (
@@ -191,57 +197,6 @@ function EarlierList(props: {
       </ul>
     </TableScroll>
   );
-}
-
-function useFieldLabel(): (field: string) => string {
-  const { t } = useLingui();
-  return (field) => {
-    switch (field) {
-      case "name":
-        return t`Name`;
-      case "description":
-        return t`Description`;
-      case "label":
-        return t`Label`;
-      case "config":
-        return t`Configuration`;
-      case "requireReason":
-        return t`Require a reason`;
-      case "required":
-        return t`Required`;
-      case "isUnique":
-        return t`Unique values`;
-      case "title":
-        return t`Title`;
-      case "kind":
-        return t`Kind`;
-      case "enabled":
-      case "active":
-        return t({
-          message: "Active",
-          context: "a setting of a webhook, an automation",
-        });
-      case "trigger":
-        return t`Trigger`;
-      case "actions":
-        return t`Actions`;
-      case "events":
-        return t`Events`;
-      case "filter":
-        return t({
-          message: "Filter",
-          context: "a setting of a webhook, an automation",
-        });
-      case "watchColumns":
-        return t`Watched fields`;
-      case "includeValues":
-        return t`Row values`;
-      case "target":
-        return t`Address`;
-      default:
-        return field;
-    }
-  };
 }
 
 type Kind =

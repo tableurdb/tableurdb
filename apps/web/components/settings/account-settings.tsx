@@ -15,7 +15,7 @@ import { OwnAddress } from "./own-address";
 import { PasswordForm } from "./password-form";
 import { ProfileForm } from "./profile-form";
 import { SecondFactorSetup } from "./second-factor";
-import { ownAccountProof } from "./second-factor-model";
+import { offersEmailCode, ownAccountProof } from "./second-factor-model";
 import { TokenForm } from "./token-form";
 import { useLingui } from "@lingui/react/macro";
 import { onceDialogCloses } from "../../lib/dialog-focus";
@@ -113,7 +113,11 @@ export function AccountSettings() {
         ) : null}
         <RuledSection
           title={t`Second factor`}
-          description={t`An authenticator app, a passkey, or a code by email, asked at each sign-in after your password.`}
+          description={
+            offersEmailCode(instance.data?.mailReady, user)
+              ? t`An authenticator app, a passkey, or a code by email, asked at each sign-in after your password.`
+              : t`An authenticator app, or a passkey, asked at each sign-in after your password.`
+          }
         >
           <p className="flex items-center gap-2 text-sm">
             <ShieldCheck

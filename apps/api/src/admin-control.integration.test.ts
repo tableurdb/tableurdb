@@ -15,6 +15,7 @@ import { requestActor } from "./auth/access.js";
 import { purgeAuthEvents } from "./auth/auth-events.js";
 import { SESSION_COOKIE } from "./auth/session.js";
 import { createApiToken } from "./auth/tokens.js";
+import { createMadeRole } from "./data/made-roles.js";
 import { createInvitation } from "./data/sharing.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import type { Env } from "./env.js";
@@ -538,6 +539,31 @@ describe("instance controls", () => {
     expect((await admin.call().admin.invitations()).invitations).toHaveLength(
       0,
     );
+  });
+
+  it("names a role made here in the list of invitations", async () => {
+    const base = await insertBase(db, adminId, { name: "Care" });
+    const nurse = await createMadeRole(db, adminId, {
+      name: `Nurse ${suffix}`,
+      permissions: ["rows.read", "rows.write"],
+    });
+    for (const role of ["viewer", nurse] as const) {
+      await createInvitation(db, {
+        baseId: base.id,
+        email: `${typeof role === "string" ? role : "nurse"}@example.org`,
+        role,
+        invitedBy: adminId,
+      });
+    }
+    const { invitations } = await admin.call().admin.invitations();
+    expect(
+      invitations
+        .filter((invitation) => invitation.baseId === base.id)
+        .map(({ email, role, madeName }) => [email, role, madeName]),
+    ).toEqual([
+      ["nurse@example.org", null, nurse.name],
+      ["viewer@example.org", "viewer", null],
+    ]);
   });
 
   it("forgets who and where when the account is erased", async () => {

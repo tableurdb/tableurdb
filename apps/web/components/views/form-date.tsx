@@ -2,15 +2,14 @@ import { DatePicker } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useRef, useState, type FocusEvent } from "react";
 import {
-  dateFieldLocale,
   dateFormatOf,
+  dateOrderOf,
   editZone,
   fromDateValue,
   sameDate,
   startingPoint,
   toDateValue,
 } from "../../lib/dates";
-import { useLocale } from "../../lib/i18n";
 import { readTypedDate, UNREADABLE_DATE } from "../../lib/typed-date";
 import type { CatalogColumn } from "../../lib/types";
 import { editingOf } from "../fields/field-editing";
@@ -45,7 +44,6 @@ export function FormDate({
   onChange: (value: string) => void;
 }) {
   const { t } = useLingui();
-  const { locale } = useLocale();
   const editing = editingOf(column.fieldType);
   const withTime = editing.by === "date" && editing.time === true;
   const format = dateFormatOf(column);
@@ -131,7 +129,7 @@ export function FormDate({
         }
         hideTimeZone={!format.timeZone}
         placeholderValue={withTime ? startingPoint(zone) : undefined}
-        locale={dateFieldLocale(locale, format.format)}
+        order={dateOrderOf(format)}
       />
       {value === UNREADABLE_DATE && problem ? (
         <p role="alert" className="mt-1 text-xs text-danger">

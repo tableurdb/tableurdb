@@ -75,11 +75,11 @@ export function LinkStepEditor(props: {
             ))}
           </Select>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <Label htmlFor={life}>{t`Expiry`}</Label>
           <Select
             id={life}
-            className="h-8 w-56 text-xs"
+            className="h-8 w-auto max-w-full min-w-56 text-xs"
             value={String(action.days ?? "")}
             onChange={(event) => {
               const { days: _days, ...rest } = action;

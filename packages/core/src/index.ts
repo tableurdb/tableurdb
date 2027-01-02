@@ -59,6 +59,9 @@ export { OUTBOUND_FAILURES } from "./outbound-failures";
 
 export {
   CHANGE_ACTIONS,
+  CHANGE_SOURCES,
+  changeSourceOf,
+  type ChangeSource,
   SIGN_IN_ACTIONS,
   type ProofPurpose,
   type SignInAction,
@@ -208,6 +211,7 @@ export {
   fitsTextRules,
   withinBounds,
   isTimeZone,
+  COLUMN_CONFIG_SCHEMAS,
   parseColumnConfig,
   withOptionDefault,
   newOptionNames,
@@ -974,9 +978,9 @@ export {
   type ViewConfig,
   viewConfigColumns,
   viewConfigForReader,
+  viewConfigSchema,
   type ViewConfigPatch,
   partialSettings,
-  viewConfigSchema,
   viewConfigShown,
   viewConfigToRead,
   viewConfigWithin,

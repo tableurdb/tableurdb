@@ -186,7 +186,10 @@ export function AuthPage({
   const needs = useNeeds();
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
-  /** Single sign-on alone: an administrator asked for the password form. */
+  /**
+   * The password form was asked for, by an administrator under single
+   * sign-on alone or on the way back to it: the keyboard starts there.
+   */
   const [passwordAsked, setPasswordAsked] = useState(false);
   const [sent, setSent] = useState(false);
   /** The address a sign-up's link was mailed to (ADR 0058). */
@@ -197,14 +200,16 @@ export function AuthPage({
     !leftSecond &&
     challenge.isSuccess &&
     (!challenge.data || challenge.data.methods.length === 0);
+  // Why the last sign-in led back here is said over the first step alone: a
+  // code asked for since, or a forgotten password, is another matter.
+  const ledBack = challengeGone ? "challenge_expired" : refused;
   const shownError =
     needs.said ??
     (error ||
       (secondStep && challenge.isError ? errorText(challenge.error) : "") ||
-      (challengeGone
-        ? errorText({ reason: { code: "challenge_expired" } })
-        : "") ||
-      (refused ? errorText({ reason: { code: refused } }) : ""));
+      (ledBack && factors.length === 0 && !forgot
+        ? errorText({ reason: { code: ledBack } })
+        : ""));
   const minLength = instance.data?.passwordMinLength ?? 12;
   const needsMail = signupNeedsMail(instance.data?.signupNeedsMail, next);
   // The sign-in form never waits on the policy; the sign-up form does.
@@ -470,6 +475,7 @@ export function AuthPage({
                 id="forgot-email"
                 type="email"
                 autoComplete="email"
+                autoFocus
                 required
                 aria-invalid={needs.invalid("forgot-email")}
                 value={email}
@@ -485,6 +491,7 @@ export function AuthPage({
             className={textLink("text-center text-sm")}
             onClick={() => {
               setForgot(false);
+              setPasswordAsked(true);
               setSent(false);
               setError("");
               needs.clear();

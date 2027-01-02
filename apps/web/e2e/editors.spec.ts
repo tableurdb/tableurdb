@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from "./journey";
 import pg from "pg";
 import {
   accessibilityViolations,
+  readIn,
   signUpWithTable,
   watchPolicy,
 } from "./setup.ts";
@@ -62,6 +63,50 @@ async function noteGap(note: Locator, field: Locator): Promise<number> {
     );
   }, target);
 }
+
+// A field's order is not a language: its parts and its calendar keep the
+// reader's words.
+test("a date is typed in its field's order, in the reader's language", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Order User");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  for (const format of ["iso", "us"]) {
+    await addField(page, tableId, {
+      name: format,
+      label: format,
+      fieldType: "date",
+      config: { date: { format } },
+    });
+  }
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await readIn(page, "de");
+  for (const { format, typed, parts } of [
+    { format: "iso", typed: "20260314", parts: ["Jahr", "Monat", "Tag"] },
+    { format: "us", typed: "03142026", parts: ["Monat", "Tag", "Jahr"] },
+  ]) {
+    await cell(page, format).click();
+    await page.keyboard.press("Enter");
+    const drawn = page.getByRole("spinbutton");
+    await expect(drawn).toHaveCount(3);
+    for (const [index, part] of parts.entries()) {
+      await expect(drawn.nth(index)).toHaveAccessibleName(
+        new RegExp(`^${part}`, "u"),
+      );
+    }
+    const saved = savedValues(page);
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Alt+ArrowDown");
+    const calendar = page.getByRole("dialog");
+    await expect(calendar.getByRole("heading")).toHaveText("März 2026");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    expect(await saved).toContain(`"${format}":"2026-03-14"`);
+  }
+  await expect(cell(page, "iso")).toContainText("2026-03-14");
+  await expect(cell(page, "us")).toContainText("03/14/2026");
+});
 
 // Cell editors: dates in segments and a calendar, lists filtered by
 // typing and walked with the arrows, a rating as a slider of icons;
@@ -715,6 +760,19 @@ test.describe("a colour and a place", () => {
     await expect(page.getByLabel("Place")).toHaveValue("spot");
     await expect(page.getByLabel("Latitude")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
+
+    // A search of it looks at the rows that have a place, and says so.
+    const search = page.getByLabel("Search this view");
+    await search.fill("nowhere");
+    await expect(
+      page.getByText("No row with a place matches this search."),
+    ).toHaveCount(2);
+    await search.fill("lyon");
+    await expect(
+      page.getByRole("status").filter({ hasText: "1 row with a place" }),
+    ).toHaveCount(1);
+    await search.fill("");
+    await expect(page.getByText("2 points", { exact: true })).toBeVisible();
 
     // On a phone the map stands over its list, each as wide as the page:
     // beside its list it was a strip a hundred pixels wide.

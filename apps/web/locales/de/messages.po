@@ -516,8 +516,8 @@ msgstr "{0, plural, one {# Datei eines Typs, den diese Instanz ablehnt, ausgelas
 
 #. placeholder {0}: resultNumber(job, "files")
 #: components/shell/jobs-menu.tsx
-msgid "{0, plural, one {# file, available for 24 h} other {# files, available for 24 h}}"
-msgstr "{0, plural, one {# Datei, 24 Std. verfügbar} other {# Dateien, 24 Std. verfügbar}}"
+msgid "{0, plural, one {# file, available until {until}} other {# files, available until {until}}}"
+msgstr "{0, plural, one {# Datei, verfügbar bis {until}} other {# Dateien, verfügbar bis {until}}}"
 
 #. placeholder {0}: staged.files
 #: components/shell/new-base-page.tsx
@@ -744,18 +744,16 @@ msgstr "{0, plural, one {# Zeile darunter} other {# Zeilen darunter}}"
 
 #. placeholder {0}: resultNumber(job, "rows")
 #: components/shell/jobs-menu.tsx
-msgid "{0, plural, one {# row, file available for 24 h} other {# rows, file available for 24 h}}"
-msgstr "{0, plural, one {# Zeile, Datei 24 Std. verfügbar} other {# Zeilen, Datei 24 Std. verfügbar}}"
+msgid "{0, plural, one {# row, file available until {until}} other {# rows, file available until {until}}}"
+msgstr "{0, plural, one {# Zeile, Datei verfügbar bis {until}} other {# Zeilen, Datei verfügbar bis {until}}}"
 
 #. placeholder {0}: Number(detail)
-#. placeholder {0}: counted.data.total
 #. placeholder {0}: item.rows
+#. placeholder {0}: line.count
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
 #: components/dashboards/view-widget.tsx
 #: components/grid/grid-footer.tsx
-#: components/public/public-kanban.tsx
-#: components/public/public-view.tsx
 #: components/settings/restore-points.tsx
 #: components/shell/new-base-page.tsx
 #: components/table/automation-runs.tsx
@@ -2021,7 +2019,16 @@ msgstr "{total, plural, one {# Konto} other {# Konten}}"
 msgid "{total, plural, one {# open session} other {# open sessions}}"
 msgstr "{total, plural, one {# offene Sitzung} other {# offene Sitzungen}}"
 
+#: components/table/rows-found.tsx
+msgid "{total, plural, one {# row in this period} other {# rows in this period}}"
+msgstr "{total, plural, one {# Zeile in diesem Zeitraum} other {# Zeilen in diesem Zeitraum}}"
+
+#: components/table/rows-found.tsx
+msgid "{total, plural, one {# row with a place} other {# rows with a place}}"
+msgstr "{total, plural, one {# Zeile mit einem Ort} other {# Zeilen mit einem Ort}}"
+
 #: components/shell/home-page.tsx
+#: components/table/rows-found.tsx
 #: components/views/calendar-parts.tsx
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# Zeile} other {# Zeilen}}"
@@ -2492,6 +2499,10 @@ msgstr "Eine Farbe, mit Farbmuster angezeigt"
 msgid "A column of the key stays visible, because a row's id is that key. Show it, to read or to write, on every row"
 msgstr "Eine Spalte des Schlüssels bleibt sichtbar, denn die ID einer Zeile ist dieser Schlüssel. Zeigen Sie sie in jeder Zeile an, zum Lesen oder Schreiben"
 
+#: components/history/setting-words.ts
+msgid "A comma"
+msgstr "Ein Komma"
+
 #: components/table/import-page.tsx
 msgid "A comma: 1,234 is one point two three four"
 msgstr "Ein Komma: 1,234 ist eins Komma zwei drei vier"
@@ -2933,6 +2944,10 @@ msgstr "Name eines Ortes"
 msgid "A PNG, JPEG, or WebP image of 256 KiB at most. It is drawn small, in a square, wherever the mark above is: a symbol reads better than a name written out."
 msgstr "Ein PNG-, JPEG- oder WebP-Bild von höchstens 256 KiB. Es erscheint klein und quadratisch überall dort, wo das Zeichen oben steht: Ein Symbol ist besser lesbar als ein ausgeschriebener Name."
 
+#: components/history/setting-words.ts
+msgid "A point"
+msgstr "Ein Punkt"
+
 #: components/fields/field-meta.tsx
 msgid "A point on the globe, which a map shows"
 msgstr "Ein Punkt auf der Erde, den eine Karte zeigt"
@@ -2945,7 +2960,7 @@ msgstr "Ein Punkt: 1,234 ist eintausendzweihundertvierunddreißig"
 msgid "A private address for your calendar application (Outlook, Google Calendar, Apple Calendar…). It shows what you can read of this view, from six months back to two years ahead. Keep it to yourself: whoever has it reads these rows."
 msgstr "Eine private Adresse für Ihre Kalenderanwendung (Outlook, Google Calendar, Apple Kalender…). Sie zeigt, was Sie in dieser Ansicht lesen dürfen, von sechs Monaten zurück bis zwei Jahre voraus. Behalten Sie sie für sich: Wer sie hat, liest diese Zeilen."
 
-#: components/record/row-history.tsx
+#: components/history/change-source.ts
 msgid "a proposed change, accepted"
 msgstr "eine vorgeschlagene Änderung, angenommen"
 
@@ -3730,7 +3745,6 @@ msgstr "Aktionen"
 
 #: components/admin/admin-list.tsx
 #: components/grid/grid-view.tsx
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/shell/command-palette.tsx
 msgid "Actions"
@@ -3761,7 +3775,7 @@ msgstr "Aktionen in einer Automatisierung"
 msgid "Actions inside a condition or a loop"
 msgstr "Aktionen in einer Bedingung oder Schleife"
 
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgctxt "a setting of a webhook, an automation"
 msgid "Active"
 msgstr "Aktiv"
@@ -3791,6 +3805,7 @@ msgid "Activity"
 msgstr "Aktivität"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Acts only on the rows that match"
 msgstr "Wirkt nur auf die passenden Zeilen"
 
@@ -4039,8 +4054,8 @@ msgid "Add an ending"
 msgstr "Abschluss hinzufügen"
 
 #: components/admin/permission-labels.ts
-msgid "Add and change rows, submit a draft, press a button."
-msgstr "Zeilen hinzufügen und ändern, einen Entwurf einreichen, eine Schaltfläche betätigen."
+msgid "Add and change rows, press a button. To submit a draft, “{steps}” is needed too."
+msgstr "Zeilen hinzufügen und ändern, eine Schaltfläche betätigen. Um einen Entwurf einzureichen, ist auch „{steps}“ nötig."
 
 #: components/views/title-form.tsx
 msgid "Add and open"
@@ -4142,7 +4157,6 @@ msgstr "Das Hinzufügen von Zeilen ist in dieser Tabelle nicht erlaubt: Ein Admi
 #: components/admin/notify-common.tsx
 #: components/admin/sign-in-trail.tsx
 #: components/admin/sources-tab.tsx
-#: components/history/earlier.tsx
 #: components/table/automation-trial.tsx
 msgid "Address"
 msgstr "Adresse"
@@ -4281,6 +4295,7 @@ msgid "After single sign-on"
 msgstr "Nach Single Sign-on"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Aggregation"
 msgstr "Aggregation"
 
@@ -4325,20 +4340,43 @@ msgstr "Alarm: Speicher fast voll"
 msgid "Alerts"
 msgstr "Alarme"
 
-#: components/admin/sign-in-trail.tsx
-#: components/admin/support-tab.tsx
-#: components/admin/trails.tsx
-#: components/reviews/review-lines.tsx
-msgid "All"
-msgstr "Alle"
-
 #: components/dashboards/dashboard-filter-bar.tsx
 msgctxt "a dashboard"
 msgid "All"
 msgstr "Alle"
 
+#: components/reviews/review-lines.tsx
+msgctxt "accesses under review"
+msgid "All"
+msgstr "Alle"
+
 #: components/admin/accounts-tab.tsx
 msgctxt "accounts"
+msgid "All"
+msgstr "Alle"
+
+#: components/admin/trails.tsx
+msgctxt "actions"
+msgid "All"
+msgstr "Alle"
+
+#: components/admin/sign-in-trail.tsx
+msgctxt "events"
+msgid "All"
+msgstr "Alle"
+
+#: components/admin/support-tab.tsx
+msgctxt "senders"
+msgid "All"
+msgstr "Alle"
+
+#: components/admin/support-tab.tsx
+msgctxt "statuses"
+msgid "All"
+msgstr "Alle"
+
+#: components/admin/trails.tsx
+msgctxt "what changes came through"
 msgid "All"
 msgstr "Alle"
 
@@ -4380,7 +4418,7 @@ msgstr "Alle Sitzungen der Person"
 msgid "All those kept ({count})"
 msgstr "Alle aufbewahrten ({count})"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "All true"
 msgstr "Alle wahr"
 
@@ -4423,6 +4461,7 @@ msgid "Allow several linked rows"
 msgstr "Mehrere verknüpfte Zeilen erlauben"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Allow several people"
 msgstr "Mehrere Personen erlauben"
 
@@ -4640,6 +4679,10 @@ msgstr "Eine Authentifizierungs-App ist eingerichtet."
 msgid "An authenticator app, a passkey, or a code by email, asked at each sign-in after your password."
 msgstr "Eine Authentifizierungs-App, ein Passkey oder ein Code per E-Mail, bei jeder Anmeldung nach Ihrem Passwort verlangt."
 
+#: components/settings/account-settings.tsx
+msgid "An authenticator app, or a passkey, asked at each sign-in after your password."
+msgstr "Eine Authentifizierungs-App oder ein Passkey, bei jeder Anmeldung nach Ihrem Passwort verlangt."
+
 #: components/admin/limits-tab.tsx
 msgid "An authenticator's code"
 msgstr "Code einer Authentifizierungs-App"
@@ -4852,7 +4895,7 @@ msgstr "Alle Formulare der Tabelle"
 msgid "Any step"
 msgstr "Beliebiger Schritt"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Any true"
 msgstr "Mindestens eines wahr"
 
@@ -4950,10 +4993,6 @@ msgstr "API-Tokens widerrufen"
 #: components/admin/account-actions.tsx
 msgid "API tokens revoked for {name}"
 msgstr "API-Tokens von {name} widerrufen"
-
-#: components/history/setting-words.ts
-msgid "Appearance"
-msgstr "Darstellung"
 
 #: components/admin/accesses-tab.tsx
 msgid "Application"
@@ -5093,6 +5132,10 @@ msgstr "Zuweisung zu einer Zeile"
 msgid "At GitHub, in the settings of your account or your organization, register an OAuth app with this address."
 msgstr "Registrieren Sie bei GitHub, in den Einstellungen Ihres Kontos oder Ihrer Organisation, eine OAuth-App mit dieser Adresse."
 
+#: components/history/change-source.ts
+msgid "at its end date"
+msgstr "zu ihrem Enddatum"
+
 #: components/auth/auth-page.tsx
 #: components/auth/confirm-signup-page.tsx
 #: components/auth/reset-page.tsx
@@ -5123,6 +5166,10 @@ msgstr "Höchstens"
 msgid "At most five notices an hour: try again later"
 msgstr "Höchstens fünf Hinweise pro Stunde: Versuchen Sie es später erneut"
 
+#: components/history/change-source.ts
+msgid "at the end of its retention"
+msgstr "nach Ablauf der Aufbewahrung"
+
 #: components/table/automation-mail.tsx
 msgid "Attach the files the row holds in"
 msgstr "Dateien der Zeile anhängen aus"
@@ -5144,6 +5191,10 @@ msgstr "Versuche"
 #: components/admin/admin-sections.ts
 msgid "attention, alerts, usage, new version, update"
 msgstr "Aufmerksamkeit, Alarme, Nutzung, neue Version, Update"
+
+#: components/history/setting-words.ts
+msgid "Attribute"
+msgstr "Attribut"
 
 #: components/admin/account-attributes.tsx
 #: components/admin/admin-sections.ts
@@ -5254,7 +5305,6 @@ msgid "Autonumber"
 msgstr "Automatische Nummer"
 
 #: components/dashboards/widget-form.tsx
-#: components/fields/field-link-settings.tsx
 #: lib/aggregate-labels.ts
 msgid "Average"
 msgstr "Durchschnitt"
@@ -5366,6 +5416,7 @@ msgid "Bad news"
 msgstr "Eine schlechte Nachricht"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Barcode"
 msgstr "Barcode"
 
@@ -5649,6 +5700,7 @@ msgid "button not carried over"
 msgstr "Schaltfläche nicht übernommen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Button text"
 msgstr "Text der Schaltfläche"
 
@@ -5661,10 +5713,71 @@ msgstr "Schaltflächen, deren Bedingung es nennt und die dann auf keine Zeile me
 msgid "By"
 msgstr "Von"
 
+#: components/history/change-source.ts
+msgid "by a change of a field's type"
+msgstr "durch die Änderung eines Feldtyps"
+
+#: components/history/change-source.ts
+msgid "by a change of the circuit"
+msgstr "durch eine Änderung des Ablaufs"
+
+#: components/history/change-source.ts
+msgid "by a check of the seals"
+msgstr "durch eine Prüfung der Siegel"
+
+#: components/history/change-source.ts
+msgid "by a command on the server"
+msgstr "durch einen Befehl auf dem Server"
+
+#: components/history/change-source.ts
+msgid "by a connected application"
+msgstr "durch eine verbundene Anwendung"
+
+#: components/history/change-source.ts
+msgid "by a copy"
+msgstr "durch eine Kopie"
+
+#: components/history/change-source.ts
+msgid "by a form"
+msgstr "durch ein Formular"
+
+#: components/history/change-source.ts
+msgid "by a repair run on the server"
+msgstr "durch eine Reparatur auf dem Server"
+
+#: components/history/change-source.ts
+msgid "by a request for an account"
+msgstr "durch eine Kontoanfrage"
+
+#: components/history/change-source.ts
+msgid "by an access review"
+msgstr "durch eine Zugriffsprüfung"
+
 #: components/admin/auth-labels.ts
 msgid "By an administrator"
 msgstr "Von einem Administrator"
 
+#: components/history/change-source.ts
+msgid "by an automation"
+msgstr "durch eine Automatisierung"
+
+#: components/history/change-source.ts
+msgid "by an import"
+msgstr "durch einen Import"
+
+#: components/history/change-source.ts
+msgid "by an invitation"
+msgstr "durch eine Einladung"
+
+#: components/history/change-source.ts
+msgid "by deleting a field for good"
+msgstr "durch das endgültige Löschen eines Feldes"
+
+#: components/history/change-source.ts
+msgid "by emptying the trash"
+msgstr "beim Leeren des Papierkorbs"
+
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "By field"
 msgstr "Nach Feld"
@@ -5677,17 +5790,38 @@ msgstr "Auf Einladung zu einer Basis"
 msgid "By itself, that long after this one starts: the same name, the same bases, as many days to answer. This one is closed then, if it is still open."
 msgstr "Von selbst, so lange nach dem Start dieser Prüfung: derselbe Name, dieselben Basen, ebenso viele Tage zum Antworten. Diese wird dann abgeschlossen, falls sie noch offen ist."
 
+#: components/history/change-source.ts
+msgid "by provisioning (SCIM)"
+msgstr "durch die Provisionierung (SCIM)"
+
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "By rules"
 msgstr "Nach Regeln"
+
+#: components/history/change-source.ts
+msgid "by single sign-on"
+msgstr "durch Single Sign-on"
 
 #: components/admin/auth-labels.ts
 msgid "By the administrator"
 msgstr "Durch den Administrator"
 
+#: components/history/change-source.ts
+msgid "by the API"
+msgstr "über die API"
+
 #: components/admin/auth-labels.ts
 msgid "By the identity provider"
 msgstr "Durch den Identitätsanbieter"
+
+#: components/history/change-source.ts
+msgid "by the instance itself"
+msgstr "durch die Instanz selbst"
+
+#: components/history/change-source.ts
+msgid "by the instance's configuration"
+msgstr "durch die Konfiguration der Instanz"
 
 #: components/admin/limits-tab.tsx
 msgid "bytes"
@@ -6098,6 +6232,7 @@ msgstr "Prüfen Sie Ihre E-Mails"
 
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Checkbox"
 msgstr "Kontrollkästchen"
 
@@ -6113,6 +6248,7 @@ msgid "Checked"
 msgstr "Geprüft"
 
 #: components/dashboards/dashboard-filter-bar.tsx
+#: components/history/setting-words.ts
 msgctxt "a box"
 msgid "Checked"
 msgstr "Angekreuzt"
@@ -6127,8 +6263,14 @@ msgid "Checked at {time}"
 msgstr "Geprüft um {time}"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Checklist"
 msgstr "Checkliste"
+
+#: components/history/setting-words.ts
+msgctxt "of a dashboard's filter"
+msgid "Choice"
+msgstr "Auswahl"
 
 #: components/fields/field-meta.tsx
 msgid "Choices and people"
@@ -6408,6 +6550,10 @@ msgstr "Client-Geheimnis"
 msgid "Client secret copied"
 msgstr "Client-Geheimnis kopiert"
 
+#: components/history/setting-words.ts
+msgid "Clock of 12 hours"
+msgstr "12-Stunden-Uhr"
+
 #: app/providers.tsx
 #: components/grid/press-rows-dialog.tsx
 #: components/record/proposals-waiting-dialog.tsx
@@ -6547,6 +6693,7 @@ msgid "Colour the rows"
 msgstr "Zeilen einfärben"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Coloured badges"
 msgstr "Farbige Etiketten"
 
@@ -6708,7 +6855,7 @@ msgstr "Berechnet und System"
 msgid "Computed from other fields"
 msgstr "Aus anderen Feldern berechnet"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Concatenate"
 msgstr "Verketten"
 
@@ -6728,7 +6875,7 @@ msgstr "Bedingungen verknüpft durch"
 msgid "Conditions of a filter"
 msgstr "Bedingungen eines Filters"
 
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgid "Configuration"
 msgstr "Konfiguration"
 
@@ -6825,6 +6972,7 @@ msgstr "Höchstzahl der Verbindungen: eine ganze Zahl von 1 bis 50"
 msgid "Connects without TLS"
 msgstr "Verbindet sich ohne TLS"
 
+#: components/history/setting-words.ts
 #: components/views/card-cover.tsx
 msgid "Contain"
 msgstr "Einpassen"
@@ -7085,11 +7233,11 @@ msgstr "Zeilen zählen und summieren"
 msgid "Count and add up rows by group (GET)"
 msgstr "Zeilen nach Gruppe zählen und summieren (GET)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Count of links"
 msgstr "Anzahl der Verknüpfungen"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Count of values"
 msgstr "Anzahl der Werte"
 
@@ -7254,6 +7402,7 @@ msgid "Ctrl"
 msgstr "Strg"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Currency"
 msgstr "Währung"
 
@@ -7350,6 +7499,7 @@ msgstr "Größe der Datenbank"
 #: components/admin/trails.tsx
 #: components/auth/auth-frame.tsx
 #: components/fields/field-meta.tsx
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-runs.tsx
 #: components/table/filter-builder.tsx
@@ -7422,6 +7572,7 @@ msgstr "Tag des Monats"
 msgid "days"
 msgstr "Tage"
 
+#: components/history/setting-words.ts
 #: components/settings/token-form.tsx
 #: components/table/filter-builder.tsx
 msgid "Days"
@@ -7485,6 +7636,7 @@ msgid "Days, hours or minutes a filter counts from now"
 msgstr "Tage, Stunden oder Minuten, die ein Filter ab jetzt zählt"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Decimal"
 msgstr "Dezimal"
 
@@ -7856,7 +8008,6 @@ msgstr "Arbeitsbereich beschreiben"
 #: components/admin/group-page.tsx
 #: components/admin/groups-tab.tsx
 #: components/fields/field-editor.tsx
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-page.tsx
@@ -7966,6 +8117,7 @@ msgid "Dismiss the announcement"
 msgstr "Ankündigung ausblenden"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Display"
 msgstr "Anzeige"
 
@@ -8211,11 +8363,12 @@ msgid "Earlier versions"
 msgstr "Frühere Versionen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: lib/aggregate-labels.ts
 msgid "Earliest"
 msgstr "Frühestes"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Earliest date"
 msgstr "Frühestes Datum"
 
@@ -8386,6 +8539,7 @@ msgid "Embedded in {sites}"
 msgstr "Eingebettet in {sites}"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Embedded view"
 msgstr "Eingebettete Ansicht"
 
@@ -8521,6 +8675,10 @@ msgstr "Beendet"
 #: components/admin/accesses-tab.tsx
 msgid "Ended {when}"
 msgstr "Beendet am {when}"
+
+#: components/history/setting-words.ts
+msgid "Ending"
+msgstr "Abschluss"
 
 #: components/views/form-ending-setting.tsx
 msgid "Ending {number}"
@@ -8672,6 +8830,7 @@ msgid "Esc"
 msgstr "Esc"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "European (31/12/2026)"
 msgstr "Europäisch (31/12/2026)"
 
@@ -8684,7 +8843,7 @@ msgid "Event"
 msgstr "Ereignis"
 
 #: components/admin/notify-form.tsx
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: lib/known-text.ts
 msgid "Events"
@@ -9061,6 +9220,7 @@ msgid "Extend the selection"
 msgstr "Auswahl erweitern"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Extension"
 msgstr "Erweiterung"
 
@@ -9149,11 +9309,11 @@ msgstr "Von Seiten gemeldete Fehler"
 msgid "Failures piling up"
 msgstr "Fehler häufen sich"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "falls below"
 msgstr "fällt unter"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "falls to or below"
 msgstr "fällt auf oder unter"
 
@@ -9203,6 +9363,7 @@ msgstr "Feld in den Papierkorb verschoben"
 
 #: components/fields/field-editor.tsx
 #: components/fields/field-formula-settings.tsx
+#: components/history/setting-words.ts
 #: components/table/import-page.tsx
 msgid "Field name"
 msgstr "Feldname"
@@ -9218,6 +9379,7 @@ msgid "Field to fill"
 msgstr "Auszufüllendes Feld"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Field to look up"
 msgstr "Nachzuschlagendes Feld"
 
@@ -9255,6 +9417,7 @@ msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Felder werden in diesem Nebenschema gespeichert: Es kann nicht geändert werden, solange sie existieren"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Fields followed"
 msgstr "Verfolgte Felder"
 
@@ -9340,8 +9503,8 @@ msgid "File"
 msgstr "Datei"
 
 #: components/shell/jobs-menu.tsx
-msgid "File available for 24 h"
-msgstr "Datei 24 Std. verfügbar"
+msgid "File available until {until}"
+msgstr "Datei verfügbar bis {until}"
 
 #: components/table/import-page.tsx
 msgid "File column"
@@ -9466,6 +9629,7 @@ msgstr "Dateien Ihres Kommentars: {names}"
 msgid "Files: not imported"
 msgstr "Dateien: nicht importiert"
 
+#: components/history/setting-words.ts
 #: components/views/card-cover.tsx
 msgctxt "how a picture fits its card"
 msgid "Fill"
@@ -9504,7 +9668,6 @@ msgstr "Ausgefüllt: {filled} von {cells}"
 msgid "Filter"
 msgstr "Filter"
 
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 msgctxt "a setting of a webhook, an automation"
 msgid "Filter"
@@ -9608,6 +9771,7 @@ msgid "Finish"
 msgstr "Fertigstellen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Fire"
 msgstr "Flamme"
 
@@ -9626,6 +9790,10 @@ msgstr "Erste Prüfung läuft"
 #: components/admin/sources-tab.tsx
 msgid "First copy in progress: the table is read live until then"
 msgstr "Erste Kopie läuft: Bis dahin wird die Tabelle live gelesen"
+
+#: components/history/setting-words.ts
+msgid "First day"
+msgstr "Erster Tag"
 
 #: components/history/setting-words.ts
 #: components/views/card-cover.tsx
@@ -9649,6 +9817,7 @@ msgid "Five codes were sent within the hour: ask for another later."
 msgstr "Fünf Codes wurden innerhalb einer Stunde gesendet: Fordern Sie später einen weiteren an."
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Flag"
 msgstr "Flagge"
 
@@ -9788,6 +9957,7 @@ msgid "Form title"
 msgstr "Titel des Formulars"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Format"
 msgstr "Format"
 
@@ -9801,11 +9971,8 @@ msgstr "Formatregeln"
 msgid "Format rules of a view"
 msgstr "Formatregeln einer Ansicht"
 
-#: components/history/setting-words.ts
-msgid "Formatted text"
-msgstr "Formatierter Text"
-
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Formatted text (Markdown)"
 msgstr "Formatierter Text (Markdown)"
 
@@ -9900,6 +10067,10 @@ msgstr "Von 1 bis 4.000, oder leer lassen."
 msgid "from a backup file"
 msgstr "aus einer Sicherungsdatei"
 
+#: components/history/change-source.ts
+msgid "from a base's file or a restore point"
+msgstr "aus Base-Datei oder Wiederherstellungspunkt"
+
 #: components/shell/new-base-page.tsx
 msgid "from a spreadsheet (.xlsx)"
 msgstr "aus einer Arbeitsmappe (.xlsx)"
@@ -9907,6 +10078,10 @@ msgstr "aus einer Arbeitsmappe (.xlsx)"
 #: components/dashboards/dashboard-list.tsx
 msgid "From a table, it starts with the figures its fields give: how many rows, its sums, its rows by month and by each list. Each can then be changed or removed."
 msgstr "Aus einer Tabelle beginnt es mit den Zahlen, die ihre Felder ergeben: wie viele Zeilen, die Summen, die Zeilen nach Monat und nach jeder Liste. Jede lässt sich danach ändern oder entfernen."
+
+#: components/history/change-source.ts
+msgid "from a template"
+msgstr "aus einer Vorlage"
 
 #: components/admin/integrations-tab.tsx
 msgid "From address"
@@ -10301,6 +10476,7 @@ msgstr "Zur Basis"
 msgid "Go to the home page"
 msgstr "Zur Startseite"
 
+#: components/history/setting-words.ts
 #: components/table/follow-address.tsx
 msgid "Go to the trash"
 msgstr "Kommen in den Papierkorb"
@@ -10495,6 +10671,7 @@ msgid "Health"
 msgstr "Zustand"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Heart"
 msgstr "Herz"
 
@@ -10659,6 +10836,7 @@ msgstr "Stündliche Bereinigung"
 msgid "hours"
 msgstr "Stunden"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Hours"
 msgstr "Stunden"
@@ -10750,6 +10928,7 @@ msgid "I saved the codes"
 msgstr "Ich habe die Codes gespeichert"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Icon"
 msgstr "Symbol"
 
@@ -10980,6 +11159,14 @@ msgstr "In Arbeit ({percent} %)"
 msgid "In the app"
 msgstr "In der App"
 
+#: components/history/change-source.ts
+msgid "in the application"
+msgstr "in der Anwendung"
+
+#: components/history/change-source.ts
+msgid "in the client's database"
+msgstr "in der Kundendatenbank"
+
 #: components/views/form-view.tsx
 msgid "Include {field}"
 msgstr "{field} einbeziehen"
@@ -11068,6 +11255,10 @@ msgstr "Integrationsfehler"
 #: lib/known-text.ts
 msgid "Internal error"
 msgstr "Interner Fehler"
+
+#: components/history/setting-words.ts
+msgid "Internal name"
+msgstr "Interner Name"
 
 #: components/admin/sources-tab.tsx
 msgid "Interval in minutes"
@@ -11342,6 +11533,10 @@ msgstr "ist am oder vor"
 #: components/table/filter-builder.tsx
 msgid "is within"
 msgstr "liegt im Zeitraum"
+
+#: components/history/setting-words.ts
+msgid "ISO (2026-12-31)"
+msgstr "ISO (2026-12-31)"
 
 #: lib/known-text.ts
 msgid "Issue tracking"
@@ -11863,11 +12058,10 @@ msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
 #: components/admin/support-tab.tsx
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgid "Kind"
 msgstr "Art"
 
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 msgid "Label"
@@ -11896,13 +12090,10 @@ msgstr "Sprache"
 msgid "Language, time zone and week"
 msgstr "Sprache, Zeitzone und Woche"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Large"
 msgstr "Groß"
-
-#: components/history/setting-words.ts
-msgid "Largest"
-msgstr "Größter Wert"
 
 #: components/admin/admin-settings.ts
 #: components/admin/settings-tab.tsx
@@ -11914,6 +12105,7 @@ msgid "Largest file in a cell"
 msgstr "Größte Datei einer Zelle"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Largest value"
 msgstr "Größter Wert"
 
@@ -11953,6 +12145,7 @@ msgid "Last comments the trial of an automation looks through"
 msgstr "Letzte Kommentare, die der Versuch einer Automatisierung durchsieht"
 
 #: components/admin/reviews-tab.tsx
+#: components/history/setting-words.ts
 #: components/settings/role-end.tsx
 #: components/table/automation-schedule.tsx
 msgid "Last day"
@@ -12017,11 +12210,12 @@ msgid "last year"
 msgstr "letztes Jahr"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: lib/aggregate-labels.ts
 msgid "Latest"
 msgstr "Spätestes"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Latest date"
 msgstr "Spätestes Datum"
 
@@ -12393,8 +12587,8 @@ msgid "Lock view"
 msgstr "Ansicht sperren"
 
 #: components/admin/permission-labels.ts
-msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners."
-msgstr "Zeilen sperren, signieren und entsperren und die Schritte ausführen, die ein Statusablauf Eigentümern gibt."
+msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners. “{steps}” is needed too."
+msgstr "Zeilen sperren, signieren und entsperren und die Schritte ausführen, die ein Statusablauf Eigentümern gibt. Auch „{steps}“ ist dafür nötig."
 
 #: components/record/row-history.tsx
 msgid "locked"
@@ -12450,6 +12644,7 @@ msgid "Logs"
 msgstr "Logs"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Long (December 31, 2026)"
 msgstr "Lang (31. Dezember 2026)"
 
@@ -12672,11 +12867,12 @@ msgstr "Max."
 msgid "Max: {max}"
 msgstr "Max.: {max}"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Maximum"
 msgstr "Maximum"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Maximum rating"
 msgstr "Höchste Bewertung"
 
@@ -12695,7 +12891,7 @@ msgstr "MCP (KI)"
 msgid "Me"
 msgstr "Ich"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Mean of distinct values"
 msgstr "Mittel unterschiedlicher Werte"
 
@@ -12721,9 +12917,6 @@ msgid "Median"
 msgstr "Median"
 
 #: components/history/setting-words.ts
-msgid "Medium"
-msgstr "Mittel"
-
 #: components/table/view-tools.tsx
 msgctxt "a row's height"
 msgid "Medium"
@@ -12790,6 +12983,7 @@ msgid "Messages waiting for a connection"
 msgstr "Nachrichten, die auf eine Verbindung warten"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Metric"
 msgstr "Kennzahl"
 
@@ -12823,7 +13017,7 @@ msgstr "Min."
 msgid "Min: {min}"
 msgstr "Min.: {min}"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Minimum"
 msgstr "Minimum"
 
@@ -12838,6 +13032,7 @@ msgstr "Mindestlänge"
 msgid "minutes"
 msgstr "Minuten"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Minutes"
 msgstr "Minuten"
@@ -12890,6 +13085,7 @@ msgid "More than 20 bases for one person"
 msgstr "Mehr als 20 Basen für eine Person"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Most characters"
 msgstr "Höchstzahl der Zeichen"
 
@@ -13162,7 +13358,6 @@ msgstr "vor N Minuten"
 #: components/admin/webhooks-tab.tsx
 #: components/dashboards/dashboard-board.tsx
 #: components/dashboards/dashboard-filters-form.tsx
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/shell/new-table-dialog.tsx
@@ -13990,15 +14185,11 @@ msgstr "Keine Zeile dieser Ansicht hat einen Ort."
 msgid "No row is visible to this member."
 msgstr "Für dieses Mitglied ist keine Zeile sichtbar."
 
-#: components/public/public-calendar.tsx
-#: components/public/public-kanban.tsx
-#: components/public/public-timeline.tsx
-#: components/public/public-view.tsx
+#: components/table/rows-found.tsx
 msgid "No row matches this search."
 msgstr "Keine Zeile entspricht dieser Suche."
 
 #: components/table/empty-table-hint.tsx
-#: components/views/timeline-view.tsx
 msgid "No row matches this view's filters or search."
 msgstr "Keine Zeile passt zu den Filtern oder der Suche dieser Ansicht."
 
@@ -14010,6 +14201,14 @@ msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser ve
 msgid "No row of the linked table goes by this identifier or this title"
 msgstr "Keine Zeile der verknüpften Tabelle hat diese ID oder diesen Titel"
 
+#: components/table/rows-found.tsx
+msgid "No row of this period matches this search."
+msgstr "Keine Zeile dieses Zeitraums entspricht dieser Suche."
+
+#: components/views/timeline-view.tsx
+msgid "No row of this period matches this view's filters or search."
+msgstr "Keine Zeile dieses Zeitraums passt zu den Filtern oder der Suche dieser Ansicht."
+
 #: lib/errors.ts
 msgid "No row of this view holds a file you can read"
 msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
@@ -14019,6 +14218,11 @@ msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
 #: components/dashboards/pivot-view.tsx
 msgid "No row to count."
 msgstr "Keine Zeile zu zählen."
+
+#: components/table/rows-found.tsx
+#: components/views/map-view.tsx
+msgid "No row with a place matches this search."
+msgstr "Keine Zeile mit einem Ort entspricht dieser Suche."
 
 #: components/views/undated-rows.tsx
 msgid "No row without a date."
@@ -14232,21 +14436,53 @@ msgstr "niemand: Die Zeile nennt niemanden"
 msgid "Node.js, up for"
 msgstr "Node.js, Betriebsdauer"
 
-#: components/admin/account-page.tsx
-#: components/admin/health-tab.tsx
-#: components/admin/sources-tab.tsx
-#: components/dashboards/widget-form.tsx
-#: components/fields/field-settings.tsx
-#: components/grid/grid-footer.tsx
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
-#: components/views/stack-figures.tsx
+msgctxt "colour"
 msgid "None"
 msgstr "Keine"
 
+#: components/admin/health-tab.tsx
+msgctxt "errors"
+msgid "None"
+msgstr "Keine"
+
+#: components/dashboards/widget-form.tsx
 #: components/views/view-common.tsx
 msgctxt "field"
 msgid "None"
 msgstr "Keines"
+
+#: components/grid/grid-footer.tsx
+#: components/views/stack-figures.tsx
+msgctxt "figure"
+msgid "None"
+msgstr "Keine"
+
+#: components/fields/field-settings.tsx
+msgctxt "limit"
+msgid "None"
+msgstr "Keine"
+
+#: components/dashboards/widget-form.tsx
+msgctxt "measure"
+msgid "None"
+msgstr "Keiner"
+
+#: components/admin/sources-tab.tsx
+msgctxt "replica"
+msgid "None"
+msgstr "Keines"
+
+#: components/admin/account-page.tsx
+msgctxt "second factor"
+msgid "None"
+msgstr "Keiner"
+
+#: components/fields/field-settings.tsx
+msgctxt "value"
+msgid "None"
+msgstr "Keiner"
 
 #: components/settings/restore-points.tsx
 msgid "None could be made on {date}: {error}"
@@ -14260,6 +14496,7 @@ msgstr "In „{name}“ nicht vorhanden: wird aus dieser Ansicht entfernt."
 msgid "None: a request's address is its client's"
 msgstr "Keine: Die Adresse einer Anfrage ist die ihres Clients"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -14646,17 +14883,18 @@ msgstr "Benachrichtigungen"
 msgid "Notifications, {count} unread"
 msgstr "Benachrichtigungen, {count} ungelesen"
 
+#: components/shell/notification-bell.tsx
+msgid "Notifications, {unread, plural, one {# unread} other {# unread}}"
+msgstr "Benachrichtigungen, {unread, plural, one {# ungelesen} other {# ungelesen}}"
+
 #: components/table/automation-labels.ts
 msgid "Notify collaborators"
 msgstr "Mitarbeiter benachrichtigen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Notify people when they are assigned"
 msgstr "Personen benachrichtigen, wenn sie zugewiesen werden"
-
-#: components/history/setting-words.ts
-msgid "Notify them"
-msgstr "Sie benachrichtigen"
 
 #: components/table/filter-builder.tsx
 msgid "now"
@@ -14767,6 +15005,10 @@ msgstr "Am {again}, von selbst: derselbe Name, dieselben Basen, ebenso viele Tag
 #: components/record/row-comments.tsx
 msgid "On {field}"
 msgstr "Zu {field}"
+
+#: components/history/change-source.ts
+msgid "on a schedule"
+msgstr "nach Zeitplan"
 
 #: components/table/automation-labels.ts
 msgid "On a schedule"
@@ -15001,6 +15243,7 @@ msgid "Only the first 1,000 rows are shown."
 msgstr "Es werden nur die ersten 1.000 Zeilen angezeigt."
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Only the linked rows that match"
 msgstr "Nur die passenden verknüpften Zeilen"
 
@@ -15070,6 +15313,7 @@ msgid "Open a row"
 msgstr "Zeile öffnen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Open a URL"
 msgstr "URL öffnen"
 
@@ -15556,6 +15800,7 @@ msgid "Pasted once: what was copied does not fill the selected cells evenly"
 msgstr "Nur einmal eingefügt: Das Kopierte füllt die ausgewählten Zellen nicht restlos"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Pattern"
 msgstr "Muster"
 
@@ -15643,6 +15888,7 @@ msgid "Per-table access"
 msgstr "Zugriff pro Tabelle"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Percent"
 msgstr "Prozent"
 
@@ -15735,6 +15981,7 @@ msgid "Pinned"
 msgstr "Angeheftet"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Pivot table"
 msgstr "Pivot-Tabelle"
 
@@ -15754,6 +16001,7 @@ msgid "Places a map shows"
 msgstr "Orte, die eine Karte zeigt"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Plain text"
 msgstr "Einfacher Text"
 
@@ -16059,8 +16307,7 @@ msgstr "Violett"
 msgid "Push address"
 msgstr "Push-Adresse"
 
-#: components/history/earlier.tsx
-#: components/record/row-history.tsx
+#: components/history/change-source.ts
 msgid "put back"
 msgstr "wiederhergestellt"
 
@@ -16094,6 +16341,7 @@ msgid "Q{quarter} {year}"
 msgstr "Q{quarter} {year}"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "QR code"
 msgstr "QR-Code"
 
@@ -16126,6 +16374,7 @@ msgid "Queued events"
 msgstr "Wartende Ereignisse"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Radio buttons"
 msgstr "Optionsfelder"
 
@@ -16401,6 +16650,7 @@ msgid "refreshes"
 msgstr "Aktualisierungen"
 
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 msgid "Refuse a row where this reads false"
 msgstr "Eine Zeile ablehnen, in der dies falsch ergibt"
 
@@ -16413,6 +16663,10 @@ msgstr "Abgelehnte Dateierweiterungen"
 #: components/admin/auth-labels.ts
 msgid "Refused kinds of files"
 msgstr "Abgelehnte Dateiarten"
+
+#: components/history/change-source.ts
+msgid "refused to its writer, and taken back"
+msgstr "dem Verfasser verweigert und zurückgenommen"
 
 #: components/admin/settings-tab.tsx
 msgid "Refused whatever their name"
@@ -16451,6 +16705,7 @@ msgid "Relations"
 msgstr "Beziehungen"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Relative (in 3 days)"
 msgstr "Relativ (in 3 Tagen)"
 
@@ -16886,19 +17141,16 @@ msgstr "Anfragen pro Minute und Adresse"
 msgid "Requests at once on one HTTP/2 connection"
 msgstr "Gleichzeitige Anfragen auf einer HTTP/2-Verbindung"
 
-#: components/history/earlier.tsx
-msgid "Require a reason"
-msgstr "Begründung verlangen"
-
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 msgid "Require a reason for every change"
 msgstr "Für jede Änderung eine Begründung verlangen"
 
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 msgid "Require a value in every row"
 msgstr "In jeder Zeile einen Wert verlangen"
 
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/views/form-files.tsx
 #: components/views/form-view.tsx
@@ -17156,11 +17408,11 @@ msgstr "Widerrufen"
 msgid "Rights at the end of this day"
 msgstr "Rechte am Ende dieses Tages"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "rises above"
 msgstr "steigt über"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "rises to or above"
 msgstr "erreicht oder übersteigt"
 
@@ -17419,7 +17671,7 @@ msgstr "Titel der Zeile"
 msgid "Row trash"
 msgstr "Papierkorb der Zeilen"
 
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgid "Row values"
 msgstr "Werte der Zeile"
 
@@ -17644,6 +17896,7 @@ msgid "Run again what started on {date}"
 msgstr "Erneut ausführen, was am {date} begann"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Run an automation"
 msgstr "Automatisierung ausführen"
 
@@ -18090,6 +18343,7 @@ msgstr "Geheimnisse"
 msgid "Secrets of an automation"
 msgstr "Geheimnisse einer Automatisierung"
 
+#: components/history/setting-words.ts
 #: components/views/form-section-setting.tsx
 msgid "Section"
 msgstr "Abschnitt"
@@ -18550,10 +18804,6 @@ msgstr "Mehrere Basen heißen {base}: Geben Sie stattdessen die ID aus der Adres
 msgid "Several options from a list"
 msgstr "Mehrere Optionen aus einer Liste"
 
-#: components/history/setting-words.ts
-msgid "Several people"
-msgstr "Mehrere Personen"
-
 #: components/shell/base-diagram.tsx
 msgid "several rows"
 msgstr "mehrere Zeilen"
@@ -18748,6 +18998,10 @@ msgstr "dort in {field} gezeigt"
 #: components/table/view-audience.tsx
 msgid "Shown to you alone, until you save the view for everyone."
 msgstr "Nur für Sie sichtbar, bis Sie die Ansicht für alle speichern."
+
+#: components/history/setting-words.ts
+msgid "Shows the other side of"
+msgstr "Zeigt die andere Seite von"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -19150,15 +19404,13 @@ msgstr "Langsam"
 msgid "Slow means one second or more. Figures come from every process writing to the database, not from Prometheus."
 msgstr "Langsam heißt eine Sekunde oder mehr. Die Zahlen stammen von allen Prozessen, die in die Datenbank schreiben, nicht von Prometheus."
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Small"
 msgstr "Klein"
 
-#: components/history/setting-words.ts
-msgid "Smallest"
-msgstr "Kleinster Wert"
-
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Smallest value"
 msgstr "Kleinster Wert"
 
@@ -19381,15 +19633,16 @@ msgstr "Quadratwurzel; leer bei einer negativen Zahl."
 msgid "Standard deviation"
 msgstr "Standardabweichung"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Standard deviation (population)"
 msgstr "Standardabweichung (Grundgesamtheit)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Standard deviation (sample)"
 msgstr "Standardabweichung (Stichprobe)"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Star"
 msgstr "Stern"
 
@@ -19721,12 +19974,11 @@ msgid "Success address"
 msgstr "Adresse bei Erfolg"
 
 #: components/dashboards/widget-form.tsx
-#: components/fields/field-link-settings.tsx
 #: lib/aggregate-labels.ts
 msgid "Sum"
 msgstr "Summe"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Sum of distinct values"
 msgstr "Summe unterschiedlicher Werte"
 
@@ -19781,6 +20033,7 @@ msgid "Suspended: acts on nothing while its author or what it reaches may not"
 msgstr "Ausgesetzt: ohne Wirkung, solange der Ersteller oder das Ziel es nicht zulässt"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Switch"
 msgstr "Schalter"
 
@@ -20061,6 +20314,10 @@ msgstr "Seit Beginn der Prüfung entzogen"
 msgid "Taken back · {when}"
 msgstr "Zurückgezogen · {when}"
 
+#: components/history/change-source.ts
+msgid "taken out of the trash"
+msgstr "aus dem Papierkorb geholt"
+
 #: components/table/automation-labels.ts
 msgid "Taken up again"
 msgstr "Hier fortgesetzt"
@@ -20086,6 +20343,7 @@ msgstr "Tippen Sie auf eine Karte, um die Zeile mit ihren Feldern, Kommentaren u
 msgid "Tap a card to open the row."
 msgstr "Auf eine Karte tippen, um die Zeile zu öffnen."
 
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 msgid "Target"
 msgstr "Ziel"
@@ -20665,6 +20923,10 @@ msgstr "Das Datum als Text, mit YYYY, MM, DD, HH, mm, dddd, MMMM…"
 msgid "The dates without a row are left out."
 msgstr "Die Daten ohne Zeile werden nicht gezeigt."
 
+#: components/history/setting-words.ts
+msgid "The day first"
+msgstr "Der Tag zuerst"
+
 #: components/fields/formula-docs.ts
 msgid "The day of the month."
 msgstr "Der Tag des Monats."
@@ -21228,6 +21490,10 @@ msgstr "Der Zeitpunkt, zu dem die Zeile hinzugefügt wird"
 msgid "The monitor is pinged only when a selected schedule runs. After saving, use Send a test on the row below to check the address now."
 msgstr "Der Monitor wird nur angepingt, wenn ein gewählter Zeitplan läuft. Verwenden Sie nach dem Speichern „Test senden“ in der Zeile unten, um die Adresse sofort zu prüfen."
 
+#: components/history/setting-words.ts
+msgid "The month first"
+msgstr "Der Monat zuerst"
+
 #: components/fields/formula-docs.ts
 msgid "The month, from 1 to 12."
 msgstr "Der Monat, von 1 bis 12."
@@ -21365,7 +21631,7 @@ msgstr "Die Person kann sich wieder anmelden."
 
 #: components/admin/security-tab.tsx
 msgid "The person, with a link sent by email"
-msgstr "Die Person, mit einem per E-Mail gesendeten Link"
+msgstr "Die Person, mit einem Link per E-Mail"
 
 #: lib/errors.ts
 msgid "The primary field names this table's rows wherever they are linked: only someone who reads all of the field that would take its place, and may share it where someone else shares those names, can change it"
@@ -21905,10 +22171,15 @@ msgstr "Die nächstniedrigere ganze Zahl, wie bei INT."
 msgid "The whole number just below: INT(-1.5) is -2."
 msgstr "Die nächstniedrigere ganze Zahl: INT(-1.5) ist -2."
 
+#: components/history/setting-words.ts
 #: components/record/record-panel.tsx
 #: components/table/format-rules-editor.tsx
 msgid "The whole row"
 msgstr "Die ganze Zeile"
+
+#: components/history/setting-words.ts
+msgid "The whole text"
+msgstr "Der ganze Text"
 
 #: components/admin/security-tab.tsx
 msgid "The whole trail is sent first, its oldest change first, then each change within a minute."
@@ -22278,6 +22549,7 @@ msgid "This cannot be done to this account"
 msgstr "Das ist bei diesem Konto nicht möglich"
 
 #: components/shell/dialogs.tsx
+#: components/table/circuit-editor.tsx
 msgid "This cannot be empty."
 msgstr "Dieses Feld darf nicht leer sein."
 
@@ -23217,6 +23489,10 @@ msgid "Those that went on after an action that failed"
 msgstr "Die trotz einer fehlgeschlagenen Aktion weitergelaufenen"
 
 #: components/history/setting-words.ts
+msgid "Thousands grouped"
+msgstr "Tausender getrennt"
+
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgid "Thread resolved"
 msgstr "Thread erledigt"
@@ -23226,6 +23502,7 @@ msgid "Through {groups}"
 msgstr "Über {groups}"
 
 #: components/fields/field-link-settings.tsx
+#: components/history/setting-words.ts
 msgid "Through link"
 msgstr "Über die Verknüpfung"
 
@@ -23242,6 +23519,7 @@ msgid "Through the identity provider only"
 msgstr "Nur über den Identitätsanbieter"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Thumb"
 msgstr "Daumen"
 
@@ -23313,7 +23591,6 @@ msgid "Timeouts"
 msgstr "Zeitüberschreitungen"
 
 #: components/dashboards/widget-form.tsx
-#: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
@@ -23629,7 +23906,7 @@ msgstr "Versuche bei einem zweiten Faktor"
 msgid "Tries of a call or a mail an automation sends and nobody takes"
 msgstr "Versuche für einen Aufruf oder eine E-Mail, die eine Automatisierung sendet und niemand annimmt"
 
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/table/automation-runs.tsx
 msgid "Trigger"
 msgstr "Auslöser"
@@ -23901,13 +24178,13 @@ msgstr "Fixierung aufheben"
 msgid "Unique"
 msgstr "Eindeutig"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Unique list"
 msgstr "Liste ohne Duplikate"
 
 #: components/fields/field-editor.tsx
-#: components/fields/field-link-settings.tsx
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
+#: lib/aggregate-labels.ts
 msgid "Unique values"
 msgstr "Eindeutige Werte"
 
@@ -24070,6 +24347,7 @@ msgid "URL"
 msgstr "URL"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "US (12/31/2026)"
 msgstr "US-Format (12/31/2026)"
 
@@ -24179,11 +24457,11 @@ msgstr "In Texten verwendbare Werte:"
 msgid "Values, one per line"
 msgstr "Werte, einer pro Zeile"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Variance (population)"
 msgstr "Varianz (Grundgesamtheit)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Variance (sample)"
 msgstr "Varianz (Stichprobe)"
 
@@ -24314,7 +24592,7 @@ msgstr "Warnung"
 msgid "Warnings"
 msgstr "Warnungen"
 
-#: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgid "Watched fields"
 msgstr "Überwachte Felder"
 
@@ -24993,6 +25271,10 @@ msgstr "Ist nichts angekreuzt, zeigt es die letzte Änderung eines beliebigen Fe
 msgid "With nothing ticked, the field takes every file."
 msgstr "Ist nichts angehakt, nimmt das Feld jede Datei an."
 
+#: components/history/change-source.ts
+msgid "with the demonstration"
+msgstr "mit der Demo"
+
 #: components/table/figure-bar.tsx
 msgid "with the filters of the dashboard"
 msgstr "mit den Filtern des Dashboards"
@@ -25193,6 +25475,7 @@ msgid "Yes"
 msgstr "Ja"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Yes / No"
 msgstr "Ja / Nein"
 

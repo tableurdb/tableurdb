@@ -1,7 +1,7 @@
 import { ceilingOf } from "@tableurdb/core";
 import { Button, cn, Loading, SkeletonRows } from "@tableurdb/ui";
-import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
+import { RowsFound } from "../table/rows-found";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
@@ -190,7 +190,6 @@ export function PublicKanban({
   useLinkAskedAgain(token, counted.error, "invalid_group");
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
   const stackColumn = columns.find((column) => column.name === kanban.stack);
-  const total = counted.data?.total ?? 0;
   const { stacks: visible, cut } = boardStacks(
     stackColumn ? optionsOf(stackColumn) : [],
     counted.data?.stacks ?? [],
@@ -218,19 +217,12 @@ export function PublicKanban({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
         <SearchField value={search.typed} onChange={search.setTyped} />
-        {counted.data ? (
-          <span className="text-xs text-muted-foreground">
-            {plural(counted.data.total, { one: "# row", other: "# rows" })}
-          </span>
-        ) : null}
-        {search.asked &&
-        counted.data &&
-        !counted.isPlaceholderData &&
-        total === 0 ? (
-          <span role="status" className="text-xs text-muted-foreground">
-            {t`No row matches this search.`}
-          </span>
-        ) : null}
+        <RowsFound
+          total={counted.data?.total}
+          within="all"
+          searched={search.asked !== ""}
+          className="text-muted-foreground"
+        />
         {visible.length > 1 ? (
           // Every stack folded to its name and count, or opened again.
           <button

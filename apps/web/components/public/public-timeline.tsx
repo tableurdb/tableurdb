@@ -9,6 +9,7 @@ import { NO_PEOPLE } from "../../lib/people";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { useSearch } from "../../lib/use-search";
+import { RowsFound } from "../table/rows-found";
 import { useWeekStart } from "../../lib/week";
 import { useGroupWordsOf } from "../grid/group-words";
 import { LoadFailed } from "../shell/load-failed";
@@ -177,6 +178,17 @@ export function PublicTimeline({
         <div className="flex max-md:min-w-40 max-md:flex-1">
           <SearchField value={search.typed} onChange={search.setTyped} />
         </div>
+        {/* Their number beside a search alone: a period has its own. */}
+        <RowsFound
+          total={
+            search.asked && !read.isPlaceholderData
+              ? read.data?.total
+              : undefined
+          }
+          within="period"
+          searched
+          className="text-muted-foreground"
+        />
         {cut ? (
           <span className="text-xs text-muted-foreground">{cut}</span>
         ) : null}
@@ -191,11 +203,9 @@ export function PublicTimeline({
           <SkeletonRows rows={8} columns={4} />
         </Loading>
       ) : null}
-      {read.data && !read.isPlaceholderData && total === 0 ? (
+      {read.data && !read.isPlaceholderData && total === 0 && !search.asked ? (
         <p role="status" className="p-6 text-sm text-muted-foreground">
-          {search.asked
-            ? t`No row matches this search.`
-            : t`No rows in this period.`}
+          {t`No rows in this period.`}
         </p>
       ) : null}
       {rows.length > 0 ? (

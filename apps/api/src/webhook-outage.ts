@@ -3,6 +3,7 @@ import type { Database, DB, DeliveryRow, WebhookRow } from "@tableurdb/db";
 import type { Expression, ExpressionBuilder, SqlBool } from "kysely";
 import { withAudit } from "./data/audit-context.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
+import { hostOf } from "./data/outbound.js";
 import type { NotificationInput } from "./notifications.js";
 import { wakeDeliveries } from "./outbound/deliveries.js";
 import { HttpRefused } from "./outbound/index.js";
@@ -206,7 +207,13 @@ async function tell(
       userId: hook.createdBy,
       kind,
       tableId: hook.tableId,
-      data: { webhookId: hook.id, name: hook.name || hook.target, ...data },
+      data: {
+        webhookId: hook.id,
+        // By its host without a name, and an email address as it is: a path
+        // or a query can carry a secret.
+        name: hook.name || (hostOf(hook.target) ?? hook.target),
+        ...data,
+      },
     },
   ]);
 }

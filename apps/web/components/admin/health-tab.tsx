@@ -23,6 +23,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { known } from "../../lib/known-text";
 import { intlLocale } from "../../lib/format";
+import { useWhen } from "../../lib/i18n";
 import { sayAndReport } from "../../lib/act";
 
 type StoreTroubleKind = NonNullable<
@@ -91,11 +92,7 @@ export function HealthTab() {
     (read) => read.isError && !read.data,
   );
   const releaseStatus: ReleaseStatusView | null = release.data?.status ?? null;
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(intlLocale(i18n.locale), {
-      dateStyle: "long",
-      timeStyle: "short",
-    });
+  const when = useWhen().instant;
   const usedPercent = data?.disk?.usedPercent ?? 0;
   const freeSpace = data?.disk ? formatBytes(data.disk.availableBytes) : "";
   const checks = data
@@ -337,7 +334,7 @@ export function HealthTab() {
           <dt className="text-muted-foreground">{t`Integration errors`}</dt>
           <dd>
             {data.integrationErrors.length === 0 ? (
-              t`None`
+              t({ message: "None", context: "errors" })
             ) : (
               <ul className="flex flex-col gap-1">
                 {data.integrationErrors.map((row) => (
@@ -608,7 +605,8 @@ function SourceLoadSection({
  * on each workstation, with the fingerprint to check it against.
  */
 function TlsCard() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const date = useWhen().day;
   const api = useTRPC();
   const tls = useQuery(api.admin.tls.queryOptions());
   const data = tls.data;
@@ -629,10 +627,6 @@ function TlsCard() {
       </RuledSection>
     );
   }
-  const date = (iso: string) =>
-    new Date(iso).toLocaleDateString(intlLocale(i18n.locale), {
-      dateStyle: "long",
-    });
   return (
     <RuledSection
       id="health-https"

@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { unreadable } from "../../lib/failed-reads";
-import { intlLocale } from "../../lib/format";
+import { useWhen } from "../../lib/i18n";
 import { ConfirmDialog } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
@@ -72,7 +72,8 @@ function Choice<T extends string | number>(props: {
  */
 /** How far the change trail's copy at the collectors went (ADR 0120). */
 function TrailCopyStatus() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const when = useWhen().instant;
   const api = useTRPC();
   const status = useQuery({
     ...api.admin.trailShipping.status.queryOptions(),
@@ -99,11 +100,6 @@ function TrailCopyStatus() {
         one: "# change not sent yet.",
         other: "# changes not sent yet.",
       });
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(intlLocale(i18n.locale), {
-      dateStyle: "long",
-      timeStyle: "short",
-    });
   let said: string;
   if (!data.collector) {
     said = t`No collector is set: changes wait until one is, in Connections.`;

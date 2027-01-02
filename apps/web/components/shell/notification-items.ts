@@ -21,7 +21,12 @@ import {
 } from "lucide-react";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { formatClock, formatDay, intlLocale } from "../../lib/format";
+import {
+  formatClock,
+  formatDay,
+  formatInstant,
+  intlLocale,
+} from "../../lib/format";
 import { useErrorText } from "../../lib/errors";
 import { useLocale } from "../../lib/i18n";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
@@ -194,10 +199,7 @@ export function useDescribeNotification() {
         return t`${actor} made ${{ name: item.data?.name ?? "—" }} an owner of ${{ base: item.data?.base ?? "—" }}`;
       case "acting_as": {
         const until = item.data?.until
-          ? new Date(item.data.until).toLocaleString(intlLocale(locale), {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })
+          ? formatInstant(item.data.until, locale)
           : "—";
         return t`${actor}, an administrator, is acting as you until ${until}. Their reason: ${item.data?.reason ?? "—"}`;
       }
@@ -479,6 +481,7 @@ export function useOpenNotification() {
       void navigate({
         to: "/b/$baseId/settings",
         params: { baseId: item.baseId },
+        hash: `webhooks-${item.tableId}`,
       });
       return;
     }

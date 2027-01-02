@@ -2151,7 +2151,9 @@ test.describe("a timeline", () => {
 
     await page.getByLabel("Search this view").fill("zulu");
     await expect(
-      page.getByText("No row matches this view's filters or search."),
+      page.getByText(
+        "No row of this period matches this view's filters or search.",
+      ),
     ).toBeVisible();
     await page.getByLabel("Search this view").fill("");
     await expect(bar("Harvest")).toBeInViewport();
@@ -2928,11 +2930,17 @@ test("the rows without a date are listed, and dropped on a day", async ({
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
 
-  // The list follows the search, as the days do.
+  // The list follows the search, as the days do. What is told of them says
+  // that it speaks of the days: one without a date was found.
+  const told = page.getByRole("status");
   await page.getByLabel("Search this view").fill("prun");
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    told.filter({ hasText: "No row of this period matches this search." }),
+  ).toHaveCount(1);
   await page.getByLabel("Search this view").fill("harv");
   await expect(list.getByText("No row without a date.")).toBeVisible();
+  await expect(told.filter({ hasText: "1 row in this period" })).toHaveCount(1);
   await page.getByLabel("Search this view").fill("");
   await expect(list.getByRole("listitem")).toHaveCount(2);
 

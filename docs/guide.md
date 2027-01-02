@@ -188,8 +188,8 @@ tables.
 ## See who changed a value
 
 Open a row and its history. Each entry says who changed what, when, and
-through what: a person, the API, an import, or an automation, with the
-reason they gave.
+through what: a person, the API, an import, a form, or an automation, with
+the reason they gave.
 
 For one value alone, right-click its cell and choose "History of this cell",
 or choose the field in "About", over the row's history.
@@ -675,8 +675,10 @@ of the table, where it is changed, paused, or deleted.
 A restore point keeps what a base holds: its rows with their dates and
 authors, links, files, comments, views, dashboards, and who has access. Its
 automations, its webhooks and its public links are not in it: the base read back
-has none. Whoever manages the base makes one in its settings, under **Restore
-points**, before an import or any change they are not sure of.
+has none. Nor are the views people keep for themselves, the changes proposed that
+nobody has answered, the history of its rows, and who follows them. Whoever
+manages the base makes one in its settings, under **Restore points**, before an
+import or any change they are not sure of.
 
 A base also makes them by itself: choose **Every day** or **Every week**, the
 time, and how many to keep. Past that number the oldest goes, and those made by

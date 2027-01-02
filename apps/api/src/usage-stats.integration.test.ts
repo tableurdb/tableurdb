@@ -38,6 +38,7 @@ describe("usage figures", () => {
           email: `active-${suffix}@example.org`,
           displayName: "Active",
           activeAt: now,
+          lastSignInAt: now,
         })
         .returning("id")
         .executeTakeFirstOrThrow()
@@ -50,10 +51,20 @@ describe("usage figures", () => {
           email: `quiet-${suffix}@example.org`,
           displayName: "Quiet",
           activeAt: new Date("2026-01-01T00:00:00Z"),
+          lastSignInAt: new Date("2026-01-01T00:00:00Z"),
         })
         .returning("id")
         .executeTakeFirstOrThrow()
     ).id;
+    // Added today, and never used: its clock of inactivity starts today.
+    await db
+      .insertInto("users")
+      .values({
+        email: `added-${suffix}@example.org`,
+        displayName: "Added",
+        activeAt: now,
+      })
+      .execute();
     baseId = (await insertBase(db, admin, { name: "Sales" })).id;
     tableId = (
       await insertTable(db, admin, {
@@ -87,8 +98,8 @@ describe("usage figures", () => {
 
   it("counts the active account and the base with a recent trail event", async () => {
     const counts = await countUsageNow(db, now);
-    expect(counts.accountsActive30d).toBeGreaterThanOrEqual(1);
-    expect(counts.accountsTotal).toBeGreaterThanOrEqual(2);
+    expect(counts.accountsActive30d).toBe(1);
+    expect(counts.accountsTotal).toBe(3);
     expect(counts.basesActive30d).toBe(1);
     expect(counts.basesTotal).toBeGreaterThanOrEqual(2);
   });

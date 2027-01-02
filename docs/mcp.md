@@ -68,7 +68,7 @@ For Claude Code:
 
 ```bash
 claude mcp add --transport http tableurdb https://grid.example.org/mcp \
-  --header "Authorization: Bearer tableurdb_…"
+  --header "Authorization: Bearer tdb_…"
 ```
 
 For Cursor, and other clients whose file takes an address:
@@ -78,7 +78,7 @@ For Cursor, and other clients whose file takes an address:
   "mcpServers": {
     "tableurdb": {
       "url": "https://grid.example.org/mcp",
-      "headers": { "Authorization": "Bearer tableurdb_…" }
+      "headers": { "Authorization": "Bearer tdb_…" }
     }
   }
 }
@@ -99,7 +99,7 @@ For Claude Desktop, and other clients that only start a program,
         "--header",
         "Authorization:${AUTHORIZATION}"
       ],
-      "env": { "AUTHORIZATION": "Bearer tableurdb_…" }
+      "env": { "AUTHORIZATION": "Bearer tdb_…" }
     }
   }
 }

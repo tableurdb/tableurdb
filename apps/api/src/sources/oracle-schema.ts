@@ -361,7 +361,7 @@ async function readSchema(
             text(column, "identity") !== "ALWAYS" &&
             granted("INSERT", columnName) &&
             through(columnName, "insertable"),
-          field,
+          field: computed ? { ...field, readOnly: true } : field,
         };
       }),
       foreignKeys: parts

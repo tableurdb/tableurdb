@@ -72,7 +72,7 @@ export const OPERATOR_LABELS: Record<FilterOperator, MessageDescriptor> = {
   is_between: msg`is between`,
 };
 
-const DATE_MODE_LABELS: Record<string, MessageDescriptor> = {
+export const DATE_MODE_LABELS: Record<string, MessageDescriptor> = {
   today: msg`today`,
   yesterday: msg`yesterday`,
   tomorrow: msg`tomorrow`,

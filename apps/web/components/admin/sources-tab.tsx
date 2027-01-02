@@ -351,7 +351,9 @@ export function SourcesTab() {
                           : ""}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">{t`None`}</span>
+                      <span className="text-muted-foreground">
+                        {t({ message: "None", context: "replica" })}
+                      </span>
                     )}
                   </td>
                   <td className={adminCell()}>

@@ -749,10 +749,12 @@ describe("a table's webhook, as its receiver gets it", () => {
     const DAY = 24 * HOUR;
     const ago = (ms: number) => new Date(Date.now() - ms);
     const told: Array<[string, string | undefined]> = [];
+    const names: Array<string | undefined> = [];
     const destination = () => ({
       webhook: webhookDestination({
         ...deps(),
         notify: (notices) => {
+          names.push(...notices.map((notice) => notice.data?.name));
           told.push(
             ...notices.map((notice): [string, string | undefined] => [
               notice.kind,
@@ -816,6 +818,7 @@ describe("a table's webhook, as its receiver gets it", () => {
       meanwhile = undefined;
       received.length = 0;
       told.length = 0;
+      names.length = 0;
       await db.deleteFrom("deliveries").execute();
       await updateWebhook(db, key, ownerId, hook.id, { active: true });
     });
@@ -1105,6 +1108,29 @@ describe("a table's webhook, as its receiver gets it", () => {
         disabledReason: "gone",
       });
       expect(told).toEqual([["webhook_disabled", "gone"]]);
+    });
+
+    it("is told by its name, or by its host alone: a path may carry a secret", async () => {
+      const { name, target } = await db
+        .selectFrom("webhooks")
+        .select(["name", "target"])
+        .where("id", "=", hook.id)
+        .executeTakeFirstOrThrow();
+      answer = 410;
+      for (const given of [
+        { name: "Shipping" },
+        { name: "", target: `https://${HOST}/orders/s3cret` },
+        { name: "", target: `https://${HOST}/in/g1@g2/s3cret` },
+        { name: "", target: `https://${HOST}/in?to=a@example.org&key=s3cret` },
+      ]) {
+        await updateWebhook(db, key, ownerId, hook.id, {
+          active: true,
+          ...given,
+        });
+        await run(await added());
+      }
+      await updateWebhook(db, key, ownerId, hook.id, { name, target });
+      expect(names).toEqual(["Shipping", HOST, HOST, HOST]);
     });
 
     it("forgets what failed once it is sent elsewhere, tested, or asked to send again", async () => {

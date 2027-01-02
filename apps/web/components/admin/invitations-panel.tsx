@@ -9,6 +9,7 @@ import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { sortRows } from "../../lib/sort-rows";
 import { useWhen } from "../../lib/i18n";
+import { useRoleLabel } from "../settings/role-label";
 import { useColumnSort } from "../sort-header";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
@@ -33,6 +34,12 @@ export function InvitationsPanel() {
   const date = useWhen().instant;
   const errorText = useErrorText();
   const copy = useCopy();
+  const roleLabel = useRoleLabel();
+  // A role made here by the name it was given, the others in words.
+  const roleOf = (invitation: {
+    role: string | null;
+    madeName: string | null;
+  }) => invitation.madeName ?? roleLabel(invitation.role);
   const api = useTRPC();
   const queryClient = useQueryClient();
   const [withdraw, setWithdraw] = useState<{
@@ -50,7 +57,7 @@ export function InvitationsPanel() {
     (invitation, key) => {
       if (key === "email") return invitation.email;
       if (key === "base") return invitation.baseName;
-      if (key === "role") return invitation.role;
+      if (key === "role") return roleOf(invitation);
       if (key === "by") return invitation.invitedByName;
       return invitation.expiresAt;
     },
@@ -103,7 +110,7 @@ export function InvitationsPanel() {
                   <tr key={invitation.id} className="border-t border-border">
                     <td className={adminCell()}>{invitation.email}</td>
                     <td className={adminCell()}>{invitation.baseName}</td>
-                    <td className={adminCell()}>{invitation.role}</td>
+                    <td className={adminCell()}>{roleOf(invitation)}</td>
                     <td className={adminCell()}>
                       {invitation.invitedByName ?? "—"}
                     </td>

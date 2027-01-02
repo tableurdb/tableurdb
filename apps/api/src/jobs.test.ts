@@ -60,6 +60,12 @@ describe("job helpers", () => {
         .download,
     ).toBe(false);
     expect(publicJob({ ...done, fileExpiresAt: later }).download).toBe(false);
+    // And says until when, with the file alone.
+    expect(
+      publicJob({ ...done, fileExpiresAt: later }, { fileReadable: true })
+        .fileUntil,
+    ).toBe(later.toISOString());
+    expect(publicJob({ ...done, fileExpiresAt: later }).fileUntil).toBeNull();
     expect(publicJob({ ...done, fileExpiresAt: earlier }).download).toBe(false);
     expect(
       publicJob(

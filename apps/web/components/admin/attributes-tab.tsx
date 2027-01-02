@@ -254,7 +254,7 @@ export function AttributesTab() {
                 </div>
                 <Select
                   aria-label={t`Sent by the identity provider as`}
-                  className="h-8 w-48 max-md:min-w-0 max-md:flex-1"
+                  className="h-8 w-auto min-w-48 max-md:min-w-0 max-md:flex-1"
                   value={
                     ownValue(claims, attribute.key) === undefined
                       ? sourceOf(attribute)
@@ -311,7 +311,7 @@ export function AttributesTab() {
           </div>
           <Select
             aria-label={t`Sent by the identity provider as`}
-            className="w-48"
+            className="w-auto max-w-full min-w-48"
             value={scimField}
             onChange={(event) => setScimField(event.target.value)}
           >

@@ -364,6 +364,34 @@ describe("Oracle sources", () => {
     ).toEqual(["NAME", "ACTIVE"]);
   }, 120_000);
 
+  it("says of a column the database computes that it is read alone", async () => {
+    const owner = await oracledb.getConnection({
+      user: "sales",
+      password: "Sales_Owner_19",
+      connectString: `localhost:${String(port)}/FREEPDB1`,
+    });
+    try {
+      await owner.execute(
+        "create table priced (id number(10) primary key, net number(10,2), gross number(12,2) generated always as (net * 1.2) virtual)",
+      );
+      await owner.execute("grant select, insert, update on priced to grid");
+      const { tables } = await introspectOracle(
+        connection(),
+        { allowPlaintext: true },
+        { only: [{ schema: "SALES", name: "PRICED" }] },
+      );
+      const said = (tables[0]?.columns ?? []).map(
+        ({ name, field, canInsert, canUpdate }) =>
+          [name, field.readOnly, canInsert, canUpdate] as const,
+      );
+      expect(said).toContainEqual(["NET", false, true, true]);
+      expect(said).toContainEqual(["GROSS", true, false, false]);
+    } finally {
+      await owner.execute("drop table if exists priced purge");
+      await owner.close();
+    }
+  }, 120_000);
+
   it("reads the indexes that find a row by its key, and takes the one advised", async () => {
     const owner = await oracledb.getConnection({
       user: "sales",

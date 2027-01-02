@@ -84,7 +84,7 @@ export function GridFooter(props: {
             <DropdownMenuItem
               onSelect={() => props.onAggregate(column.name, null)}
             >
-              {t`None`}
+              {t({ message: "None", context: "figure" })}
             </DropdownMenuItem>
             {aggregatesOfField(column).map((option) => (
               <DropdownMenuItem

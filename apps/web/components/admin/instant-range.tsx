@@ -1,7 +1,6 @@
 import { DatePicker, getLocalTimeZone, Label } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { fromDateValue, toDateValue } from "../../lib/dates";
-import { intlLocale } from "../../lib/format";
 
 /** The last millisecond of the minute a date field holds. */
 export function endOfMinute(iso: string): string {
@@ -29,9 +28,8 @@ export function InstantRange({
   invalid: boolean;
   onChange: (next: { from?: string; to?: string }) => void;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const zone = getLocalTimeZone();
-  const locale = intlLocale(i18n.locale);
   const field = (
     id: string,
     label: string,
@@ -43,7 +41,6 @@ export function InstantRange({
       <DatePicker
         aria-labelledby={id}
         granularity="minute"
-        locale={locale}
         className="w-56"
         value={toDateValue(value ?? "", true, zone)}
         onChange={(next) => {

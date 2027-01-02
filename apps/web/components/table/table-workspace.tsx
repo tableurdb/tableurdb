@@ -740,6 +740,15 @@ function OpenTable({
           people={people}
           search={search}
           onSearch={setSearch}
+          found={
+            search.trim() === "" || rows.loading || rows.error
+              ? undefined
+              : {
+                  total: rows.total,
+                  estimated: rows.totalEstimated,
+                  within: read.within,
+                }
+          }
           settingsOpen={settingsOpen}
           onSettingsOpen={setSettingsOpen}
           onPatch={(patch) => void patchView(patch)}

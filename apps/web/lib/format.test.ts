@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatAgo,
   formatClock,
+  formatDate,
   formatDay,
   formatInstant,
   intlLocale,
@@ -38,6 +39,16 @@ describe("an instant, written for a person", () => {
     expect(formatDay(EVENING, "en")).toBe("19/11/2026");
     expect(formatClock(EVENING, "en")).toBe("20:56");
     expect(formatClock(EVENING, "fr")).toBe("20:56");
+  });
+
+  it("writes a day as a cell does, its zeros with it", () => {
+    const first = new Date(2027, 0, 2, 8, 5, 9);
+    for (const locale of ["en", "fr", "de", "es", "pt"] as const) {
+      const cell = formatDate("2027-01-02", locale);
+      expect(formatDay(first, locale)).toBe(cell);
+      expect(formatInstant(first, locale)).toMatch(/08:05:09$/);
+      expect(formatInstant(first, locale).startsWith(cell)).toBe(true);
+    }
   });
 
   it("never follows a language the app does not speak into its habits", () => {

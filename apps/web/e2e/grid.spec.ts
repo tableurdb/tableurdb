@@ -3600,7 +3600,56 @@ test("a table takes another status circuit, and a row moves along it", async ({
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Reviews");
   expect(await accessibilityViolations(page)).toEqual([]);
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  // A name left empty is said in words, where it is: the keyboard goes there.
+  const save = editor.getByRole("button", { name: "Save", exact: true });
+  for (const [name, word] of [
+    ["Name of state 2", "In review"],
+    ["Name of step 1", "Submit"],
+  ] as const) {
+    const box = editor.getByLabel(name);
+    await expect(box).toHaveValue(word);
+    await box.fill("");
+    await save.click();
+    await expect(editor.getByRole("alert")).toHaveText("This cannot be empty.");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("aria-invalid", "true");
+    await box.fill(word);
+  }
+  // One found without a name and then removed takes what was said with it:
+  // the one that has its place now bears a name.
+  const refused = async (name: string) => {
+    await editor.getByLabel(name).fill("");
+    await save.click();
+    await expect(editor.getByLabel(name)).toHaveAttribute("aria-invalid");
+  };
+  const nothingSaid = async () => {
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+    await expect(editor.locator("[aria-invalid]")).toHaveCount(0);
+  };
+  await refused("Name of step 1");
+  await editor
+    .getByRole("button", { name: /^Remove the step/ })
+    .first()
+    .click();
+  await expect(editor.getByLabel("Name of step 1")).not.toHaveValue("");
+  await nothingSaid();
+  await refused("Name of state 2");
+  await editor
+    .getByRole("button", { name: /^Remove the state/ })
+    .nth(1)
+    .click();
+  await expect(editor.getByLabel("Name of state 2")).toHaveValue("Approved");
+  await nothingSaid();
+  await refused("Name of state 1");
+  const start = editor.getByLabel("Start from");
+  await start.selectOption({ label: "The circuit in place" });
+  await nothingSaid();
+  await start.selectOption("simple_review");
+  await expect(editor.getByLabel("Name of state 2")).toHaveValue("In review");
+  await editor
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Reviews");
+  await save.click();
   await expect(savedHere(editor)).toBeVisible();
 
   await page.goto(`${base}/t/${tableId}`);
@@ -3783,9 +3832,13 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(reason).toHaveValue("Read twice");
-  await expect(
-    page.locator("[data-sonner-toast][data-type=error]"),
-  ).toHaveCount(1);
+  const refusal = page.locator("[data-sonner-toast][data-type=error]");
+  await expect(refusal).toHaveCount(1);
+  // In the product's own letters, not those of the library that draws it.
+  const letters = (element: Element) => getComputedStyle(element).fontFamily;
+  expect(await refusal.evaluate(letters)).toBe(
+    await page.locator("body").evaluate(letters),
+  );
   expect(await accessibilityViolations(page)).toEqual([]);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();

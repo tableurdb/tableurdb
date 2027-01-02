@@ -350,7 +350,9 @@ export function SupportTab() {
                 jobsPage.setPage(1);
               }}
             >
-              <option value="">{t`All`}</option>
+              <option value="">
+                {t({ message: "All", context: "statuses" })}
+              </option>
               {JOB_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {statusLabel(value)}
@@ -457,7 +459,9 @@ export function SupportTab() {
               deliveriesPage.setPage(1);
             }}
           >
-            <option value="">{t`All`}</option>
+            <option value="">
+              {t({ message: "All", context: "senders" })}
+            </option>
             <option value="webhook">{t`Webhooks`}</option>
             <option value="integration">{t`Notification channels`}</option>
           </Select>

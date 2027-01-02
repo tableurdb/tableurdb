@@ -155,6 +155,9 @@ first.
   fewer rows before it is stopped, and a class may still answer together. Set it in
   Administration, "Limits and usage", "Answers to public forms": raise it when more
   people than that answer at once behind one address.
+- **A day is written one way on every screen:** as a cell writes it, its zeros with it, in
+  the logs, the alerts, the backups, the certificates and the notifications too, where
+  some named the month and some left the zeros out. An instant gives its seconds.
 - The guide says where a modified build gives the address of its own source,
   `apps/web/lib/source-address.ts`: it named a setting, `SOURCE_URL`, that nothing read.
 - **Without a container, a backup is restored by a script of the release,**
@@ -584,6 +587,46 @@ first.
   input" at the form's foot.
 - **The event "Import" of a webhook is named as a thing** in French, Spanish and Portuguese,
   where it read as an order to import.
+- **A search says how many rows it finds to whoever does not see them:** a screen reader
+  hears "3 rows", or that none matches, while the keyboard stays in the search's field,
+  in the application and on a public link. A link's table, calendar or timeline now says so
+  beside that field. Nothing was heard, and the rows seemed still there. A calendar and a
+  timeline say that they speak of the period shown, and a map of the rows with a place: a
+  row elsewhere may match. The month of a calendar's link scrolls by the keyboard.
+- **A history is told in words:** a row's history and the change trail say what a change came
+  through ("an automation", "the API", "an import", "a form") where they gave the
+  program's keys, and the trail is filtered by those words, from a list. The earlier
+  versions of a view, a form, a dashboard and an automation name their settings in words,
+  those of a field as its editor does, and give a formula as it was typed.
+- **A date field in ISO or US order keeps its reader's language:** its parts, its calendar and
+  what a screen reader says of them were in English for who reads in German, Spanish or
+  Portuguese, and in French too for the US order. The field's order stays.
+- **What a screen announces is what is there:** the file of an export says until when it can
+  be had, where it said 24 hours whatever an administrator had chosen; the accounts
+  active in the last 30 days no longer count an invitation never used; the account page
+  names a code by email only where one can be had.
+- **The email about a webhook says which one, and why it was turned off:** it named the table
+  alone. A webhook without a name is told by its host, never by its whole address, one that
+  holds an `@` included, and the link opens the webhooks of that table, as the bell's does.
+  Administration's list of webhooks gives the host of such an address too, where it gave a
+  dash.
+- **The sign-in page keeps the keyboard:** "Forgot your password?" and the way back put it in
+  the form they open. Why an earlier sign-in was refused is no longer said over the second
+  step that a right password opens.
+- **Each word agrees with what it speaks of,** in French, Spanish and Portuguese: "All" and
+  "None" had one gender for every noun. One unread notification is said in the singular,
+  and a notice is written in the product's letters.
+- **A closed list shows its choice whole,** in the settings and in Administration, in every
+  language: it was as wide as the English words, and cut the others. It is no wider than a
+  phone's screen.
+- **A circuit not finished says what it lacks:** a state or a step left without a name is
+  marked, and said, where the refusal gave the path of a value; removed, it takes its mark
+  with it. The permissions whose words speak of a circuit's steps say that they need "Take
+  a circuit's steps" too.
+- **The list of the pending invitations names each role in the reader's language.** One made in
+  Administration is given by its name, in `madeName`, by the administration API too.
+- **A computed column of an Oracle table is said read-only** before its table is added, as SQL
+  Server's is. Writing in it was refused already.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.

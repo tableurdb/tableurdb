@@ -98,7 +98,7 @@ export const jobsRouter = t.router({
         return publicJob(await retryJob(queueDeps(ctx), user.id, input.jobId));
       }),
     ),
-  /** Exports a table or view in the background; the file waits 24 hours. */
+  /** Exports a table or view in the background; its file waits for a while. */
   startExport: asking({ asks: ["data.export"] })
     .input(exportJobInputSchema)
     .mutation(({ ctx, input }) =>

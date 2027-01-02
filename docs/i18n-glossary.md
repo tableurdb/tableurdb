@@ -26,6 +26,7 @@ French translations live in `apps/web/locales/fr/messages.po`. German, Spanish, 
 | Account create    | Add a person                                             | Administration accounts; not “Create account” there                                                                              |
 | Program           | Add a program                                            | An account a script, a connector or an assistant acts as (French: programme); not “service account”, “bot”, or “robot”           |
 | Account erase     | Delete                                                   | Not “Erase”; confirmation still types the email. “Erased account” stays as the name the trail and signatures keep: it is data    |
+| Email             | Email                                                    | The message and the address alike. French: email, never “e-mail”, “courriel”, or “mail”                                          |
 | Second factor     | Second factor                                            | Not “two-factor authentication”, “2FA”, or “MFA”                                                                                 |
 | Sign-up           | Create an account                                        | “Sign-up” is the noun (sign-up domains); the action is “create an account”, not “sign up” or “register”                          |
 | Card              | Card                                                     | A row drawn as a card in the kanban and the gallery (“Add a card”, “Card fields”); a row everywhere else                         |

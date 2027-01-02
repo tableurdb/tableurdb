@@ -52,6 +52,8 @@ export async function countUsageNow(
       .where("id", "<>", ERASED_USER_ID)
       .where("program", "=", false)
       .where("activeAt", ">", since)
+      // That date is set as the account is made, before anyone uses it.
+      .where("lastSignInAt", "is not", null)
       .executeTakeFirstOrThrow(),
     sql<{ n: string }>`
       select count(distinct t.base_id)::text as n
