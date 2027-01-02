@@ -20,7 +20,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
 import { changeFields, lockColumnPositions } from "../data/column-lock.js";
-import type { CatalogRows } from "../data/engine.js";
+import type { CatalogRows, TableRow } from "../data/engine.js";
 import { formerColumnNames, returningColumnNames } from "../data/live.js";
 import { uniqueLabel } from "../data/relations.js";
 import {
@@ -30,7 +30,7 @@ import {
   loadBaseRows,
 } from "../data/schema-ops.js";
 import { followedField } from "./follow-field.js";
-import { carryKept, takeKey } from "./follow-key.js";
+import { followKey } from "./follow-key.js";
 import type { KeyHeld } from "./kept-rows.js";
 import { namedSourceTables, type SourceDeps } from "./sources.js";
 import { refreshCopy } from "./sync.js";
@@ -430,8 +430,45 @@ async function electPrimary(
     .execute();
 }
 
-/** An exposed table, and the key that TableurDB reads its rows by. */
-type Exposed = { id: string; key: readonly string[] };
+/**
+ * An exposed table, and the key that TableurDB reads its rows by: none while
+ * it is `held` without one, for what is kept under the key it had.
+ */
+type Exposed = {
+  id: string;
+  /** Its name in the source, as `keyOf` writes it. */
+  at: string;
+  key: readonly string[];
+  held: boolean;
+};
+
+/** These tables of one source, by the name each has there. */
+function exposedBy(
+  tables: ReadonlyArray<
+    Pick<
+      TableRow,
+      | "id"
+      | "externalSchema"
+      | "externalName"
+      | "externalKey"
+      | "externalFormerKey"
+    >
+  >,
+): Map<string, Exposed> {
+  const exposed = new Map<string, Exposed>();
+  for (const table of tables) {
+    const { externalSchema: schema, externalName: name } = table;
+    if (!schema || !name) continue;
+    const at = keyOf({ schema, name });
+    exposed.set(at, {
+      id: table.id,
+      at,
+      key: table.externalKey ?? [],
+      held: table.externalFormerKey !== null,
+    });
+  }
+  return exposed;
+}
 
 /**
  * The exposed tables a table's foreign keys of one column point to, by
@@ -637,6 +674,7 @@ export async function exposeTables(
             "externalSchema",
             "externalName",
             "externalKey",
+            "externalFormerKey",
             "deletedAt",
           ])
           .where("baseId", "=", input.baseId)
@@ -647,20 +685,12 @@ export async function exposeTables(
         let position = existing.length;
         // Exposed tables of this source in the base, by client name: links
         // reach the ones exposed before too.
-        const exposed = new Map<string, Exposed>();
-        for (const table of existing) {
-          if (
-            table.deletedAt === null &&
-            table.sourceId === input.sourceId &&
-            table.externalSchema &&
-            table.externalName
-          ) {
-            exposed.set(
-              keyOf({ schema: table.externalSchema, name: table.externalName }),
-              { id: table.id, key: table.externalKey ?? [] },
-            );
-          }
-        }
+        const exposed = exposedBy(
+          existing.filter(
+            (table) =>
+              table.deletedAt === null && table.sourceId === input.sourceId,
+          ),
+        );
         const created: Array<{ id: string; table: SourceTable }> = [];
         for (const table of chosen) {
           if (exposed.has(keyOf(table))) continue;
@@ -682,7 +712,12 @@ export async function exposeTables(
             })
             .returning("id")
             .executeTakeFirstOrThrow();
-          exposed.set(keyOf(table), { id: row.id, key: table.primaryKey });
+          exposed.set(keyOf(table), {
+            id: row.id,
+            at: keyOf(table),
+            key: table.primaryKey,
+            held: false,
+          });
           created.push({ id: row.id, table });
         }
 
@@ -957,33 +992,80 @@ type LinkTo = {
   source: TableName;
 };
 
-/** The links made of a foreign key that end at a table, in whatever table. */
-async function linksTo(db: Database, tableId: string): Promise<LinkTo[]> {
-  const links = await db
-    .selectFrom("relations as r")
-    .innerJoin("dataColumns as c", "c.id", "r.fromColumnId")
-    .innerJoin("dataTables as t", "t.id", "c.tableId")
-    .select([
-      "c.id as fieldId",
-      "c.label",
-      "c.physicalName as column",
-      "c.externalType as type",
-      "c.deletedAt",
-      "t.id as tableId",
-      "t.name as tableName",
-      "t.externalSchema as schema",
-      "t.externalName as name",
-    ])
-    .where("r.toTableId", "=", tableId)
-    // The list of linking rows, on the other side, has no column.
-    .where("c.externalType", "is not", null)
-    .orderBy("t.name")
-    .orderBy("c.position")
-    .execute();
-  return links.flatMap(({ schema, name, deletedAt, ...link }) =>
+/** The links made of a foreign key: each by its field, and where it ends. */
+function clientLinks(db: Database) {
+  return (
+    db
+      .selectFrom("relations as r")
+      .innerJoin("dataColumns as c", "c.id", "r.fromColumnId")
+      .innerJoin("dataTables as t", "t.id", "c.tableId")
+      .select([
+        "c.id as fieldId",
+        "c.label",
+        "c.physicalName as column",
+        "c.externalType as type",
+        "c.deletedAt",
+        "t.id as tableId",
+        "t.name as tableName",
+        "t.externalSchema as schema",
+        "t.externalName as name",
+        "r.toTableId",
+      ])
+      // The list of linking rows, on the other side, has no column.
+      .where("c.externalType", "is not", null)
+      .orderBy("t.name")
+      .orderBy("c.position")
+  );
+}
+
+type LinkRow = Awaited<
+  ReturnType<ReturnType<typeof clientLinks>["execute"]>
+>[number];
+
+const asLinks = (rows: readonly LinkRow[]) =>
+  rows.flatMap(({ schema, name, deletedAt, ...link }) =>
     schema !== null && name !== null
       ? [{ ...link, live: deletedAt === null, source: { schema, name } }]
       : [],
+  );
+
+/** Those that end at a table, in whatever table. */
+const linksTo = async (db: Database, tableId: string) =>
+  asLinks(await clientLinks(db).where("r.toTableId", "=", tableId).execute());
+
+/** Those of a table's own fields, but to itself. */
+const linksFrom = async (db: Database, tableId: string) =>
+  asLinks(
+    await clientLinks(db)
+      .where("c.tableId", "=", tableId)
+      .where("r.toTableId", "<>", tableId)
+      .execute(),
+  );
+
+/**
+ * Whether a link still ends at the key its table's rows go by: what its
+ * column holds names other rows otherwise, or none. Its foreign key says so;
+ * where the client's table has it no more, the link stands until that key is
+ * another (`moved`). A table held without a key has yet to take one.
+ */
+function endsAtKey(input: {
+  link: LinkTo;
+  client: SourceTable | undefined;
+  target: Exposed | undefined;
+  moved: boolean;
+}): boolean {
+  const { link, client, target, moved } = input;
+  if (!target || target.held) return true;
+  const keys = (client?.foreignKeys ?? []).filter(
+    ({ columns, target: named }) =>
+      columns.length === 1 &&
+      columns[0] === link.column &&
+      keyOf(named) === target.at,
+  );
+  if (keys.length === 0) return !moved;
+  return (
+    target.key.length === 1 &&
+    keys.some(({ targetColumns }) => targetColumns[0] === target.key[0])
   );
 }
 
@@ -1025,36 +1107,40 @@ async function refreshOne(
   tableId: string,
 ): Promise<RefreshResult> {
   const table = await deps.db
-    .selectFrom("dataTables")
+    .selectFrom("dataTables as t")
+    .innerJoin("sources as s", "s.id", "t.sourceId")
     .select([
-      "id",
-      "baseId",
-      "storage",
-      "physicalName",
-      "sourceId",
-      "externalSchema",
-      "externalName",
-      "externalKey",
-      "externalFormerKey",
-      "externalSide",
+      "t.id",
+      "t.baseId",
+      "t.storage",
+      "t.physicalName",
+      "t.sourceId",
+      "t.externalSchema",
+      "t.externalName",
+      "t.externalKey",
+      "t.externalSide",
+      "s.sideSchema",
     ])
-    .where("id", "=", tableId)
-    .where("storage", "=", "external")
-    .where("deletedAt", "is", null)
+    .where("t.id", "=", tableId)
+    .where("t.storage", "=", "external")
+    .where("t.deletedAt", "is", null)
     .executeTakeFirst();
   if (!table?.sourceId || !table.externalSchema || !table.externalName) {
     throw new AppError("unknown_table");
   }
   const sourceId = table.sourceId;
+  const name = { schema: table.externalSchema, name: table.externalName };
+  const side =
+    table.externalSide && table.sideSchema
+      ? { schema: table.sideSchema, name: table.externalSide }
+      : null;
   const found = await sourceTables(
     deps,
     sourceId,
-    [{ schema: table.externalSchema, name: table.externalName }],
+    side ? [name, side] : [name],
     isHomeTable(table) ? table.externalSchema : undefined,
   );
-  const client = found.get(
-    keyOf({ schema: table.externalSchema, name: table.externalName }),
-  );
+  const client = found.get(keyOf(name));
   if (!client) throw new AppError("source_table_missing");
   const result: RefreshResult = {
     baseId: table.baseId,
@@ -1064,15 +1150,30 @@ async function refreshOne(
     unlinked: [],
     key: null,
   };
-  // The tables whose links end here, where those may end for another key.
-  const before = table.externalKey ?? [];
-  const moved = JSON.stringify(client.primaryKey) !== JSON.stringify(before);
-  const linking = moved ? await linksTo(deps.db, table.id) : [];
+  const followed = isHomeTable(table)
+    ? null
+    : await followKey(
+        deps.db,
+        actorId,
+        table.id,
+        client,
+        side && {
+          table: side.name,
+          key: found.get(keyOf(side))?.primaryKey ?? [],
+        },
+      );
+  if (followed && (followed.held !== null || followed.moved)) {
+    const { former, held } = followed;
+    result.key = { former: [...former], now: client.primaryKey, held };
+  }
+  // The tables whose links end here, and what their foreign keys name now.
+  const linking = await linksTo(deps.db, table.id);
   const ends = await sourceTables(
     deps,
     sourceId,
     linking.map((link) => link.source),
   );
+  const unlinked = new Set<string>();
   await changeFields(
     deps.db,
     {
@@ -1083,47 +1184,51 @@ async function refreshOne(
       too: linking.map((link) => link.tableId),
     },
     async (tx) => {
-      const { key, held } = isHomeTable(table)
-        ? { key: before, held: null }
-        : await takeKey(
-            tx,
-            table,
-            client.primaryKey,
-            new Map(
-              (await storedFields(tx, table.id))
-                .filter(ofClient)
-                .map((field) => [field.physicalName, field.externalType]),
-            ),
-          );
-      if (held !== null || JSON.stringify(key) !== JSON.stringify(before)) {
-        result.key = {
-          former: table.externalFormerKey?.map(({ name }) => name) ?? before,
-          now: client.primaryKey,
-          held,
-        };
-      }
-      if (JSON.stringify(key) !== JSON.stringify(before)) {
-        for (const link of linking) {
-          await unlink(tx, link, ends.get(keyOf(link.source)));
-          if (link.live) {
-            result.unlinked.push({ table: link.tableName, field: link.label });
-          }
-        }
-      }
-      const exposed = new Map<string, Exposed>();
-      for (const item of await tx
+      // Two refreshes at once bring its fields in line one after the other.
+      await tx
         .selectFrom("dataTables")
-        .select(["id", "externalSchema", "externalName", "externalKey"])
-        .where("baseId", "=", table.baseId)
-        .where("sourceId", "=", sourceId)
-        .where("deletedAt", "is", null)
-        .execute()) {
-        if (item.externalSchema && item.externalName) {
-          exposed.set(
-            keyOf({ schema: item.externalSchema, name: item.externalName }),
-            { id: item.id, key: item.externalKey ?? [] },
-          );
-        }
+        .select("id")
+        .where("id", "=", table.id)
+        .forNoKeyUpdate()
+        .execute();
+      const exposed = exposedBy(
+        await tx
+          .selectFrom("dataTables")
+          .select([
+            "id",
+            "externalSchema",
+            "externalName",
+            "externalKey",
+            "externalFormerKey",
+          ])
+          .where("baseId", "=", table.baseId)
+          .where("sourceId", "=", sourceId)
+          .where("deletedAt", "is", null)
+          .execute(),
+      );
+      const own = exposed.get(keyOf(name));
+      for (const link of [
+        ...linking.map((link) => ({
+          link,
+          client: ends.get(keyOf(link.source)),
+          target: own,
+          moved: followed?.moved === true,
+        })),
+        ...(await linksFrom(tx, table.id)).map(({ toTableId, ...link }) => ({
+          link,
+          client,
+          target: [...exposed.values()].find(({ id }) => id === toTableId),
+          moved: false,
+        })),
+      ]) {
+        if (endsAtKey(link)) continue;
+        await unlink(tx, link.link, link.client);
+        unlinked.add(link.link.tableId);
+        if (!link.link.live) continue;
+        result.unlinked.push({
+          table: link.link.tableName,
+          field: link.link.label,
+        });
       }
       const links = linksOf(client, exposed);
       const stored = await storedFields(tx, table.id);
@@ -1249,16 +1354,13 @@ async function refreshOne(
       await electPrimary(tx, table.id, client, links);
     },
   );
-  if (result.key?.held === "waiting") {
-    result.key.held = await carryKept(deps.db, actorId, table.id, client);
-  }
   // A copy lacks a field that was just added, or holds a changed one in
   // its old type: it is made again at once rather than at its next turn. So
   // is one whose rows have another key.
   if (result.added.length > 0 || result.changed.length > 0 || result.key) {
     await refreshCopy(deps.db, table.id);
   }
-  for (const id of new Set(linking.map((link) => link.tableId))) {
+  for (const id of unlinked) {
     if (id !== table.id) await refreshCopy(deps.db, id);
   }
   return result;

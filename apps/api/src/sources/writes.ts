@@ -79,6 +79,7 @@ import {
 } from "./pools.js";
 import { watchForWrites } from "./watch.js";
 import { beginAnew } from "./kept-rows.js";
+import { holdKey, keyStands } from "./row-key.js";
 import { assertWritable, forgetStatuses } from "./statuses.js";
 import { changedColumns } from "../queue/row-events.js";
 import { readSettings } from "../settings.js";
@@ -376,33 +377,41 @@ type Intent = {
   restores?: string;
 };
 
-/** Step one: the intent, committed before the client's transaction is. */
+/**
+ * Step one: the intent, committed before the client's transaction is. A table
+ * that takes another key waits for the writes recorded before, which keep
+ * what they have to under the one they were read by; none is recorded after.
+ */
 async function recordIntents(
   db: Database,
   context: ExternalWriteContext,
   sourceId: string,
   intents: readonly Intent[],
 ): Promise<void> {
-  for (const chunk of chunks(intents, CHUNK)) {
-    await db
-      .insertInto("externalWrites")
-      .values(
-        chunk.map((intent) => ({
-          id: intent.id,
-          userId: context.userId,
-          tableId: context.table.id,
-          sourceId,
-          rowId: intent.rowId,
-          action: intent.action,
-          oldValue: intent.oldValue,
-          newValue: intent.newValue,
-          reason: context.reason,
-          source: context.source,
-          restores: intent.restores ?? null,
-        })),
-      )
-      .execute();
-  }
+  const { table } = context.engine;
+  await db.transaction().execute(async (tx) => {
+    await holdKey(tx, table.id, table.external?.key);
+    for (const chunk of chunks(intents, CHUNK)) {
+      await tx
+        .insertInto("externalWrites")
+        .values(
+          chunk.map((intent) => ({
+            id: intent.id,
+            userId: context.userId,
+            tableId: table.id,
+            sourceId,
+            rowId: intent.rowId,
+            action: intent.action,
+            oldValue: intent.oldValue,
+            newValue: intent.newValue,
+            reason: context.reason,
+            source: context.source,
+            restores: intent.restores ?? null,
+          })),
+        )
+        .execute();
+    }
+  });
 }
 
 type Step = "applied" | "confirmed" | "abandoned" | "unverified";
@@ -1256,6 +1265,8 @@ export async function deleteExternalRows(
     });
     if (held.tx) await forgetEnrichmentValues(held.tx, context.table.id, ids);
   });
+  // Before the write is said to be done: nothing of it is left to do then.
+  await forgetStatuses(db, context.table.id, ids);
   await recordApplied(
     db,
     context,
@@ -1265,7 +1276,6 @@ export async function deleteExternalRows(
       row: null,
     })),
   );
-  await forgetStatuses(db, context.table.id, ids);
   return ids;
 }
 
@@ -1301,6 +1311,8 @@ type OpenWrite = {
   newValue: unknown;
   requestedAt: Date;
   applied: unknown;
+  /** The key its table goes by, which its row is named by. */
+  key: string[] | null;
 };
 
 type Later = { rowId: string | null; requestedAt: Date; oldValue: unknown };
@@ -1383,6 +1395,7 @@ export async function settleExternalWrites(
   const now = Date.now();
   const open: OpenWrite[] = await db
     .selectFrom("externalWrites as w")
+    .leftJoin("dataTables as t", "t.id", "w.tableId")
     .leftJoin("externalWriteSteps as a", (join) =>
       join.onRef("a.writeId", "=", "w.id").on("a.step", "=", "applied"),
     )
@@ -1395,8 +1408,11 @@ export async function settleExternalWrites(
       "w.newValue",
       "w.requestedAt",
       "a.detail as applied",
+      "t.externalKey as key",
     ])
     .where("w.requestedAt", ">", new Date(now - SETTLE_WINDOW_MS))
+    // A table held without a key finds none of its rows by theirs.
+    .where("t.externalFormerKey", "is", null)
     .where((eb) =>
       eb.and([
         eb.not(
@@ -1424,7 +1440,7 @@ export async function settleExternalWrites(
   let settled = 0;
   for (const [tableId, writes] of byTable) {
     const rowIdOf = (write: OpenWrite): string | null => {
-      if (write.rowId) return write.rowId;
+      if (write.rowId !== null) return write.rowId;
       const applied = write.applied as { rowId?: unknown } | null;
       return typeof applied?.rowId === "string" ? applied.rowId : null;
     };
@@ -1484,8 +1500,13 @@ export async function settleExternalWrites(
         later.filter((next) => next.rowId === rowId),
       ).map((step) => ({ writeId: write.id, ...step }));
     });
-    await recordSteps(db, steps);
-    settled += writes.length;
+    const key = writes[0]?.key ?? [];
+    settled += await db.transaction().execute(async (tx) => {
+      // Read by another key meanwhile, they wait for the next turn.
+      if (!(await keyStands(tx, tableId, key))) return 0;
+      await recordSteps(tx, steps);
+      return writes.length;
+    });
   }
   return settled;
 }

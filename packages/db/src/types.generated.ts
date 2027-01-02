@@ -543,7 +543,7 @@ export interface DataTables {
   externalInsert: Generated<boolean>;
   externalKey: string[] | null;
   externalKeyHeld:
-    "none" | "waiting" | "gone" | "twice" | "type" | "side" | null;
+    "none" | "waiting" | "gone" | "twice" | "type" | "side" | "unknown" | null;
   externalName: string | null;
   externalSchema: string | null;
   externalSide: string | null;

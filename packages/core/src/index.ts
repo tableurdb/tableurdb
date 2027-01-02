@@ -1156,6 +1156,7 @@ export {
   type ExternalRelation,
 } from "./query/engine";
 
+export { neverHeld } from "./query/row-names";
 export { isRowKey } from "./query/storage";
 
 export {

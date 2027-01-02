@@ -1126,12 +1126,16 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.read");
+        const { engine } = await engineFor(ctx, access);
         if (input.follow) {
-          const { engine } = await engineFor(ctx, access);
           await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
           await assertRowExists(ctx.db, engine, input.rowId);
         }
-        await followRow(ctx.db, { ...input, userId: access.user.id });
+        await followRow(ctx.db, {
+          ...input,
+          key: engine.table.external?.key,
+          userId: access.user.id,
+        });
         return { ok: true as const };
       }),
     ),

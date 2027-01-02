@@ -846,18 +846,27 @@ export function buildSideUpsert(
 
 /**
  * The rows that `ids` name by the key of `table`, each with the id it has by
- * `next`, another key of the same table: as `former` and as `row_id`.
+ * `next`, another key of the same table: as `former` and as `row_id`. Found
+ * by the key's own columns, as an index serves them; or by the text of their
+ * ids (`asText`), which reads the whole table and refuses no id.
  */
 export function buildFormerKeys(
   table: EngineTable,
   next: EngineTable,
   ids: readonly string[],
+  asText = false,
 ): ParameterizedSql {
   const params = new SqlParams();
   const d = dialectOf(table);
-  const where = rowsMatch(table, ids, params);
+  const former = d.keyId(keyColumns(table, ""));
+  const where = asText
+    ? d.inTexts(
+        former,
+        d.textList(ids, (value) => params.bind(value)),
+      )
+    : rowsMatch(table, ids, params);
   return {
-    text: `select ${d.keyId(keyColumns(table, ""))} as ${quoteExternalIdent("former")}, ${d.keyId(keyColumns(next, ""))} as ${quoteExternalIdent("row_id")} from ${tableSql(table)} where ${where}`,
+    text: `select ${former} as ${quoteExternalIdent("former")}, ${d.keyId(keyColumns(next, ""))} as ${quoteExternalIdent("row_id")} from ${tableSql(table)} where ${where}`,
     values: params.values,
   };
 }

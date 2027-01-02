@@ -54,6 +54,7 @@ import { rowsWithin, type ReadBudget } from "../read-budget.js";
 import { HISTORY_PAGE } from "../trail-cursor.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
 import { REKEYED, REPLACED, replacedSince } from "./kept-rows.js";
+import { holdKey, keyStands } from "./row-key.js";
 import { sealFingerprintShown } from "./seal-fingerprint.js";
 import type { NotificationInput } from "../notifications.js";
 
@@ -406,6 +407,8 @@ async function renewSeals(
     sealed: Record<string, unknown> | null;
   }>,
   reading: EarlierFormat,
+  /** The key the rows were read by. */
+  key: readonly string[] | null,
 ): Promise<void> {
   const renewed = rows.flatMap((row) => {
     const first = reading.first.get(row.rowId);
@@ -416,6 +419,7 @@ async function renewSeals(
   });
   if (renewed.length === 0) return;
   await db.transaction().execute(async (tx) => {
+    if (!(await keyStands(tx, tableId, key ?? []))) return;
     for (const { row, values, fingerprint } of renewed) {
       const done = await tx
         .updateTable("externalStatuses")
@@ -466,34 +470,65 @@ async function queueStatusEvent(
   await addJob(executor, TASKS.rowEvents, { event });
 }
 
+/** Whether `open` says there is nothing under way, waited for a while. */
+async function drained(open: () => Promise<unknown>): Promise<boolean> {
+  const until = Date.now() + DRAIN_MS;
+  while ((await open()) !== undefined) {
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, DRAIN_STEP_MS));
+  }
+  return true;
+}
+
+/** A write recorded on these rows of which nothing says how it ended. */
+function openWrite(db: Database, tableId: string) {
+  return db
+    .selectFrom("externalWrites as w")
+    .select("w.id")
+    .where("w.tableId", "=", tableId)
+    .where("w.requestedAt", ">", new Date(Date.now() - STALE_INTENT_MS))
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("externalWriteSteps as s")
+            .select("s.writeId")
+            .whereRef("s.writeId", "=", "w.id"),
+        ),
+      ),
+    );
+}
+
 /** Waits until no write recorded on the row is still under way. */
 async function drainWrites(
   db: Database,
   tableId: string,
   rowId: string,
 ): Promise<void> {
-  const until = Date.now() + DRAIN_MS;
-  for (;;) {
-    const open = await db
-      .selectFrom("externalWrites as w")
-      .select("w.id")
-      .where("w.tableId", "=", tableId)
-      .where("w.rowId", "=", rowId)
-      .where("w.requestedAt", ">", new Date(Date.now() - STALE_INTENT_MS))
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom("externalWriteSteps as s")
-              .select("s.writeId")
-              .whereRef("s.writeId", "=", "w.id"),
-          ),
-        ),
-      )
-      .executeTakeFirst();
-    if (!open || Date.now() >= until) return;
-    await new Promise((resolve) => setTimeout(resolve, DRAIN_STEP_MS));
-  }
+  await drained(() =>
+    openWrite(db, tableId).where("w.rowId", "=", rowId).executeTakeFirst(),
+  );
+}
+
+/**
+ * Waits until nothing begun on the rows of a table is still under way: no
+ * write, nor a step that seals one. False where something still is.
+ */
+export async function drainTable(
+  db: Database,
+  tableId: string,
+): Promise<boolean> {
+  return drained(
+    async () =>
+      (await openWrite(db, tableId).executeTakeFirst()) ??
+      (await db
+        .selectFrom("externalStatuses")
+        .select("rowId")
+        .where("tableId", "=", tableId)
+        .where("fencedFrom", "is not", null)
+        .where("updatedAt", ">", new Date(Date.now() - FENCE_TIMEOUT_MS))
+        .executeTakeFirst()),
+  );
 }
 
 /** A step's input: who takes which step of the circuit on which row. */
@@ -606,6 +641,9 @@ export async function transitionExternalRow(
   }
   const fingerprint = sealedBefore ? (state?.fingerprint ?? null) : null;
   await db.transaction().execute(async (tx) => {
+    // The table's line first, then its states: the order of whoever saves a
+    // circuit or gives the table another key.
+    await holdKey(tx, table.id, table.externalKey);
     await holdCircuit(tx, circuit);
     const done = await moveEntry(tx, input, state, entering);
     if (!done) throw new AppError("invalid_status");
@@ -770,7 +808,9 @@ async function sealInto(
         )
         on conflict do nothing
       `;
+  // A table that takes another key waits for the seal begun before it.
   await db.transaction().execute(async (tx) => {
+    await holdKey(tx, table.id, table.externalKey);
     await holdCircuit(tx, circuit);
     const { numAffectedRows } = await fence.execute(tx);
     if (numAffectedRows !== 1n) throw new AppError("invalid_status");
@@ -863,7 +903,13 @@ async function sealStillHolds(
     holds =
       first !== undefined && sealDrift(read.sealed ?? {}, first).length === 0;
     if (holds) {
-      await renewSeals(db, table.id, [{ ...read, rowId }], reading);
+      await renewSeals(
+        db,
+        table.id,
+        [{ ...read, rowId }],
+        reading,
+        table.externalKey,
+      );
       const renewed = await readState(db, table.id, rowId);
       if (renewed?.status !== read.status || !renewed.fingerprint) {
         throw new AppError("invalid_status");
@@ -960,6 +1006,8 @@ export type SealDeps = {
 };
 
 type Sealed = {
+  /** The key its table goes by, which its row is named by. */
+  key: string[] | null;
   tableId: string;
   rowId: string;
   status: ExternalStatus;
@@ -1001,6 +1049,7 @@ export async function checkSeals(
       "s.drift",
       "s.fingerprint",
       "s.sealFormat",
+      "t.externalKey as key",
     ])
     .where("s.fingerprint", "is not", null)
     // A table in the trash waits there: its rows are compared once back. So
@@ -1066,7 +1115,7 @@ export async function checkSeals(
     const moved = await recordFindings(deps, tableId, sealedNow, current);
     for (const { rows: held, reading } of earlier) {
       moved.push(...(await recordFindings(deps, tableId, held, reading.first)));
-      await renewSeals(deps.db, tableId, held, reading);
+      await renewSeals(deps.db, tableId, held, reading, held[0]?.key ?? null);
     }
     checked += rows.length;
     if (moved.length > 0 && deps.announce) {
@@ -1138,6 +1187,8 @@ async function recordFindings(
   }
   const recorded: typeof moved = [];
   await deps.db.transaction().execute(async (tx) => {
+    // Read by another key meanwhile, they wait for the next check.
+    if (!(await keyStands(tx, tableId, rows[0]?.key ?? []))) return;
     await markChecked(tx, tableId, rows);
     for (const { row, drift } of moved) {
       // A status that changed since it was read, or a finding another

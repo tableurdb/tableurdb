@@ -50,6 +50,17 @@ export const ROW_COLUMNS: Readonly<
   "row_signatures.record_id": ["stays", "trail"],
 };
 
+/** What is kept only for the rows of a table that has a key. */
+const BY_KEY: ReadonlySet<string> = new Set([
+  "comments.row_id",
+  "external_enrichment_values.row_id",
+  "external_status_events.row_id",
+  "external_statuses.row_id",
+  "external_writes.row_id",
+  "row_proposals.row_id",
+  "row_signatures.record_id",
+]);
+
 /** The lines of a column that are about rows of one table. */
 function linesOf(tableId: string, within: Within): RawBuilder<unknown> {
   switch (within) {
@@ -181,9 +192,11 @@ export type FormerKey = Array<{ name: string; type: string | null }>;
  * it had: it has none now (`none`); the rows have yet to be read by both
  * (`waiting`); a column of the former key is gone (`gone`), no longer tells
  * two rows apart (`twice`), or changed type and finds them no more (`type`);
- * the side table could not be made again for the new one (`side`).
+ * the side table could not be made again for the new one (`side`); nothing
+ * says any more which key that was (`unknown`).
  */
-export type KeyHeld = "none" | "waiting" | "gone" | "twice" | "type" | "side";
+export type KeyHeld =
+  "none" | "waiting" | "gone" | "twice" | "type" | "side" | "unknown";
 
 /** What the screens say of a table held without a key: why, and the one it had. */
 export function keyHeldOf(table: {
@@ -207,15 +220,18 @@ const following = (tableId: string) => sql`(
 /**
  * Every row of a table that something names by its key. One that is set
  * aside already, its key taken by another or its row gone when the table took
- * this key, is named by the entry that says so: it is not among them.
+ * this key, is named by the entry that says so: it is not among them. With
+ * `keyed`, those alone that something only a key allows is kept for.
  */
 export async function rowsNamed(
-  tx: AuditTx,
+  db: Database,
   tableId: string,
+  { keyed = false } = {},
 ): Promise<string[]> {
   const named = Object.entries(ROW_COLUMNS).flatMap(([name, [, how]]) => {
     const [table = "", column = ""] = name.split(".");
     if (how === "never" || how === "answers") return [];
+    if (keyed && !BY_KEY.has(name)) return [];
     const lines = linesOf(tableId, how === "trail" ? "table" : how);
     return [
       sql`select ${sql.ref(column)} as id from ${sql.table(table)} where ${lines}`,
@@ -232,7 +248,7 @@ export async function rowsNamed(
      where id is not null and not exists (
        select from external_status_events e
         where e.table_id = ${tableId} and e.id::text = named.id)
-  `.execute(tx);
+  `.execute(db);
   return rows.map(({ id }) => id);
 }
 
@@ -250,9 +266,11 @@ export async function followRows(
     source: string;
     former: readonly string[];
     later: ReadonlyMap<string, string>;
+    /** The columns of the two keys, which the trail keeps. */
+    keys: { former: readonly string[]; later: readonly string[] };
   },
 ): Promise<void> {
-  const { userId, tableId, source, former, later } = input;
+  const { userId, tableId, source, former, later, keys } = input;
   if (former.length === 0) return;
   const gone = former.filter((id) => !later.has(id));
   if (gone.length > 0)
@@ -262,7 +280,10 @@ export async function followRows(
     insert into external_status_events
       (id, user_id, table_id, row_id, action, detail, source)
     select entry.id, ${userId}, ${tableId}, coalesce(entry.later, entry.id::text),
-           ${REKEYED}, jsonb_build_object('from', entry.former),
+           ${REKEYED},
+           jsonb_build_object('from', entry.former,
+                              'key', ${JSON.stringify(keys.former)}::jsonb,
+                              'now', ${JSON.stringify(keys.later)}::jsonb),
            ${source.slice(0, 100)}
       from (select tableurdb_uuidv7() as id, k.former, k.later
               from unnest(${former}::text[], ${latest}::text[])

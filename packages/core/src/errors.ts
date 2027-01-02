@@ -761,6 +761,10 @@ export const ERRORS = {
   source_row_key_unknown: [BAD, "New row's key could not be read back"],
   source_write_ignored: [409, "Source kept the row as it was"],
   source_key_changed: [409, "Source gave the row another key"],
+  source_rows_rekeyed: [
+    409,
+    "Source table took another primary key since the row was read",
+  ],
   source_value_required: [BAD, "Source column requires a value"],
   source_value_duplicate: [409, "Value already used in the source"],
   source_value_reference: [BAD, "Source foreign key refused the value"],

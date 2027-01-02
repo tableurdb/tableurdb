@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { AppError, ceilingOf, type RowEvent } from "@tableurdb/core";
 import { sqlArray } from "../auth/delegated.js";
 import { addJob, type SqlExecutor, TASKS } from "../queue/jobs.js";
+import { holdKey } from "../sources/row-key.js";
 import { ReadMoved } from "./over-others.js";
 
 /** Comments of a row listed at once: its latest, oldest first. */
@@ -291,6 +292,8 @@ export async function addComment(
     id?: string | undefined;
     tableId: string;
     rowId: string;
+    /** The key a client's row was read by (`holdKey`). */
+    key?: readonly string[] | undefined;
     authorId: string;
     body: string;
     /** The files it carries, already found its author's to give. */
@@ -323,6 +326,7 @@ export async function addComment(
     columnId = parent.columnId;
   }
   return db.transaction().execute(async (tx) => {
+    await holdKey(tx, input.tableId, input.key);
     const inserted = await tx
       .insertInto("comments")
       .values({

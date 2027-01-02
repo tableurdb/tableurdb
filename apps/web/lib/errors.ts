@@ -470,6 +470,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   source_row_key_unknown: msg`The client's database does not give the new row's key: fill it in`,
   source_write_ignored: msg`The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed`,
   source_key_changed: msg`The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed`,
+  source_rows_rekeyed: msg`This table was given another primary key in its database since you read this row, and nothing was changed: read the page again, then make your change again`,
   source_value_required: msg`The client's database requires a value`,
   source_value_duplicate: msg`This value already exists in the client's database`,
   source_value_reference: msg`The client's database cannot find the linked row`,

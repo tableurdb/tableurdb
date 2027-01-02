@@ -93,6 +93,23 @@ function holds(
   return whole <= max && whole >= (name === "tinyint" ? 0n : -max);
 }
 
+/** A number as a column of any scale writes it, and what some hold besides. */
+const NUMBER = /^(?:-?\d+(?:\.\d+)?|NaN|-?Infinity)$/;
+
+/**
+ * Whether no row was ever named `value` by a key column of this type: what
+ * someone asked for in vain, and nothing of the table's. False where the type
+ * does not tell.
+ */
+export function neverHeld(type: string | null, value: string): boolean {
+  const name = cutAt((type ?? "").trim().toLowerCase(), "(")
+    .replace(/ unsigned$/, "")
+    .trim();
+  if (UUIDS.has(name)) return !UUID.test(value);
+  if (WHOLE_MAX.has(name)) return !/^-?\d+$/.test(value);
+  return DECIMALS.has(name) && !NUMBER.test(value);
+}
+
 /** The key each id names, or undefined unless its columns can hold them all. */
 function keysNamed(
   table: EngineTable,

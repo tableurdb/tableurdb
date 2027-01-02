@@ -171,6 +171,7 @@ async function commentOnce(
     id,
     tableId,
     rowId,
+    key: engine.table.external?.key,
     authorId,
     body,
     files,

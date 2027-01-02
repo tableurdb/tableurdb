@@ -1,5 +1,6 @@
 import { AppError, ceilingOf } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { holdKey } from "../sources/row-key.js";
 
 /** People who may follow one row: each comment on it tells them all. */
 const MAX_FOLLOWERS = ceilingOf("row.followers");
@@ -43,7 +44,12 @@ export async function followsRow(
  */
 export async function followRow(
   db: Database,
-  input: FollowedRow & { userId: string; follow: boolean },
+  input: FollowedRow & {
+    userId: string;
+    follow: boolean;
+    /** The key a client's row was read by (`holdKey`). */
+    key?: readonly string[] | undefined;
+  },
 ): Promise<void> {
   const { tableId, rowId, userId, follow } = input;
   if (!follow) {
@@ -59,9 +65,12 @@ export async function followRow(
   if ((await rowFollowers(db, input)).length >= MAX_FOLLOWERS) {
     throw new AppError("too_many_followers");
   }
-  await db
-    .insertInto("rowFollowers")
-    .values({ tableId, rowId, userId })
-    .onConflict((oc) => oc.doNothing())
-    .execute();
+  await db.transaction().execute(async (tx) => {
+    await holdKey(tx, tableId, input.key);
+    await tx
+      .insertInto("rowFollowers")
+      .values({ tableId, rowId, userId })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  });
 }

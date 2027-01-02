@@ -27,6 +27,8 @@ export function useKeyHeldText(): (held: KeyHeld) => string {
         return t`Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by ${{ key }}, which several rows now share. Make it different on each row again in its database, then refresh its fields.`;
       case "type":
         return t`Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by ${{ key }}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields.`;
+      case "unknown":
+        return t`Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost.`;
       case "side":
         return t`Read-only: this table has another primary key than ${{ key }}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields.`;
     }

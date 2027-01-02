@@ -5,14 +5,19 @@
  * told the table is read and not written until they can.
  */
 import { type CellValue } from "@tableurdb/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import pg from "pg";
+import { afterEach, describe, expect, inject, it } from "vitest";
 import { sqlArray } from "../auth/delegated.js";
 import { withAudit } from "../data/audit-context.js";
 import { addComment, listComments } from "../data/comments.js";
 import { loadEngine } from "../data/engine.js";
+import { followRow } from "../data/row-followers.js";
 import { readPage } from "../data/rows.js";
 import { addColumn } from "../data/schema-ops.js";
+import { createShare } from "../data/sharing.js";
 import { commentOnRow } from "../services/row-comments.js";
+import { proposeRowChange } from "../services/row-proposals.js";
 import {
   changeStatus,
   createRows,
@@ -177,6 +182,383 @@ describe("a client's table that takes another primary key", () => {
       "submit",
       "update",
     ]);
+  });
+
+  const swapped = {
+    Ana: ["2", "Call Ana", "locked"],
+    Bob: ["1", null, "draft"],
+    Cleo: ["9", "Call Cleo", "draft"],
+  };
+
+  it.each([0, 20])(
+    "carries its rows once for two refreshes %s ms apart",
+    async (apart) => {
+      await people("follow_key_twice");
+      await keep();
+      await newKey("num");
+      const results = await Promise.all([
+        refresh(),
+        new Promise((resolve) => setTimeout(resolve, apart)).then(() =>
+          refresh(),
+        ),
+      ]);
+      expect(results.map(({ key }) => key?.held ?? null)).toEqual([null, null]);
+      expect(await kept()).toEqual(swapped);
+      expect(await said("2")).toEqual(["Ana is away"]);
+    },
+  );
+
+  it("carries them once where a second refresh starts as the first one reads", async () => {
+    await people("follow_key_second");
+    await keep();
+    await newKey("num");
+    // Nobody reads the rows for now.
+    await client("begin; lock table people in access exclusive mode");
+    const first = refresh();
+    await expect
+      .poll(async () => (await held()).externalKeyHeld)
+      .toBe("waiting");
+    const second = refresh();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // TableurDB waits with no lock of its own: the table is renamed meanwhile.
+    await withAudit(
+      source.db,
+      { userId: source.actor, tableId: source.tableId },
+      (tx) =>
+        tx
+          .updateTable("dataTables")
+          .set({ description: "Everyone" })
+          .where("id", "=", source.tableId)
+          .execute(),
+    );
+    await client("commit");
+    expect((await first).key?.held).toBeNull();
+    expect((await second).key?.held).toBeNull();
+    expect(await kept()).toEqual(swapped);
+    expect(await said("2")).toEqual(["Ana is away"]);
+  });
+
+  it("lets an id that no row ever had hold nothing back", async () => {
+    await people("follow_key_unread_id");
+    await keep();
+    const { db, actor: userId, tableId } = source;
+    await withAudit(db, { userId, tableId }, async (tx) => {
+      const { id: automationId } = await tx
+        .insertInto("automations")
+        .values({
+          tableId,
+          name: "Tell",
+          trigger: JSON.stringify({ type: "button" }),
+          actions: JSON.stringify([]),
+          createdBy: userId,
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      for (const rowId of ["zzz", "99999999999", "1"]) {
+        await tx
+          .insertInto("automationRuns")
+          .values({ automationId, rowId, trigger: "manual", status: "failed" })
+          .execute();
+      }
+    });
+    await newKey("num");
+    expect((await refresh()).key?.held).toBeNull();
+    expect(await kept()).toEqual(swapped);
+    const runs = await db
+      .selectFrom("automationRuns")
+      .select("rowId")
+      .execute();
+    expect(runs.filter(({ rowId }) => (rowId ?? "").length < 3)).toEqual([
+      { rowId: "2" },
+    ]);
+  });
+
+  describe("that an earlier version left behind", () => {
+    /** The key as a version that carried nothing wrote it. */
+    const stored = (externalKey: string[]) =>
+      withAudit(
+        source.db,
+        { userId: source.actor, tableId: source.tableId },
+        (tx) =>
+          tx
+            .updateTable("dataTables")
+            .set({ externalKey })
+            .where("id", "=", source.tableId)
+            .execute(),
+      );
+
+    it("finds the key it lost on the change trail", async () => {
+      await people("follow_key_lost");
+      await keep();
+      await client("alter table people drop constraint people_key");
+      await stored([]);
+      expect((await refresh()).key).toMatchObject({
+        former: ["id"],
+        held: "none",
+      });
+      await client(
+        "alter table people add constraint people_key primary key (num)",
+      );
+      expect((await refresh()).key?.held).toBeNull();
+      expect(await kept()).toEqual(swapped);
+    });
+
+    it("holds it where the trail says it no more", async () => {
+      await people("follow_key_purged");
+      await keep();
+      await stored([]);
+      const { rows } = await sql<{ name: string }>`
+        select current_database() as name`.execute(source.db);
+      const url = new URL(inject("adminUrl"));
+      url.pathname = `/${rows[0]?.name ?? ""}`;
+      const owner = new pg.Client({ connectionString: url.href });
+      await owner.connect();
+      await owner.query(`begin; set local tableurdb.purge_audit = 'on';
+        delete from audit_events where catalog_table = 'data_tables'; commit`);
+      await owner.end();
+      expect((await refresh()).key).toEqual({
+        former: [],
+        now: ["id"],
+        held: "unknown",
+      });
+      expect(await held()).toEqual({
+        externalKey: [],
+        externalFormerKey: [],
+        externalKeyHeld: "unknown",
+      });
+    });
+
+    it.each([
+      ["stays another", "num", ["2", "Seen"]],
+      ["is given back", undefined, ["1", "Seen"]],
+    ])(
+      "reads the key of its side table, where the client's %s",
+      async (_, next, ana) => {
+        await people("follow_key_side_left");
+        await updateSource(source.deps, source.actor, {
+          id: source.sourceId,
+          sideSchema: "side",
+        });
+        const mark = await addColumn(source.db, source.actor, source.tableId, {
+          label: "Mark",
+          fieldType: "text",
+        });
+        await write("1", { [mark.name]: "Seen", [note]: "Call Ana" });
+        if (next) await newKey(next);
+        await stored(["num"]);
+        expect((await refresh()).key?.held).toBeNull();
+        const { engine } = await scopeOf();
+        const { rows } = await readPage(
+          source.db,
+          engine,
+          { limit: 10, timeZone: "UTC" },
+          { total: false },
+        );
+        expect(
+          rows
+            .filter((row) => row[field("name")] === "Ana")
+            .map((row) => [row.id, row[mark.name]]),
+        ).toEqual([ana]);
+        expect((await kept()).Ana?.[1]).toBe("Call Ana");
+        await write(ana[0] ?? "", { [mark.name]: "New" });
+      },
+    );
+
+    it.each([
+      [["num"], "num"],
+      [["num", "id"], "num, id"],
+      [[], ""],
+    ])(
+      "makes plain the links to it, its rows going by %j",
+      async (key, columns) => {
+        await people("follow_key_links_left", [
+          `create table orders (id int primary key,
+             person_id int references people (id))`,
+          "insert into orders values (1, 1), (2, 2)",
+        ]);
+        const { db, deps, actor, sourceId, baseId } = source;
+        const {
+          tableIds: [orders = ""],
+        } = await exposeTables(deps, actor, {
+          sourceId,
+          baseId,
+          tables: [{ schema: "public", name: "orders" }],
+        });
+        await client("alter table people add unique (id)");
+        await client(
+          "alter table orders drop constraint orders_person_id_fkey",
+        );
+        await client("alter table people drop constraint people_key");
+        if (columns) {
+          await client(
+            `alter table people add constraint people_key primary key (${columns})`,
+          );
+        }
+        await client(
+          "alter table orders add foreign key (person_id) references people (id)",
+        );
+        await stored(key);
+        // From the table that leads to it as from the one the link ends at.
+        const from = key.length === 1 ? orders : source.tableId;
+        expect((await refresh(from)).unlinked).toEqual([
+          { table: "orders", field: "person_id" },
+        ]);
+        const { rows } = await readPage(
+          db,
+          (await scopeOf(orders)).engine,
+          { limit: 10, timeZone: "UTC" },
+          { total: false },
+        );
+        expect(rows.map((row) => row.person_id)).toEqual(["1", "2"]);
+        expect((await refresh(from)).unlinked).toEqual([]);
+      },
+    );
+  });
+
+  it("keeps nothing for a row read by the key before", async () => {
+    await people("follow_key_stale");
+    await keep();
+    const before = await scopeOf();
+    const key = before.engine.table.external?.key;
+    const [view] = await source.db
+      .selectFrom("views")
+      .select("id")
+      .where("tableId", "=", source.tableId)
+      .execute();
+    await newKey("num");
+    await refresh();
+    const { db, actor, tableId } = source;
+    const services = { ...source.services(), notify: () => Promise.resolve() };
+    const owner = { ...before, role: "owner" as const };
+    const acts: Record<string, () => Promise<unknown>> = {
+      "a change": () =>
+        updateRows(
+          services,
+          before,
+          [{ rowId: "1", values: { [field("name")]: "Anna" } }],
+          meta,
+        ),
+      "a value kept beside it": () =>
+        updateRows(
+          services,
+          before,
+          [{ rowId: "1", values: { [note]: "Call Anna" } }],
+          meta,
+        ),
+      "a row added": () =>
+        createRows(
+          services,
+          before,
+          [{ values: { [field("id")]: 4, [field("num")]: 4 } }],
+          meta,
+        ),
+      "a row deleted": () => deleteRows(services, before, ["1"], meta),
+      "a step": () => changeStatus(services, owner, "1", "submitted", meta),
+      "a lock": async () => {
+        await step("1", "submitted");
+        await changeStatus(services, owner, "1", "locked", meta);
+      },
+      "a comment": () =>
+        commentOnRow(services, before.engine, {
+          rowId: "1",
+          authorId: actor,
+          body: "Here",
+          source: "web",
+        }),
+      "a follower": () =>
+        followRow(db, {
+          tableId,
+          rowId: "1",
+          userId: actor,
+          follow: true,
+          key,
+        }),
+      "a proposal": () =>
+        proposeRowChange(db, before.engine, {
+          rowId: "1",
+          proposedBy: actor,
+          values: { [field("name")]: "Anna" },
+          note: undefined,
+          updatable: true,
+        }),
+      "a link": () =>
+        createShare(db, {
+          viewId: view?.id ?? "",
+          recordId: "1",
+          key,
+          createdBy: actor,
+          allowCopy: false,
+        }),
+    };
+    for (const [name, act] of Object.entries(acts)) {
+      await expect(act(), name).rejects.toThrow(
+        "Source table took another primary key since the row was read",
+      );
+    }
+    expect(await kept()).toEqual({
+      ...swapped,
+      Bob: ["1", null, "submitted"],
+    });
+    expect(await said("1")).toEqual([]);
+    expect(
+      await Promise.all(
+        (["rowFollowers", "rowProposals"] as const).map((name) =>
+          db.selectFrom(name).selectAll().execute(),
+        ),
+      ),
+    ).toEqual([[], []]);
+  });
+
+  it("waits for the write and the lock begun before it", async () => {
+    await people("follow_key_under_way", [
+      `create function slowly() returns trigger language plpgsql as
+         $$ begin perform pg_sleep(1); return new; end $$`,
+      `create trigger slowly before update on people
+         for each row execute function slowly()`,
+    ]);
+    await write("3", { [note]: "Call Cleo" });
+    await step("3", "submitted");
+    await newKey("num");
+    const writing = write("1", {
+      [field("name")]: "Anna",
+      [note]: "Call Anna",
+    });
+    await expect
+      .poll(async () => source.steps("1").then((steps) => steps.length))
+      .toBe(0);
+    await expect
+      .poll(async () =>
+        source.db
+          .selectFrom("externalWrites")
+          .select("id")
+          .where("rowId", "=", "1")
+          .execute()
+          .then((writes) => writes.length),
+      )
+      .toBe(1);
+    const followed = refresh();
+    await writing;
+    expect((await followed).key?.held).toBeNull();
+    expect(await kept()).toEqual({
+      Anna: ["2", "Call Anna", "draft"],
+      Bob: ["1", null, "draft"],
+      Cleo: ["9", "Call Cleo", "submitted"],
+    });
+    // A lock that has yet to read the row it seals.
+    await newKey("id");
+    await client("begin; lock table people in access exclusive mode");
+    const locking = step("9", "locked");
+    await expect
+      .poll(async () =>
+        source.db.selectFrom("externalStatuses").select("fencedFrom").execute(),
+      )
+      .toEqual([{ fencedFrom: "submitted" }]);
+    const back = refresh();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await client("commit");
+    await locking;
+    expect((await back).key?.held).toBeNull();
+    expect((await kept()).Cleo).toEqual(["3", "Call Cleo", "locked"]);
   });
 
   it("sets aside what names a row that is gone", async () => {
@@ -502,11 +884,14 @@ describe("a client's table that takes another primary key", () => {
       person_id: "relation_one_to_many",
     });
     expect(await fields(source.tableId)).toHaveProperty("orders");
-    await client(`alter table orders drop constraint orders_person_id_fkey`);
+    await client(`alter table people add unique (id);
+      alter table orders drop constraint orders_person_id_fkey`);
     await newKey("num");
-    await client(
-      "alter table orders add foreign key (person_id) references people (num) not valid",
-    );
+    const leadsTo = (column: string) =>
+      client(`alter table orders drop constraint if exists leads;
+        alter table orders add constraint leads
+          foreign key (person_id) references people (${column})`);
+    await leadsTo("id");
     const result = await refresh();
     expect(result.unlinked).toEqual([{ table: "orders", field: "person_id" }]);
     expect(await fields(orders)).toMatchObject({ person_id: "number" });
@@ -520,7 +905,16 @@ describe("a client's table that takes another primary key", () => {
     );
     expect(rows.map((row) => row.person_id)).toEqual(["1", "2"]);
     // A column that names the key the rows go by is a link again.
+    await leadsTo("num");
     await refresh(orders);
+    expect(await fields(orders)).toMatchObject({
+      person_id: "relation_one_to_many",
+    });
+    // And stays one where its foreign key follows that key.
+    await client("alter table orders drop constraint leads");
+    await newKey("id");
+    await leadsTo("id");
+    expect((await refresh()).unlinked).toEqual([]);
     expect(await fields(orders)).toMatchObject({
       person_id: "relation_one_to_many",
     });
