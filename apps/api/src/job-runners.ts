@@ -351,14 +351,18 @@ const runImport =
       userId,
     ).catch(fileGone);
     // Field and row rules may have changed since the job was queued.
-    const { engine } = await readerEngine(deps.db, table.id, {
-      userId,
-      bindings,
-    });
-    assertFieldsWritable(
-      engine,
-      input.mapping.flatMap((entry) => (entry.column ? [entry.column] : [])),
-    );
+    const scopeOf = async (reader: readonly Binding[]) => {
+      const { engine } = await readerEngine(deps.db, table.id, {
+        userId,
+        bindings: reader,
+      });
+      assertFieldsWritable(
+        engine,
+        input.mapping.flatMap((entry) => (entry.column ? [entry.column] : [])),
+      );
+      return engine;
+    };
+    await scopeOf(bindings);
     const people = await listCollaborators(deps.db, table.baseId);
     const folder = await localFolder("import");
     const refusedPath = join(folder.path, "refused");
@@ -447,7 +451,12 @@ const runImport =
           onRefused: (lines) => refused.add(lines),
           ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
           eventKey: `job:${job.id}`,
-          rowScope: engine,
+          ...(input.asOf === undefined ? {} : { asOf: input.asOf }),
+          rowScope: async () =>
+            scopeOf(
+              (await authorTable(deps.db, job, input.tableId, "data.import"))
+                .bindings,
+            ),
           bindings,
         });
       const result = byLine

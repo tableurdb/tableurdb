@@ -112,13 +112,14 @@ record, whose number and file never change.
 | [0103](0103-a-write-compared-with-what-was-seen.md)     | Optimistic concurrency control on native table writes         | Accepted                                                   |
 | [0311](0311-a-setting-saved-meanwhile.md)               | A setting is never saved over a colleague's unknowingly       | Accepted                                                   |
 | [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                                                   |
-| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254                      |
+| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254, 0313                |
 | [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                                     |
 | [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141); amended by 0273                    |
 | [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                                                   |
 | [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141); amended by 0273                    |
+| [0313](0313-what-was-kept-comes-back-as-it-was.md)      | What was kept comes back as it was, under the names of today  | Accepted (amends 0089, 0141, 0229)                         |
 | [0281](0281-a-deleted-fields-name-stays-taken.md)       | A field deleted for good leaves its name to no other          | Accepted (amends 0032)                                     |
-| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted                                                   |
+| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted; amended by 0313                                  |
 | [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238                                  |
 | [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                                     |
 | [0248](0248-what-is-said-of-a-cell-and-what-it-held.md) | What is said of a cell, and what it held                      | Accepted (extends 0016, 0122)                              |
@@ -132,7 +133,7 @@ record, whose number and file never change.
 | [0006](0006-external-sources.md)                        | External sources: live reads and writes on client databases       | Sign-in and TLS lines superseded by 0026; amended by 0046, 0102, 0126 |
 | [0024](0024-sql-server-authentication-and-oracle.md)    | SQL Server authentication and the Oracle dialect                  | Superseded by 0026 and 0047; amended by 0102                          |
 | [0026](0026-source-connections.md)                      | Source connections: dedicated account, verified TLS               | Accepted; amended by 0102, 0139                                       |
-| [0028](0028-writes-to-client-tables.md)                 | Writes to client tables: compare under lock, three-step record    | Accepted                                                              |
+| [0028](0028-writes-to-client-tables.md)                 | Writes to client tables: compare under lock, three-step record    | Accepted; amended by 0314                                             |
 | [0031](0031-changes-made-elsewhere.md)                  | Detecting external changes: version column or Change Tracking     | Accepted                                                              |
 | [0032](0032-fields-added-to-client-tables.md)           | Enrichment fields in a side table of the client database          | Accepted; amended by 0046, 0281                                       |
 | [0034](0034-synced-tables.md)                           | Synced tables: refreshed copies of source tables                  | Accepted                                                              |
@@ -145,27 +146,28 @@ record, whose number and file never change.
 | [0182](0182-a-client-write-holds-no-connection-here.md) | No control-plane connection held during client table writes       | Accepted (amends 0046)                                                |
 | [0187](0187-a-date-and-time-of-any-year.md)             | MySQL and MariaDB time zone handling for dates of any year        | Accepted (amends 0005, 0184)                                          |
 | [0206](0206-a-source-speaks-sql.md)                     | Sources without SQL removed                                       | Accepted (supersedes 0088, 0104)                                      |
+| [0314](0314-a-clients-table-keyed-anew.md)              | What is kept for client rows follows them to another primary key  | Accepted (amends 0028, 0033, 0119)                                    |
 
 ## Audit trail
 
-| #                                                    | Decision                                                     | Status                                        |
-| ---------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| [0007](0007-guarantees-per-storage.md)               | Audit, lock, and signature guarantees per storage type       | Accepted; amended by 0124                     |
-| [0069](0069-change-trail-retention.md)               | Audit trail retention                                        | Accepted; amended by 0132                     |
-| [0089](0089-putting-a-value-back.md)                 | Restoring a previous value as a new audited change           | Accepted                                      |
-| [0093](0093-table-open-trail.md)                     | Opt-in read auditing per table                               | Accepted                                      |
-| [0119](0119-the-trail-answers-to-its-owner.md)       | Audit trail owned by a separate database role                | Accepted (amends 0003); amended by 0166, 0180 |
-| [0120](0120-the-trail-leaves-a-copy-out-of-reach.md) | Audit trail export to external storage                       | Accepted; amended by 0121, 0174               |
-| [0121](0121-the-whole-trail-leaves.md)               | Complete audit trail export with database-assigned ordering  | Accepted (amends 0120); amended by 0174       |
-| [0154](0154-what-leaves-a-trail-says-so.md)          | Exports and purges of the audit trail are themselves audited | Accepted                                      |
-| [0174](0174-the-copy-carries-every-trail.md)         | Audit export covers signatures and client tables             | Accepted (amends 0120, 0121)                  |
-| [0231](0231-a-long-list-keeps-what-changed.md)       | A long list of links keeps what changed in it                | Accepted                                      |
+| #                                                    | Decision                                                     | Status                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------- |
+| [0007](0007-guarantees-per-storage.md)               | Audit, lock, and signature guarantees per storage type       | Accepted; amended by 0124                           |
+| [0069](0069-change-trail-retention.md)               | Audit trail retention                                        | Accepted; amended by 0132                           |
+| [0089](0089-putting-a-value-back.md)                 | Restoring a previous value as a new audited change           | Accepted; amended by 0313                           |
+| [0093](0093-table-open-trail.md)                     | Opt-in read auditing per table                               | Accepted                                            |
+| [0119](0119-the-trail-answers-to-its-owner.md)       | Audit trail owned by a separate database role                | Accepted (amends 0003); amended by 0166, 0180, 0314 |
+| [0120](0120-the-trail-leaves-a-copy-out-of-reach.md) | Audit trail export to external storage                       | Accepted; amended by 0121, 0174                     |
+| [0121](0121-the-whole-trail-leaves.md)               | Complete audit trail export with database-assigned ordering  | Accepted (amends 0120); amended by 0174             |
+| [0154](0154-what-leaves-a-trail-says-so.md)          | Exports and purges of the audit trail are themselves audited | Accepted                                            |
+| [0174](0174-the-copy-carries-every-trail.md)         | Audit export covers signatures and client tables             | Accepted (amends 0120, 0121)                        |
+| [0231](0231-a-long-list-keeps-what-changed.md)       | A long list of links keeps what changed in it                | Accepted                                            |
 
 ## Statuses and signatures
 
 | #                                                                  | Decision                                                        | Status                                                                                    |
 | ------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [0033](0033-statuses-on-client-rows.md)                            | Statuses and signatures on client rows, sealed by a fingerprint | Accepted; amended by 0118, 0124, 0137                                                     |
+| [0033](0033-statuses-on-client-rows.md)                            | Statuses and signatures on client rows, sealed by a fingerprint | Accepted; amended by 0118, 0124, 0137, 0314                                               |
 | [0118](0118-a-seal-knows-how-it-was-read.md)                       | Versioned seal formats, verified in the format they were made   | Accepted (amends 0033); amended by 0184                                                   |
 | [0124](0124-configurable-status-circuits.md)                       | Configurable status workflows per table                         | Accepted (amends 0007, 0033); amended by 0130, 0133, 0162, 0166, 0167                     |
 | [0130](0130-taking-a-circuit-step.md)                              | Workflow transitions as a permission, restricted by role        | Accepted (amends 0124); its client tables' part superseded by 0137; amended by 0133, 0171 |

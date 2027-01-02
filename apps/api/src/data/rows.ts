@@ -4,7 +4,9 @@ import {
   AppError,
   type AuditRole,
   type Permission,
+  assertProved,
   findAllowedTransition,
+  type TransitionSignature,
   isBlankCell,
   transitionKeyForStatus,
   buildAggregates,
@@ -32,6 +34,7 @@ import {
   buildReadHolders,
   buildReadWrites,
   buildRestoreRow,
+  readUnderNamesNow,
   restoredCell,
   buildSetLink,
   buildRowPlaces,
@@ -39,12 +42,14 @@ import {
   buildUpdate,
   cellText,
   type CellValue,
+  type ColumnConfig,
   compareCodeUnits,
   eachRecord,
   ofRecord,
   type EngineCatalog,
   type EngineColumn,
   hasLiveDefault,
+  isListType,
   isTimeZone,
   liveDefaults,
   isStampColumn,
@@ -59,6 +64,7 @@ import {
   type RowPlace,
   sameAsSeen,
   sameCell,
+  selectOptionNames,
   placeTarget,
   rowAfter,
   type WriteColumn,
@@ -101,6 +107,7 @@ import {
   closedStates,
   loadTableCircuit,
 } from "./status-circuits.js";
+import { replacedSince } from "../sources/kept-rows.js";
 import { sourcePools } from "../sources/pools.js";
 import {
   assertOpen,
@@ -117,6 +124,7 @@ import {
   reattachLinks,
   recordKeyReturns,
 } from "./row-links.js";
+import { everRenamed, renamesSince } from "./option-renames.js";
 import { postgresCode } from "./pg-error.js";
 import { keepingStamps, stampsOf } from "./field-stamps.js";
 import { liveColumn } from "./live.js";
@@ -211,6 +219,7 @@ export function writeColumns(engine: EngineCatalog): WriteColumn[] {
       name: column.name,
       fieldType: column.fieldType,
       config: column.config,
+      ...(column.givesBack ? { givesBack: true } : {}),
     }));
 }
 
@@ -1368,12 +1377,16 @@ export async function rowsNotWritable(
   return refused;
 }
 
-/** Refuses what is said of a row the table does not hold. */
+/**
+ * Refuses what is said of a row the table does not hold, or cannot name for
+ * now.
+ */
 export async function assertRowExists(
   db: Database,
   engine: EngineCatalog,
   rowId: string,
 ): Promise<void> {
+  if (engine.table.external?.held) throw new AppError("external_table_no_key");
   const total = await readTransaction(db, engine, async (run) => {
     const [row] = await run(buildCountRows(engine, { rowIds: [rowId] }));
     return Number(row?.total ?? 0);
@@ -1850,6 +1863,15 @@ async function heldPeople(
   return held;
 }
 
+/** The state a row is in, once the writes of it under way have ended. */
+export function rowState(
+  db: Database,
+  physicalName: string,
+  rowId: string,
+): Promise<string> {
+  return db.transaction().execute((tx) => lockRow(tx, physicalName, rowId));
+}
+
 async function lockRow(
   tx: AuditTx,
   physicalName: string,
@@ -2040,6 +2062,7 @@ async function assertUntouchedSince(
 
 /** A write as the trail holds it, each cell as `buildReadWrites` gives it. */
 export type TrailWrite = {
+  event: string;
   row: string;
   action: string;
   before: Readonly<Record<string, unknown>> | null;
@@ -2087,28 +2110,55 @@ async function placesBeside(
 
 /**
  * A write was checked and built against the fields its engine read, which
- * a conversion may have changed since. With the table's lock held, none
- * can change until it commits: a field no longer of that type refuses it.
+ * a conversion or a renamed option may have changed since. With the table's
+ * lock held, none can change until it commits: a field no longer of that
+ * type refuses it, and so does a value of `written` whose option is not
+ * there any more under that name. So does any renamed option, from someone
+ * a rule of rows narrows: the rule they were read by may name it.
  */
-async function holdFieldTypes(
+async function holdFields(
   tx: AuditTx,
   engine: EngineCatalog,
   context: { tableId: string; physicalName: string },
-  written: readonly string[],
+  fields: readonly string[],
+  written: ReadonlyArray<Readonly<Record<string, CellValue>>>,
 ): Promise<void> {
-  const names = [...new Set(written)];
+  const ruled = engine.access?.rowFilter(engine.table.id) !== undefined;
+  const lists = engine.table.columns.filter(
+    (column) => ruled && isListType(column.fieldType),
+  );
+  const names = [...new Set([...fields, ...lists.map(({ name }) => name)])];
   if (names.length === 0) return;
   await runRows(tx, buildLockForRowWrite(context.physicalName));
   const now = await tx
     .selectFrom("dataColumns")
-    .select(["name", "fieldType"])
+    .select(["id", "name", "fieldType", "config"])
     .where("tableId", "=", context.tableId)
     .where("name", "in", names)
     .where(liveColumn())
     .execute();
-  const types = new Map(engine.table.columns.map((c) => [c.name, c.fieldType]));
+  const read = new Map(engine.table.columns.map((c) => [c.name, c]));
   for (const column of now) {
-    if (types.get(column.name) !== column.fieldType) {
+    const before = read.get(column.name);
+    if (before?.fieldType !== column.fieldType) {
+      throw new AppError("field_changed", column.name);
+    }
+    if (!isListType(column.fieldType)) continue;
+    const was = selectOptionNames(before.config);
+    const is = selectOptionNames(column.config as ColumnConfig);
+    const named = new Set(
+      written.flatMap((values) => {
+        const value = ownValue(values, column.name);
+        return Array.isArray(value) ? value : [value];
+      }),
+    );
+    const moved = was.filter((name, at) => is[at] !== name);
+    const said = moved.filter((name) => named.has(name));
+    if (
+      said.some((name) => !is.includes(name)) ||
+      // Still there, elsewhere: put in another order, or another's name now.
+      (await everRenamed(tx, column.id, ruled ? moved : said))
+    ) {
       throw new AppError("field_changed", column.name);
     }
   }
@@ -2184,11 +2234,12 @@ export async function insertRows(
     ...(kept?.stamps ? { keepRowState: true } : {}),
   };
   const write = async (tx: AuditTx): Promise<string[]> => {
-    await holdFieldTypes(
+    await holdFields(
       tx,
       engine,
       context,
       made.flatMap((row) => Object.keys(row)),
+      made,
     );
     if (context.claim) {
       await claimStagedAttachments(
@@ -2312,11 +2363,12 @@ export async function updateRows(
       : [],
   );
   await withAudit(db, auditContext(context), async (tx) => {
-    await holdFieldTypes(
+    await holdFields(
       tx,
       engine,
       context,
       updates.flatMap((update) => Object.keys(update.values)),
+      updates.map((update) => update.values),
     );
     await lockOpenRows(tx, context, updates);
     await assertStoredNow(tx, engine, context.physicalName, updates);
@@ -2428,10 +2480,13 @@ export async function saveRows(
     changed.map((update) => update.rowId),
   );
   return withAudit(db, auditContext(context), async (tx) => {
-    await holdFieldTypes(tx, engine, context, [
-      keys.column.name,
-      ...written.flatMap((values) => Object.keys(values)),
-    ]);
+    await holdFields(
+      tx,
+      engine,
+      context,
+      [keys.column.name, ...written.flatMap((values) => Object.keys(values))],
+      written,
+    );
     await lockOpenRows(tx, context, updates);
     const statement = buildMatchKeys({ table: context.physicalName, ...keys });
     const now = readMatches(await runRows(tx, statement), keys.values.length);
@@ -2987,11 +3042,13 @@ export async function restoreRows(
       let refused = keys.refused;
       let cleared = 0;
       const touched = new Set<string>();
-      await holdFieldTypes(
+      // What comes back takes the names its options have now (below).
+      await holdFields(
         tx,
         engine,
         context,
         physical.map((column) => column.name),
+        [],
       );
       const heldRows = await runRows(
         tx,
@@ -3009,6 +3066,10 @@ export async function restoreRows(
           >,
         ]),
       );
+      const renames = await renamesSince(
+        tx,
+        snapshots.map((item) => item.eventId),
+      );
       // No row takes a place while these look whether theirs is free.
       await runRows(tx, buildOrderLock(context.physicalName));
       for (const item of snapshots) {
@@ -3021,7 +3082,12 @@ export async function restoreRows(
         for (const column of columns) {
           const value = ownValue(held, column.name) ?? null;
           if (value === null) continue;
-          const back = restoredCell(column, value);
+          const back = readUnderNamesNow(
+            column,
+            value,
+            renames(item.eventId, column.name),
+            (cell) => restoredCell(column, cell),
+          );
           if (back === undefined) cleared += 1;
           values[column.name] = back ?? null;
         }
@@ -3135,13 +3201,14 @@ export async function transitionRow(
     transitionKey: string;
     reason?: string;
     meaning?: string;
+    /** What whoever takes the step was asked to prove; absent, nothing. */
+    proved?: TransitionSignature;
     source?: string;
     depth?: number;
     /** The fields whoever takes the step may be told are empty; none unsaid. */
     names?: (field: string) => boolean;
   },
 ): Promise<{ from: string; to: string; transitionKey: string }> {
-  const circuit = await loadTableCircuit(db, input.table.id);
   let outcome = { from: "", to: "", transitionKey: input.transitionKey };
 
   await withAudit(
@@ -3156,7 +3223,9 @@ export async function transitionRow(
       events: { depth: input.depth ?? 0 },
     },
     async (tx) => {
+      // The row held, no circuit is saved until the step is taken.
       const current = await lockRow(tx, input.table.physicalName, input.rowId);
+      const circuit = await loadTableCircuit(tx, input.table.id);
       const transition = findAllowedTransition(
         circuit,
         current,
@@ -3231,6 +3300,7 @@ export async function transitionRow(
         if (!input.meaning || input.meaning.trim() === "") {
           throw new AppError("meaning_required");
         }
+        assertProved(transition, input.proved);
         const named = await tx
           .selectFrom("users")
           .select("displayName")
@@ -3290,6 +3360,7 @@ export async function signRow(
     rowId: input.rowId,
     transitionKey: "sign",
     meaning: input.meaning,
+    proved: "password",
     source: input.source,
     depth: input.depth,
   });
@@ -3538,11 +3609,11 @@ export async function attachSignatures(
   // A signature's record is text, a client's key; a row of TableurDB's is
   // named by its uuid on the trail.
   const changedSince = table.external
-    ? sql<boolean>`exists (
+    ? sql<boolean>`(exists (
         select 1 from external_writes w
           join external_write_steps a on a.write_id = w.id and a.step = 'applied'
          where w.table_id = s.table_id and w.row_id = s.record_id
-           and a.at > s.signed_at)`
+           and a.at > s.signed_at) or ${replacedSince("s")})`
     : sql<boolean>`exists (
         select 1 from audit_events e
          where e.table_id = s.table_id and e.record_id = s.record_id::uuid

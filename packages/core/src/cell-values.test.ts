@@ -4,6 +4,7 @@ import { ceilingOf } from "./limits";
 import {
   assertCellValue,
   coerceCellValue,
+  givingBack,
   MAX_CELL_FILES,
   readCellValue,
   refusalDetail,
@@ -268,6 +269,59 @@ describe("a short text field's length and mask (ADR 0141)", () => {
     );
     expect(refusalDetail({ code: "value_too_long", limit: 3 })).toBe("3");
     expect(refusalDetail({ code: "invalid_cell" })).toBeUndefined();
+  });
+});
+
+describe("a value that was already there (givingBack)", () => {
+  const ada = "0197a3c1-0000-7000-8000-000000000001";
+  const grace = "0197a3c1-0000-7000-8000-000000000002";
+  const past = [
+    { fieldType: "number", config: { max: "100" }, held: "500" },
+    { fieldType: "text", config: { maxLength: 3 }, held: "abcd" },
+    { fieldType: "text", config: { mask: "##" }, held: "free" },
+    { fieldType: "date", config: { min: "2020-01-01" }, held: "1999-01-01" },
+    {
+      fieldType: "datetime",
+      config: { max: "2020-01-01T00:00:00Z" },
+      held: "2024-01-01T00:00:00Z",
+    },
+    { fieldType: "rating", config: { ratingMax: 3 }, held: 5 },
+    { ...select, held: "Dropped since" },
+    { ...multi, held: ["Open", "Dropped since"] },
+    { fieldType: "user", config: {}, held: [ada, grace] },
+  ] as const;
+
+  it.each(past)(
+    "is held to its type alone, where the same typed anew is refused: $fieldType $config",
+    ({ held, ...column }) => {
+      expect(() => assertCellValue(column, held)).toThrow(AppError);
+      expect(() => assertCellValue(givingBack(column), held)).not.toThrow();
+      expect(givingBack(column)).toMatchObject(column);
+    },
+  );
+
+  it("is refused all the same when its type does not hold it", () => {
+    const wrong = [
+      [{ fieldType: "number" }, "many"],
+      [{ fieldType: "number" }, 2 ** 60],
+      [{ fieldType: "text" }, "x".repeat(4_001)],
+      [{ fieldType: "date" }, "2024-02-31"],
+      [{ fieldType: "datetime" }, "2024-02-01"],
+      [{ fieldType: "rating" }, 11],
+      [{ fieldType: "rating" }, 2.5],
+      [{ fieldType: "rating" }, -1],
+      [{ fieldType: "single_select" }, ["Open"]],
+      [{ fieldType: "multi_select" }, ["Open", "Open"]],
+      [{ fieldType: "user" }, ["someone"]],
+      [{ fieldType: "user" }, Array.from({ length: 51 }, () => ada)],
+      [{ fieldType: "formula" }, "1"],
+    ] as const;
+    for (const [{ fieldType }, held] of wrong) {
+      expect(
+        () => assertCellValue(givingBack({ fieldType, config: {} }), held),
+        `${fieldType} ${JSON.stringify(held).slice(0, 40)}`,
+      ).toThrow(AppError);
+    }
   });
 });
 

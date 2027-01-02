@@ -542,7 +542,7 @@ describe("which files a write may name", () => {
       addOptions: false,
       canManage: false,
       eventKey: `test:${randomBytes(4).toString("hex")}`,
-      rowScope: scope.engine,
+      rowScope: () => Promise.resolve(scope.engine),
     });
     expect(result).toMatchObject({ inserted: 2, failed: 1 });
     expect(result.errors).toEqual([
@@ -706,7 +706,7 @@ describe("which files a write may name", () => {
         addOptions: false,
         canManage: false,
         eventKey: `test:${randomBytes(4).toString("hex")}`,
-        rowScope: scope.engine,
+        rowScope: () => Promise.resolve(scope.engine),
       });
       expect(result).toMatchObject({ inserted: 1, failed: 1 });
       expect(result.errors).toEqual([

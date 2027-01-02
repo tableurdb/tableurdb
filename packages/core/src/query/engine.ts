@@ -36,6 +36,8 @@ export type EngineColumn = {
    * reads in the field's own SQL type, so every operator works on it.
    */
   physical?: PhysicalColumn;
+  /** What is written in it was already there (`givingBack`). */
+  givesBack?: true;
 };
 
 export type PhysicalColumn = {
@@ -78,6 +80,11 @@ export type ExternalRelation = {
   name: string;
   /** The primary key's columns, as stored; empty for a view without one. */
   key: readonly string[];
+  /**
+   * Without a key for now, until what is kept for its rows is found under the
+   * one they have (ADR 0314): nothing more is kept for them meanwhile.
+   */
+  held?: true;
   /**
    * Its source's secret, 32 hexadecimal digits, which keys the digest that
    * names a row without a key: never shown.

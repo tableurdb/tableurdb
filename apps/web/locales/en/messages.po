@@ -577,6 +577,11 @@ msgstr "{0, plural, one {# job, delivery, or automation run failed in the last 2
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# line} other {# lines}}"
 
+#. placeholder {0}: result.unlinked.length
+#: components/admin/refresh-fields.tsx
+msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+msgstr "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
@@ -3432,6 +3437,10 @@ msgstr "A table that lives in an external source is not duplicated. Add another 
 msgid "A table this page reads is no longer in the client's database, or the source's account may no longer read it"
 msgstr "A table this page reads is no longer in the client's database, or the source's account may no longer read it"
 
+#: components/admin/refresh-fields.tsx
+msgid "A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: {shown}."
+msgstr "A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: {shown}."
+
 #: components/admin/limits-tab.tsx
 msgid "A table's opening, written once"
 msgstr "A table's opening, written once"
@@ -4185,6 +4194,10 @@ msgstr "Add the row"
 #: components/settings/webhooks-panel.tsx
 msgid "Add webhook"
 msgstr "Add webhook"
+
+#: components/record/row-history.tsx
+msgid "added the row under the key of one that was gone: what was kept for that one ends here"
+msgstr "added the row under the key of one that was gone: what was kept for that one ends here"
 
 #: components/admin/identity-tab.tsx
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
@@ -6864,6 +6877,10 @@ msgstr "Comments a row shows"
 #: components/admin/limits-tab.tsx
 msgid "Comments of a snapshot"
 msgstr "Comments of a snapshot"
+
+#: components/record/row-history.tsx
+msgid "Comments of the row that had this key"
+msgstr "Comments of the row that had this key"
 
 #: components/grid/grid-menu.tsx
 msgid "Comments on this cell ({count})"
@@ -9941,6 +9958,10 @@ msgstr "Follow {host}"
 #: components/table/follow-address.tsx
 msgid "Follow this address"
 msgstr "Follow this address"
+
+#: components/record/row-history.tsx
+msgid "followed the row to its new key, the client's table having taken another"
+msgstr "followed the row to its new key, the client's table having taken another"
 
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
@@ -16585,6 +16606,34 @@ msgstr "read-only"
 msgid "Read-only link"
 msgstr "Read-only link"
 
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+msgstr "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+msgstr "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
+msgstr "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+msgstr "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+msgstr "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+
 #: components/settings/role-label.ts
 msgid "Reader"
 msgstr "Reader"
@@ -17844,6 +17893,10 @@ msgid "Rows are deleted"
 msgstr "Rows are deleted"
 
 #: lib/errors.ts
+msgid "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+msgstr "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+
+#: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Rows are matched on a field of unique values only"
 
@@ -17867,6 +17920,10 @@ msgstr "Rows could not be searched."
 msgid "Rows exported at once"
 msgstr "Rows exported at once"
 
+#: components/admin/refresh-fields.tsx
+msgid "rows followed to their new key, {key}"
+msgstr "rows followed to their new key, {key}"
+
 #: components/admin/limits-tab.tsx
 msgid "Rows found in a search"
 msgstr "Rows found in a search"
@@ -17883,6 +17940,10 @@ msgstr "Rows imported at once"
 #: components/table/circuit-editor.tsx
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Rows in “{state}” ({count}) move to"
+
+#: lib/errors.ts
+msgid "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
+msgstr "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
 
 #: components/table/figure-bar.tsx
 msgid "Rows of a figure"
@@ -20955,6 +21016,10 @@ msgstr "The client's database cannot keep these characters in this field, so not
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "The client's database does not give the new row's key: fill it in"
 
+#: lib/errors.ts
+msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+msgstr "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
 msgstr "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
@@ -22869,8 +22934,8 @@ msgid "This field does not take that kind of file."
 msgstr "This field does not take that kind of file."
 
 #: lib/errors.ts
-msgid "This field has just changed type: nothing was written, read it again"
-msgstr "This field has just changed type: nothing was written, read it again"
+msgid "This field has just changed: nothing was written, read it again"
+msgstr "This field has just changed: nothing was written, read it again"
 
 #: lib/errors.ts
 msgid "This field has no steps a funnel can draw: choose a single select, or the row state"
@@ -23513,6 +23578,10 @@ msgstr "This table lives in a client's database: each row's state is kept beside
 #: components/fields/field-editor.tsx
 msgid "This table was created in the external source. The field is a column of that table, and the values you type are written there."
 msgstr "This table was created in the external source. The field is a column of that table, and the values you type are written there."
+
+#: lib/errors.ts
+msgid "This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again"
+msgstr "This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again"
 
 #: components/fields/field-settings.tsx
 msgid "This text does not follow the field’s own rules."

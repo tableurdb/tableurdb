@@ -284,6 +284,25 @@ describe("a value brought back from the trash", () => {
     expect(restoredCell(field("attachment"), "x")).toBeUndefined();
   });
 
+  it("comes back whatever limits its field was given since", () => {
+    const limited = (
+      fieldType: FieldType,
+      config: ColumnConfig,
+    ): CellColumn => ({ fieldType, config });
+    expect(restoredCell(limited("number", { max: "100" }), "500")).toBe("500");
+    expect(restoredCell(limited("rating", { ratingMax: 3 }), "5")).toBe(5);
+    expect(restoredCell(limited("rating", { ratingMax: 3 }), "11")).toBe(
+      undefined,
+    );
+    expect(
+      restoredCell(limited("date", { min: "2020-01-01" }), "1999-01-01"),
+    ).toBe("1999-01-01");
+    expect(restoredCell(limited("text", { maxLength: 2 }), "long")).toBe(
+      "long",
+    );
+    expect(restoredCell(field("single_select"), "gone")).toBe("gone");
+  });
+
   it("does not guess the day of an instant", () => {
     expect(
       restoredCell(field("date"), "2024-03-01T00:30:00+00:00"),

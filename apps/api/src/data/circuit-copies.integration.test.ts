@@ -73,6 +73,8 @@ const step = (
 
 describe("what a table's copies keep of its status circuit", () => {
   let db: Database;
+  /** The tables' owner's, whom no trigger of theirs need stop. */
+  let asOwner: Database;
   let close: (() => Promise<void>) | undefined;
   let files: DiskStore;
   let folder = "";
@@ -88,11 +90,16 @@ describe("what a table's copies keep of its status circuit", () => {
         .executeTakeFirstOrThrow()
     ).physicalName;
 
-  const saveCircuit = async (tableId: string, circuit: CircuitDefinition) =>
+  const saveCircuit = async (
+    tableId: string,
+    circuit: CircuitDefinition,
+    remap: Record<string, string> = {},
+  ) =>
     saveTableCircuit(db, {
       userId: owner,
       tableId,
       circuit,
+      remap,
       physicalName: await physicalOf(tableId),
       storage: "native",
       keyed: true,
@@ -141,6 +148,8 @@ describe("what a table's copies keep of its status circuit", () => {
           rowId: ids[index] ?? "",
           transitionKey,
           meaning: "Reviewed",
+          proved: circuit.steps.find(({ key }) => key === transitionKey)
+            ?.signature,
         });
       }
     }
@@ -265,6 +274,7 @@ describe("what a table's copies keep of its status circuit", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("circuit_copies");
     db = created.db;
+    asOwner = created.owner.db;
     close = created.close;
     folder = await mkdtemp(join(tmpdir(), "tableurdb-circuits-"));
     files = new DiskStore(folder);
@@ -448,6 +458,33 @@ describe("what a table's copies keep of its status circuit", () => {
         to: "approved",
       });
     }, 60_000);
+
+    it("names the table whose row is in a state that is gone, until its circuit says where it goes", async () => {
+      const { baseId, tableId } = await tableWith(
+        "Left so",
+        await template("simple_review"),
+        { new: [], read: ["submit"] },
+      );
+      const physical = sql.table(await physicalOf(tableId));
+      // As a version before left it, past the trigger that holds the states.
+      await asOwner.transaction().execute(async (tx) => {
+        await sql`alter table ${physical} disable trigger user`.execute(tx);
+        await sql`
+          update ${physical} set "tableurdb_status" = 'gone' where ref = 'read'
+        `.execute(tx);
+        await sql`alter table ${physical} enable trigger user`.execute(tx);
+      });
+      await expect(copy(baseId)).rejects.toMatchObject({
+        code: "state_gone",
+        detail: "Letters",
+      });
+      await saveCircuit(tableId, await drawn(tableId), { gone: "draft" });
+      const copied = await copy(baseId);
+      expect(await statesOf(copied.tableId)).toEqual({
+        new: "draft",
+        read: "draft",
+      });
+    });
 
     it("keeps the made roles its steps name", async () => {
       const role = await newRole();

@@ -13,7 +13,8 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { deleteFiles, type FileStore } from "../files/index.js";
 import { readSettings } from "../settings.js";
-import { withAudit } from "./audit-context.js";
+import { type AuditTx, withAudit } from "./audit-context.js";
+import { changeFields, tablesLinkedTo } from "./column-lock.js";
 import {
   assembleEngine,
   type CatalogRows,
@@ -160,31 +161,37 @@ export async function trashColumn(
   /** Which fields may be named to them, in a refusal. */
   mayName: (field: { tableId: string; name: string }) => boolean = () => true,
 ): Promise<{ affected: string[]; views: boolean }> {
-  const rows = await loadBaseRows(db, table.baseId);
-  const own = ownColumns(rows, table.id);
-  const { column, inverse, blocking } = goingWith(rows, table.id, name);
-  if (await conversionRunning(db, table.id)) {
-    throw new AppError("table_converting");
-  }
-  if (blocking.length > 0) {
-    const named = blocking.filter(mayName);
-    throw named.length > 0
-      ? new AppError(
-          "column_in_use",
-          named.map((item) => item.label).join(", "),
-        )
-      : new AppError("column_in_use_elsewhere");
-  }
-  // What is shown of a client's table is a choice among its columns, and
-  // may hold none that can.
-  if (table.storage !== "external" || isHomeTable(table)) {
-    assertRowsNamed(own, column);
-  }
-  const views = await withAudit(
+  return changeFields(
     db,
-    { userId, tableId: table.id, source: "web" },
+    {
+      userId,
+      tableId: table.id,
+      source: "web",
+      // Theirs may read it through their link, or hold its other side.
+      too: await tablesLinkedTo(db, table.id),
+    },
     async (tx) => {
-      const kept = await keepLinkAbove(
+      const rows = await loadBaseRows(tx, table.baseId);
+      const own = ownColumns(rows, table.id);
+      const { column, inverse, blocking } = goingWith(rows, table.id, name);
+      if (await conversionRunning(tx, table.id)) {
+        throw new AppError("table_converting");
+      }
+      if (blocking.length > 0) {
+        const named = blocking.filter(mayName);
+        throw named.length > 0
+          ? new AppError(
+              "column_in_use",
+              named.map((item) => item.label).join(", "),
+            )
+          : new AppError("column_in_use_elsewhere");
+      }
+      // What is shown of a client's table is a choice among its columns, and
+      // may hold none that can.
+      if (table.storage !== "external" || isHomeTable(table)) {
+        assertRowsNamed(own, column);
+      }
+      const views = await keepLinkAbove(
         tx,
         assembleEngine(table.id, rows, () => true),
         column.name,
@@ -213,10 +220,9 @@ export async function trashColumn(
             .execute();
         }
       }
-      return kept;
+      return { affected: inverse ? [inverse.tableId] : [], views };
     },
   );
-  return { affected: inverse ? [inverse.tableId] : [], views };
 }
 
 /* ------------------------------------------------------------------ */
@@ -245,15 +251,15 @@ async function restoreCompanions(
     .where("deletedWith", "=", ownerId)
     .execute();
   for (const column of companions) {
-    const label = restoredName(
-      column.label,
-      await liveLabels(db, column.tableId),
-    );
-    await withAudit(
+    await changeFields(
       db,
       { userId, tableId: column.tableId, source: "restore" },
-      (tx) =>
-        tx
+      async (tx) => {
+        const label = restoredName(
+          column.label,
+          await liveLabels(tx, column.tableId),
+        );
+        await tx
           .updateTable("dataColumns")
           .set({
             deletedAt: null,
@@ -262,7 +268,8 @@ async function restoreCompanions(
             label,
           })
           .where("id", "=", column.id)
-          .execute(),
+          .execute();
+      },
     );
   }
   return [...new Set(companions.map((column) => column.tableId))];
@@ -364,16 +371,27 @@ export async function restoreColumn(
     .where("purgeStartedAt", "is", null)
     .executeTakeFirst();
   if (!column) throw new AppError("no_row");
-  const catalog = await loadCatalogRows(db, [column.tableId]);
+  const table = await changeFields(
+    db,
+    { userId, tableId: column.tableId, source: "restore" },
+    (tx) => bringBack(tx, column),
+  );
+  const affected = await restoreCompanions(db, userId, column.id);
+  return { table, affected };
+}
+
+/** The field's own return, checked against its table as it is now. */
+async function bringBack(tx: AuditTx, column: ColumnRow): Promise<TableRow> {
+  const catalog = await loadCatalogRows(tx, [column.tableId]);
   const table = catalog.tables.find((item) => item.id === column.tableId);
   if (!table) throw new AppError("invalid_restore");
-  const relation = await db
+  const relation = await tx
     .selectFrom("relations")
     .selectAll()
     .where("fromColumnId", "=", column.id)
     .executeTakeFirst();
   if (relation && relation.toTableId !== table.id) {
-    const target = await db
+    const target = await tx
       .selectFrom("dataTables")
       .select("id")
       .where("id", "=", relation.toTableId)
@@ -431,31 +449,25 @@ export async function restoreColumn(
     }
     if (described?.error) throw new AppError("invalid_restore");
   }
-  const back = await withAudit(
-    db,
-    { userId, tableId: table.id, source: "restore" },
-    (tx) =>
-      tx
-        .updateTable("dataColumns")
-        .set({
-          deletedAt: null,
-          deletedBy: null,
-          label,
-          // A table left with none has its rows named again.
-          isPrimary:
-            !own.some((item) => item.isPrimary) &&
-            PRIMARY_TYPES.has(column.fieldType) &&
-            !column.externalControlPlane,
-        })
-        .where("id", "=", column.id)
-        .where("deletedAt", "is not", null)
-        .where("purgeStartedAt", "is", null)
-        .returning("id")
-        .executeTakeFirst(),
-  );
+  const back = await tx
+    .updateTable("dataColumns")
+    .set({
+      deletedAt: null,
+      deletedBy: null,
+      label,
+      // A table left with none has its rows named again.
+      isPrimary:
+        !own.some((item) => item.isPrimary) &&
+        PRIMARY_TYPES.has(column.fieldType) &&
+        !column.externalControlPlane,
+    })
+    .where("id", "=", column.id)
+    .where("deletedAt", "is not", null)
+    .where("purgeStartedAt", "is", null)
+    .returning("id")
+    .executeTakeFirst();
   if (!back) throw new AppError("no_row");
-  const affected = await restoreCompanions(db, userId, column.id);
-  return { table, affected };
+  return table;
 }
 
 /** A view comes back unless its table is in the trash. */

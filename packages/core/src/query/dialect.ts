@@ -1602,6 +1602,45 @@ const MYSQL_BINARY: ReadonlySet<string> = new Set([
   "longblob",
 ]);
 
+/** Whether a column of MySQL or MariaDB is declared to hold bytes. */
+export const isMysqlBytes = (type: string | undefined): boolean =>
+  type !== undefined && MYSQL_BINARY.has(typeName(type));
+
+/** The texts `mysqlKeyValue` would read as hexadecimal, and those no id holds. */
+const MYSQL_KEY_NO_TEXT = `'(?-i)^0x([0-9A-F]{2})*$|[[:cntrl:]]'`;
+
+/**
+ * A key column as its row's id gives it. Bytes are the text they spell, as
+ * they always were, or else their hexadecimal: read as a text, those of an
+ * identifier are no text at all. Bits are the number they make.
+ */
+function mysqlKeyPart({ sql, type }: KeyColumn): string {
+  if (type !== undefined && typeName(type) === "bit") return `(${sql} + 0)`;
+  if (!isMysqlBytes(type)) return sql;
+  const text = `cast(${sql} as char)`;
+  return `(case when cast(${text} as binary) = ${sql} and ${text} not regexp ${MYSQL_KEY_NO_TEXT} then ${text} else concat('0x', hex(${sql})) end)`;
+}
+
+const mysqlKeyText = (sql: string, type?: string) =>
+  `cast(${mysqlKeyPart({ sql, ...(type === undefined ? {} : { type }) })} as char)`;
+
+/** The inverse of `mysqlKeyPart`: what its column of `type` is compared with. */
+export function mysqlKeyValue(
+  type: string | undefined,
+  value: string | undefined,
+  bind: Bind,
+): string {
+  if (type !== undefined && typeName(type) === "bit") {
+    return /^\d{1,20}$/.test(value ?? "")
+      ? `cast(${bind(value)} as unsigned)`
+      : "null";
+  }
+  const hex = isMysqlBytes(type)
+    ? /^0x((?:[0-9A-F]{2})*)$/.exec(value ?? "")?.[1]
+    : undefined;
+  return hex === undefined ? bind(value) : `unhex(${bind(hex)})`;
+}
+
 /** A client column as the first seal format read it (ADR 0118). */
 function firstMysqlRead(
   ref: string,
@@ -1797,11 +1836,11 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
     secondSeal: { readColumn: mysqlRead(name, false) },
     keyId: (columns) =>
       columns.length === 1
-        ? `cast(${columns[0]?.sql ?? ""} as char)`
-        : `cast(json_array(${columns.map((column) => column.sql).join(", ")}) as char)`,
+        ? mysqlKeyText(columns[0]?.sql ?? "", columns[0]?.type)
+        : `cast(json_array(${columns.map(mysqlKeyPart).join(", ")}) as char)`,
     contentId: (_alias, columns, bound) =>
       `md5(concat(${bound}, md5(json_array(${columns.join(", ")}))))`,
-    keyText: (sql) => `cast(${sql} as char)`,
+    keyText: mysqlKeyText,
     textCollation: (physical) => {
       const type = typeName(physical.type);
       // A MySQL JSON has no collation of its own: it is read by a cast.

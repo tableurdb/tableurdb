@@ -213,7 +213,7 @@ export const ERRORS = {
   conversion_needs_time_zone: [BAD, "This conversion needs a time zone"],
   conversion_too_large: [409, "This table is too large to convert at once"],
   table_converting: [409, "This table is read-only while a field is converted"],
-  field_changed: [409, "A field changed type: read it again"],
+  field_changed: [409, "A field has just changed: read it again"],
   primary_field_needed: [BAD, "A table needs a field that can name its rows"],
   invalid_default: [BAD, "Invalid default"],
   invalid_option: [BAD, "Invalid option"],
@@ -328,6 +328,14 @@ export const ERRORS = {
   circuit_changed: [
     409,
     "The status circuit changed while its table was copied: try again",
+  ],
+  /**
+   * A row is in a state its table's circuit no longer has: an earlier version
+   * left it there. The circuit's page asks where such rows go.
+   */
+  state_gone: [
+    409,
+    "Rows are in a state their table's circuit no longer has: save the circuit, saying where they go",
   ],
   /** In a copy, who took the last step in the table copied is not known. */
   four_eyes_copied: [
@@ -754,6 +762,11 @@ export const ERRORS = {
   source_row_busy: [409, "Source row is locked by another write"],
   source_row_key_unknown: [BAD, "New row's key could not be read back"],
   source_write_ignored: [409, "Source kept the row as it was"],
+  source_key_changed: [409, "Source gave the row another key"],
+  source_rows_rekeyed: [
+    409,
+    "Source table took another primary key since the row was read",
+  ],
   source_value_required: [BAD, "Source column requires a value"],
   source_value_duplicate: [409, "Value already used in the source"],
   source_value_reference: [BAD, "Source foreign key refused the value"],

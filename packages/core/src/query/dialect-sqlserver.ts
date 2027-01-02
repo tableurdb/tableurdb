@@ -117,6 +117,13 @@ const WHOLE_STYLES = new Map([
   ["real", 3],
 ]);
 
+/** Whether a column is declared to hold bytes. */
+export const isSqlServerBytes = (type: string | undefined): boolean =>
+  type !== undefined && /^(?:var)?binary$/.test(typeName(type));
+
+/** A control character, or half of one written in two: no text of a key's. */
+const KEY_NO_TEXT = `N'%[^ -' + nchar(55295) + nchar(57344) + N'-' + nchar(65533) + N']%'`;
+
 /**
  * A key as text: the engine's own, as ids were always written, where it
  * gives the value back; the value whole where it does not, or two rows a
@@ -126,6 +133,9 @@ const WHOLE_STYLES = new Map([
 function keyText(sql: string, type?: string): string {
   const plain = `cast(${sql} as nvarchar(1000))`;
   const name = type === undefined ? "" : typeName(type);
+  if (isSqlServerBytes(type)) {
+    return `(case when datalength(${plain}) = datalength(${sql}) and ${plain} collate Latin1_General_100_BIN2 not like ${KEY_NO_TEXT} and ${plain} not like N'0x%' then ${plain} else convert(nvarchar(max), ${sql}, 1) end)`;
+  }
   const style = WHOLE_STYLES.get(name);
   return style === undefined
     ? plain
@@ -627,7 +637,7 @@ export const SQLSERVER: SqlDialect = {
   keyId: (columns) =>
     columns.length === 1
       ? keyText(columns[0]?.sql ?? "", columns[0]?.type)
-      : `(select ${columns.map((column, index) => `${column.sql} as "k${String(index)}"`).join(", ")} for json path, without_array_wrapper, include_null_values)`,
+      : `(select ${columns.map((column, index) => `${isSqlServerBytes(column.type) ? keyText(column.sql, column.type) : column.sql} as "k${String(index)}"`).join(", ")} for json path, without_array_wrapper, include_null_values)`,
   contentId: (_alias, columns, bound) =>
     // A SELECT names one column at least.
     `lower(convert(char(32), hashbytes('MD5', convert(varchar(32), ${bound}) + lower(convert(char(32), hashbytes('MD5', (select ${columns.join(", ") || "1 as [none]"} for json path, without_array_wrapper)), 2))), 2))`,

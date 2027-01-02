@@ -16,6 +16,7 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { granted } from "./access/declaration.js";
+import { reachOf } from "./auth/access.js";
 import { chunks } from "./chunks.js";
 import { announceRows } from "./data/announce.js";
 import { whileHeld } from "./data/held-lock.js";
@@ -24,6 +25,7 @@ import type { ImportCounts } from "./data/import-report.js";
 import { IMPORT_BATCH } from "./data/import-request.js";
 import { inTurn } from "./data/import-turn.js";
 import { halves, writeKeepingRest } from "./data/import-writes.js";
+import { lastRename } from "./data/option-renames.js";
 import { localFolder } from "./files/local-folder.js";
 import {
   detectImportFormat,
@@ -37,7 +39,12 @@ import {
 import { readLink } from "./import-link.js";
 import type { Bus } from "./realtime/bus.js";
 import { importCeiling, type RowsFixed } from "./row-ceilings.js";
-import { deleteRows, type RowScope, type WriteMeta } from "./services/rows.js";
+import {
+  deleteRows,
+  loadRowScope,
+  type RowScope,
+  type WriteMeta,
+} from "./services/rows.js";
 import { madeNamesFor } from "./settings.js";
 import { uploadSlots } from "./upload-slots.js";
 
@@ -197,19 +204,36 @@ export async function importFollowed(
 ): Promise<FollowedReport | undefined> {
   const { action, scope, userId } = input;
   const { table } = scope;
-  const role = effectiveTableRole(scope.bindings, table.id, table.baseId);
   const trashes = action.gone === "trash";
-  if (
-    !granted(role, "data.import") ||
-    (trashes && !granted(role, "rows.delete"))
-  ) {
-    throw new AppError("access_denied");
-  }
+  const roleIn = ({ bindings }: RowScope) => {
+    const role = effectiveTableRole(bindings, table.id, table.baseId);
+    if (
+      !granted(role, "data.import") ||
+      (trashes && !granted(role, "rows.delete"))
+    ) {
+      throw new AppError("access_denied");
+    }
+    return role;
+  };
+  roleIn(scope);
+  // It may have waited for another import, and lasts itself: their rights are
+  // read again, with their row rule, which follows an option renamed since.
+  const scopeNow = async (): Promise<RowScope> => {
+    const { bindings } = await reachOf(deps.db, { author: userId });
+    const now = {
+      ...scope,
+      ...(await loadRowScope(deps.db, { userId, bindings }, table)),
+    };
+    roleIn(now);
+    return now;
+  };
   const read = async (conn: Database) => {
     const folder = await localFolder("import");
     const written = { any: false };
     try {
       const path = join(folder.path, "upload");
+      // The file says the names of now, however long it waits for its turn.
+      const asOf = await lastRename(deps.db, table.id);
       const file = await readLink(undefined, {
         url: action.url,
         want: "sheet",
@@ -234,6 +258,7 @@ export async function importFollowed(
       const { mapping, upsertSource } = mappingByHeader(action, shape.headers);
       if (input.trial) return undefined;
       const write = async () => {
+        const now = await scopeNow();
         const result = await importIntoTable(deps.db, {
           userId,
           table,
@@ -249,7 +274,7 @@ export async function importFollowed(
           // Read again and again, a line without a key would be added each time.
           keyRequired: true,
           addOptions: action.addOptions,
-          canManage: roleGrants(role, "schema.manage"),
+          canManage: roleGrants(roleIn(now), "schema.manage"),
           findGone: trashes,
           reason: input.origin.fixedReason,
           origin: input.origin.source,
@@ -263,12 +288,13 @@ export async function importFollowed(
             written.any = true;
           },
           eventKey: `automation:${input.automationId}:${String(Date.now())}`,
-          rowScope: scope.engine,
-          bindings: scope.bindings,
+          asOf,
+          rowScope: async () => (await scopeNow()).engine,
+          bindings: now.bindings,
         });
         const gone =
           result.gone && !allRefused(result)
-            ? await trash(deps, scope, result.gone, input.origin)
+            ? await trash(deps, await scopeNow(), result.gone, input.origin)
             : {};
         return {
           ...gone,

@@ -330,13 +330,17 @@ export async function saveTableCircuit(
       const initial = input.circuit.states.find((state) => state.initial)?.key;
       if (!initial) throw new AppError("invalid_status");
       const remap = input.remap ?? {};
+      const rowStatusCounts = await statusCounts(tx, input);
       assertCircuitEdit({
         remainingStateKeys: remainingKeys,
         initialKey: initial,
-        rowStatusCounts: await statusCounts(tx, input),
-        removedKeys: current.states
-          .map((state) => state.key)
-          .filter((key) => !remainingKeys.includes(key)),
+        rowStatusCounts,
+        removedKeys: [
+          ...new Set([
+            ...current.states.map((state) => state.key),
+            ...Object.keys(rowStatusCounts),
+          ]),
+        ].filter((key) => !remainingKeys.includes(key)),
         remap,
       });
       await sql`

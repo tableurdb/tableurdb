@@ -178,6 +178,7 @@ describe("a value kept beside a client's row", () => {
         tableId: source.tableId,
         rowId: "2",
         values: { [await fieldId()]: "Still there" },
+        updatedAt: new Date(Date.now() - 86_400_000),
       })
       .execute();
     await restoreRows(source.services(), source.scope, ["2"], web);

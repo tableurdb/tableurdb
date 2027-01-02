@@ -577,6 +577,11 @@ msgstr "{0, plural, one {# tarea, entrega o ejecución de automatización ha fal
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# línea} other {# líneas}}"
 
+#. placeholder {0}: result.unlinked.length
+#: components/admin/refresh-fields.tsx
+msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+msgstr "{0, plural, one {# vínculo convertido en campo simple: {unlinked}} other {# vínculos convertidos en campos simples: {unlinked}}}"
+
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
@@ -3432,6 +3437,10 @@ msgstr "Una tabla que reside en una fuente externa no se duplica. Añada allí o
 msgid "A table this page reads is no longer in the client's database, or the source's account may no longer read it"
 msgstr "Una tabla que lee esta página ya no está en la base de datos del cliente, o la cuenta de la fuente ya no puede leerla"
 
+#: components/admin/refresh-fields.tsx
+msgid "A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: {shown}."
+msgstr "La clave de una tabla se muestra a quien lee la tabla, y estos campos, que una regla oculta, forman ahora parte de ella: {shown}."
+
 #: components/admin/limits-tab.tsx
 msgid "A table's opening, written once"
 msgstr "Apertura de una tabla, escrita una sola vez"
@@ -4185,6 +4194,10 @@ msgstr "Añadir la fila"
 #: components/settings/webhooks-panel.tsx
 msgid "Add webhook"
 msgstr "Añadir el webhook"
+
+#: components/record/row-history.tsx
+msgid "added the row under the key of one that was gone: what was kept for that one ends here"
+msgstr "ha añadido la fila con la clave de otra que ya no estaba: lo que se conservaba de aquella termina aquí"
 
 #: components/admin/identity-tab.tsx
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
@@ -6864,6 +6877,10 @@ msgstr "Comentarios que muestra una fila"
 #: components/admin/limits-tab.tsx
 msgid "Comments of a snapshot"
 msgstr "Comentarios de una instantánea"
+
+#: components/record/row-history.tsx
+msgid "Comments of the row that had this key"
+msgstr "Comentarios de la fila que tenía esta clave"
 
 #: components/grid/grid-menu.tsx
 msgid "Comments on this cell ({count})"
@@ -9941,6 +9958,10 @@ msgstr "Seguir {host}"
 #: components/table/follow-address.tsx
 msgid "Follow this address"
 msgstr "Seguir esta dirección"
+
+#: components/record/row-history.tsx
+msgid "followed the row to its new key, the client's table having taken another"
+msgstr "siguió a la fila hasta su nueva clave, pues la tabla del cliente tomó otra"
 
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
@@ -16585,6 +16606,34 @@ msgstr "solo lectura"
 msgid "Read-only link"
 msgstr "Enlace de solo lectura"
 
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+msgstr "Solo lectura: esta tabla tiene una clave primaria distinta de {key}, y la cuenta de la fuente no pudo volver a crear para ella la tabla que guarda los campos que añade TableurDB. Permita que la cuenta cree tablas en el esquema auxiliar de la fuente y actualice después sus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+msgstr "Solo lectura: esta tabla tiene una clave primaria distinta de {key}, y lo que TableurDB guarda para sus filas aún no la ha seguido. Actualice sus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
+msgstr "Solo lectura: esta tabla tiene otra clave primaria, y ya nada indica por cuál guardaba TableurDB lo que guarda para sus filas. Para volver a escribir en ella, elimínela aquí, pues sus filas permanecen en su base de datos, y expóngala de nuevo: lo que se guardaba para ellas se pierde."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+msgstr "Solo lectura: esta tabla tiene otra clave primaria, y lo que TableurDB guarda para sus filas va por {key}, que ya no tiene. Reponga esa columna con sus valores en su base de datos y actualice después sus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+msgstr "Solo lectura: esta tabla tiene otra clave primaria, y lo que TableurDB guarda para sus filas va por {key}, que ahora comparten varias filas. Haga que vuelva a ser distinta en cada fila en su base de datos y actualice después sus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+msgstr "Solo lectura: esta tabla tiene otra clave primaria, y lo que TableurDB guarda para sus filas va por {key}, cuyo tipo cambió: algunas filas ya no se encuentran por ella. Devuélvale su tipo anterior en su base de datos y actualice después sus campos."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+msgstr "Solo lectura: esta tabla ya no tiene clave primaria, y lo que TableurDB guarda para sus filas va por {key}. Dele de nuevo una clave primaria en su base de datos y actualice después sus campos."
+
 #: components/settings/role-label.ts
 msgid "Reader"
 msgstr "Lector"
@@ -17844,6 +17893,10 @@ msgid "Rows are deleted"
 msgstr "Filas eliminables"
 
 #: lib/errors.ts
+msgid "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+msgstr "Hay filas en un estado que el circuito de estados de su tabla ya no tiene: no se pueden copiar. Abra el circuito, diga adónde pasan y guárdelo"
+
+#: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Las filas solo se buscan por un campo de valores únicos"
 
@@ -17867,6 +17920,10 @@ msgstr "No se ha podido buscar en las filas."
 msgid "Rows exported at once"
 msgstr "Filas exportadas a la vez"
 
+#: components/admin/refresh-fields.tsx
+msgid "rows followed to their new key, {key}"
+msgstr "filas seguidas hasta su nueva clave, {key}"
+
 #: components/admin/limits-tab.tsx
 msgid "Rows found in a search"
 msgstr "Filas encontradas en una búsqueda"
@@ -17883,6 +17940,10 @@ msgstr "Filas importadas a la vez"
 #: components/table/circuit-editor.tsx
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Las filas de «{state}» ({count}) pasan a"
+
+#: lib/errors.ts
+msgid "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
+msgstr "Hay filas de «{detail}» en un estado que su circuito de estados ya no tiene: no se pueden copiar. Abra el circuito, diga adónde pasan y guárdelo. Después, empiece de nuevo."
 
 #: components/table/figure-bar.tsx
 msgid "Rows of a figure"
@@ -20955,6 +21016,10 @@ msgstr "La base de datos del cliente no puede guardar estos caracteres en este c
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "La base de datos del cliente no da la clave de la nueva fila: rellénela"
 
+#: lib/errors.ts
+msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+msgstr "La base de datos del cliente da otra clave a esta fila al guardarla, y lo que TableurDB conserva de la fila se guarda con la que tiene: no se ha cambiado nada"
+
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
 msgstr "No se consulta la base de datos del cliente: sus propias reglas, y las que dicen qué filas puede escribir usted, aún pueden rechazar una respuesta."
@@ -22869,8 +22934,8 @@ msgid "This field does not take that kind of file."
 msgstr "Este campo no acepta ese tipo de archivo."
 
 #: lib/errors.ts
-msgid "This field has just changed type: nothing was written, read it again"
-msgstr "Este campo acaba de cambiar de tipo: no se ha escrito nada, vuelva a leerlo"
+msgid "This field has just changed: nothing was written, read it again"
+msgstr "Este campo acaba de cambiar: no se ha escrito nada, vuelva a leerlo"
 
 #: lib/errors.ts
 msgid "This field has no steps a funnel can draw: choose a single select, or the row state"
@@ -23513,6 +23578,10 @@ msgstr "Esta tabla reside en la base de datos de un cliente: el estado de cada f
 #: components/fields/field-editor.tsx
 msgid "This table was created in the external source. The field is a column of that table, and the values you type are written there."
 msgstr "Esta tabla se creó en la fuente externa. El campo es una columna de esa tabla, y los valores que escriba se guardan allí."
+
+#: lib/errors.ts
+msgid "This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again"
+msgstr "Esta tabla recibió otra clave primaria en su base de datos desde que leyó esta fila, y no se cambió nada: recargue la página y vuelva a hacer su cambio"
 
 #: components/fields/field-settings.tsx
 msgid "This text does not follow the field’s own rules."

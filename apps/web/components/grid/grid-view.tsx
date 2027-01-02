@@ -735,7 +735,7 @@ export function GridView(props: GridProps) {
   const presenceByCell = useMemo(() => {
     const map = new Map<string, Presence>();
     for (const peer of props.presence) {
-      if (peer.rowId && peer.column)
+      if (typeof peer.rowId === "string" && peer.column)
         map.set(`${peer.rowId}:${peer.column}`, peer);
     }
     return map;
@@ -838,7 +838,7 @@ export function GridView(props: GridProps) {
    * still goes to it.
    */
   function heldRowLine() {
-    if (!editedRowId) return [];
+    if (editedRowId === undefined) return [];
     const index = rows.indexOfRow(editedRowId);
     const drawn = virtualRows.some((virtual) => {
       const item = items[virtual.index];

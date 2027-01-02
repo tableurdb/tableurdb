@@ -282,7 +282,7 @@ export function buildWatchPage(
   if (mark?.key && mark.key.length === key.length) {
     const again = markValue(dialect, kind, column, params.bind(mark.value));
     const bound = key.map((name, index) =>
-      keyParam(dialect, keyType(table, name), params.bind(mark.key?.[index])),
+      keyParam(dialect, keyType(table, name), mark.key?.[index], params),
     );
     where = `(${where} or (${ref} = ${again} and (${keysAfter(
       keys.map((column) => column.sql),
@@ -454,7 +454,7 @@ export function buildChangeTracking(
     const at = `cast(${params.bind(resume.version)} as bigint)`;
     const again = `cast(${params.bind(resume.version)} as bigint)`;
     const bound = key.map((name, index) =>
-      keyParam(dialect, keyType(table, name), params.bind(resume.key[index])),
+      keyParam(dialect, keyType(table, name), resume.key[index], params),
     );
     where += ` and (${version} > ${at} or (${version} = ${again} and (${keysAfter(
       keys.map((column) => column.sql),

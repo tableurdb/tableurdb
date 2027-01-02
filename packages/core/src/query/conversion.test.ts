@@ -359,7 +359,7 @@ describe("what a conversion is asked to do", () => {
       ),
     ).toBe("invalid_column");
     expect(buildLockOutWriters("t_x").text).toBe(
-      'lock table "t_x" in share row exclusive mode',
+      'lock table "t_x" in exclusive mode',
     );
     expect(buildLockForRowWrite("t_x").text).toBe(
       'lock table "t_x" in row exclusive mode',

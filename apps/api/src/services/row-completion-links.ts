@@ -86,7 +86,11 @@ export async function assertRowLink(
   db: Database,
   maker: Reader,
   asked: RowLinkAsked,
-): Promise<{ view: ViewRow; rowId: string }> {
+): Promise<{
+  view: ViewRow;
+  rowId: string;
+  key: readonly string[] | undefined;
+}> {
   const { view, baseId } = await formOf(db, maker, asked);
   const role = effectiveTableRole(maker.bindings, view.tableId, baseId);
   if (
@@ -99,7 +103,7 @@ export async function assertRowLink(
   if (!opened) throw new AppError("no_row");
   // A form that would ask nothing of it is told now, to its maker.
   if (opened.fields.length === 0) throw new AppError("row_locked");
-  return { view, rowId: opened.row.id };
+  return { view, rowId: opened.row.id, key: opened.key };
 }
 
 /** Makes one, and gives its token this once. */
@@ -109,7 +113,7 @@ export async function makeRowLink(
   asked: RowLinkAsked & Omit<LinkMade, "createdBy">,
 ): Promise<{ id: string; token: string }> {
   const { tableId, rowId: _asked, viewId, ...made } = asked;
-  const { rowId } = await assertRowLink(db, maker, {
+  const { rowId, key } = await assertRowLink(db, maker, {
     tableId,
     viewId,
     rowId: _asked,
@@ -118,6 +122,7 @@ export async function makeRowLink(
     ...made,
     viewId,
     recordId: rowId,
+    key,
     createdBy: maker.userId,
     allowCopy: false,
   });

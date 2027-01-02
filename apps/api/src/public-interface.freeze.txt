@@ -1245,6 +1245,7 @@ refusal field_in_shared_filter 403
 refusal primary_field_held 403
 refusal four_eyes 409
 refusal circuit_changed 409
+refusal state_gone 409
 refusal four_eyes_copied 409
 refusal meaning_required 400
 refusal signature_in_app 403
@@ -1481,6 +1482,8 @@ refusal source_row_missing 409
 refusal source_row_busy 409
 refusal source_row_key_unknown 400
 refusal source_write_ignored 409
+refusal source_key_changed 409
+refusal source_rows_rekeyed 409
 refusal source_value_required 400
 refusal source_value_duplicate 409
 refusal source_value_reference 400

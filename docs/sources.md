@@ -272,6 +272,20 @@ grant select, insert on erp.customers to tableurdb;
   a lock on the row. It leaves three lines in the history: asked, applied,
   confirmed.
 - Changes made by other applications are not in that history.
+- A row added under the key of one that another program deleted starts with
+  nothing of it, in every base that shows the table: no status, no signature,
+  no value of a field TableurDB adds, no comment; a form's link that completed
+  that row is revoked, and a run that waited on it ends. The row's history says
+  so, and still gives the comments. One put back from the trash finds its own
+  again, and nothing of a row that had its key since. A row that another
+  program adds under that key is taken for the one before: nothing tells them
+  apart.
+- The primary key is given when a row is added, and is not changed after: what
+  TableurDB keeps for a row (its status, its signatures, its comments, its
+  history) is kept under that key, and the client's database may use it in
+  other tables. An import, or a call to the API, that gives a row the key it
+  has changes its other fields. Where a trigger or a computed key would give
+  the row another one, the change is undone (`source_key_changed`).
 - A number with more decimals or digits than its column takes
   (`numeric(10,2)`, `number(12)`, `money`) is refused
   (`source_value_invalid`), never rounded by the engine.
@@ -374,7 +388,8 @@ Keep the retention longer than TableurDB may be stopped.
 TableurDB's own writes are not told twice: each reads the column back before
 it commits, and under Change Tracking its statements carry the context
 `0x7461626c6575726462` (`tableurdb`). A change made after one of them is
-told. A row dated ahead of the engine's clock is told once, and the page
+told, and one made beside an edit the database refused; one found while
+TableurDB writes the same row is told once that write has ended. A row dated ahead of the engine's clock is told once, and the page
 warns when it is more than a day ahead.
 
 ## Read a copy instead
@@ -403,8 +418,40 @@ when the table its foreign key names is exposed; a field nothing reads yet
 becomes one too when its column gains such a key. A column whose type changed
 changes its field; the lists of an enumeration or a check constraint follow.
 A dropped column's field goes to the trash, in the table and in those it
-reads through its links, however far. A new primary key is followed; without
-one, the table becomes read-only.
+reads through its links, however far.
+
+**Another primary key**, or one of several columns, is followed with what
+TableurDB keeps for the rows: statuses, signatures, comments, history and the
+fields it added (ADR 0314). Each row is read by its former key and by its new
+one at once, so keep the former columns, with their values and their type,
+until the fields are refreshed; then drop them if you wish.
+
+- Where that cannot be done, the table stays readable and becomes read-only,
+  and says why, above its rows and in the source's **Tables**: a column of the
+  former key is gone, several rows share it, its type changed, or the account
+  cannot create the table of the added fields again. Put that right, or give
+  the former key back, then refresh the fields again. Where an earlier version
+  took the key away and nothing says any more which it was, delete the table in
+  TableurDB, which leaves its rows where they are, and expose it again: it
+  starts with nothing.
+- Without a primary key the table is read-only. What was kept for its rows
+  comes back with the key.
+- What was kept for a row that is gone is not given to another. The history of
+  a row says when its key changed.
+- A webhook, an automation and the rest of a run that failed go on with the row
+  under its new key; the address of a row kept elsewhere, a bookmark or a
+  program's, names it by the former one: take it again.
+- A key names the row, so whoever reads the row reads it: the refresh names the
+  fields of the new key that a rule hides from someone.
+- The fields added in the side schema move to a new table there, whose name
+  ends in `_2`, `_3`. TableurDB no longer reads the one before: drop it when
+  you want.
+- **A link that ends at the table** follows a foreign key to the whole of its
+  new primary key. One whose foreign key names other columns becomes a plain
+  field of the values it holds, its list on the other side goes, and the
+  refresh names it. When its foreign key names the new primary key, refresh the
+  fields of the table it is in: it is a link again. Where the key was changed
+  under an earlier version, refresh the fields of the tables that lead to it.
 
 A table dropped or renamed there, or that the source's account may no longer
 read, says so instead, and no refresh brings it back: give it its name or its
@@ -487,6 +534,12 @@ changed.
   MariaDB index a foreign key by themselves; PostgreSQL, SQL Server and Oracle
   do not. Without an index on it, finding the rows that point to a row reads
   the whole table.
+- **A row's identifier is its key written as text**, in an address, the API
+  and a webhook. It may be empty, or hold a tab or a line break. Bytes
+  (`BINARY(16)`, `RAW`, `bytea`) are written in hexadecimal, as the field shows
+  them; on MySQL, MariaDB and SQL Server, those that spell a text are that
+  text. A row whose identifier is longer than 1,000 characters is read, and
+  neither changed nor commented on (`invalid_row_id`).
 - **A sort by a number, a date, or a date and time is served by the column's
   own index, both ways, when the column is `NOT NULL`** (ADR 0258), on
   PostgreSQL, MySQL, MariaDB and SQL Server: there are no empty cells to put

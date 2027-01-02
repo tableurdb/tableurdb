@@ -362,13 +362,13 @@ export const rowsFindInputSchema = z.object({
 
 /**
  * A row's id: TableurDB's uuid, or a client table's key as text (ADR
- * 0006). A text that names no row of a table finds none.
+ * 0006), which may be empty or hold a tab or a line break. A text that
+ * names no row of a table finds none.
  */
 export const rowIdSchema = z
   .string()
-  .min(1)
   .max(1_000)
-  .regex(/^\P{Cc}+$/u);
+  .regex(/^[^\0]*$/u);
 
 /**
  * The rows a link names on one row, and no other: what "open in its table"
@@ -550,6 +550,11 @@ export const updateRowsInputSchema = z.object({
   tableId: z.uuid(),
   updates: z.array(rowUpdateSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * An undo or a redo in the grid: what its cells held before, by the trail,
+   * goes back past a limit their fields were given since.
+   */
+  undoes: z.boolean().optional(),
 });
 export const deleteRowsInputSchema = z.object({
   tableId: z.uuid(),

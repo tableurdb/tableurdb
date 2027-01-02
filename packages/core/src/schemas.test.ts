@@ -13,6 +13,7 @@ import {
   reorderTablesInputSchema,
   resolveChangeReason,
   resolveCommentInputSchema,
+  rowIdSchema,
   rowsFindInputSchema,
   rowsReadInputSchema,
   trashInputSchema,
@@ -29,6 +30,22 @@ const TABLE = "11111111-1111-4111-8111-111111111111";
 const IMPORT = "abcdefghijklmnopqrstuvwxyz012345";
 
 const BASE = "22222222-2222-4222-8222-222222222222";
+
+describe("rowIdSchema", () => {
+  it("takes any text a client's key may be, and no longer one", () => {
+    for (const id of ["", "A-1", "B\r\n", "C\t1", "é", '["a",1]']) {
+      expect(rowIdSchema.safeParse(id).success, JSON.stringify(id)).toBe(true);
+    }
+    expect(rowIdSchema.safeParse("x".repeat(1_000)).success).toBe(true);
+    expect(rowIdSchema.safeParse("x".repeat(1_001)).success).toBe(false);
+  });
+
+  it("refuses the character no database keeps in a text", () => {
+    for (const id of ["\0", "A\0", "A\n\0B"]) {
+      expect(rowIdSchema.safeParse(id).success).toBe(false);
+    }
+  });
+});
 
 describe("rowsFindInputSchema", () => {
   it("accepts a word and refuses a single character", () => {

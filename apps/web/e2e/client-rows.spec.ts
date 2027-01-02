@@ -62,8 +62,9 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
   const outside = async (statement: string) => {
     const erp = new pg.Client({ connectionString: erpUrl.toString() });
     await erp.connect();
-    await erp.query(statement);
+    const answer = await erp.query<{ label: string }>(statement);
     await erp.end();
+    return answer;
   };
   try {
     await control.query(`create role ${account} login password '${password}'`);
@@ -83,7 +84,9 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
         primary key (order_id, box)
       );
       insert into parcels values (1, 'A&1', 'Pencils'), (1, 'B#2', 'Rulers');
-      grant select, update on orders, parcels to ${account};
+      create table codes (code varchar(20) primary key, label varchar(40));
+      insert into codes values ('', 'No code'), ('B' || chr(13), 'From a file');
+      grant select, insert, update on orders, parcels, codes to ${account};
     `);
 
     // An administrator declares the source and shows the table in a base.
@@ -116,18 +119,22 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
         tables: [
           { schema: "public", name: "orders" },
           { schema: "public", name: "parcels" },
+          { schema: "public", name: "codes" },
         ],
       }),
     ) as { tableIds: string[] };
     const tableId = exposed.tableIds[0] ?? "";
-    ok(
-      await call(page, "admin.sources.setWrites", {
-        tableId,
-        update: true,
-        insert: false,
-        delete: false,
-      }),
-    );
+    const codesId = exposed.tableIds[2] ?? "";
+    for (const written of [tableId, codesId]) {
+      ok(
+        await call(page, "admin.sources.setWrites", {
+          tableId: written,
+          update: true,
+          insert: false,
+          delete: false,
+        }),
+      );
+    }
 
     // A link to a row whose key is two columns, as a message carries it.
     const parcel = encodeURIComponent('[1, "B#2"]');
@@ -137,6 +144,55 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await expect(
       page.getByRole("complementary", { name: "Row details" }),
     ).toContainText("Rulers");
+
+    // A row whose key is an empty text opens as the others do, from the grid
+    // and from its address, and is written in.
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}`);
+    for (const [was, now] of [
+      ["No code", "None yet"],
+      ["From a file", "Typed"],
+    ] as const) {
+      await page.getByRole("gridcell", { name: `label: ${was}` }).click();
+      await page.keyboard.type(now);
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("gridcell", { name: `label: ${now}` }),
+      ).toBeVisible();
+    }
+    await expect
+      .poll(async () =>
+        (await outside("select label from codes order by code")).rows.map(
+          (row) => row.label,
+        ),
+      )
+      .toEqual(["None yet", "Typed"]);
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}?row=`);
+    await expect(
+      page.getByRole("complementary", { name: "Row details" }),
+    ).toContainText("None yet");
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // What is written in its cell goes on there once it is out of sight.
+    await outside(
+      "insert into codes select 'Z' || n, 'Code ' || n from generate_series(100, 250) n",
+    );
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}`);
+    const written = page.getByRole("gridcell", { name: "label: None yet" });
+    await written.click();
+    await page.keyboard.type("Still");
+    await page.mouse.wheel(0, 3_000);
+    await expect(
+      page.getByRole("gridcell", { name: "label: Code 190" }),
+    ).toBeVisible();
+    await page.keyboard.type(" here");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(
+        async () =>
+          (await outside("select label from codes where code = ''")).rows[0]
+            ?.label,
+      )
+      .toBe("Still here");
 
     // Statuses (ADR 0033): submitted, then locked from the row's panel.
     await page.goto(`/b/${baseId ?? ""}/t/${tableId}?row=1`);
@@ -246,6 +302,117 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     expect(refused).toEqual([]);
     await status.getByRole("button", { name: "Approve" }).click();
     await expect(status).toContainText("Approved");
+
+    // A row takes its key when it is added and keeps it: the cell is read.
+    // Added under the key of one that another program deleted, it starts with
+    // nothing of it, and its history gives what was said of that one.
+    ok(
+      await call(page, "rows.addComment", {
+        tableId,
+        rowId: "4",
+        body: "Di pays late",
+      }),
+    );
+    await outside("delete from orders where id = 4");
+    ok(
+      await call(page, "admin.sources.setWrites", {
+        tableId,
+        update: true,
+        insert: true,
+        delete: false,
+      }),
+    );
+    await page.goto(`/b/${baseId ?? ""}/t/${tableId}`);
+    const cells = page.getByRole("grid");
+    await expect(
+      cells.getByRole("gridcell", { name: "id: 1", exact: true }),
+    ).toHaveAttribute("aria-readonly", "true");
+    await page.getByRole("button", { name: "Add a row", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "New row" });
+    for (const [name, value] of [
+      ["id", "4"],
+      ["customer", "Flo"],
+      ["stage", "open"],
+      ["amount", "45.25"],
+    ] as const) {
+      await form.getByLabel(name, { exact: true }).fill(value);
+    }
+    await form.getByRole("button", { name: "Add the row" }).click();
+    await expect(form).toBeHidden();
+    await page.goto(`/b/${baseId ?? ""}/t/${tableId}?row=4`);
+    await expect(panel).toContainText("Flo");
+    await panel.getByRole("tab", { name: "History" }).click();
+    const history = panel.getByRole("tabpanel", { name: "History" });
+    await expect(history).toContainText(
+      "added the row under the key of one that was gone",
+    );
+    await expect(history).toContainText("Di pays late");
+
+    // The DBA takes that key away: the table is read, and says why and what
+    // to do above its rows, on a phone too, until they have another.
+    await outside("alter table orders drop constraint orders_pkey");
+    await page.goto("/admin/sources");
+    await page
+      .getByRole("row", { name: new RegExp(`Rows ${stamp}`) })
+      .getByRole("button", { name: "Tables" })
+      .click();
+    const shown = page
+      .getByRole("dialog")
+      .getByRole("listitem")
+      .filter({ hasText: "public.orders" });
+    await shown.getByRole("button", { name: "Refresh fields" }).click();
+    const keyless =
+      /^Read-only: this table has no primary key any more, .* goes by id\./;
+    await expect(shown.getByText(keyless)).toBeVisible();
+    await expect(shown.getByLabel("Edit rows")).toHaveCount(0);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/b/${baseId ?? ""}/t/${tableId}`);
+    const note = page.getByRole("status").filter({ hasText: keyless });
+    await expect(note).toBeVisible();
+    await expect(page.getByRole("list", { name: "Rows" })).toContainText("Bob");
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // Found under their new key, the rows keep what was kept for them. A
+    // group reads the table without its new fields: the key among them is
+    // shown to it all the same, and the refresh says so.
+    await control.query(
+      `with who as (
+         select id, set_config('tableurdb.user_id', id::text, true) as said
+           from users where email = $1
+       ), made as (
+         insert into groups (display_name)
+         select $2 from who where said is not null returning id
+       )
+       insert into attributions (group_id, role, scope, scope_id, field_access)
+       select made.id, 'viewer', 'table', c.table_id,
+              jsonb_build_object(c.name, 'read')
+         from made, data_columns c
+        where c.table_id = $3 and c.physical_name = 'id'`,
+      [email, `Readers ${stamp}`, tableId],
+    );
+    await outside(`
+      alter table orders add column code int;
+      update orders set code = 5 - id;
+      alter table orders add primary key (code);
+    `);
+    const refresh = note.getByRole("button", { name: "Refresh fields" });
+    await refresh.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText(/rows followed to their new key, code/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/which a rule hides, are now in it: code\.$/),
+    ).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/b/${baseId ?? ""}/t/${tableId}?row=3`);
+    await expect(panel).toContainText("Bob");
+    await expect(status).toContainText("Approved");
+    await panel.getByRole("tab", { name: "History" }).click();
+    await expect(history).toContainText("followed the row to its new key");
+    expect(await accessibilityViolations(page)).toEqual([]);
 
     // Synced mode (ADR 0034): the table reads from a copy in TableurDB.
     ok(

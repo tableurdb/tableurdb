@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { DialectName } from "./dialect";
 import type { EngineColumn, EngineTable } from "./engine";
 import {
+  buildFormerKeys,
   buildSideColumn,
+  buildSideCopy,
   buildSideDelete,
   buildSideEnsure,
   buildSideLock,
@@ -216,8 +218,45 @@ describe("side tables", () => {
     expect(buildSideLock(table("sqlserver", [id]), ["1"]).text).toBe(
       `select 1 as "locked" from "tableurdb_side"."tableurdb_t_1" with (updlock, holdlock, rowlock) where "id" in (cast($1 as int))`,
     );
-    expect(buildSideDelete(table("postgres", [id]), "1").text).toBe(
-      `delete from "tableurdb_side"."tableurdb_t_1" where "id" = $1`,
+    expect(buildSideDelete(table("postgres", [id]), ["1"]).text).toBe(
+      `delete from "tableurdb_side"."tableurdb_t_1" where "id" in ($1)`,
+    );
+  });
+
+  it("reads rows by the key they had and by the one they have", () => {
+    const num = column("num", "number", "int");
+    const keyed = (dialect: DialectName, key: string[], side: string) => {
+      const made = table(dialect, [id, num, name]);
+      if (!made.external) throw new Error("no external table");
+      return {
+        ...made,
+        external: {
+          ...made.external,
+          key,
+          side: { schema: "tableurdb_side", name: side },
+        },
+      };
+    };
+    const before = keyed("postgres", ["id"], "tableurdb_t_1");
+    const now = keyed("postgres", ["num"], "tableurdb_t_1_2");
+    expect(buildFormerKeys(before, now, ["1", "2"])).toEqual({
+      text: `select ("id")::text as "former", ("num")::text as "row_id" from "erp"."customers" where "id" in ($1, $2)`,
+      values: ["1", "2"],
+    });
+    // By the text of their ids, one that the key's type cannot hold fails
+    // on no engine.
+    expect(buildFormerKeys(before, now, ["1", "x"], true)).toEqual({
+      text: `select ("id")::text as "former", ("num")::text as "row_id" from "erp"."customers" where ("id")::text = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
+      values: [`["1","x"]`],
+    });
+    expect(buildSideCopy(before, now, ["tableurdb_status"])).toEqual({
+      text: `insert into "tableurdb_side"."tableurdb_t_1_2" ("num", "tableurdb_status") select t."num", s."tableurdb_status" from "tableurdb_side"."tableurdb_t_1" s join "erp"."customers" t on t."id" = s."id"`,
+      values: [],
+    });
+    const back = keyed("sqlserver", ["id"], "tableurdb_t_1_3");
+    const several = keyed("sqlserver", ["num", "id"], "tableurdb_t_1_2");
+    expect(buildSideCopy(several, back, []).text).toBe(
+      `insert into "tableurdb_side"."tableurdb_t_1_3" ("id") select t."id" from "tableurdb_side"."tableurdb_t_1_2" s join "erp"."customers" t on t."num" = s."num" and t."id" = s."id"`,
     );
   });
 });

@@ -62,6 +62,7 @@ import {
   type AuditTx,
 } from "./audit-context.js";
 import {
+  assertInCircuit,
   circuitToCopy,
   type CircuitCopy,
   endCircuitCopy,
@@ -72,6 +73,7 @@ import { insertComputed } from "./computed.js";
 import { FilesOfCopy } from "./copied-files.js";
 import {
   columnConfig,
+  engineGivingBack,
   loadEngine,
   loadEngines,
   sortColumns,
@@ -105,7 +107,13 @@ import type { FileStore } from "../files/store.js";
 import type { ReadBudget } from "../read-budget.js";
 import { insertNativeBatch, updateNativeBatch } from "../services/rows.js";
 import { updateExternalRows } from "../sources/writes.js";
-import { addColumn, insertTable, setPrimaryColumn } from "./schema-ops.js";
+import {
+  addColumn,
+  insertTable,
+  purgeColumn,
+  setPrimaryColumn,
+} from "./schema-ops.js";
+import { trashColumn } from "./trash.js";
 import { closedStates } from "./status-circuits.js";
 import { copyRowTemplates, rowTemplatesToCopy } from "./row-templates.js";
 import { createView } from "./views.js";
@@ -782,6 +790,14 @@ async function copyRows(
     const last = states.at(-1);
     if (!last) break;
     placed = String(last.seq);
+    for (const { status } of states) {
+      await assertInCircuit(
+        db,
+        input.circuit.circuit,
+        input.source,
+        String(status),
+      );
+    }
     const { signed: without } = await placeCopiedRows(
       db,
       input.circuit,
@@ -1422,15 +1438,48 @@ export async function duplicateColumn(
   );
   // Before it holds a value.
   await hideCopy(db, userId, table.id, column.name, created.name);
-  let skipped = 0;
   if (!isWritableType(column.fieldType)) {
-    return { name: created.name, skipped };
+    return { name: created.name, skipped: 0 };
   }
-  const target = await loadEngine(db, table.id, () => true);
-  const closed = await closedStates(db, table.id, { fields: [created.name] });
-  await readAll(db, engine, [column.name], async (page) => {
+  try {
+    return {
+      name: created.name,
+      skipped: await fillCopy(db, userId, table, {
+        engine,
+        from: column.name,
+        to: created.name,
+      }),
+    };
+  } catch (error) {
+    // Half filled, or empty, it would pass for a copy: it goes for good.
+    await trashColumn(db, userId, table, created.name)
+      .then(() => purgeColumn(db, userId, created.id))
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Writes the values of a field in its copy, which takes them as they are.
+ * How many rows are in a state that lets nothing in it is given back.
+ */
+async function fillCopy(
+  db: Database,
+  userId: string,
+  table: TableRow,
+  { engine, from, to }: { engine: EngineCatalog; from: string; to: string },
+): Promise<number> {
+  let skipped = 0;
+  const { engine: loaded, rows: catalog } = await loadEngine(
+    db,
+    table.id,
+    () => true,
+  );
+  const target = engineGivingBack(loaded);
+  const closed = await closedStates(db, table.id, { fields: [to] });
+  await readAll(db, engine, [from], async (page) => {
     const updates = page.flatMap((row) => {
-      const cell = toCell(ownValue(row, column.name));
+      const cell = toCell(ownValue(row, from));
       if (cell === null || (Array.isArray(cell) && cell.length === 0)) {
         return [];
       }
@@ -1438,7 +1487,7 @@ export async function duplicateColumn(
         skipped += 1;
         return [];
       }
-      return [{ rowId: row.id, values: { [created.name]: cell } }];
+      return [{ rowId: row.id, values: { [to]: cell } }];
     });
     for (let index = 0; index < updates.length; index += BATCH) {
       const slice = updates.slice(index, index + BATCH);
@@ -1453,26 +1502,26 @@ export async function duplicateColumn(
           {
             userId,
             table,
-            engine: target.engine,
-            catalog: target.rows,
+            engine: target,
+            catalog,
             reason: null,
             source: "duplicate",
             depth: 0,
           },
           slice.map((update) => ({
             ...update,
-            expected: { [created.name]: null },
+            expected: { [to]: null },
           })),
         );
       } else {
         await updateNativeBatch(
           db,
-          target.engine,
+          target,
           writeContext(userId, table, "duplicate"),
           slice,
         );
       }
     }
   });
-  return { name: created.name, skipped };
+  return skipped;
 }

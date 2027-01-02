@@ -513,19 +513,6 @@ function projectColumn(
       : choices === "states"
         ? table.states?.map(({ key }) => key)
         : undefined;
-  if (isRelationType(column.fieldType)) {
-    return {
-      name: column.name,
-      kind: "links",
-      column,
-      sql: linksJsonSql(ctx, table, "r", column, []),
-      // On a client's table what `q` holds of the link says it (`prepare`):
-      // its row is not found again by its id for each candidate.
-      ...(isLive(table)
-        ? {}
-        : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
-    };
-  }
   const mark = ctx.params.values.length;
   const linked = ctx.linked;
   const stamp = linked?.stamp ?? 0;
@@ -535,6 +522,19 @@ function projectColumn(
   const limits = new Map<string, SourceLimit>();
   ctx.limits = limits;
   try {
+    if (isRelationType(column.fieldType)) {
+      return {
+        name: column.name,
+        kind: "links",
+        column,
+        sql: linksJsonSql(ctx, table, "r", column, []),
+        // On a client's table what `q` holds of the link says it (`prepare`):
+        // its row is not found again by its id for each candidate.
+        ...(isLive(table)
+          ? {}
+          : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
+      };
+    }
     const typed = compileColumn(ctx, table, "r", column, []);
     const errorSql = columnError(ctx, table, "r", column);
     // An error's value is blank (ADR 0036): what else the formula wrote,
@@ -996,7 +996,13 @@ function prepare(
   // row holds: its filters no longer make every row's list of links first.
   [...columns.values()].forEach((projected, index) => {
     const { column } = projected;
-    if (!isLive(table) || !column.relation?.fkColumn) return;
+    if (
+      !isLive(table) ||
+      !column.relation?.fkColumn ||
+      projected.error !== undefined
+    ) {
+      return;
+    }
     const held = asShown(column, linkNearSql(table, "r", column.relation));
     if (held === undefined) return;
     items.push([linkColumn(index), held]);

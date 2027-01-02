@@ -152,6 +152,7 @@ export async function proposeRowChange(
   return addRowProposal(db, {
     tableId: engine.table.id,
     rowId: input.rowId,
+    key: engine.table.external?.key,
     proposedBy: input.proposedBy,
     values: assertProposalValues(shown, row, input.values),
     note: input.note,

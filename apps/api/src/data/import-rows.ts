@@ -6,19 +6,24 @@ import {
   type EngineCatalog,
   type EngineColumn,
   EVENT_COLUMNS,
+  keptOptionsSince,
   leavesEmpty,
   MAX_READ_LIMIT,
   ownValue,
   readCellValue,
   refusalDetail,
   sameAsSeen,
-  type WriteColumn,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { cellsNotTaking, refusedFileCells } from "../attachments.js";
 import type { SheetRow } from "../import-file.js";
 import { fileCellsOf, keysOutOfReach, linkIds } from "../services/rows.js";
-import type { ImportColumns, ImportKey } from "./import-columns.js";
+import {
+  type FileColumn,
+  type ImportColumns,
+  type ImportKey,
+  namedNow,
+} from "./import-columns.js";
 import { unguardedCell } from "./import-options.js";
 import type { ImportReport, KeyedLine, Refusal } from "./import-report.js";
 import type { ImportRequest } from "./import-request.js";
@@ -56,10 +61,10 @@ export type KnownRow = {
   twins?: string[];
 };
 
-/** One cell of a line, as its field reads it. */
+/** One cell of a line, as its field reads it, under its options' names now. */
 function readCell(
   input: ImportRequest,
-  column: WriteColumn,
+  column: FileColumn,
   row: SheetRow,
   index: number,
 ): ReturnType<typeof readCellValue> {
@@ -72,12 +77,15 @@ function readCell(
       input.stripTextGuard === true,
       input.source.guarded === true,
     );
-  return readCellValue(column, cell, {
+  const reading = readCellValue(column, cell, {
     ...(input.people ? { people: input.people } : {}),
     ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
     ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
     ...(input.timeZone ? { timeZone: input.timeZone } : {}),
   });
+  return "refused" in reading || !column.since
+    ? reading
+    : { value: keptOptionsSince(reading.value, column.since) };
 }
 
 /**
@@ -91,7 +99,7 @@ export class FileKeys {
 
   constructor(
     private readonly input: ImportRequest,
-    private readonly column: WriteColumn,
+    private readonly column: FileColumn,
     private readonly by: ImportKey,
   ) {}
 
@@ -205,6 +213,7 @@ function merge(
 export async function matchKeys(
   db: Database,
   input: ImportRequest,
+  { scope }: Pick<ImportColumns, "scope">,
   known: ReadonlyMap<string, KnownRow>,
   by: ImportKey,
   lines: readonly ReadLine[],
@@ -245,10 +254,10 @@ export async function matchKeys(
       });
     }
   }
-  const outside = input.rowScope
+  const outside = scope
     ? await rowsNotWritable(
         db,
-        input.rowScope,
+        scope,
         [...changes].flatMap(([rowId, change]) =>
           change.existing
             ? [{ rowId, fields: Object.keys(change.values) }]
@@ -472,10 +481,11 @@ async function refuseKeys(
  */
 async function leaveUnchanged(
   db: Database,
-  { writer, importable }: ImportColumns,
+  columns: ImportColumns,
   rows: ImportRows,
   report: ImportReport,
 ): Promise<ImportRows> {
+  const { writer, importable } = columns;
   const fields = [
     ...new Set(rows.updates.flatMap((item) => Object.keys(item.values))),
   ];
@@ -493,7 +503,7 @@ async function leaveUnchanged(
     const row = held.get(rowId);
     return (
       !row ||
-      Object.entries(values).some(
+      Object.entries(namedNow(columns, values)).some(
         ([name, value]) =>
           !sameAsSeen(
             importable.get(name)?.fieldType ?? "text",

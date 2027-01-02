@@ -293,7 +293,11 @@ type Change = { op: "insert" | "update" | "delete"; id: string };
 type Diff = { changes: Change[]; counts: Map<Change["op"], number> };
 
 /** Row events of one refresh: one per row, or one per kind past the limit. */
-function eventsOf(tableId: string, diff: Diff): RowEvent[] {
+function eventsOf(
+  tableId: string,
+  key: string[] | null,
+  diff: Diff,
+): RowEvent[] {
   const at = new Date().toISOString();
   const total = [...diff.counts.values()].reduce(
     (sum, value) => sum + value,
@@ -304,6 +308,7 @@ function eventsOf(tableId: string, diff: Diff): RowEvent[] {
       tableId,
       event: change.op,
       rowId: change.id,
+      key: key ?? undefined,
       source: "external",
       at,
     }));
@@ -810,6 +815,7 @@ async function refresh(
       "s.refreshCount",
       "s.fullEvery",
       "t.baseId",
+      "t.externalKey as key",
       "t.deletedAt",
       "b.deletedAt as baseDeletedAt",
     ])
@@ -859,7 +865,7 @@ async function refresh(
           .executeTakeFirst();
         // Read live again, or its settings changed meanwhile: the next turn.
         if (result.numUpdatedRows === 0n) return false;
-        for (const event of eventsOf(tableId, incr.diff)) {
+        for (const event of eventsOf(tableId, sync.key, incr.diff)) {
           await addJob(tx, TASKS.rowEvents, { event });
         }
         return true;
@@ -925,7 +931,7 @@ async function refresh(
     }
     // The first copy only takes its bearings, as a first watch check does.
     if (diff) {
-      for (const event of eventsOf(tableId, diff)) {
+      for (const event of eventsOf(tableId, sync.key, diff)) {
         await addJob(tx, TASKS.rowEvents, { event });
       }
     }

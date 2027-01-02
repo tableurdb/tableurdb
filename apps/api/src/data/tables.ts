@@ -2,7 +2,7 @@ import { AppError, buildDropColumn, buildDropTable } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { deleteFiles, type FileStore } from "../files/index.js";
 import { runRows, withAudit } from "./audit-context.js";
-import { lockColumnPositions } from "./column-lock.js";
+import { changeFields } from "./column-lock.js";
 import { forgetFollowed } from "./field-stamps.js";
 import { forgetColumn } from "./schema-ops.js";
 
@@ -59,10 +59,9 @@ export async function removeTable(
       .filter((link) => link.sourceStorage === "native")
       .map((link) => [link.sourceTableId, link.sourcePhysical]),
   );
-  await withAudit(db, { userId, tableId: table.id }, async (tx) => {
-    for (const id of [...others.keys()].sort((a, b) => (a < b ? -1 : 1))) {
-      await lockColumnPositions(tx, id);
-    }
+  const too = incoming.map((link) => link.sourceTableId);
+  const context = { userId, tableId: table.id, too };
+  await changeFields(db, context, async (tx) => {
     for (const link of incoming) {
       if (link.junctionName) {
         await runRows(tx, buildDropTable(link.junctionName));

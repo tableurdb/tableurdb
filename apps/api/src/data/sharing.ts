@@ -36,6 +36,7 @@ import {
   MADE_COLUMNS,
 } from "./made-roles.js";
 import { readGateSettings } from "../settings.js";
+import { holdKey } from "../sources/row-key.js";
 import { joinWorkspace } from "./workspaces.js";
 
 const INVITATION_TTL_MS = ceilingOf("protocol.invitation_ms");
@@ -857,7 +858,12 @@ export type LinkMade = {
 async function makeLink(
   db: Database,
   target: LinkTarget,
-  input: LinkMade & { allowCopy: boolean; embedOrigins?: string[] | null },
+  input: LinkMade & {
+    allowCopy: boolean;
+    embedOrigins?: string[] | null;
+    /** The key a client's row was read by (`holdKey`), for a row's link. */
+    key?: readonly string[] | undefined;
+  },
   /** A view's: its table, whose fields of today the link may show. */
   tableId?: string,
 ): Promise<{ id: string; token: string }> {
@@ -876,8 +882,9 @@ async function makeLink(
   const row = await withAudit(
     db,
     { userId: input.createdBy, tableId, source: input.source ?? "web" },
-    async (tx) =>
-      tx
+    async (tx) => {
+      if (tableId !== undefined) await holdKey(tx, tableId, input.key);
+      return tx
         .insertInto("delegatedAccesses")
         .values({
           kind: "link",
@@ -897,7 +904,8 @@ async function makeLink(
             : { knownFields: sqlArray(await fieldIds(tx, tableId), "uuid") }),
         })
         .returning("id")
-        .executeTakeFirst(),
+        .executeTakeFirst();
+    },
   );
   if (!row) {
     throw new AppError("no_row");
@@ -911,6 +919,8 @@ export async function createShare(
     viewId: string;
     /** The row it completes, for a form's. */
     recordId?: string;
+    /** The key a client's row was read by (`holdKey`). */
+    key?: readonly string[] | undefined;
     allowCopy: boolean;
     embedOrigins?: string[] | null;
   },

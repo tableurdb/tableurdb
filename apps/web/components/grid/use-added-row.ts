@@ -105,7 +105,8 @@ export function useAddedRow(input: {
       });
       const rowId = await add();
       await keyboardBack;
-      if (rowId) setAdded({ rowId, asked, until: Date.now() + WAIT_MS });
+      if (rowId !== undefined)
+        setAdded({ rowId, asked, until: Date.now() + WAIT_MS });
       else if (waiting.current === asked) waiting.current = null;
     },
     holdKey: (event) => {

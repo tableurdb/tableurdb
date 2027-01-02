@@ -62,6 +62,7 @@ import {
 } from "./admin-list";
 import { useAdminPage, useAdminPageSize } from "./admin-page-size";
 import { EngineMark } from "./engine-mark";
+import { useKeyHeldText } from "../table/key-held-text";
 import { RefreshFields } from "./refresh-fields";
 import { intlLocale, formatInstant } from "../../lib/format";
 import { useWhen } from "../../lib/i18n";
@@ -795,6 +796,14 @@ function TableWrites(props: {
   }, [busy, last]);
   const { table, exposure } = props;
   const writes = { ...exposure.writes, ...pending };
+  const keyHeld = useKeyHeldText();
+  if (exposure.keyHeld) {
+    return (
+      <p className="basis-full pb-2 text-xs text-warning">
+        {keyHeld(exposure.keyHeld)}
+      </p>
+    );
+  }
   if (table.primaryKey.length === 0) {
     return (
       <p className="basis-full pb-2 text-xs text-muted-foreground">
@@ -826,7 +835,7 @@ function TableWrites(props: {
     <div
       role="group"
       aria-label={t`Writes allowed in this base`}
-      className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1 pr-3 pb-2 text-sm"
+      className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1 pt-1 pr-3 pb-2 text-sm"
     >
       {rights.map((right) => (
         <label key={right.key} className="flex items-center gap-1.5">

@@ -212,7 +212,7 @@ async function stillReadable<
         ofRows.flatMap((item) => item.rowId ?? []),
       );
       for (const item of ofRows) {
-        if (item.rowId && !read.has(item.rowId)) unread.add(item);
+        if (item.rowId !== null && !read.has(item.rowId)) unread.add(item);
       }
     } catch (error) {
       log(error, "notification digest: rows not asked");

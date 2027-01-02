@@ -20,9 +20,11 @@ import {
   normalizeViewConfig,
   isTrailAddressCut,
   restoreAddresses,
+  renamesBack,
   REVERT_CATALOG_TABLE,
   type RevertKind,
   sameDocument,
+  selectOptionNames,
   updateAutomationInputSchema,
   ownValue,
 } from "@tableurdb/core";
@@ -31,7 +33,8 @@ import { sql } from "kysely";
 import { saveAutomation } from "../automations.js";
 import type { KeyRing } from "../auth/key-ring.js";
 import { storedFilters, updateDashboard, upsertWidget } from "./dashboards.js";
-import { loadEngine, type ColumnRow } from "./engine.js";
+import { EarlierSettings } from "./earlier-settings.js";
+import { columnConfig, loadEngine, type ColumnRow } from "./engine.js";
 import { updateFolder } from "./folders.js";
 import {
   liveBase,
@@ -41,6 +44,7 @@ import {
   liveTable,
   liveView,
 } from "./live.js";
+import { renamesSince } from "./option-renames.js";
 import {
   type ColumnUpdate,
   updateBase,
@@ -464,7 +468,7 @@ export async function revertCatalog(
       input.kind,
       input.id,
       loaded,
-      old,
+      { id: event.id, old },
       fields,
       key,
       checks,
@@ -476,6 +480,36 @@ export async function revertCatalog(
     }
     throw error;
   }
+}
+
+/**
+ * The settings a field had, its options under the names they had: the rows
+ * follow, as when someone renames them by hand. What it says of the options
+ * of others is under the names these have now.
+ */
+async function earlierConfig(
+  db: Database,
+  settings: EarlierSettings,
+  eventId: string,
+  column: ColumnRow,
+  then: Record<string, unknown>,
+): Promise<Pick<ColumnUpdate, "config" | "optionRenames">> {
+  const read = columnConfig({ ...column, config: then });
+  const link = await db
+    .selectFrom("relations as r")
+    .innerJoin("dataColumns as c", "c.id", "r.fromColumnId")
+    .select("r.toTableId")
+    .where("c.tableId", "=", column.tableId)
+    .where("c.name", "=", read.relation ?? column.name)
+    .executeTakeFirst();
+  const config = settings.field(column.tableId, link?.toTableId, read);
+  const renames = await renamesSince(db, [eventId]);
+  const back = renamesBack(
+    selectOptionNames(config),
+    renames(eventId, column.name),
+    selectOptionNames(columnConfig(column)),
+  );
+  return { config, ...(back.length > 0 ? { optionRenames: back } : {}) };
 }
 
 function payloadObjectId(oldValue: unknown, newValue: unknown): string | null {
@@ -512,12 +546,14 @@ async function applyRevert(
   kind: RevertKind,
   id: string,
   loaded: LoadedRevert,
-  old: Record<string, unknown>,
+  event: { id: string; old: Record<string, unknown> },
   fields: readonly string[],
   key: KeyRing,
   checks: RevertChecks,
 ): Promise<void> {
+  const { old } = event;
   const value = (field: string) => auditValue(old, field);
+  const settings = () => EarlierSettings.at(db, loaded.baseId, event.id);
   switch (kind) {
     case "base":
       await updateBase(
@@ -564,7 +600,13 @@ async function applyRevert(
           ? { description: optionalText(value("description")) }
           : {}),
         ...(fields.includes("config")
-          ? { config: record(value("config")) }
+          ? await earlierConfig(
+              db,
+              await settings(),
+              event.id,
+              column,
+              record(value("config")),
+            )
           : {}),
         ...(fields.includes("requireReason")
           ? { requireReason: flag(value("requireReason")) }
@@ -595,7 +637,10 @@ async function applyRevert(
             : {}),
           ...(fields.includes("config")
             ? {
-                config: normalizeViewConfig(value("config"), view.viewType),
+                config: (await settings()).view(
+                  table.id,
+                  normalizeViewConfig(value("config"), view.viewType),
+                ),
               }
             : {}),
         },
@@ -702,6 +747,16 @@ async function applyRevert(
       ) {
         throw new AppError("revert_unavailable");
       }
+      const named = await (
+        await settings()
+      ).automation({
+        tableId: table.id,
+        trigger: parsed.data.trigger,
+        actions: parsed.data.actions,
+      });
+      // What stays as it is names the options of now already.
+      if (fields.includes("trigger")) parsed.data.trigger = named.trigger;
+      if (fields.includes("actions")) parsed.data.actions = [...named.actions];
       await checks.automation(table, parsed.data);
       await saveAutomation(
         db,
@@ -728,9 +783,13 @@ async function applyRevert(
       const events = fields.includes("events")
         ? stringList(value("events"))
         : undefined;
-      const filter = fields.includes("filter")
+      const then = fields.includes("filter")
         ? storedFilter(value("filter"))
         : undefined;
+      const filter =
+        then && loaded.tableId
+          ? (await settings()).rowFilter(loaded.tableId, then)
+          : then;
       const watchColumns = fields.includes("watchColumns")
         ? stringListOrNull(value("watchColumns"))
         : undefined;

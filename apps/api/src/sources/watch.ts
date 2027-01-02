@@ -14,8 +14,8 @@
  * TableurDB's database, guarded by a version: two checks of one table
  * never both count. A row TableurDB itself wrote meanwhile already sent
  * its events, and is left out: its write read the row's column again
- * before it committed, or left its mark in Change Tracking. A change made
- * after it is told.
+ * before it committed, or left its mark in Change Tracking. Any other change
+ * of that row is told, be a write of it refused or under way just then.
  */
 import {
   AppError,
@@ -56,8 +56,10 @@ export const FUTURE_LIMIT = 2_000;
 const EVENT_LIMIT = 200;
 /** A check that left rows behind runs again after this. */
 const CATCH_UP_SECONDS = 1;
-/** Rows TableurDB wrote this long before a check's start are its own. */
-const OWN_WRITES_MARGIN_MS = 10_000;
+/** A write asked for this long before a check may still have ended after it. */
+const OWN_WRITES_MARGIN_MS = 15 * 60_000;
+/** A check that left a change undecided runs again after this, or sooner. */
+const UNDECIDED_SECONDS = 5;
 
 type WatchMethod = ExternalWatchMethod;
 
@@ -95,6 +97,11 @@ type ColumnCursor = {
    * The cursor never follows them, or it would see nothing below them.
    */
   future?: Record<string, string>;
+  /**
+   * Changes found while TableurDB was writing the same rows, which may be
+   * that write's: told, or left out, by the check that finds it ended.
+   */
+  undecided?: Change[];
 };
 
 /** Where a Change Tracking check stands. */
@@ -517,13 +524,18 @@ function unique(changes: readonly Change[]): Change[] {
 }
 
 /** Row events for webhooks and automations: one per row, or a count past the limit. */
-function eventsOf(tableId: string, changes: readonly Change[]): RowEvent[] {
+function eventsOf(
+  tableId: string,
+  key: string[] | null,
+  changes: readonly Change[],
+): RowEvent[] {
   const at = new Date().toISOString();
   if (changes.length <= EVENT_LIMIT) {
     return changes.map((change) => ({
       tableId,
       event: change.op,
       rowId: change.id,
+      key: key ?? undefined,
       source: "external",
       at,
     }));
@@ -569,6 +581,7 @@ export async function runWatch(
       "w.version",
       "w.checkedAt",
       "t.sourceId",
+      "t.externalKey as key",
       "t.deletedAt",
       "b.deletedAt as baseDeletedAt",
     ])
@@ -620,21 +633,31 @@ export async function runWatch(
   const since = new Date(
     (watch.checkedAt ?? started).getTime() - OWN_WRITES_MARGIN_MS,
   );
-  const marks = await writtenMarks(
+  const before = (watch.cursor as ColumnCursor | null)?.undecided ?? [];
+  const found = [...before, ...result.changes];
+  const written = await writtenSince(
     deps.db,
     tableId,
     since,
-    result.changes
+    found
       .filter((change) => change.own === undefined)
       .map((change) => change.id),
   );
-  const changes = result.changes.filter((change) => !isOwn(change, marks));
+  const changes = unique(
+    found.filter((change) => isOwn(change, written) === false),
+  );
+  const undecided = found.filter(
+    (change) => isOwn(change, written) === undefined,
+  );
 
   const counted = await deps.db.transaction().execute(async (tx) => {
     const moved = await tx
       .updateTable("externalWatches")
       .set({
-        cursor: result.cursor,
+        cursor:
+          undecided.length > 0
+            ? { ...result.cursor, undecided }
+            : result.cursor,
         version: watch.version + 1,
         checkedAt: started,
         changes: changes.length,
@@ -647,7 +670,7 @@ export async function runWatch(
       .executeTakeFirst();
     // Another check of this table counted first, or the settings changed.
     if (moved.numUpdatedRows === 0n) return false;
-    for (const event of eventsOf(tableId, changes)) {
+    for (const event of eventsOf(tableId, watch.key, changes)) {
       await addJob(tx, TASKS.rowEvents, { event });
     }
     return true;
@@ -683,24 +706,30 @@ export async function runWatch(
       log(error, "seal check failed");
     }
   }
-  return result.more ? CATCH_UP_SECONDS : interval;
+  if (result.more) return CATCH_UP_SECONDS;
+  return undecided.length > 0
+    ? Math.min(interval, UNDECIDED_SECONDS)
+    : interval;
 }
 
-/**
- * What TableurDB's writes since `since` left on these rows: the column's
- * value each read again, or null where it kept none (a write still under
- * way, or one from before the marks were kept).
- */
-async function writtenMarks(
+/** What TableurDB wrote of a row lately. */
+type Written = {
+  /** The column's value each write that was kept left, as it read it again. */
+  marks: Set<string>;
+  /** Whether one has yet to end: nothing says if it was kept, nor its value. */
+  open: boolean;
+};
+
+/** TableurDB's writes of these rows since `since`, by the row's id. */
+async function writtenSince(
   db: Database,
   tableId: string,
   since: Date,
   ids: readonly string[],
-): Promise<Map<string, Set<string | null>>> {
-  const found = new Map<string, Set<string | null>>();
-  // An added row has its id in the step that applied it only, and one whose
-  // key was written the id it goes by since.
-  const rowId = sql<string>`coalesce(a.detail ->> 'rowId', w.row_id)`;
+): Promise<Map<string, Written>> {
+  const found = new Map<string, Written>();
+  // An added row has its id in the step that applied it only.
+  const rowId = sql<string>`coalesce(w.row_id, a.detail ->> 'rowId')`;
   for (let start = 0; start < ids.length; start += 500) {
     const chunk = ids.slice(start, start + 500);
     const written = await db
@@ -711,29 +740,39 @@ async function writtenMarks(
       .select([
         rowId.as("rowId"),
         sql<string | null>`a.detail ->> 'mark'`.as("mark"),
+        sql<boolean>`not exists (
+          select from external_write_steps s where s.write_id = w.id)`.as(
+          "open",
+        ),
       ])
       .where("w.tableId", "=", tableId)
       .where("w.requestedAt", ">=", since)
       .where(rowId, "in", chunk)
       .execute();
     for (const row of written) {
-      const kept = found.get(row.rowId) ?? new Set<string | null>();
-      kept.add(row.mark);
+      const kept = found.get(row.rowId) ?? { marks: new Set(), open: false };
+      if (row.mark !== null) kept.marks.add(row.mark);
+      kept.open ||= row.open;
       found.set(row.rowId, kept);
     }
   }
   return found;
 }
 
-/** A change TableurDB made: by Change Tracking's word, or by the mark its write read. */
+/**
+ * Whether TableurDB made a change: by Change Tracking's word, or by the value
+ * its write read. One that was refused, or that left the client's row as it
+ * was, made none. Undefined while a write of the row has yet to end.
+ */
 function isOwn(
   change: Change,
-  marks: ReadonlyMap<string, ReadonlySet<string | null>>,
-): boolean {
+  written: ReadonlyMap<string, Written>,
+): boolean | undefined {
   if (change.own !== undefined) return change.own;
-  const kept = marks.get(change.id);
-  if (!kept) return false;
-  return kept.has(null) || (change.mark !== undefined && kept.has(change.mark));
+  const row = written.get(change.id);
+  if (!row) return false;
+  if (change.mark !== undefined && row.marks.has(change.mark)) return true;
+  return row.open ? undefined : false;
 }
 
 /** The column a table is watched by, in its declared type. */

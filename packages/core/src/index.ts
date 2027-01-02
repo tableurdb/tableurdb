@@ -132,6 +132,7 @@ export {
   coerceCellValue,
   fieldZone,
   formatPlace,
+  givingBack,
   isColor,
   isEmail,
   isHttpUrl,
@@ -735,6 +736,7 @@ export {
 export {
   SHIPPED_CIRCUIT_KEYS,
   assertCircuitEdit,
+  assertProved,
   findAllowedTransition,
   takesTransition,
   stepBetween,
@@ -907,6 +909,10 @@ export {
   canKeepValue,
   type KeptValues,
   keptOptionRenamed,
+  keptOptionsSince,
+  readUnderNamesNow,
+  type RenamesSince,
+  renamesBack,
   keptValuesSchema,
 } from "./kept-values";
 
@@ -1151,6 +1157,9 @@ export {
   type ExternalRelation,
 } from "./query/engine";
 
+export { neverHeld } from "./query/row-names";
+export { isRowKey } from "./query/storage";
+
 export {
   parseServerVersion,
   type DateSpan,
@@ -1162,14 +1171,15 @@ export {
   buildExternalInsert,
   buildExternalLock,
   buildExternalUpdate,
+  buildFormerKeys,
   buildSideColumn,
+  buildSideCopy,
   buildSideDelete,
   buildSideEnsure,
   buildSideLock,
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
-  buildUpdatedId,
   buildTriggerCheck,
   keyValues,
   sameCell,
@@ -1385,6 +1395,7 @@ export {
   buildNonNullValues,
   buildReadJunction,
   buildReadFileHolders,
+  buildReadCellsHeld,
   buildReadFilesHeld,
   buildReadHolders,
   buildReadJunctionRows,

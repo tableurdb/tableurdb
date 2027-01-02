@@ -39,6 +39,24 @@ export function hasState(circuit: CircuitDefinition, key: string): boolean {
 }
 
 /**
+ * Refuses to copy a row that is in none of the states of the circuit read
+ * for its copy. Either the circuit changed meanwhile, or the table's own
+ * lacks that state too: an earlier version left the row in one that is gone.
+ */
+export async function assertInCircuit(
+  db: Database,
+  circuit: CircuitDefinition,
+  source: { id: string; name: string },
+  status: string,
+): Promise<void> {
+  if (hasState(circuit, status)) return;
+  const now = definitionOf(await loadTableCircuit(db, source.id));
+  throw hasState(now, status)
+    ? new AppError("circuit_changed")
+    : new AppError("state_gone", source.name);
+}
+
+/**
  * A table's circuit, and the one its copy is given: none when it is the
  * one a new table has.
  */
@@ -162,9 +180,6 @@ export async function placeCopiedRows(
   const byState = new Map<string, string[]>();
   let signed = 0;
   for (const row of rows) {
-    if (!hasState(copy.circuit, row.status)) {
-      throw new AppError("circuit_changed");
-    }
     const to = copiedState(copy.circuit, row.status);
     if (to.signed) signed += 1;
     if (to.key === first) continue;

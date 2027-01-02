@@ -202,6 +202,8 @@ export function useRowWrites(input: {
       how: {
         resendable?: boolean;
         carries?: boolean | undefined;
+        /** It puts back what the cells held: the server asks their history. */
+        undoes?: boolean;
         alone?: {
           send: () => Promise<unknown>;
           again?: (() => void) | undefined;
@@ -230,7 +232,12 @@ export function useRowWrites(input: {
           return writeInParts(sent, WRITE_BATCH, (part) =>
             how.alone
               ? how.alone.send()
-              : trpc.rows.updateMany.mutate({ tableId, updates: part, reason }),
+              : trpc.rows.updateMany.mutate({
+                  tableId,
+                  updates: part,
+                  reason,
+                  ...(how.undoes ? { undoes: true } : {}),
+                }),
           );
         });
       // Written in several requests, one after the other: a page left
@@ -350,7 +357,7 @@ export function useRowWrites(input: {
         valuesBefore(updates, rowsNow()),
         reason,
         valuesSeen(updates, still.left, columns),
-        { carries },
+        { carries, undoes: true },
       );
     },
     [columns, askForStep, saveCells, rowsNow, cellSaves],

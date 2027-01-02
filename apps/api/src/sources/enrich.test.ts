@@ -7,6 +7,15 @@ const ora = (errorNum: number) =>
     errorNum,
   });
 
+describe("side tables on PostgreSQL", () => {
+  it("take a table or column that another change was making", () => {
+    for (const code of ["42P07", "42701", "23505"]) {
+      expect(alreadyThere({ code })).toBe(true);
+    }
+    expect(alreadyThere({ code: "42501" })).toBe(false);
+  });
+});
+
 describe("side tables on Oracle", () => {
   it("take a table or column left by an earlier attempt", () => {
     expect(alreadyThere(ora(955))).toBe(true);

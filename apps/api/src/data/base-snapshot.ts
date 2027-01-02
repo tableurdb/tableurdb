@@ -93,6 +93,7 @@ import {
 import { closeAbsentInRules } from "./acl.js";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
 import {
+  assertInCircuit,
   circuitToCopy,
   type CircuitCopy,
   endCircuitCopy,
@@ -113,6 +114,7 @@ import { storedInTime } from "./stored-in-time.js";
 import { definitionOf, MAX_COPY_ROWS, toCell } from "./data-ops.js";
 import {
   columnConfig,
+  engineGivingBack,
   loadEngine,
   loadEngines,
   sortColumns,
@@ -947,8 +949,14 @@ async function* tableLines(
       const source = byId.get(String(key.id));
       // Removed between the two reads.
       if (!source) continue;
-      if (circuit && !hasState(circuit, String(key.status))) {
-        throw new AppError("circuit_changed");
+      if (circuit) {
+        const { id, snapshot } = table;
+        await assertInCircuit(
+          db,
+          circuit,
+          { id, name: snapshot.name },
+          String(key.status),
+        );
       }
       const cells: Record<string, CellValue | string | undefined> = {};
       for (const name of table.writable)
@@ -2663,9 +2671,11 @@ async function importTableRows(
   const tableId = run.ids.get(table.key);
   if (!tableId) return;
   if (run.lines ? !table.rowCount : !table.rows?.length) return;
-  const { engine, rows } = await loadEngine(db, tableId, () => true);
+  const { engine: loaded, rows } = await loadEngine(db, tableId, () => true);
   const physical = rows.tables.find((item) => item.id === tableId);
   if (!physical) return;
+  // What its rows held, the limits and the options set since or not.
+  const engine = engineGivingBack(loaded);
   const columns = writeColumns(engine).filter(
     (column) => parsed.version >= 2 || column.fieldType !== "user",
   );

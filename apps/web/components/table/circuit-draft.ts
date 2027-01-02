@@ -30,14 +30,19 @@ export function keyFrom(
   return key;
 }
 
-/** A new state, writable and deletable, after the others. */
+/**
+ * A new state, writable and deletable, after the others. `rows` are the keys
+ * that rows may hold, those of the circuit in place: a state given one that
+ * the draft removed would take its rows without a question.
+ */
 export function addState(
   draft: CircuitDefinition,
   label: string,
+  rows: Iterable<string> = [],
 ): CircuitDefinition {
   const key = keyFrom(
     label,
-    new Set(draft.states.map((state) => state.key)),
+    new Set([...draft.states.map((state) => state.key), ...rows]),
     "state",
   );
   return {
@@ -106,18 +111,21 @@ export function setStateRules(
   };
 }
 
-/** A new step between the first two states, taken by owners and editors. */
+/**
+ * A new step between the first two states, taken by owners and editors. Its
+ * key is no other step's, whatever state each leaves, nor one of `saved`, the
+ * circuit in place, which an automation may name.
+ */
 export function addStep(
   draft: CircuitDefinition,
   label: string,
+  saved?: Pick<CircuitDefinition, "steps">,
 ): CircuitDefinition {
   const [from, to] = draft.states;
   if (!from || !to) return draft;
   const key = keyFrom(
     label,
-    new Set(
-      draft.steps.filter((step) => step.from === from.key).map((s) => s.key),
-    ),
+    new Set([...draft.steps, ...(saved?.steps ?? [])].map((step) => step.key)),
     "step",
   );
   return {
@@ -140,14 +148,47 @@ export function addStep(
   };
 }
 
-/** The states rows are in that the draft no longer has, with their count. */
+/**
+ * The step leaves another state. Two steps of one key may not leave the same:
+ * the one moved there takes a key of its own.
+ */
+export function leaveFrom(
+  draft: CircuitDefinition,
+  index: number,
+  from: string,
+): CircuitDefinition {
+  const moved = draft.steps[index];
+  if (!moved) return draft;
+  const others = draft.steps.filter((_, at) => at !== index);
+  const met = others.some(
+    (step) => step.from === from && step.key === moved.key,
+  );
+  const key = met
+    ? keyFrom(moved.key, new Set(others.map((step) => step.key)), "step")
+    : moved.key;
+  return {
+    ...draft,
+    steps: draft.steps.map((step, at) =>
+      at === index ? { ...step, from, key } : step,
+    ),
+  };
+}
+
+/**
+ * The states rows are in that the draft does not have, with their count:
+ * those it removes, and any the circuit in place has no longer.
+ */
 export function statesToMove<S extends { key: string }>(
   saved: readonly S[],
   draft: CircuitDefinition,
   counts: Readonly<Record<string, number>>,
-): Array<S & { rows: number }> {
+): Array<(S | { key: string }) & { rows: number }> {
   const kept = new Set(draft.states.map((state) => state.key));
-  return saved
+  const known = new Set(saved.map((state) => state.key));
+  const gone = Object.keys(counts)
+    .filter((key) => !known.has(key))
+    .map((key) => ({ key }));
+  return [...saved, ...gone]
     .map((state) => ({ ...state, rows: ownValue(counts, state.key) ?? 0 }))
     .filter((state) => !kept.has(state.key) && state.rows > 0);
 }

@@ -56,6 +56,7 @@ import { resolveRowTint } from "./row-tint";
 import { RowViews } from "./row-views";
 import { TableContext, type TableContextValue } from "./table-context";
 import { type TableDialog, TableDialogs } from "./table-dialogs";
+import { KeyHeldNote } from "./key-held";
 import { CopyNote, TableHeader } from "./table-header";
 import { managesWebhooks, tableRights } from "./table-rights";
 import { arrangesRows } from "./taken-settings";
@@ -372,11 +373,12 @@ function OpenTable({
   };
   // A notice or a mail names the row and its tab in the address: asked
   // once for each address, as a mark of the grid asks.
-  const addressAsks = rowId && rowTab ? `${rowTab} ${rowId}` : null;
+  const addressAsks =
+    rowId !== undefined && rowTab ? `${rowTab} ${rowId}` : null;
   const [addressAsked, setAddressAsked] = useState<string | null>(null);
   if (addressAsks !== addressAsked) {
     setAddressAsked(addressAsks);
-    if (rowId && rowTab) setPanelAsk({ rowId, tab: rowTab });
+    if (rowId !== undefined && rowTab) setPanelAsk({ rowId, tab: rowTab });
   }
   const rowsById =
     record.row && !loadedById.has(record.row.id)
@@ -728,7 +730,10 @@ function OpenTable({
           }
         />
         {table.external ? (
-          <CopyNote external={table.external} locale={locale} />
+          <>
+            <CopyNote external={table.external} locale={locale} />
+            <KeyHeldNote tableId={table.id} held={table.external.keyHeld} />
+          </>
         ) : null}
         {peopleFault ? (
           <div className="border-b border-border px-4 py-2">

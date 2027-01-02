@@ -29,7 +29,7 @@ import {
   type Permission,
   placeTarget,
   resolveChangeReason,
-  takesTransition,
+  findAllowedTransition,
   transitionKeyForStatus,
   type RowPlace,
   ownValue,
@@ -45,7 +45,11 @@ import {
 import type { GivenProof } from "../auth/proofs.js";
 import { readerEngine } from "../data/acl.js";
 import { announceRows, type AnnounceDeps } from "../data/announce.js";
-import type { CatalogRows, TableRow } from "../data/engine.js";
+import {
+  type CatalogRows,
+  engineGivingBack,
+  type TableRow,
+} from "../data/engine.js";
 import type { FormMaker } from "../data/form-links.js";
 import { liveBase, liveTable } from "../data/live.js";
 import type { AuditTx } from "../data/audit-context.js";
@@ -82,6 +86,7 @@ import {
   readByIds,
   type RowKeys,
   rowsInScope,
+  rowState,
   saveRows as saveRowRecords,
   setRowStatus,
   shownAmong,
@@ -94,7 +99,11 @@ import {
 } from "../data/rows.js";
 import { claimStagedAttachments } from "../data/staged-attachments.js";
 import { loadTableCircuit } from "../data/status-circuits.js";
-import { assertWritable, transitionExternalRow } from "../sources/statuses.js";
+import {
+  assertWritable,
+  externalState,
+  transitionExternalRow,
+} from "../sources/statuses.js";
 import {
   restoreExternalRows,
   deleteExternalRows,
@@ -179,11 +188,6 @@ export type WriteMeta = {
    * written in its own database, and says none.
    */
   changed?: (change: string) => void;
-  /**
-   * Told of each row of a client's table whose key the write changed: the row
-   * goes by another identifier from then on.
-   */
-  moved?: (tableId: string, before: string, after: string) => void;
   /**
    * The change that rows are deleted or put back to undo: refused when
    * another write has touched one of them since.
@@ -285,6 +289,11 @@ export async function loadRowScope(
     catalog: rows,
     ...(actor.noDelete ? { noDelete: true } : {}),
   };
+}
+
+/** The same for an undo, whose values the rows held (`givingBack`). */
+export function scopeGivingBack(scope: RowScope): RowScope {
+  return { ...scope, engine: engineGivingBack(scope.engine) };
 }
 
 /**
@@ -695,17 +704,22 @@ async function prepare<Row extends RowInput>(
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
   const { access } = scope.engine;
-  assertRequiredValues(
-    scope.catalog.columns
-      .filter((column) => column.tableId === scope.table.id)
-      // Waited for all the same, a field hidden from the writer is not named.
-      .map(({ label, ...column }) => ({
-        ...column,
-        label: access?.hidden(scope.table.id, column.name) ? undefined : label,
-      })),
-    given.map((row) => ({ ...born, ...row.values })),
-    existing.length > 0 ? "update" : "insert",
-  );
+  // A cell that was empty before its field was required goes back empty.
+  if (!scope.engine.table.columns.some((column) => column.givesBack)) {
+    assertRequiredValues(
+      scope.catalog.columns
+        .filter((column) => column.tableId === scope.table.id)
+        // Waited for all the same, a field hidden from the writer is not named.
+        .map(({ label, ...column }) => ({
+          ...column,
+          label: access?.hidden(scope.table.id, column.name)
+            ? undefined
+            : label,
+        })),
+      given.map((row) => ({ ...born, ...row.values })),
+      existing.length > 0 ? "update" : "insert",
+    );
+  }
   if (existing.length > 0) {
     await assertRecordsInScope(deps.db, scope.engine, existing, "rows.write");
     await assertFieldsInScope(
@@ -1036,7 +1050,9 @@ async function assertKeyTargetsUnsealed(
     }),
   );
   if (written.length === 0) return;
-  const ids = written.flatMap((item) => (item.rowId ? [item.rowId] : []));
+  const ids = written.flatMap((item) =>
+    item.rowId === undefined ? [] : [item.rowId],
+  );
   const held = new Map(
     ids.length === 0
       ? []
@@ -1417,7 +1433,7 @@ export async function updateRows(
   const reason = resolveReason(scope, touched, meta);
   if (isExternal(scope)) {
     await assertKeyTargetsUnsealed(deps, scope, updates);
-    const now = await updateExternalRows(
+    const ids = await updateExternalRows(
       deps.db,
       externalContext(scope, reason, meta),
       updates.map((update) => ({
@@ -1426,16 +1442,11 @@ export async function updateRows(
         expected: update.expected,
       })),
     );
-    for (const [before, after] of now) {
-      if (after !== before) meta.moved?.(scope.table.id, before, after);
-    }
-    const ids = [...now.values()];
     await announceRows(
       deps,
       scope.table.id,
       "update",
-      // Whoever shows a row by its former key reads that it is there no more.
-      [...new Set([...now.keys(), ...ids])],
+      ids,
       linkedTables(updates, checked),
     );
     return ids;
@@ -1595,7 +1606,7 @@ async function matchesShown(
   const seen = new Set(shown.map((id) => id.toLowerCase()));
   eachRecord(matches, ({ rowId, first }, index) => {
     if (first !== index) throw new AppError("duplicate_values", keys.label);
-    if (rowId && !seen.has(rowId.toLowerCase())) {
+    if (rowId !== null && !seen.has(rowId.toLowerCase())) {
       throw new AppError("value_duplicate", keys.label);
     }
   });
@@ -1628,8 +1639,8 @@ function partedByKey(
   const found: Part<RowUpdate> = { rows: [], places: [] };
   const missing: Part<RowInput> = { rows: [], places: [] };
   for (const [place, row] of given.entries()) {
-    const rowId = keys.matches[place]?.rowId;
-    if (rowId) {
+    const rowId = keys.matches[place]?.rowId ?? null;
+    if (rowId !== null) {
       // The row holds its key already: writing it again changes nothing.
       const { [keys.column.name]: _, ...values } = row.values;
       found.rows.push({ ...row, values, rowId });
@@ -2057,17 +2068,16 @@ export async function transitionRowAs(
     "rows.transition",
   );
   const circuit = await loadTableCircuit(deps.db, scope.table.id);
-  const asked = circuit.transitions
-    .filter(
-      (item) =>
-        item.key === input.transitionKey && takesTransition(item, scope.role),
-    )
-    .map((item) => item.signature);
-  const signature = asked.includes("step_up")
-    ? "step_up"
-    : asked.includes("password")
-      ? "password"
-      : "none";
+  // Two steps of one key each ask their own: the one that leaves the state
+  // the row is in, which is asked again once the row is held.
+  const { signature } = findAllowedTransition(
+    circuit,
+    external
+      ? await externalState(deps.db, circuit, scope.table.id, input.rowId)
+      : await rowState(deps.db, scope.table.physicalName, input.rowId),
+    input.transitionKey,
+    scope.role,
+  );
   if (signature !== "none") {
     await proveSigned(deps, scope.actorId, signature, input);
   }
@@ -2078,6 +2088,7 @@ export async function transitionRowAs(
     transitionKey: input.transitionKey,
     reason: input.reason,
     meaning: input.meaning,
+    proved: signature,
     source: meta.source,
     depth: meta.depth ?? 0,
     names: (field: string) => namesField(scope.engine, field),

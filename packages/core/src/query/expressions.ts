@@ -1378,6 +1378,12 @@ function compileVisibleColumn(
   if (stack.length > 0 && column.physical?.controlPlane) {
     throw new AppError("control_plane_formula", column.label);
   }
+  // The fields TableurDB keeps beside a client's rows are found by the key
+  // (ADR 0032). Without one they are not there to read: in error and not
+  // empty, which a rule over them would take for an answer.
+  if (column.physical?.side && table.external?.key.length === 0) {
+    throw new AppError("external_table_no_key");
+  }
   const next = [...stack, key];
   const read = FIELD_SQL[column.fieldType].read;
   switch (read) {

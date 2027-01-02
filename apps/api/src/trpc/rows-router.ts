@@ -77,6 +77,7 @@ import { readClientHistory } from "../sources/row-history.js";
 import { attachExternalStatuses, type Drift } from "../sources/statuses.js";
 import { loadEngine, type CatalogRows } from "../data/engine.js";
 import { eventView, newTableColumns } from "../data/import-options.js";
+import { lastRename } from "../data/option-renames.js";
 import { keepStagedImport, loadStagedImport } from "../data/import-staging.js";
 import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
 import { linkCandidates } from "../data/link-candidates.js";
@@ -101,6 +102,7 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { revertRow } from "../services/revert-row.js";
+import { cellsUndone } from "../services/undo-cells.js";
 import {
   announceComments,
   assertCommentReached,
@@ -685,24 +687,25 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
+        const updates = input.updates.map((update) => {
+          const row = splitRowFields(scope.engine, update.values);
+          return {
+            rowId: update.rowId,
+            values: row.values,
+            ...(row.links.length > 0 ? { links: row.links } : {}),
+            ...(update.expected !== undefined
+              ? { expected: update.expected }
+              : {}),
+          };
+        });
+        const written = input.undoes
+          ? await cellsUndone(ctx.db, scope, updates)
+          : { scope, updates };
         const ids = await updateRows(
           serviceDeps(ctx),
-          scope,
-          input.updates.map((update) => {
-            const row = splitRowFields(scope.engine, update.values);
-            return {
-              rowId: update.rowId,
-              values: row.values,
-              ...(row.links.length > 0 ? { links: row.links } : {}),
-              ...(update.expected !== undefined
-                ? { expected: update.expected }
-                : {}),
-            };
-          }),
-          {
-            reason: input.reason,
-            source: "web",
-          },
+          written.scope,
+          written.updates,
+          { reason: input.reason, source: "web" },
         );
         return { ids };
       }),
@@ -1088,6 +1091,7 @@ export const rowsRouter = t.router({
             dayOrder: input.dayOrder,
             timeZone: input.timeZone,
             ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
+            asOf: await lastRename(ctx.db, access.table.id),
           },
         });
         if (created) {
@@ -1122,12 +1126,16 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.read");
+        const { engine } = await engineFor(ctx, access);
         if (input.follow) {
-          const { engine } = await engineFor(ctx, access);
           await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
           await assertRowExists(ctx.db, engine, input.rowId);
         }
-        await followRow(ctx.db, { ...input, userId: access.user.id });
+        await followRow(ctx.db, {
+          ...input,
+          key: engine.table.external?.key,
+          userId: access.user.id,
+        });
         return { ok: true as const };
       }),
     ),
@@ -1290,7 +1298,9 @@ export const rowsRouter = t.router({
           proposedBy: access.user.id,
           values: input.values,
           note: input.note,
-          updatable: access.table.externalUpdate,
+          updatable:
+            access.table.externalUpdate &&
+            (access.table.externalKey ?? []).length > 0,
         });
         await announceComments(commentDeps(ctx), input.tableId);
         await notify(

@@ -33,8 +33,9 @@ export function useOpenRowRead(
   const unread = paged && !loading && apart?.rowId === openRowId;
   const asked = useRef<string>(undefined);
   useEffect(() => {
-    if (!openRowId) asked.current = undefined;
-    if (!openRowId || !unread || asked.current === openRowId) return;
+    if (openRowId === undefined) asked.current = undefined;
+    if (openRowId === undefined || !unread || asked.current === openRowId)
+      return;
     asked.current = openRowId;
     void placeOf(openRowId).then((place) => {
       if (typeof place === "number") void waitFor(place, place);
@@ -59,8 +60,8 @@ export function useOpenRowInView<Found>(
   // Asked at each drawing until it is known: `find` may stay the same function
   // while the rows it looks among are read.
   useEffect(() => {
-    if (!openRowId) brought.current = undefined;
-    if (!openRowId || brought.current === openRowId) return;
+    if (openRowId === undefined) brought.current = undefined;
+    if (openRowId === undefined || brought.current === openRowId) return;
     const found = find?.(openRowId);
     if (found !== undefined) {
       brought.current = openRowId;
@@ -109,7 +110,7 @@ export function useCardHeld({
   useEffect(() => {
     if (openRowId !== opened.current) {
       opened.current = openRowId;
-      if (openRowId) on.current = openRowId;
+      if (openRowId !== undefined) on.current = openRowId;
     }
     if (lanes !== null) {
       const before = was.current;

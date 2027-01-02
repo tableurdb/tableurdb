@@ -147,6 +147,8 @@ describe("the bounds of a job's input", () => {
       { dayOrder: "month-first" },
       { created: Array.from({ length: 200 }, (_, n) => `c${String(n)}`) },
       { timeZone: "Europe/Paris" },
+      { asOf: "41" },
+      { asOf: null },
     ]) {
       ok(importJobInputSchema)({ ...input, ...extra });
     }
@@ -157,6 +159,9 @@ describe("the bounds of a job's input", () => {
       { dayOrder: "year-first" },
       { created: Array.from({ length: 201 }, (_, n) => `c${String(n)}`) },
       { timeZone: "z".repeat(65) },
+      { asOf: "" },
+      { asOf: "-1" },
+      { asOf: 41 },
     ]) {
       refused(importJobInputSchema)({ ...input, ...extra });
     }

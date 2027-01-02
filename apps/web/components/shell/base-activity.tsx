@@ -164,7 +164,7 @@ export function BaseActivity({ baseId }: { baseId: string }) {
                   {formatDate(event.at, locale, undefined, true)}
                 </p>
               </div>
-              {event.rowId && event.row ? (
+              {event.rowId !== null && event.row ? (
                 <Link
                   to="/b/$baseId/t/$tableId/{-$viewId}"
                   params={{ baseId, tableId: event.tableId }}

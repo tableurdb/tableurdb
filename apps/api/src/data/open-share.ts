@@ -238,18 +238,21 @@ export async function rowByForm(
   reader: Reader,
   view: Pick<ViewRow, "tableId" | "config" | "viewType">,
   rowId: string,
-): Promise<RowToComplete | undefined> {
+): Promise<
+  (RowToComplete & { key: readonly string[] | undefined }) | undefined
+> {
   const loaded = await readerEngine(db, view.tableId, reader);
   const reading = await readerEngine(db, view.tableId, {
     ...reader,
     bindings: takingOut(reader.bindings),
   });
-  return rowToComplete(db, {
+  const opened = await rowToComplete(db, {
     engine: loaded.engine,
     reading: reading.engine,
     rowId,
     fields: linkedView(loaded, view, null, reader.bindings, true).fields,
   });
+  return opened && { ...opened, key: loaded.engine.table.external?.key };
 }
 
 /**

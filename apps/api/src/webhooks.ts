@@ -56,6 +56,7 @@ import {
 } from "./outbound/deliveries.js";
 import { commentTold } from "./services/row-comments.js";
 import { findLiveTable } from "./services/rows.js";
+import { holdKey } from "./sources/row-key.js";
 import { signingSecrets } from "./webhook-secrets.js";
 import {
   goneForGood,
@@ -686,7 +687,7 @@ async function payloadFor(
   if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
     return null;
   }
-  if (event.rowId && ROW_EVENTS.has(event.event)) {
+  if (event.rowId !== undefined && ROW_EVENTS.has(event.event)) {
     const page = await readPage(
       deps.db,
       engine,
@@ -1004,7 +1005,10 @@ export async function handleWebhookEvent(
   }
   // The deliveries and their first attempts exist together, or not at all,
   // so a retried event never sends twice.
-  await deps.db.transaction().execute((tx) => addDeliveries(tx, deliveries));
+  await deps.db.transaction().execute(async (tx) => {
+    await holdKey(tx, event.tableId, event.key);
+    await addDeliveries(tx, deliveries);
+  });
 }
 
 /**
