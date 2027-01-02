@@ -221,6 +221,15 @@ first.
   no `?` or `#`; neither may hold a `%` before two of 0-9 and a-f. None of them ever
   started: each failed on a message about a connection. An instance that runs has nothing to
   do.
+- **A click on a link chooses its cell:** an address, an e-mail or a phone number in a grid
+  opened at the first click, so that its cell could not be chosen, edited or copied with the
+  mouse without leaving the page. It opens from the cell already chosen, by one more click,
+  half a second after it: a double click edits the cell, and opens nothing, nor does a click
+  followed at once by a key. With Ctrl or ⌘ held, or by the middle button, it opens at once.
+  Cards, a row's panel and public links open theirs at once, as before.
+- **A checkbox is ticked by one click on its box,** in a grid: it took a double click. An empty
+  cell shows its box where it is pointed at, or chosen; a click beside the box chooses the
+  cell. Each click is one step to undo, and the keyboard ticks as before.
 
 ### Fixed
 
@@ -266,6 +275,37 @@ first.
   database, as well as files.
 - **A text far too long for a field of unique values names that field** as one a little too
   long does, in the application, in a form and by the API.
+- **The cell chosen stays on its row:** a grid kept its place alone. Someone else adding or
+  deleting a row above, a sort, a group folded or a field hidden put the frame on another row
+  or field, and what one typed, pasted or emptied went there. It now goes with its row and
+  its field. So does a range, less the rows that go, be it by an undo, as long as no row or
+  field comes between its own: then the cell one was on is all that is left. Once no row
+  chosen is left, no cell is chosen, which a screen reader is told, and the next arrow goes
+  on from there.
+- **A row that leaves the view as one types in it** (its filter, its sort, a group folded) keeps
+  its editor open, and Tab, Shift Tab or Enter then saves on that row and chooses no cell:
+  they went on from the row that had taken its place, and what was typed next was written
+  there.
+- **What is typed in a cell chosen out of sight is written there whole,** and the grid goes back
+  to it: scrolled away from, or gone down with its row, the cell took the first letter alone
+  and showed no editor. A box ticked there from the keyboard comes in sight too.
+- **A fill, a copy or a replacement over rows that moved while they were being read** writes
+  nothing, and says so. A fill under way when they move is given up, and so is a series asked
+  for by "Continue the series…", which says so: it went on from the one cell left selected.
+- **"Find and replace" looks in the cells it was opened on:** while its words were being typed,
+  other rows could take their places, and it looked in those, still naming the cells
+  selected. Once they are no longer together, it asks for them to be selected again.
+- **Undo brings back the rows a change had taken out of the view:** filled or emptied, the field
+  a filter reads had them leave a grid or a list as it was next read. Undone, they had their
+  values again, and were not shown until something else had the view read anew.
+- **A range is drawn from a link as from any cell:** the browser carried the link away instead,
+  and the grid, believing the button still held, chose every cell the pointer went over
+  afterwards.
+- **The line that shows where a field will fall is on the right side of it:** dragged to the
+  right, a field falls after the one it is dropped on, and the line was before it. Where it
+  would not move, no line is drawn.
+- **The corner that fills is there whichever way a range was drawn,** from its last cell up
+  too.
 - **Pasting a picture no longer empties cells:** a screenshot, or anything else without a
   text, pasted on cells wrote an empty text over each of them. Nothing is written, and the
   page says so. An empty cell copied still empties those it is pasted on, in another tab too.

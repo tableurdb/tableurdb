@@ -40,6 +40,23 @@ export function placeAfterMove(
   return columns[target]?.isPrimary ? target + 1 : target;
 }
 
+/**
+ * The side of the field it is dropped on where a field falls, for the line
+ * that shows it; none where it would stay at its place.
+ */
+export function sideOfMove(
+  columns: ReadonlyArray<{ name: string; isPrimary?: boolean }>,
+  from: string,
+  to: string,
+): "before" | "after" | null {
+  const start = columns.findIndex((column) => column.name === from);
+  const target = columns.findIndex((column) => column.name === to);
+  const place = placeAfterMove(columns, from, to);
+  if (place === start) return null;
+  // Taken from before, it lets the field it is dropped on slide to its left.
+  return place > target || start < target ? "after" : "before";
+}
+
 /** Columns not listed in the view's hidden fields; the primary never hides. */
 export function visibleColumns<T extends { name: string; isPrimary?: boolean }>(
   columns: readonly T[],

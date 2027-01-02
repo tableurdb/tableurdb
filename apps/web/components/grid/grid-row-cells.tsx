@@ -1,4 +1,7 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { type EditDirection, GridCell } from "./grid-cell";
@@ -27,10 +30,11 @@ export type CellLayout = {
   /** How many comments of an open thread are on the cell. */
   commentsAt: (rowId: string, column: string) => number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
-  onPointerEnter: (cell: Cell) => void;
+  onPointerEnter: (event: ReactPointerEvent, cell: Cell) => void;
+  onValueClick: (event: ReactMouseEvent) => void;
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
   onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
-  onEditDone: (cell: Cell, direction: EditDirection) => void;
+  onEditDone: (direction: EditDirection) => void;
   onFillStart: () => void;
 };
 
@@ -78,6 +82,7 @@ export function GridRowCells(props: {
         comments={row ? layout.commentsAt(row.id, column.name) : 0}
         onPointerDown={layout.onPointerDown}
         onPointerEnter={layout.onPointerEnter}
+        onValueClick={layout.onValueClick}
         onFiles={layout.onFiles}
         onEdit={layout.onEdit}
         onEditDone={layout.onEditDone}

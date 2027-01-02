@@ -17916,6 +17916,10 @@ msgstr "Lignes qu’un changement écrit"
 msgid "Rows one request presses a button on"
 msgstr "Lignes pour lesquelles une requête appuie sur un bouton"
 
+#: components/grid/selection-lost.tsx
+msgid "Rows or fields moved within the selection: one cell is left selected."
+msgstr "Des lignes ou des champs ont bougé dans la sélection : une seule cellule reste sélectionnée."
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 msgid "Rows ordered by"
@@ -21882,6 +21886,10 @@ msgstr "la ligne remplit la condition"
 msgid "The row names more people than one action notifies"
 msgstr "La ligne nomme plus de personnes qu’une action n’en notifie"
 
+#: components/grid/selection-lost.tsx
+msgid "The row or the field selected is no longer shown: no cell is selected."
+msgstr "La ligne ou le champ sélectionné n’est plus affiché : aucune cellule n’est sélectionnée."
+
 #: components/table/automations-page.tsx
 msgid "The row the run is about, with its id and its fields; none when the trigger has no row."
 msgstr "La ligne concernée par l’exécution, avec son identifiant et ses champs ; aucune quand le déclencheur n’a pas de ligne."
@@ -21909,6 +21917,14 @@ msgstr "le statut de la ligne"
 #: components/table/row-templates.tsx
 msgid "The rows already added from it stay as they are."
 msgstr "Les lignes déjà ajoutées à partir de ce modèle restent telles quelles."
+
+#: components/grid/replace-dialog.tsx
+msgid "The rows changed meanwhile: select the cells again."
+msgstr "Les lignes ont changé entre-temps : sélectionnez à nouveau les cellules."
+
+#: components/grid/use-range-edits.ts
+msgid "The rows changed meanwhile. Nothing was filled."
+msgstr "Les lignes ont changé entre-temps. Rien n’a été rempli."
 
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"

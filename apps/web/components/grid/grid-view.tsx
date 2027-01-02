@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -80,7 +81,14 @@ import { isAgain, rowKeys } from "./row-keys";
 import { useRowsInView } from "./rows-in-view";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
-import { cellId, GridSelection, useEditedRowId, type Cell } from "./selection";
+import {
+  cellId,
+  GridSelection,
+  useEditedRowId,
+  type Cell,
+  type Chosen,
+} from "./selection";
+import { SelectionLost } from "./selection-lost";
 import { SelectionSummaryBar } from "./selection-summary";
 import { useAddedRow } from "./use-added-row";
 import { useCellMenus } from "./use-cell-menus";
@@ -398,16 +406,39 @@ export function GridView(props: GridProps) {
     return index === undefined ? undefined : rows.rowAt(index);
   };
   const positionOfRow = (index: number) => positionOf(visibleRowIndexes, index);
+  // Before any key or press, the selection is on the rows it was made on.
+  useLayoutEffect(() => {
+    selection.follow({
+      count: rows.totalEstimated ? undefined : visibleRowIndexes.length,
+      rowIdAt: (position) => {
+        const index = visibleRowIndexes[position];
+        return index === undefined ? undefined : rows.rowAt(index)?.id;
+      },
+      placesOf: (rowIds) => {
+        const places = rows.indexesOf(rowIds);
+        for (const [rowId, index] of places) {
+          const place = positionOf(visibleRowIndexes, index);
+          if (place < 0) places.delete(rowId);
+          else places.set(rowId, place);
+        }
+        return places;
+      },
+      columns: columns.map(({ name }) => name),
+    });
+  }, [selection, rows, visibleRowIndexes, columns]);
   const moveRow = onMoveRows
     ? (rowId: string, place: RowPlace) => void onMoveRows([rowId], place)
     : undefined;
-  /** Reads the rows shown from one place to another, folded ones aside. */
-  const waitForPositions = (from: number, to: number) => {
+  /**
+   * Reads the rows shown from one place to another, folded ones aside; says
+   * no where others came to these places meanwhile.
+   */
+  const waitForPositions = async (from: number, to: number) => {
     const first = visibleRowIndexes[from];
     const last = visibleRowIndexes[Math.min(to, visibleRowIndexes.length - 1)];
-    return first === undefined || last === undefined
-      ? Promise.resolve(true)
-      : rows.waitFor(first, last);
+    if (first === undefined || last === undefined) return true;
+    const asked = selection.rowsAt(from, to);
+    return (await rows.waitFor(first, last)) && selection.stillAt(asked);
   };
   const ticks = useTickedRows({
     rows,
@@ -456,13 +487,13 @@ export function GridView(props: GridProps) {
     },
     onBack: (place, sameView, found) => {
       const cell = place?.cell;
-      // A cell stays at its place as the rows change under it. Among the rows
-      // a search finds, or after them, it would be on one nobody chose.
+      // A cell stays on its row as the view reads others. Among the rows a
+      // search finds, and after them, one starts anew.
       const course = props.searchCourse;
       const searched =
         course !== undefined &&
         (course.searched.length > 0 || course.cleared !== undefined);
-      if (selection.getState().active && (cell || !sameView || searched)) {
+      if (cell || !sameView || searched) {
         selection.update({ active: null, anchor: null });
       }
       const chooseBefore = () => {
@@ -525,15 +556,22 @@ export function GridView(props: GridProps) {
       }
     };
     sync();
-    return selection.subscribe(sync);
+    // A cell that goes with its row is told of above, once the grid is drawn
+    // with its rows: until then its place is among those it drew before.
+    let choice = selection.getChoice();
+    return selection.subscribe(() => {
+      if (selection.getChoice() === choice) return;
+      choice = selection.getChoice();
+      sync();
+    });
   });
 
-  const editedRow = useHeldEdit({
+  const heldEdit = useHeldEdit({
     selection,
     columns,
     rows,
     items,
-    visibleRowIndexes,
+    positionOfRow,
     rowVirtualizer,
     scroller,
   });
@@ -541,7 +579,6 @@ export function GridView(props: GridProps) {
     columns,
     frozenCount,
     columnVirtualizer,
-    selection,
     onReorder: props.onReorder,
   });
   const {
@@ -554,6 +591,7 @@ export function GridView(props: GridProps) {
     clearRange,
     fillDown,
     applyFill,
+    continueSeries,
     seriesRoom,
     copyRange,
     dropFiles,
@@ -577,7 +615,10 @@ export function GridView(props: GridProps) {
   // A button is being pressed on the ticked rows, in its dialog.
   const [pressing, setPressing] = useState(false);
   const buttons = pressableButtons(columns, table.role);
-  const [seriesRoomAsked, setSeriesRoomAsked] = useState<number | null>(null);
+  // The selection whose series goes on, as it was asked, and how far it can.
+  const [series, setSeries] = useState<{ of: Chosen; room: number } | null>(
+    null,
+  );
   // The cells selected as the replacement was asked for, while it is open.
   const [replacing, setReplacing] = useState<{
     selected: ReturnType<typeof selectedCells>;
@@ -716,6 +757,7 @@ export function GridView(props: GridProps) {
     commentsAt,
     onPointerDown: pointer.onPointerDown,
     onPointerEnter: pointer.onPointerEnter,
+    onValueClick: pointer.onValueClick,
     onFiles: props.canEdit ? dropFiles : undefined,
     onEdit: startEdit,
     onEditDone: endEdit,
@@ -796,23 +838,22 @@ export function GridView(props: GridProps) {
    * still goes to it.
    */
   function heldRowLine() {
-    const held = editedRowId ? editedRow.current : null;
-    if (!editedRowId || held?.row.id !== editedRowId) return [];
+    if (!editedRowId) return [];
     const index = rows.indexOfRow(editedRowId);
     const drawn = virtualRows.some((virtual) => {
       const item = items[virtual.index];
       return item?.type === "row" && item.index === index;
     });
-    if (drawn) return [];
+    const held = drawn ? null : heldEdit(editedRowId);
+    if (!held) return [];
     const position =
       index === undefined ? -1 : positionOf(visibleRowIndexes, index);
     return [
-      drawRow(
-        index ?? held.index,
-        position,
-        index === undefined ? held.row : (rows.rowAt(index) ?? held.row),
-        { top: held.top + HEADER, height: rowHeight, width: totalWidth },
-      ),
+      drawRow(held.index, position, held.row, {
+        top: held.top + HEADER,
+        height: rowHeight,
+        width: totalWidth,
+      }),
     ];
   }
 
@@ -908,6 +949,7 @@ export function GridView(props: GridProps) {
             // A control that takes the keyboard among the columns that
             // scroll is brought clear of those that stay, not under them.
             style={{ scrollPaddingLeft: gutter + frozenWidth }}
+            onMouseDown={pointer.onMouseDown}
             onKeyDown={(event) => {
               if (!holdKey(event)) onKeyDown(event);
             }}
@@ -1098,7 +1140,14 @@ export function GridView(props: GridProps) {
             }
             onMove={moveRow}
             seriesRoom={seriesRoom}
-            onContinueSeries={props.canEdit ? setSeriesRoomAsked : undefined}
+            onContinueSeries={
+              props.canEdit
+                ? (room) => {
+                    const of = selection.held();
+                    if (of) setSeries({ of, room });
+                  }
+                : undefined
+            }
             onCopy={(how) => void copyRange(how)}
             onReplace={openReplace}
             count={tickedUnder()?.length ?? selectedCount()}
@@ -1132,19 +1181,16 @@ export function GridView(props: GridProps) {
           onClose={widthClosed}
         />
       ) : null}
-      {seriesRoomAsked !== null ? (
+      {series ? (
         <NumberPrompt
           title={t`Continue the series`}
           label={t`Rows to fill below`}
           initial={1}
           min={1}
-          max={seriesRoomAsked}
-          onSubmit={(count) => {
-            const range = selection.getRange();
-            if (range) void applyFill(range.r2 + count);
-          }}
+          max={series.room}
+          onSubmit={(count) => void continueSeries(series.of, count)}
           onClose={() => {
-            setSeriesRoomAsked(null);
+            setSeries(null);
             backToGrid();
           }}
         />
@@ -1162,7 +1208,9 @@ export function GridView(props: GridProps) {
         <ReplaceDialog
           columns={columns}
           selected={replacing.selected}
-          read={rowsToReplace}
+          read={(selected) =>
+            rowsToReplace(selected ? replacing.selected?.chosen : undefined)
+          }
           onReplace={(updates, cells) => {
             closeReplace();
             void replaceCells(updates, cells);
@@ -1201,6 +1249,7 @@ export function GridView(props: GridProps) {
           {props.emptyHint}
         </div>
       ) : null}
+      <SelectionLost selection={selection} />
       <SelectionSummaryBar
         selection={selection}
         columns={columns}
