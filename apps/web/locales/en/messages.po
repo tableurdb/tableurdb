@@ -17836,6 +17836,10 @@ msgid "Rows are deleted"
 msgstr "Rows are deleted"
 
 #: lib/errors.ts
+msgid "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+msgstr "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+
+#: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Rows are matched on a field of unique values only"
 
@@ -17875,6 +17879,10 @@ msgstr "Rows imported at once"
 #: components/table/circuit-editor.tsx
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Rows in “{state}” ({count}) move to"
+
+#: lib/errors.ts
+msgid "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
+msgstr "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
 
 #: components/table/figure-bar.tsx
 msgid "Rows of a figure"

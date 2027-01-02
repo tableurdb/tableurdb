@@ -62,6 +62,7 @@ import {
   type AuditTx,
 } from "./audit-context.js";
 import {
+  assertInCircuit,
   circuitToCopy,
   type CircuitCopy,
   endCircuitCopy,
@@ -789,6 +790,14 @@ async function copyRows(
     const last = states.at(-1);
     if (!last) break;
     placed = String(last.seq);
+    for (const { status } of states) {
+      await assertInCircuit(
+        db,
+        input.circuit.circuit,
+        input.source,
+        String(status),
+      );
+    }
     const { signed: without } = await placeCopiedRows(
       db,
       input.circuit,

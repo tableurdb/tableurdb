@@ -327,6 +327,14 @@ export const ERRORS = {
     409,
     "The status circuit changed while its table was copied: try again",
   ],
+  /**
+   * A row is in a state its table's circuit no longer has: an earlier version
+   * left it there. The circuit's page asks where such rows go.
+   */
+  state_gone: [
+    409,
+    "Rows are in a state their table's circuit no longer has: save the circuit, saying where they go",
+  ],
   /** In a copy, who took the last step in the table copied is not known. */
   four_eyes_copied: [
     409,

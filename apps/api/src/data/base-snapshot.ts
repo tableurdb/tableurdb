@@ -93,6 +93,7 @@ import {
 import { closeAbsentInRules } from "./acl.js";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
 import {
+  assertInCircuit,
   circuitToCopy,
   type CircuitCopy,
   endCircuitCopy,
@@ -948,8 +949,14 @@ async function* tableLines(
       const source = byId.get(String(key.id));
       // Removed between the two reads.
       if (!source) continue;
-      if (circuit && !hasState(circuit, String(key.status))) {
-        throw new AppError("circuit_changed");
+      if (circuit) {
+        const { id, snapshot } = table;
+        await assertInCircuit(
+          db,
+          circuit,
+          { id, name: snapshot.name },
+          String(key.status),
+        );
       }
       const cells: Record<string, CellValue | string | undefined> = {};
       for (const name of table.writable)

@@ -17836,6 +17836,10 @@ msgid "Rows are deleted"
 msgstr "Filas eliminables"
 
 #: lib/errors.ts
+msgid "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+msgstr "Hay filas en un estado que el circuito de estados de su tabla ya no tiene: no se pueden copiar. Abra el circuito, diga adónde pasan y guárdelo"
+
+#: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Las filas solo se buscan por un campo de valores únicos"
 
@@ -17875,6 +17879,10 @@ msgstr "Filas importadas a la vez"
 #: components/table/circuit-editor.tsx
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Las filas de «{state}» ({count}) pasan a"
+
+#: lib/errors.ts
+msgid "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
+msgstr "Hay filas de «{detail}» en un estado que su circuito de estados ya no tiene: no se pueden copiar. Abra el circuito, diga adónde pasan y guárdelo. Después, empiece de nuevo."
 
 #: components/table/figure-bar.tsx
 msgid "Rows of a figure"

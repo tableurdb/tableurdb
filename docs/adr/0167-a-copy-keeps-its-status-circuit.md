@@ -52,7 +52,9 @@ each of them.
    (`four_eyes_copied`), until a step has been taken in the copy.
 5. **A copy that could not be read back is not written.** A row in a state
    its table's circuit lacks, changed while the copy was made, stops it
-   (`circuit_changed`).
+   (`circuit_changed`). Where the table's own circuit lacks it too, an
+   earlier version having left the row there, the refusal names the table
+   (`state_gone`): saved, its circuit asks where such rows go.
 6. **A table's copy gives a state to the values it was given with.** A row
    written in the source after it was copied stays in the first state of
    the copy.
