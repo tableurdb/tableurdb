@@ -384,13 +384,16 @@ describe("the automations and webhooks someone is shown", () => {
         planner.call().catalog.deleteWebhook({ webhookId: id }),
     };
     for (const [name, ask] of Object.entries(asks)) {
-      expect([name, await errorCode(ask(hidden))]).toEqual([name, "no_row"]);
+      expect([name, await errorCode(ask(hidden))]).toEqual([
+        name,
+        "unknown_webhook",
+      ]);
     }
     expect(
       await errorCode(
         planner.call().catalog.webhookDeliveries({ webhookId: randomUUID() }),
       ),
-    ).toBe("no_row");
+    ).toBe("unknown_webhook");
     expect(await errorCode(asks.webhookDeliveries(shown))).toBe("ok");
     expect(await errorCode(asks.retryDelivery(shown))).toBe("ok");
     expect(await errorCode(asks.retryDeliveries(shown))).toBe("ok");
@@ -441,7 +444,7 @@ describe("the automations and webhooks someone is shown", () => {
     // A webhook names its own table's fields alone.
     expect(
       await earlier(planner, "webhook", webhooks["Pay filter"] ?? ""),
-    ).toBe("no_row");
+    ).toBe("unknown_webhook");
     expect(await earlier(planner, "webhook", webhooks.Feed ?? "")).toBe(
       "access_denied",
     );

@@ -1,5 +1,5 @@
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -125,20 +125,24 @@ describe("everything that reaches the instance without a session, for an adminis
         (item) => item.state,
       ),
     ).toEqual(["revoked", "revoked"]);
-    const trail = await db
-      .selectFrom("auditEvents")
-      .select(["userId", "action"])
-      .where("tableId", "=", tableId)
-      .where("action", "=", "catalog")
-      .where("userId", "=", admin)
-      .execute();
+    const revocations = () =>
+      db
+        .selectFrom("auditEvents")
+        .select(["userId", "action"])
+        .where("tableId", "=", tableId)
+        .where("action", "=", "catalog")
+        .where("userId", "=", admin)
+        .execute();
+    const trail = await revocations();
     // One event per revoke: the link and the feed.
     expect(trail.length).toBeGreaterThanOrEqual(2);
-    // Revoked already: nothing left to revoke.
+    // Revoked already: done, and nothing more on the trail.
     const link = before.find((item) => item.kind === "link");
-    await expect(revokeAccess(db, admin, link?.id ?? "")).rejects.toMatchObject(
-      { code: "no_row" },
-    );
+    await revokeAccess(db, admin, link?.id ?? "");
+    await expect(revokeAccess(db, admin, randomUUID())).rejects.toMatchObject({
+      code: "no_row",
+    });
+    expect(await revocations()).toHaveLength(trail.length);
   });
 
   it("says a link of a view in the trash acts on nothing", async () => {
@@ -686,10 +690,9 @@ describe("everything that reaches the instance without a session, for an adminis
       { action: "tokens_revoked", actorId: admin, method: "admin" },
     ]);
 
-    // Administration's own page revokes its tokens only, each once.
-    await expect(revokeAdminToken(db, keeper, ci.id)).rejects.toMatchObject({
-      code: "not_found",
-    });
+    // Administration's own page revokes its tokens only; one revoked already
+    // is done.
+    await revokeAdminToken(db, keeper, ci.id);
     const another = await createApiToken(db, author, "Weekly");
     await expect(
       revokeAdminToken(db, keeper, another.id),
