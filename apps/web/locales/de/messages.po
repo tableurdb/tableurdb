@@ -16484,6 +16484,10 @@ msgstr "Gelesen als {read}."
 msgid "Read only"
 msgstr "Schreibgeschützt"
 
+#: components/table/import-page.tsx
+msgid "Read only: not imported"
+msgstr "Schreibgeschützt: nicht importiert"
+
 #: components/admin/source-page.tsx
 msgid "Read replica (optional)"
 msgstr "Lesereplikat (optional)"

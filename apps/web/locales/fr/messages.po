@@ -16484,6 +16484,10 @@ msgstr "Lu comme {read}."
 msgid "Read only"
 msgstr "Lecture seule"
 
+#: components/table/import-page.tsx
+msgid "Read only: not imported"
+msgstr "Lecture seule : non importé"
+
 #: components/admin/source-page.tsx
 msgid "Read replica (optional)"
 msgstr "Réplique de lecture (facultative)"

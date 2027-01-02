@@ -1,4 +1,5 @@
 import pg from "pg";
+import { archiveOf } from "../../api/src/archive-of.test-helpers.ts";
 import { journeysDatabaseUrl } from "./database-url";
 import {
   expect,
@@ -1212,10 +1213,23 @@ test.describe("a file of more rows than one batch", () => {
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "elsewhere.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from("Name\n'-kept\n=1+1\n"),
+      buffer: Buffer.from("Name,Notes\n'-kept,\n=1+1,\n"),
     });
     await preview(dialog);
     await expect(strip).not.toBeChecked();
+    // The column rows were to be found by is skipped: they are all added.
+    const existing = dialog.getByLabel("Existing rows");
+    await existing.selectOption({ label: "Update when “Notes” matches" });
+    await dialog.getByRole("button", { name: "Back to the fields" }).click();
+    await dialog
+      .getByLabel("Destination of Notes")
+      .selectOption({ label: "Skip" });
+    await preview(dialog);
+    await expect(existing).toHaveValue("");
+    await dialog.getByRole("button", { name: "Import 2 rows" }).click();
+    await expect(
+      dialog.getByText("2 rows added, 0 updated, 0 rejected."),
+    ).toBeVisible({ timeout: 30_000 });
   });
 
   test("gives back the rows it rejected, to correct and import again", async ({
@@ -1382,8 +1396,14 @@ test.describe("a file of more rows than one batch", () => {
     expect(rows.find((row) => row.name === "comma")?.qty).toBe("1.234");
     expect(rows.some((row) => row.name === "point")).toBe(false);
 
-    // The table's own export comes back: what it calculates is left out,
-    // and says why, instead of refusing the whole file.
+    // The table's own export comes back: what it calculates, and its files,
+    // are left out, and say why, instead of refusing the whole file.
+    await call(page, "catalog.addColumn", {
+      tableId,
+      name: "papers",
+      label: "Papers",
+      fieldType: "attachment",
+    });
     await call(page, "catalog.addColumn", {
       tableId,
       name: "twice",
@@ -1406,6 +1426,10 @@ test.describe("a file of more rows than one batch", () => {
     });
     await expect(main.getByLabel("Destination of Twice")).toHaveValue("");
     await expect(main.getByText("Calculated: not imported")).toBeVisible();
+    const papers = main.getByLabel("Destination of Papers");
+    await expect(papers).toHaveValue("");
+    await expect(main.getByText("Files: not imported")).toBeVisible();
+    await expect(papers.getByRole("option", { name: "Papers" })).toHaveCount(0);
     // Kept as a field of its own, it needs a name the table does not have.
     const preview = main.getByRole("button", { name: "See the preview" });
     await main
@@ -1626,6 +1650,35 @@ test.describe("a base kept for later", () => {
   });
 });
 
+/** A workbook of these tabs, each of its lines, the last one stored first. */
+function workbookOf(tabs: Record<string, readonly string[]>): Buffer {
+  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const office =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const relations =
+    "http://schemas.openxmlformats.org/package/2006/relationships";
+  const names = Object.keys(tabs);
+  const each = (part: (name: string, n: string) => string) =>
+    names.map((name, at) => part(name, String(at + 1))).join("");
+  return archiveOf([
+    [
+      "xl/_rels/workbook.xml.rels",
+      `<Relationships xmlns="${relations}">${each((_, n) => `<Relationship Id="rId${n}" Type="${office}/worksheet" Target="worksheets/sheet${n}.xml"/>`)}</Relationships>`,
+    ],
+    [
+      "xl/workbook.xml",
+      `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${each((name, n) => `<sheet name="${name}" sheetId="${n}" r:id="rId${n}"/>`)}</sheets></workbook>`,
+    ],
+    ["xl/sharedStrings.xml", `<sst xmlns="${main}"></sst>`],
+    ...names
+      .map((name, at): [string, string] => [
+        `xl/worksheets/sheet${String(at + 1)}.xml`,
+        `<worksheet xmlns="${main}"><sheetData>${(tabs[name] ?? []).map((text, line) => `<row r="${String(line + 1)}"><c r="A${String(line + 1)}" t="inlineStr"><is><t>${text}</t></is></c></row>`).join("")}</sheetData></worksheet>`,
+      ])
+      .reverse(),
+  ]);
+}
+
 // A workbook made a base (ADR 0078): a table exported as .xlsx comes back
 // as a new base, its sheet a table with the same rows.
 test.describe("a workbook", () => {
@@ -1697,6 +1750,45 @@ test.describe("a workbook", () => {
       .click();
     await expect(nameCell(page)).toContainText("Alpha");
     expect(blocked).toEqual([]);
+  });
+
+  test("offers its sheets as its tabs order them, and names one that is empty", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Tara Tabs");
+    const file = {
+      name: "Months.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: workbookOf({
+        January: ["Name", "Alpha"],
+        February: ["Name", "Beta"],
+        March: [],
+      }),
+    };
+    await page.getByRole("button", { name: "Import a file" }).click();
+    await page.locator('input[type="file"]').setInputFiles(file);
+    const sheet = page.getByLabel("Sheet", { exact: true });
+    await sheet.selectOption({ label: "March" });
+    await expect(page.getByRole("alert")).toHaveText(
+      "“March” cannot be imported: the sheet is empty, or has more than 200 columns.",
+    );
+    await expect(sheet).toHaveValue("January");
+
+    await page.goto("/bases/new?from=spreadsheet");
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(
+      page.getByRole("main").getByRole("checkbox", { name: /uary/ }),
+    ).toHaveCount(2);
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Months", exact: true }),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(
+      page
+        .getByRole("region", { name: "Tables" })
+        .getByRole("link", { name: /uary/ }),
+    ).toHaveText([/January/, /February/]);
   });
 
   test("an import is told that the first row is data", async ({ page }) => {

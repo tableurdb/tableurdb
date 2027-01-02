@@ -15,12 +15,8 @@ import {
   scanWorkbook,
   type SheetRow,
 } from "./import-file.js";
-import {
-  archiveOf,
-  cellsOf,
-  onDisk,
-  readImport,
-} from "./import-file.test-helpers.js";
+import { archiveOf } from "./archive-of.test-helpers.js";
+import { cellsOf, onDisk, readImport } from "./import-file.test-helpers.js";
 
 async function workbookBytes(rows: unknown[][]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
@@ -1465,6 +1461,9 @@ describe("the worksheet an import reads", () => {
         [...sheets, strings, book, rels],
         // The tabs' names come after the sheets, all else before.
         [rels, strings, ...sheets, book],
+        // The last tab was the first one written.
+        [rels, book, strings, ...[...sheets].reverse()],
+        [...[...sheets].reverse(), strings, book, rels],
       ]) {
         const bytes = archiveOf(parts);
         const read = await readImport("xlsx", bytes);
