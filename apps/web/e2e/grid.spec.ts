@@ -3999,7 +3999,8 @@ test("a step refused keeps what was typed, and a history names a link removed", 
 
   // Another person must take the next one: said in the dialog, the reason
   // still there, and nowhere else.
-  await status.getByRole("button", { name: "Approve" }).click();
+  const approve = status.getByRole("button", { name: "Approve" });
+  await approve.click();
   await expect(dialog).toHaveAccessibleName("Approve");
   await reason.fill("Read twice");
   await dialog.getByRole("button", { name: "Confirm" }).click();
@@ -4013,6 +4014,42 @@ test("a step refused keeps what was typed, and a history names a link removed", 
     await page.locator("body").evaluate(letters),
   );
   expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(status).toContainText("In review");
+
+  // An owner saves the circuit while the reason is being written, then takes
+  // this very step away: the row open follows it, and the words stay.
+  await approve.click();
+  await reason.fill("Read twice");
+  const review = (label: string, steps = circuit.steps) =>
+    call(page, "catalog.saveCircuit", {
+      tableId,
+      circuit: {
+        ...circuit,
+        states: circuit.states.map((one) =>
+          one.key === "review" ? { ...one, label } : one,
+        ),
+        steps,
+      },
+    });
+  await review("Being read");
+  await expect(page.getByText("Being read", { exact: true })).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await reason.fill("Read twice");
+  await review(
+    "Read by nobody",
+    circuit.steps.filter(({ key }) => key !== "approve"),
+  );
+  await expect(page.getByText("Read by nobody")).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  await review("In review");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(status).toContainText("In review");
