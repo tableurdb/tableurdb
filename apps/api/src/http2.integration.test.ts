@@ -48,6 +48,15 @@ type Answer = {
   body: Buffer;
 };
 
+/** Once the server has read all that was sent to it on this connection. */
+const received = (connection: ClientHttp2Session) =>
+  new Promise<void>((resolve, reject) => {
+    connection.ping((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+
 describe("the instance's port over HTTP/2", () => {
   const authority = issueAuthority({
     commonName: "TableurDB test",
@@ -295,11 +304,11 @@ describe("the instance's port over HTTP/2", () => {
     });
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    // In two parts, a moment apart: the file is read while it comes.
+    // In two parts, the first one there: the file is read while it comes.
     stream.write(
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\nContent-Type: text/plain\r\n\r\nSent over `,
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await received(session);
     stream.end(`HTTP/2\r\n--${boundary}--\r\n`);
     const [headers] = (await once(stream, "response")) as [Answer["headers"]];
     await once(stream, "end");
@@ -616,13 +625,7 @@ describe("the instance's port over HTTP/2", () => {
       });
       lost.on("error", () => undefined);
       await once(lost, "connect");
-      const closed = new Promise<void>((resolve) => {
-        app.server.once("request", (request: Http2ServerRequest) => {
-          request.once("close", () => {
-            resolve();
-          });
-        });
-      });
+      const arrives = once(app.server, "request");
       const stream = lost.request({
         ":method": "POST",
         cookie,
@@ -630,8 +633,13 @@ describe("the instance's port over HTTP/2", () => {
         ...headers,
       });
       stream.on("error", () => undefined);
-      await new Promise((resolve) => stream.write(half, resolve));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      stream.write(half);
+      const [request] = (await arrives) as [Http2ServerRequest];
+      // What reads the body has begun: it is cut under it.
+      await vi.waitFor(() => {
+        expect(request.readableDidRead).toBe(true);
+      });
+      const closed = once(request, "close");
       lost.destroy();
       await closed;
     };

@@ -38,7 +38,7 @@ describe("a formatted text on a line", () => {
 
   it("takes a text made to be slow in one go", () => {
     // Past what a field keeps: a client's own column may hold more.
-    const size = 100_000;
+    const size = 200_000;
     const fill = (piece: string) =>
       piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
     const hostile = [
@@ -62,8 +62,9 @@ describe("a formatted text on a line", () => {
     ].flatMap((piece) => [fill(piece), `a${fill(piece)}`]);
     const started = performance.now();
     for (const text of hostile) withoutMarks(text);
-    // Some 100 ms for them all; one read again from each mark takes seconds.
-    expect(performance.now() - started).toBeLessThan(1_000);
+    // Well under a second for them all; one alone that is read again from each
+    // mark takes more than twenty, on a machine that does nothing else.
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 
   it("is a long text whose field says so, and no other", () => {
