@@ -23,7 +23,7 @@ import { LockKeyhole, MoreHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { unreadable } from "../../lib/failed-reads";
 import { useNeeds } from "../../lib/form-needs";
-import { useChangedIdentity } from "../../lib/identity";
+import { useChangeIdentity } from "../../lib/identity";
 import { useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useWhen } from "../../lib/i18n";
@@ -356,7 +356,7 @@ function ActAsDialog(props: {
   onClose: () => void;
 }) {
   const { t } = useLingui();
-  const changedIdentity = useChangedIdentity();
+  const changeIdentity = useChangeIdentity();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const needs = useNeeds();
@@ -395,9 +395,12 @@ function ActAsDialog(props: {
               if (!given) return;
               refusal.clear();
               setBusy(true);
-              void trpc.admin.startActing
-                .mutate({ userId: props.account.id, reason })
-                .then(changedIdentity)
+              void changeIdentity(() =>
+                trpc.admin.startActing.mutate({
+                  userId: props.account.id,
+                  reason,
+                }),
+              )
                 .catch((cause: unknown) => refusal.say(cause))
                 .finally(() => setBusy(false));
             }}

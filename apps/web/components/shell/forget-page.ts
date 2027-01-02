@@ -15,6 +15,11 @@ import { copyBuffer } from "../grid/copy-buffer";
  */
 export function forgetPage(queryClient: QueryClient): void {
   queryClient.clear();
+  forgetDoings();
+}
+
+/** All of it but what the page read. */
+export function forgetDoings(): void {
   copyBuffer.clear();
   forgetPlaces();
   forgetFolds();

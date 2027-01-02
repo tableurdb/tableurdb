@@ -2856,8 +2856,6 @@ const listsCut = (page: Page) =>
     }),
   );
 
-// Administration scrolls in a frame of its own: the document is never wider
-// than the window, whatever a page holds.
 // The secret of an application is shown once: who registers it sees it where
 // they pressed, however many applications stand above the form.
 test("an administrator registers an application, and its secret is in sight", async ({
@@ -2906,6 +2904,8 @@ test("an administrator registers an application, and its secret is in sight", as
   }
 });
 
+// Administration scrolls in a frame of its own: the document is never wider
+// than the window, whatever a page holds.
 test("every page of Administration holds in a phone's width", async ({
   page,
 }) => {

@@ -8,7 +8,8 @@ const ALMA = { id: "a1" };
 function page(session: { id: string; actingAs?: { id: string } } | null) {
   const person = new PagePerson();
   const startAnew = vi.fn();
-  person.follow(() => session, startAnew);
+  let now = session;
+  person.follow(() => now, startAnew);
   const sent: Headers[] = [];
   const answers: Response[] = [];
   const ask = person.asking((_url, init) => {
@@ -22,7 +23,16 @@ function page(session: { id: string; actingAs?: { id: string } } | null) {
         headers: { [PAGE_PERSON_HEADER]: "another" },
       }),
     );
-  return { ask, sent, startAnew, ofAnother };
+  return {
+    ask,
+    sent,
+    startAnew,
+    ofAnother,
+    person,
+    become: (next: typeof session) => {
+      now = next;
+    },
+  };
 }
 
 /** Whether a call was answered within the page's next moments. */
@@ -58,6 +68,30 @@ describe("whose page a call comes from", () => {
     expect(await settled(ask("/trpc/catalog.list"))).toBe(false);
     expect(startAnew).toHaveBeenCalledTimes(1);
     expect(sent).toHaveLength(2);
+  });
+
+  it("stays where it changes of person itself, whatever was on its way", async () => {
+    const own = page(ALMA);
+    own.ofAnother();
+    await own.person.change(async () => {
+      // Refused before the page has heard that its own change was made.
+      expect(await settled(own.ask("/trpc/notifications.list"))).toBe(false);
+    });
+    expect(own.startAnew).not.toHaveBeenCalled();
+    // And after: the call was the person's before.
+    own.ofAnother();
+    const late = own.ask("/trpc/catalog.list");
+    own.become({ ...ALMA, actingAs: { id: "n2" } });
+    expect(await settled(late)).toBe(false);
+    expect(own.startAnew).not.toHaveBeenCalled();
+    // Somebody else's, from another tab, is still seen; a change that failed
+    // leaves that as it was.
+    await expect(
+      own.person.change(() => Promise.reject(new Error("refused"))),
+    ).rejects.toThrow("refused");
+    own.ofAnother();
+    expect(await settled(own.ask("/trpc/catalog.list"))).toBe(false);
+    expect(own.startAnew).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a session that ended to the sign-in page", async () => {
