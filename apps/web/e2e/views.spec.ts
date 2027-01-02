@@ -905,8 +905,9 @@ test.describe("the place kept in a view", () => {
     await search.fill("");
     await expect(named(375)).toBeInViewport();
     await expect(named(375)).toHaveAttribute("aria-selected", "true");
-    await expect(named(374)).toBeInViewport();
-    await expect(named(376)).toBeInViewport();
+    // Two the search did not find: it is cleared once they are there.
+    await expect(named(369)).toBeInViewport();
+    await expect(named(380)).toBeInViewport();
     // The keyboard stays where the search was cleared.
     await expect(search).toBeFocused();
 
