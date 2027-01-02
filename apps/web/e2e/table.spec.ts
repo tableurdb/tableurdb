@@ -1056,10 +1056,26 @@ test.describe("a table's rows", () => {
       page.getByText("1 row restored", { exact: true }),
     ).toBeVisible();
     await expect(trash.getByRole("listitem")).toHaveCount(1);
-    await trash
+    const closeTrash = trash
       .getByRole("button", { name: "Close" })
-      .filter({ hasText: "Close" })
-      .click();
+      .filter({ hasText: "Close" });
+    await closeTrash.click();
+    await expect(names).toHaveCount(5);
+    // Opened again at once, it holds the row deleted in between.
+    const deletedName = await names.first().innerText();
+    await page.getByRole("checkbox", { name: "Select row 1" }).check();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(names).toHaveCount(4);
+    await page.getByRole("button", { name: "Data", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Row trash" }).click();
+    await expect(trash.getByRole("listitem")).toHaveCount(2);
+    await expect(trash.getByRole("listitem").first()).toContainText(
+      deletedName,
+    );
+    await trash.getByRole("listitem").first().getByRole("checkbox").check();
+    await trash.getByRole("button", { name: "Restore" }).click();
+    await expect(trash.getByRole("listitem")).toHaveCount(1);
+    await closeTrash.click();
     await expect(names).toHaveCount(5);
 
     // A field that asks why: without a reason nothing changes; with one,
@@ -1168,10 +1184,7 @@ test.describe("a table's rows", () => {
     await expect(
       page.getByText("1 row restored", { exact: true }).last(),
     ).toBeVisible();
-    await trash
-      .getByRole("button", { name: "Close" })
-      .filter({ hasText: "Close" })
-      .click();
+    await closeTrash.click();
     await expect(names).toHaveCount(5);
 
     expect(blocked).toEqual([]);

@@ -413,16 +413,17 @@ export function ViewTabs(props: {
               trpc.catalog.updateView.mutate({ viewId: renaming.id, name }),
             )
           }
-        >
-          {renaming.personal || !props.seesEveryField ? null : (
-            <Earlier
-              kind="view"
-              id={renaming.id}
-              tableId={props.tableId}
-              seen={() => ({ name: renaming.name, config: renaming.config })}
-            />
-          )}
-        </PromptDialog>
+          under={
+            renaming.personal || !props.seesEveryField ? null : (
+              <Earlier
+                kind="view"
+                id={renaming.id}
+                tableId={props.tableId}
+                seen={() => ({ name: renaming.name, config: renaming.config })}
+              />
+            )
+          }
+        />
       ) : null}
       {earlier ? (
         <Dialog open onOpenChange={(open) => !open && setEarlier(null)}>

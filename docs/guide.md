@@ -139,6 +139,10 @@ one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
 
+Type a name that no row has, and "Create" adds a row of that name to the other
+table, then links it. Where that table requires other fields, you are asked for
+them first. It is offered to those who may add rows there.
+
 ## Know when a field last changed
 
 A field **Last modified time** tells when a row last changed, and **Last modified
@@ -307,6 +311,11 @@ that sorts keeps the order of its sort: there, a row is only put under another.
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them. "Enlarge"
 gives the panel the whole view, to read a long text with its comments beside it.
+
+To fill a row from the keyboard, open a field of its panel: Tab keeps what you
+typed and opens the next field you may change, Shift+Tab the one before. Escape
+leaves the value as it was; a long text you had begun to change is offered back,
+to copy. Files dropped on a field of files are added to it.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,

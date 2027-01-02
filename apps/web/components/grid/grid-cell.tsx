@@ -5,6 +5,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { drawnBefore } from "../../lib/caret-place";
 import { useFileDrop } from "../../lib/file-drop";
 import { shownText } from "../../lib/formatted-text";
 import type { Presence } from "../../lib/presence";
@@ -73,7 +74,7 @@ export function GridCell(props: {
   onPointerEnter: (cell: Cell) => void;
   /** Files are let go on it; absent where its reader changes nothing. */
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
-  onEdit: (cell: Cell) => void;
+  onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
   onEditDone: (cell: Cell, direction: EditDirection) => void;
   onFillStart: () => void;
 }) {
@@ -166,8 +167,13 @@ export function GridCell(props: {
       onPointerDown={(event) => props.onPointerDown(event, cell)}
       onPointerEnter={() => props.onPointerEnter(cell)}
       {...dropProps}
-      onDoubleClick={() => {
-        if (!hiddenHere) props.onEdit(cell);
+      // Edited, the cell is its editor's, and the dialogs' that one opens: a
+      // right click there is the browser's, to paste or to mend a word, and a
+      // double click chooses a word.
+      onContextMenu={editing ? (event) => event.stopPropagation() : undefined}
+      onDoubleClick={(event) => {
+        if (hiddenHere || editing) return;
+        props.onEdit(cell, undefined, drawnBefore(event.currentTarget, event));
       }}
     >
       {row ? (
@@ -260,6 +266,7 @@ export function GridCell(props: {
           column={column}
           row={row}
           initialText={selection.getState().editing?.text}
+          clickedAfter={selection.getState().editing?.clickedAfter}
           onDraft={(read) => selection.holdDraft(read)}
           onDone={(direction) => props.onEditDone(cell, direction)}
         />

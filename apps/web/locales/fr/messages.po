@@ -13616,6 +13616,10 @@ msgstr "Nouveau rôle"
 msgid "New row"
 msgstr "Nouvelle ligne"
 
+#: components/table/linked-row-dialog.tsx
+msgid "New row in {table}"
+msgstr "Nouvelle ligne dans {table}"
+
 #: components/table/row-templates.tsx
 msgid "New row template"
 msgstr "Nouveau modèle de ligne"

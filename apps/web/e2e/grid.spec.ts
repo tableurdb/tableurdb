@@ -901,6 +901,10 @@ test.describe("a number field that refuses negatives, then empties", () => {
   });
 });
 
+// A file is read in a process of its own, which a machine under load takes long
+// to start.
+const PREVIEW = { timeout: 60_000 };
+
 // A file of more rows than one batch of the import (ADR 0064): read from
 // disk as its rows are written, every line arrives, and a key that comes
 // back in a later batch updates the row an earlier one added.
@@ -944,7 +948,7 @@ test.describe("a file of more rows than one batch", () => {
     await dialog.locator('input[type="file"]').setInputFiles(items);
     await expect(
       dialog.getByText(/items\.csv: 1,?201 rows found\./),
-    ).toBeVisible();
+    ).toBeVisible(PREVIEW);
     page.off("request", report);
     expect(reported).toEqual([]);
     await dialog.getByRole("button", { name: "See the preview" }).click();
@@ -1003,7 +1007,9 @@ test.describe("a file of more rows than one batch", () => {
     await page.goto(page.url().replace(/\/t\/.*$/, "/import"));
     const main = page.getByRole("main");
     await main.locator('input[type="file"]').setInputFiles(calendar(weekly));
-    await expect(main.getByText("team.ics: 6 rows found.")).toBeVisible();
+    await expect(main.getByText("team.ics: 6 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await expect(
       main.getByText(
         /^Events that repeat are read up to \d\d\/\d\d\/\d{4}\. The file also holds 1 task: /,
@@ -1083,7 +1089,9 @@ test.describe("a file of more rows than one batch", () => {
       .getByLabel("Or import from a link")
       .fill("https://203.0.113.10/stock.csv");
     await main.getByLabel("Or import from a link").press("Enter");
-    await expect(main.getByText("stock.csv: 2 rows found.")).toBeVisible();
+    await expect(main.getByText("stock.csv: 2 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await main.getByRole("button", { name: "See the preview" }).click();
     await main.getByRole("button", { name: /^Import 2 rows/ }).click();
     const follow = main.getByRole("region", {
@@ -1162,7 +1170,7 @@ test.describe("a file of more rows than one batch", () => {
       .getByLabel("Or paste rows copied from a spreadsheet")
       .fill("Name\nDupont, Jean");
     await dialog.getByRole("button", { name: "Use the pasted data" }).click();
-    await expect(dialog.getByText(/1 row found\./)).toBeVisible();
+    await expect(dialog.getByText(/1 row found\./)).toBeVisible(PREVIEW);
     await dialog
       .getByLabel("Destination of Name")
       .selectOption({ label: "Skip" });
@@ -1711,9 +1719,13 @@ test.describe("a workbook", () => {
       name: "The first row names the columns",
     });
     await expect(named).toBeChecked();
-    await expect(page.getByText("names.csv: 1 row found.")).toBeVisible();
+    await expect(page.getByText("names.csv: 1 row found.")).toBeVisible(
+      PREVIEW,
+    );
     await named.click();
-    await expect(page.getByText("names.csv: 2 rows found.")).toBeVisible();
+    await expect(page.getByText("names.csv: 2 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await expect(named).not.toBeChecked();
     await expect(named).toBeFocused();
     expect(await accessibilityViolations(page)).toEqual([]);

@@ -125,6 +125,15 @@ first.
 - **A comment of the API is sent again without fear:** `Idempotency-Key` on
   `POST …/records/{recordId}/comments`, as for records. The same request under the same key is
   answered the comment of the first, and whoever it names is told once.
+- **A row is filled from the keyboard in its panel:** Tab keeps what was typed and opens the
+  next field you may change, Shift+Tab the one before, as in a grid. Computed, hidden and
+  folded fields are passed over, and a box waits to be ticked. A field that asks for a
+  reason asks for it first. Past the last field the keyboard goes on in the page; after
+  Escape too, which leaves the value as it was.
+- **Files dropped on their field in a row's panel are added to it,** its editor open or not.
+  Dropped beside it, they do nothing, and the page stays with what is being typed.
+- **An address written in a comment opens** in a tab of its own: a page of the web, or a
+  mailbox.
 
 ### Changed
 
@@ -252,6 +261,32 @@ first.
   the pointer carried the picture away in place of selecting the cells it passed over.
 - **"Saved" is said once everything is:** with two changes on their way, the bar of the view
   said it at the first answer. It says "Saving…" until the last one.
+- **A click on a long text no longer chooses all of it:** in a row's panel and in a cell, the
+  next key replaced the whole text, and leaving the field saved that. The caret goes where
+  you click, in a formatted text too, or to the end from the keyboard. A value of one line is
+  still chosen whole, to be typed over.
+- **Escape no longer throws away a long text being written:** what was typed is offered back,
+  to copy. Left as it was, the text closes without a word.
+- **The editor of a long text is as tall as its text,** where it showed eight lines: up to half
+  the window in a row's panel, where the next fields go down as it grows, and nearly all of
+  it once the panel is enlarged.
+- **A field left as it was saves nothing:** passed through while someone else changed it, it
+  was sent as a change of yours, refused, and a notice gave back a text you had not typed.
+- **A right click in a cell being written is the browser's,** to paste or to mend a word. It
+  opened the grid's menu over the editor, and closed it.
+- **A comment begun is not lost with the page:** the browser asks before a reload or a closed
+  tab takes a comment, an answer or a correction not sent yet. A correction left for another
+  comment, another row or the panel's other tabs is offered back, and so is a comment begun
+  on a row you then delete.
+- **A linked row is made in a table that requires other fields:** "Create", in a link's list,
+  was refused there. It now opens the form of a new row, with the name typed, and links the
+  row once it is added. Closed, it adds nothing. Asked for again after the connection was
+  lost, the row is made once.
+- **Everyone on a table is counted:** past the sixth, its header left the others out. It now
+  says "+2", and who they are when it is pointed at or reached from the keyboard.
+- **What one types after pressing a notice goes to the cell one clicked:** the keyboard went back
+  to where it was before the notice, a search or a link, at once or as the last notice left,
+  even out of a cell being written in.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
@@ -358,6 +393,9 @@ first.
   automations that wait for a new row, or for one that comes to meet a filter, so that a
   welcome message left twice, and told again the people it is assigned to. A webhook still
   says it, as an added row, for whoever keeps a copy of the table.
+- **A table's trash holds the row just deleted:** opened twice within ten seconds, it showed
+  the list of the first time, without it. Later than that it showed this list for a moment
+  first, and a click meant for one row could fall on another.
 - **A failed run is in the history whatever its message holds:** one cut in the middle of an
   emoji left no trace of it, and its author was not told.
 - **What follows "Update the row" tells the row as it is then.** The mails, notices, calls,
@@ -419,6 +457,12 @@ first.
 - **A timeline and a calendar are found again where they were left,** as a grid is: on the
   same days and the same lines or hours, by their tab, by the browser's "Back" or after a
   reload, which opened them on today. On a calendar too, "Today" brings today in sight.
+- **"Save" stays under the pointer as a dialog's history comes:** in the settings of a field, and
+  where a base, a folder, a table, a view or a dashboard is renamed, the list of earlier
+  versions came above the buttons and pushed them down. A click made as it came saved nothing.
+  The list is now under them.
+- **Passing by a view does not lose one's place in another:** left before its rows had come, it
+  took one back to the top of a grid, or to a calendar's first hours.
 - **A row that ends at midnight does not take the day that begins there** on a month and a
   timeline, as it was along the hours. One that starts as a day begins keeps its last day,
   that of 23 hours included, which begins at one where the clocks go forward at midnight: by

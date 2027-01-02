@@ -16,6 +16,7 @@ import {
   entityHeading,
   Label,
   Sheet,
+  Spinner,
   Select,
   Tooltip,
 } from "@tableurdb/ui";
@@ -49,11 +50,14 @@ import {
   useId,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { rowLink } from "../../lib/address-search";
+import { drawnBefore } from "../../lib/caret-place";
 import { useCopy } from "../../lib/clipboard";
+import { useFileDrop } from "../../lib/file-drop";
 import { useGiveBack } from "../../lib/give-back";
 import { attachmentList } from "../../lib/format";
 import { isFormatted, shownText } from "../../lib/formatted-text";
@@ -62,7 +66,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
 import { AttachmentPreview } from "../fields/attachment-preview";
-import { CellEditor } from "../fields/cell-editor";
+import { CellEditor, type Move } from "../fields/cell-editor";
 import { editingOf, opensPanel, takesLines } from "../fields/field-editing";
 import { linkTarget, namesRows } from "../fields/link-actions";
 import { linkedAddress } from "../table/linked-scope";
@@ -82,6 +86,7 @@ import {
 import { CompleteRowDialog } from "./complete-row";
 import type { FilesComing, FilesComingChange } from "./comment-files";
 import { draftOn, fieldAbout } from "./field-notes";
+import { CHANGES_FIELD, RowFilling } from "./field-walk";
 import { usePanelFocus } from "./panel-focus";
 import {
   type PanelAsk,
@@ -108,6 +113,8 @@ function FieldRow({
   comments,
   noted,
   onComments,
+  filling,
+  asking,
   asTitle = false,
 }: {
   column: CatalogColumn;
@@ -119,33 +126,62 @@ function FieldRow({
   noted: boolean;
   /** Shows what is said of the field, and where to say more. */
   onComments: (field: string) => void;
+  /** Takes the keyboard from this field to the next, as Tab asks. */
+  filling: RowFilling;
+  /** A question is asked over the page: the keyboard is its own meanwhile. */
+  asking: boolean;
   /** The primary field, written large as the panel's title. */
   asTitle?: boolean;
 }) {
   const { t } = useLingui();
   const table = useTable();
   const navigate = useNavigate();
-  const [editing, setEditing] = useState(false);
+  // Being edited, and what was drawn before the point clicked for it.
+  const [edit, setEdit] = useState<{ clickedAfter?: string | undefined }>();
+  const editing = edit !== undefined;
   const [preview, setPreview] = useState<number | null>(null);
   const value = row[column.name as keyof RowItem];
   const box = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
-  // An edit that ends with nothing focused hands focus back to its button,
-  // so the keyboard goes on from the field it left.
-  const wasEditing = useRef(false);
-  useEffect(() => {
-    if (wasEditing.current && !editing) {
-      const focused = document.activeElement;
-      if (
-        !focused ||
-        focused === document.body ||
-        box.current?.contains(focused)
-      ) {
-        editButton.current?.focus();
-      }
+  const goOn = (backward: boolean) => {
+    if (box.current) filling.goOn(box.current, backward);
+  };
+  const changes = {
+    [CHANGES_FIELD]: "",
+    ref: editButton,
+    type: "button",
+    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== "Tab" || !filling.goesOnFrom(event.currentTarget))
+        return;
+      event.preventDefault();
+      goOn(event.shiftKey);
+    },
+    onBlur: (event: ReactFocusEvent<HTMLButtonElement>) =>
+      filling.leaves(event.currentTarget),
+  } as const;
+  // How the last edit ended, until the keyboard has gone on from it: after
+  // the reason its change asks for, which the next editor would take it from.
+  const ended = useRef<{ move: Move | undefined }>(null);
+  const leaveEditor = useEffectEvent((move: Move | undefined) => {
+    if (move === "left" || move === "right") {
+      goOn(move === "left");
+      return;
     }
-    wasEditing.current = editing;
-  }, [editing]);
+    // Ended with nothing focused, it hands focus back to its button, so the
+    // keyboard goes on from the field it left; given up with Escape, Tab does
+    // not go on to the next field.
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !box.current?.contains(focused))
+      return;
+    editButton.current?.focus();
+    if (move) filling.standsOn(editButton.current);
+  });
+  useEffect(() => {
+    if (editing || asking || !ended.current) return;
+    const { move } = ended.current;
+    ended.current = null;
+    leaveEditor(move);
+  }, [editing, asking]);
   // What an open editor holds is given back when the field leaves the page
   // with it: its row or the field itself deleted, the panel closed on a
   // value the field refuses.
@@ -178,6 +214,20 @@ function FieldRow({
   // An editor in the value's own place: the value shows no more under it, or
   // its other lines stood out below.
   const covered = editing && !opensPanel(column.fieldType);
+  const growing = editing && takesLines(column.fieldType);
+  // Files let go on the field join those it holds, its editor open or not.
+  const [sending, setSending] = useState(0);
+  const busy = sending > 0;
+  const { over, dropProps } = useFileDrop(
+    editable && column.fieldType === "attachment"
+      ? (given) => {
+          setSending((count) => count + 1);
+          void table
+            .addFiles(row, column, given)
+            .then(() => setSending((count) => count - 1));
+        }
+      : undefined,
+  );
   const toggle = () =>
     void table.updateCells([
       { rowId: row.id, values: { [column.name]: !value } },
@@ -194,6 +244,7 @@ function FieldRow({
   return (
     <div
       ref={box}
+      {...dropProps}
       className={cn(
         "group flex flex-col gap-1",
         asTitle ? "pt-4 pb-3" : "py-2.5",
@@ -228,6 +279,7 @@ function FieldRow({
             onPress={() => onComments(column.name)}
           />
         ) : null}
+        {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
       </div>
       <div // NOSONAR: keyboard edit is the button inside; click here is mouse-only
         {...(asTitle ? { role: "heading", "aria-level": 2 } : {})}
@@ -240,23 +292,26 @@ function FieldRow({
           // The pencil stands beside the value, not over its end.
           editable && !editing && !ticks && "pr-9",
           !editing && formatClass(table.formatOf?.(row, column.name)),
-          covered && "h-9",
-          takesLines(column.fieldType) && editing && "h-40",
+          covered && !growing && "h-9",
+          over && "outline-2 outline-primary outline-dashed",
+          // A long text's editor takes the place of its words, which do not
+          // move, and pushes what is under it as it grows (`--lines-room`).
+          growing &&
+            "border-0 p-0 [&>textarea]:relative [&>textarea]:max-h-(--lines-room) [&>textarea]:py-[3px] [&>textarea]:pr-[35px] [&>textarea]:pl-[7px]",
         )}
-        onClick={() => {
+        onClick={(event) => {
           if (!editable || editing) return;
           if (ticks) {
             toggle();
             return;
           }
-          setEditing(true);
+          setEdit({ clickedAfter: drawnBefore(event.currentTarget, event) });
         }}
       >
         {editable && !editing ? (
           ticks ? (
             <button
-              ref={editButton}
-              type="button"
+              {...changes}
               role="checkbox"
               aria-checked={value === true}
               aria-label={column.label}
@@ -269,13 +324,12 @@ function FieldRow({
           ) : (
             <Tooltip content={t`Edit ${{ field: column.label }}`} side="left">
               <button
-                ref={editButton}
-                type="button"
+                {...changes}
                 aria-label={t`Edit ${{ field: column.label }}`}
-                className="absolute top-1 right-1 z-lifted inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-muted [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
+                className="absolute top-1 right-1 z-lifted inline-flex h-6 w-6 scroll-mt-16 scroll-mb-80 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-muted [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setEditing(true);
+                  setEdit({});
                 }}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden />
@@ -322,10 +376,12 @@ function FieldRow({
           <CellEditor
             column={column}
             row={row}
+            clickedAfter={edit.clickedAfter}
             onDraft={onDraft}
-            onDone={() => {
+            onDone={(move) => {
               draft.current = null;
-              setEditing(false);
+              ended.current = { move };
+              setEdit(undefined);
             }}
           />
         ) : null}
@@ -400,6 +456,7 @@ export function RecordPanel({
   onSaveTemplate,
   onDelete,
   askReason,
+  asking,
   asked,
   wide,
   onWide,
@@ -423,6 +480,8 @@ export function RecordPanel({
   onDelete?: () => void;
   /** Asks why, when a field touched wants a reason for every change. */
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
+  /** It is being asked. */
+  asking: boolean;
   /** What the row was opened on, when something asked for one of its tabs. */
   asked?: PanelAsk | undefined;
   /** Over the whole of the view, and not beside it; never on a phone. */
@@ -515,6 +574,7 @@ export function RecordPanel({
     ? (ownValue(waiting.data?.counts, row.id) ?? 0)
     : 0;
   const [showHidden, setShowHidden] = useState(false);
+  const [filling] = useState(() => new RowFilling());
   const narrow = useNarrowScreen();
   const panelRef = usePanelFocus(row?.id, !narrow);
   // A cell's comment is asked for to be written: the keyboard goes to the
@@ -590,6 +650,11 @@ export function RecordPanel({
           : wide
             ? "absolute inset-0 z-panel"
             : "w-[26rem] max-w-full shrink-0 border-l border-border",
+        // How high a long text being written may be: most of an enlarged
+        // panel, half the window where other fields are read beside it.
+        wide && !narrow
+          ? "[--lines-room:calc(100dvh-14rem)]"
+          : "[--lines-room:50dvh]",
       )}
       aria-label={t`Row details`}
       onKeyDown={(event) => {
@@ -735,6 +800,8 @@ export function RecordPanel({
                 editable={editableField(titleColumn)}
                 {...notesOf(titleColumn)}
                 onComments={showNotes}
+                filling={filling}
+                asking={asking}
                 asTitle
               />
             ) : (
@@ -753,6 +820,8 @@ export function RecordPanel({
                     editable={editableField(column)}
                     {...notesOf(column)}
                     onComments={showNotes}
+                    filling={filling}
+                    asking={asking}
                   />
                 ))}
             </div>
@@ -777,6 +846,8 @@ export function RecordPanel({
                         editable={editableField(column)}
                         {...notesOf(column)}
                         onComments={showNotes}
+                        filling={filling}
+                        asking={asking}
                       />
                     ))}
                   </div>

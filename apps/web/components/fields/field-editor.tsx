@@ -571,21 +571,6 @@ export function FieldEditor({
                   onChange={(event) => set({ description: event.target.value })}
                 />
               </div>
-              {editing ? (
-                <Earlier
-                  kind="column"
-                  id={editing.id}
-                  tableId={table.id}
-                  seen={() => ({
-                    label: editing.label,
-                    description: editing.description,
-                    config: editing.config,
-                    requireReason: editing.requireReason,
-                    required: editing.required,
-                    isUnique: editing.isUnique,
-                  })}
-                />
-              ) : null}
             </div>
           </div>
           {preview ? (
@@ -682,6 +667,22 @@ export function FieldEditor({
                 {t`Delete field`}
               </Button>
             </div>
+          ) : null}
+          {/* Last: it comes once it is read, and would move the buttons. */}
+          {editing ? (
+            <Earlier
+              kind="column"
+              id={editing.id}
+              tableId={table.id}
+              seen={() => ({
+                label: editing.label,
+                description: editing.description,
+                config: editing.config,
+                requireReason: editing.requireReason,
+                required: editing.required,
+                isUnique: editing.isUnique,
+              })}
+            />
           ) : null}
         </div>
       </DialogContent>

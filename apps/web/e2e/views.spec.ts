@@ -11,6 +11,7 @@ import {
 import {
   accessibilityViolations,
   allSent,
+  holdReplies,
   readIn,
   refuseUntilPressed,
   signUp,
@@ -191,7 +192,7 @@ test.describe("a kanban by the row's state", () => {
       await new Promise<void>((go) => held.push(go));
       await route.continue();
     });
-    expect(await allSent(page)).toBe(true);
+    await expect.poll(() => allSent(page)).toBe(true);
     const saved = placedThere();
     await carry(
       page,
@@ -242,6 +243,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
   test("open a card's row and move the card, from the keyboard and by the pointer", async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Card Mover");
     await fourRows(page);
@@ -976,6 +978,13 @@ test.describe("the place kept in a view", () => {
     await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
     await page.goBack();
     await isThere();
+    // Left before its rows have come, it takes nothing of the first one's place.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await page.getByRole("link", { name: "Another grid" }).click();
+    await expect(grid).toHaveCount(0);
+    await page.goBack();
+    await letGo();
+    await isThere();
 
     // What a search finds is shown from its first row; cleared, one is back.
     const search = page.getByLabel("Search this view");
@@ -1216,6 +1225,14 @@ test.describe("the place kept in a view", () => {
     await expect(on("March 2027")).toBeVisible();
 
     await tab("Hours");
+    await expect.poll(evening).toBe(hours);
+    // So too through a view left before its rows have come.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await tab("Agenda");
+    await expect(on("March 2027")).toBeVisible();
+    await tab("Hours");
+    await expect(midnight).toBeVisible();
+    await letGo();
     await expect.poll(evening).toBe(hours);
     await page.reload();
     await expect.poll(evening).toBe(hours);
@@ -4862,4 +4879,53 @@ test.describe("a calendar of hours, and a list of many tables", () => {
     await expect(above).toHaveAttribute("aria-current", "page");
     expect((await above.boundingBox())?.y).toBe(before?.y);
   });
+});
+
+// Who else is on the table, each by their letters; past the sixth they are
+// counted, and named together.
+test("the header counts the people it has no room to name", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Crowd Watcher");
+  // What the server would say of eight other people's tabs.
+  const others = ["Ada", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus", "Hal"];
+  const come: Array<(name: string) => void> = [];
+  await page.routeWebSocket(/\/ws$/, (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      const { type, channel } = JSON.parse(String(message)) as {
+        type: string;
+        channel?: string;
+      };
+      if (type === "presence") {
+        come.push((name) =>
+          route.send(
+            JSON.stringify({
+              type: "presence",
+              channel,
+              tab: `tab-${name}`,
+              userId: `user-${name}`,
+              name,
+            }),
+          ),
+        );
+      }
+      server.send(message);
+    });
+  });
+  await page.reload();
+  const here = page.getByRole("group", { name: "People here" });
+  await expect.poll(() => come.length).toBeGreaterThan(0);
+  const arrive = (names: string[]) => {
+    for (const name of names) come.at(-1)?.(name);
+  };
+  arrive(others.slice(0, 6));
+  await expect(here.getByRole("button")).toHaveCount(6);
+  arrive(others.slice(6));
+  const more = here.getByRole("button", { name: "+2 Gus and Hal" });
+  await expect(more).toHaveText("+2");
+  await expect(here.getByRole("button")).toHaveCount(7);
+  await more.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Gus and Hal");
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

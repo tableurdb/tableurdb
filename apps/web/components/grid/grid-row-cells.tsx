@@ -29,7 +29,7 @@ export type CellLayout = {
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (cell: Cell) => void;
   onFiles: ((cell: Cell, files: File[]) => void) | undefined;
-  onEdit: (cell: Cell) => void;
+  onEdit: (cell: Cell, text?: string, clickedAfter?: string) => void;
   onEditDone: (cell: Cell, direction: EditDirection) => void;
   onFillStart: () => void;
 };
