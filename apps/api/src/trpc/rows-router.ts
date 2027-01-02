@@ -898,7 +898,13 @@ export const rowsRouter = t.router({
           input.recordId,
           hidden,
           ctx.readBudget,
-          { cursor: input.cursor, field: input.field },
+          {
+            cursor: input.cursor,
+            field: input.field,
+            documents: engine.table.columns
+              .filter((column) => column.fieldType === "json")
+              .map((column) => column.name),
+          },
         );
         // A file by its name, as the row itself says it.
         await enrichAttachments(
