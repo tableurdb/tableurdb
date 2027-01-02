@@ -4173,7 +4173,8 @@ describe("conformance of formulas across engines", () => {
     engine: Engine,
     name: string,
     statements: readonly string[],
-    writes = false,
+    /** Whether its rows are changed; `all` adds and deletes some too. */
+    writes: boolean | "all" = false,
   ) => {
     for (const statement of statements) await outside(engine, statement);
     const source = declared.get(engine);
@@ -4190,8 +4191,8 @@ describe("conformance of formulas across engines", () => {
       await setTableWrites(deps, actorId, {
         tableId,
         update: true,
-        insert: false,
-        delete: false,
+        insert: writes === "all",
+        delete: writes === "all",
       });
     }
     const table = await db
@@ -9090,6 +9091,250 @@ describe("conformance of formulas across engines", () => {
         true,
       ]);
     }
+  }, 300_000);
+
+  it.each([
+    [
+      "postgres",
+      "text",
+      [
+        "guid uuid default gen_random_uuid()",
+        "bytes bytea",
+        "doc jsonb",
+        "tree xml",
+        "addr inet",
+        "span interval",
+        "clock time",
+        "list int[]",
+        "start time default '09:00'",
+        "vast double precision",
+        "none numeric",
+        "ever date",
+        "old timestamptz",
+        "story text",
+        "loud text generated always as (label || '!') stored",
+      ],
+      "(id, label, guid, bytes, doc, tree, addr, span, clock, list, start, vast, none, ever, old, story) values (1, 'one', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', decode('00ff', 'hex'), '{\"a\": 1}', '<a>1</a>', '192.0.2.1', '1 day 02:00:00', '09:30:00.123456', '{1,2}', null, 1e200, 'NaN', 'infinity', '0044-03-15 12:00:00+00 BC', repeat('long ', 10000))",
+      0,
+      "start::text, vast::text, none::text, ever::text, old::text, length(story) as size",
+    ],
+    ...(["mysql", "mariadb"] as const).map(
+      (engine) =>
+        [
+          engine,
+          "varchar(20)",
+          [
+            "bits bit(8)",
+            "bytes varbinary(8)",
+            "code binary(4)",
+            "large blob",
+            "clock time(3)",
+            "doc json",
+            "many set('a','b')",
+            "loud varchar(30) generated always as (concat(label, '!')) stored",
+            "place point null",
+            "start time default '09:00'",
+            "flag tinyint(1)",
+            "vast double",
+            "story longtext",
+          ],
+          "(id, label, bits, bytes, code, large, clock, doc, many, place, start, flag, vast, story) values (1, 'one', b'10101010', x'00ff', x'61620000', x'ff00', '26:30:00.125', '{\"a\": 1}', 'a,b', ST_GeomFromText('POINT(1 2)'), null, 5, 1e200, repeat('long ', 10000))",
+          // A shape's text leaves its reference system out.
+          1,
+          "concat(start) as start, concat(flag) as flag, concat(vast) as vast, length(story) as size",
+        ] as const,
+    ),
+    [
+      "sqlserver",
+      "varchar(20)",
+      [
+        "guid uniqueidentifier default newid()",
+        "clock time",
+        "bytes varbinary(8)",
+        "code binary(4)",
+        "large varbinary(max)",
+        "tree hierarchyid",
+        "doc xml",
+        "made datetime",
+        "sent datetime",
+        "stamp rowversion",
+        "loud as (label + '!')",
+        "place geometry",
+        "any_of sql_variant",
+        "start time default '09:00'",
+        "abroad datetimeoffset",
+        "vast float",
+        "story nvarchar(max)",
+      ],
+      "(id, label, start, abroad, vast, story, guid, clock, bytes, code, large, tree, doc, made, sent, place, any_of) values (1, 'one', null, '2027-01-04T10:11:12.1234567+05:00', 1.7E308, replicate(cast('long ' as nvarchar(max)), 10000), 'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11', '09:30:00.1234567', 0x00FF, 0x61620000, 0xFF00, '/1/2/', '<a>1</a>', '2027-01-04T10:11:12.347', '2027-01-04T10:11:12.343', geometry::Point(1, 2, 0), cast(7 as int))",
+      // A shape's, and a variant's own type.
+      2,
+      "start, convert(varchar(40), abroad, 121) as abroad, convert(varchar(40), vast, 3) as vast, len(story + '.') as size",
+    ],
+    [
+      "oracle",
+      "varchar2(20)",
+      [
+        '"bytes" raw(8)',
+        '"large" blob',
+        '"years" interval year to month',
+        '"days" interval day to second',
+        '"doc" json',
+        '"tree" xmltype',
+        '"day" date',
+        // Of before our era, which a field does not show.
+        '"old" date',
+        '"sent" timestamp(3)',
+        `"loud" varchar2(90) generated always as (to_char("day", 'YYYY-MM-DD HH24:MI:SS') || to_char("old", 'SYYYY-MM-DD') || to_char("sent", 'SYYYY-MM-DD HH24:MI:SS.FF3')) virtual`,
+        '"vast" binary_double',
+        '"none" binary_float',
+        '"huge" number',
+        '"flag" number(1)',
+        "\"start\" interval day to second default interval '1' hour",
+        '"fine" timestamp(9)',
+        '"abroad" timestamp(6) with time zone',
+        '"ancient" timestamp(6) with time zone',
+        '"local" timestamp(9) with local time zone',
+        '"story" clob',
+      ],
+      `("id", "label", "story", "none", "huge", "flag", "start", "fine", "abroad", "ancient", "local", "bytes", "large", "years", "days", "doc", "tree", "day", "old", "sent", "vast") values (1, 'one', ${Array.from({ length: 6 }, () => "to_clob(rpad('a', 4000, 'b'))").join(" || ")}, binary_float_nan, 1e100, 5, null, '2027-01-04 10:11:12.123456789', timestamp '2027-10-31 02:30:00 Europe/Paris CEST', to_timestamp_tz('-0044-03-15 12:00:00 +02:00', 'SYYYY-MM-DD HH24:MI:SS TZH:TZM'), timestamp '2027-01-04 10:11:12.123456789 +03:00', hextoraw('00FF'), hextoraw('FF00'), interval '1-2' year to month, interval '1 02:03:04.5' day to second, '{"a":1}', xmltype('<a>1</a>'), '2027-01-04 10:11:12', to_date('-4712-01-01', 'SYYYY-MM-DD'), to_timestamp('-0044-03-15 12:30:00.125', 'SYYYY-MM-DD HH24:MI:SS.FF3'), 1.7E308D)`,
+      0,
+      `to_char("none") as n, to_char("huge", 'TM9') as h, to_char("flag") as f, to_char("start") as s, to_char("fine", 'FF9') as d, to_char("abroad", 'YYYY-MM-DD HH24:MI:SS.FF9 TZH:TZM') as a, to_char("ancient", 'SYYYY-MM-DD HH24:MI:SS.FF9 TZH:TZM') as o, to_char("local" at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.FF9') as l, to_char("vast") as v, dbms_lob.getlength("story") as size_of`,
+    ],
+  ] as const)(
+    "puts a row of %s back with what its columns held, shown or not, and counts the rest",
+    async (engine, text, columns, held, cleared, whole) => {
+      const mine = engine === "mysql" || engine === "mariadb";
+      const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+      const name = q("given_back");
+      const reader = mine
+        ? "'reader'@'%'"
+        : engine === "postgres"
+          ? "conformance_reader"
+          : "reader";
+      const made = await exposedTable(
+        engine,
+        "given_back",
+        [
+          `create table ${name} (${q("id")} int primary key, ${q("label")} ${text}, ${columns.join(", ")})`,
+          `insert into ${name} ${held}`,
+          `insert into ${name} (${q("id")}, ${q("start")}) values (2, null)`,
+          `grant select, insert, update, delete on ${mine ? "erp." : ""}${name} to ${reader}`,
+        ],
+        "all",
+      );
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const scope = await made.scope();
+      // What the client's database counts by itself is another one each time.
+      const shown = async () =>
+        (await made.rows()).map((row) => ({
+          ...row,
+          ...(engine === "sqlserver" ? { [made.field("stamp")]: null } : {}),
+        }));
+      // And what no page shows, as the client's database writes it.
+      const stored = () =>
+        sourcePools().read(made.catalog.table.external?.sourceId ?? "", (run) =>
+          run({
+            text: `select ${whole} from ${engine === "oracle" ? "erp." : mine ? "erp." : ""}${name} order by ${q("id")}`,
+            values: [],
+          }),
+        );
+      const before = await shown();
+      const kept = await stored();
+      expect(before).toHaveLength(2);
+      await deleteRows(services, scope, ["1", "2"], { source: "web" });
+      expect(await shown()).toEqual([]);
+      const back = await restoreRows(services, scope, ["1", "2"], {
+        source: "restore",
+      });
+      expect([...back.ids].sort()).toEqual(["1", "2"]);
+      const lost = new Set(
+        ["place", "any_of"].map((column) => {
+          const found = made.catalog.table.columns.find(
+            (item) => item.physical?.name === column,
+          );
+          return found?.name ?? column;
+        }),
+      );
+      const without = (rows: Array<Record<string, unknown>>) =>
+        rows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).filter(([field]) => !lost.has(field)),
+          ),
+        );
+      expect(without(await shown())).toEqual(without(before));
+      expect(await stored()).toEqual(kept);
+      expect(back.valuesCleared).toBe(cleared);
+    },
+    300_000,
+  );
+
+  it.each(["mysql", "mariadb", "oracle"] as const)(
+    "leaves out of a row put back on %s the column its account may not fill",
+    async (engine) => {
+      const mine = engine !== "oracle";
+      const q = (name: string) => (mine ? name : `"${name}"`);
+      const on = `${mine ? "erp." : ""}${q("part_filled")}`;
+      const reader = mine ? "'reader'@'%'" : "reader";
+      const made = await exposedTable(
+        engine,
+        "part_filled",
+        [
+          `create table ${q("part_filled")} (${q("id")} int primary key, ${q("label")} varchar(20), ${q("price")} decimal(6,2), ${q("bytes")} ${mine ? "varbinary" : "raw"}(8))`,
+          `insert into ${q("part_filled")} values (1, 'one', 5, ${mine ? "x'00ff'" : "hextoraw('00FF')"})`,
+          `insert into ${q("part_filled")} (${q("id")}, ${q("label")}) values (2, 'two')`,
+          `grant select, update, delete on ${on} to ${reader}`,
+          `grant insert (${q("id")}, ${q("label")}) on ${on} to ${reader}`,
+        ],
+        "all",
+      );
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const scope = await made.scope();
+      await deleteRows(services, scope, ["1", "2"], { source: "web" });
+      const back = await restoreRows(services, scope, ["1", "2"], {
+        source: "restore",
+      });
+      expect(back.valuesCleared).toBe(2);
+      const label = made.field("label");
+      const price = made.field("price");
+      expect(
+        (await made.rows()).map((row) => [row[label], row[price]]).sort(),
+      ).toEqual([
+        ["one", null],
+        ["two", null],
+      ]);
+    },
+    120_000,
+  );
+
+  it("reads an Oracle table as wide as a page can be, and says that a wider one is not read", async () => {
+    const wide = (name: string, count: number, type: string) => [
+      `create table "${name}" ("id" number(10) primary key, ${Array.from({ length: count - 1 }, (_, index) => `"c${String(index)}" ${type}`).join(", ")})`,
+      `insert into "${name}" ("id") values (1)`,
+      `grant select on "${name}" to reader`,
+    ];
+    const most = await exposedTable(
+      "oracle",
+      "wide_most",
+      wide("wide_most", 992, "varchar2(5)"),
+    );
+    expect(await most.rows()).toHaveLength(1);
+    expect(
+      await codeOf(
+        exposedTable(
+          "oracle",
+          "wide_past",
+          wide("wide_past", 993, "number(5)"),
+        ),
+      ),
+    ).toBe("external_table_too_wide");
+    // A float takes more than one column of a page: known once it is read.
+    const floats = await exposedTable(
+      "oracle",
+      "wide_floats",
+      wide("wide_floats", 400, "binary_double"),
+    );
+    expect(await codeOf(floats.rows())).toBe("external_table_too_wide");
   }, 300_000);
 
   it("starts a row added under the key of one deleted elsewhere with nothing of it", async () => {

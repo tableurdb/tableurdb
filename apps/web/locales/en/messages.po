@@ -1215,6 +1215,10 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# role} other {# roles}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, its key has been given to another, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, their keys have been given to others, or they have left the trash.}}"
+msgstr "{count, plural, one {# row did not come back: someone else has deleted it since, its key has been given to another, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, their keys have been given to others, or they have left the trash.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
 msgstr "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
 
@@ -1240,6 +1244,10 @@ msgid "{count, plural, one {# table added to {base}} other {# tables added to {b
 msgstr "{count, plural, one {# table added to {base}} other {# tables added to {base}}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# value came back empty: it was not read whole when the row was deleted, or its column takes none from here.} other {# values came back empty: they were not read whole when the rows were deleted, or their columns take none from here.}}"
+msgstr "{count, plural, one {# value came back empty: it was not read whole when the row was deleted, or its column takes none from here.} other {# values came back empty: they were not read whole when the rows were deleted, or their columns take none from here.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# value no longer fits its field, converted since: it came back empty, and stays in the row's history.} other {# values no longer fit their fields, converted since: they came back empty, and stay in the rows' history.}}"
 msgstr "{count, plural, one {# value no longer fits its field, converted since: it came back empty, and stays in the row's history.} other {# values no longer fit their fields, converted since: they came back empty, and stay in the rows' history.}}"
 
@@ -1254,6 +1262,10 @@ msgstr "{count, plural, one {Change # row} other {Change # rows}}"
 #: components/grid/new-options-dialog.tsx
 msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
 msgstr "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
+
+#: components/table/for-good-dialog.tsx
+msgid "{count, plural, one {Delete # row for good?} other {Delete # rows for good?}}"
+msgstr "{count, plural, one {Delete # row for good?} other {Delete # rows for good?}}"
 
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
@@ -7850,6 +7862,10 @@ msgstr "Delete field"
 #: components/shell/sidebar.tsx
 msgid "Delete folder"
 msgstr "Delete folder"
+
+#: components/table/for-good-dialog.tsx
+msgid "Delete for good"
+msgstr "Delete for good"
 
 #: components/shell/trash-dialog.tsx
 #: components/shell/trashed-bases.tsx
@@ -22065,6 +22081,10 @@ msgstr "The rows changed meanwhile. Nothing was filled."
 msgid "The rows could not be read: {reason}"
 msgstr "The rows could not be read: {reason}"
 
+#: components/table/row-trash-dialog.tsx
+msgid "The rows deleted from here go back to the connected database as drafts. It may give one another key."
+msgstr "The rows deleted from here go back to the connected database as drafts. It may give one another key."
+
 #: lib/errors.ts
 msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
 msgstr "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
@@ -22628,6 +22648,10 @@ msgstr "They keep their role on each table the base holds now, and no longer hol
 #: components/shell/workspace-members.tsx
 msgid "They leave its teams, and lose at once what a team gave them. The roles of their own on its bases stay."
 msgstr "They leave its teams, and lose at once what a team gave them. The roles of their own on its bases stay."
+
+#: components/table/for-good-dialog.tsx
+msgid "They leave the connected database at once, and you cannot put them back from here."
+msgstr "They leave the connected database at once, and you cannot put them back from here."
 
 #: components/admin/group-page.tsx
 #: components/shell/workspace-teams.tsx
@@ -23578,6 +23602,10 @@ msgstr "This table has no single select, nor a row state, to take steps from."
 #: lib/errors.ts
 msgid "This table has over a million rows: read it live rather than from a copy"
 msgstr "This table has over a million rows: read it live rather than from a copy"
+
+#: lib/errors.ts
+msgid "This table has too many columns for a page to read in Oracle. Show a view of it in the database that holds fewer."
+msgstr "This table has too many columns for a page to read in Oracle. Show a view of it in the database that holds fewer."
 
 #: lib/errors.ts
 msgid "This table holds too many rows for an import to match them by a field (100,000 at most)"

@@ -54,7 +54,13 @@ export async function cellsUndone(
   const columns = new Map(
     scope.engine.table.columns.map((column) => [
       column.name,
-      { ...column, instantDigits: instantDigitsOf(column.physical) },
+      {
+        ...column,
+        instantDigits: instantDigitsOf(
+          column.physical,
+          scope.engine.table.external?.dialect,
+        ),
+      },
     ]),
   );
   const required = new Map(

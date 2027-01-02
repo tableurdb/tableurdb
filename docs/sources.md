@@ -174,9 +174,11 @@ transaction: the account's grants are what keeps a read a read.
   `datetimeoffset(7)` their seven fractional digits.
 - A `varchar` holds its code page only: use `nvarchar` or a `_UTF8`
   collation for other letters.
-- Time zones go by their Windows names. Numbers hold 38 digits at most;
-  `SQRT`, `EXP` and their like give 15 significant digits where the field
-  says so.
+- Time zones go by their Windows names, whose rules for years long past are not
+  always those of then: kept without a zone in Paris, noon on a July day of 1975
+  reads an hour early. Keep such a date in a `datetimeoffset`.
+- Numbers hold 38 digits at most; `SQRT`, `EXP` and their like give 15
+  significant digits where the field says so.
 - The choices of a check constraint are read only with the right to see the
   definition:
 
@@ -211,6 +213,8 @@ point, literals as written (`CURSOR_SHARING = EXACT`).
 | `NUMBER`                                                    | keeps no scale: `7.50` shows `7.5`; `NUMBER(p)` refuses decimals                                                |
 | `NUMBER(1)`, `BOOLEAN`                                      | a checkbox when constrained to 0 and 1                                                                          |
 | `DATE`                                                      | a day; writing the day keeps the time it held. Use `TIMESTAMP` to show a time                                   |
+| A date of before the year 1                                 | shown by its year without its sign; formulas and sorts take it for what it is                                   |
+| A table of close to 1,000 columns                           | a page reads some 990 at the most; a date counts twice, a float three times. Show a view of it that holds fewer |
 | Links, and the values a lookup brings through them          | sorted, filtered and counted; they make no group and no distinct count                                          |
 | Formulas with a regular expression                          | refused: no lookahead, and `$` matches before a last line break                                                 |
 | A search in a `CLOB` or an `NCLOB`                          | puts case aside, not accents                                                                                    |
@@ -275,6 +279,19 @@ grant select, insert on erp.customers to tableurdb;
   a lock on the row. It leaves three lines in the history: asked, applied,
   confirmed.
 - Changes made by other applications are not in that history.
+- A row deleted here leaves the client's database at once. Where the table takes
+  new rows too, it goes to the table's **Row trash**, and **Undo** brings it back:
+  it is added again with what it held, its identifiers, its times and its
+  documents among them, under the same key unless the database numbers its rows
+  itself. What its fields do not show comes back too: an offset, a fraction of a
+  second past the microsecond, a number or a date past what a field holds. What
+  TableurDB reads in part only (a long binary, a shape, a variant), what a rule
+  hid from the person who deleted the row, and a column the account may not fill
+  come back empty, and the page says how many values did. Undone, a row added
+  stays where anything in it has changed since, whoever changed it. Where the
+  table takes no new row, nothing brings a deleted row back; where a rule keeps
+  the person from a part of the table, only someone it does not hold can, from
+  the Row trash. In both cases TableurDB asks first.
 - A row added under the key of one that another program deleted starts with
   nothing of it, in every base that shows the table: no status, no signature,
   no value of a field TableurDB adds, no comment; a form's link that completed

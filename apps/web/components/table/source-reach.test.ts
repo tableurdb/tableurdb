@@ -13,6 +13,7 @@ function external(hostAllowed: boolean, synced = false): External {
     hosted: false,
     hostAllowed,
     writes: { update: false, insert: false, delete: false },
+    givesBack: false,
     keyed: true,
     keyHeld: null,
     enrichable: false,

@@ -739,6 +739,7 @@ export const ERRORS = {
   external_insert_off: [BAD, "Adding rows is off for this external table"],
   external_delete_off: [BAD, "Deleting rows is off for this external table"],
   external_table_no_key: [BAD, "External table has no primary key"],
+  external_table_too_wide: [BAD, "External table has too many columns"],
   external_action_unavailable: [BAD, "Not available on an external table"],
   external_table_synced: [
     BAD,

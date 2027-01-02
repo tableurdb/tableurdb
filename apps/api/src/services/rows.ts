@@ -107,6 +107,8 @@ import {
   transitionExternalRow,
 } from "../sources/statuses.js";
 import {
+  externalDeletedStill,
+  takeBackExternalRows,
   restoreExternalRows,
   deleteExternalRows,
   insertExternalRows,
@@ -772,7 +774,13 @@ function assertValues(scope: RowScope, rows: readonly RowInput[]): void {
       aboutField(name, () => {
         assertCellValue(
           column.physical
-            ? { ...column, instantDigits: instantDigitsOf(column.physical) }
+            ? {
+                ...column,
+                instantDigits: instantDigitsOf(
+                  column.physical,
+                  scope.engine.table.external?.dialect,
+                ),
+              }
             : column,
           value,
         );
@@ -1937,13 +1945,32 @@ export async function takeBackRows(
   meta: WriteMeta,
 ): Promise<{ ids: string[]; kept: string[] }> {
   demandDelete(scope);
-  // A client's row has no trash, and nothing that added one is undone.
-  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  const reached = await rowsInScope(
+    deps.db,
+    scope.engine,
+    rowIds,
+    "rows.delete",
+  );
+  if (isExternal(scope)) {
+    // Only where its trash gives the row back: a step redone needs it there.
+    trashScope(scope);
+    if (!scope.table.externalInsert) throw new AppError("external_insert_off");
+    const reason = resolveReason(scope, "all", meta);
+    const { ids, kept } = await takeBackExternalRows(
+      deps.db,
+      externalContext(scope, reason, meta),
+      reached,
+    );
+    if (ids.length > 0) {
+      await announceRows(deps, scope.table.id, "delete", ids, []);
+    }
+    return { ids, kept };
+  }
   const { ids, kept, touchedTables } = await takeBackRowRecords(
     deps.db,
     writeContext(scope, resolveReason(scope, "all", meta), meta),
     rowIds,
-    await rowsInScope(deps.db, scope.engine, rowIds, "rows.delete"),
+    reached,
   );
   if (ids.length > 0) {
     await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
@@ -1966,24 +1993,33 @@ export function trashScope(scope: {
   return scope.actorId;
 }
 
+/** Rows brought back from the trash, and what did not come with them. */
+type RowsBack = {
+  ids: string[];
+  linksNotRestored: number;
+  valuesCleared: number;
+  /** The rows that a client's database gave another key. */
+  became: Array<{ was: string; is: string }>;
+};
+
 export async function restoreRows(
   deps: RowServiceDeps,
   scope: RowScope,
   rowIds: readonly string[],
   meta: WriteMeta,
-): Promise<{ ids: string[]; linksNotRestored: number; valuesCleared: number }> {
+): Promise<RowsBack> {
   demandOnTable(scope, "rows.delete");
   const deletedBy = trashScope(scope);
   const reason = resolveReason(scope, "all", meta);
   if (isExternal(scope)) {
     // Added again from what the delete recorded, best effort (ADR 0007).
-    const ids = await restoreExternalRows(
+    const { ids, valuesCleared, became } = await restoreExternalRows(
       deps.db,
       externalContext(scope, reason, meta),
       rowIds,
     );
     await announceRows(deps, scope.table.id, "insert", ids, []);
-    return { ids, linksNotRestored: 0, valuesCleared: 0 };
+    return { ids, linksNotRestored: 0, valuesCleared, became };
   }
   if (rowIds.some((id) => !UUID.test(id))) {
     throw new AppError("invalid_row_id");
@@ -2003,7 +2039,7 @@ export async function restoreRows(
         : valueTaken(scope.engine.table, error);
     });
   await announceRows(deps, scope.table.id, "insert", ids, touchedTables);
-  return { ids, linksNotRestored, valuesCleared };
+  return { ids, linksNotRestored, valuesCleared, became: [] };
 }
 
 /**
@@ -2016,23 +2052,26 @@ export async function putBackRows(
   scope: RowScope,
   rowIds: readonly string[],
   meta: WriteMeta,
-): Promise<Awaited<ReturnType<typeof restoreRows>> & { left: string[] }> {
+): Promise<RowsBack & { left: string[] }> {
   demandOnTable(scope, "rows.delete");
-  if (isExternal(scope)) throw new AppError("external_action_unavailable");
-  if (rowIds.some((id) => !UUID.test(id))) {
+  const external = isExternal(scope);
+  if (external) trashScope(scope);
+  if (!external && rowIds.some((id) => !UUID.test(id))) {
     throw new AppError("invalid_row_id");
   }
   const { id: tableId, physicalName } = scope.table;
-  const { mine, left } = await deletedStill(
-    deps.db,
-    { tableId, physicalName },
-    rowIds,
-    scope.actorId,
-  );
-  const back =
+  const { mine, left } = external
+    ? await externalDeletedStill(deps.db, scope.engine, rowIds, scope.actorId)
+    : await deletedStill(
+        deps.db,
+        { tableId, physicalName },
+        rowIds,
+        scope.actorId,
+      );
+  const back: RowsBack =
     mine.length > 0
       ? await restoreRows(deps, scope, mine, meta)
-      : { ids: [], linksNotRestored: 0, valuesCleared: 0 };
+      : { ids: [], linksNotRestored: 0, valuesCleared: 0, became: [] };
   return { ...back, left };
 }
 

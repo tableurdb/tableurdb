@@ -40,6 +40,8 @@ export function TableDialogs(props: {
   tables: readonly CatalogTable[];
   removeField: (column: CatalogColumn) => Promise<void>;
   refreshRows: () => void;
+  /** Rows came back from the trash, some under another key. */
+  followKeys: (became: ReadonlyArray<{ was: string; is: string }>) => void;
   /** Asks why, for a restore out of the trash. */
   askReason: () => Promise<ReasonAnswer>;
   /** Opens a row on the changes proposed to it. */
@@ -90,9 +92,13 @@ export function TableDialogs(props: {
       return (
         <RowTrashDialog
           tableId={table.id}
+          external={table.external !== null}
           askReason={props.askReason}
           onClose={onClose}
-          onRestored={props.refreshRows}
+          onRestored={(became) => {
+            props.followKeys(became);
+            props.refreshRows();
+          }}
         />
       );
     case "proposals":

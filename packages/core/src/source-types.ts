@@ -5,6 +5,7 @@
  */
 import { ownValue } from "./own-value";
 import type { FieldType } from "./field-types";
+import type { DialectName } from "./query/dialect";
 import { cutAt, cutAtSpace, withoutOuterGroup } from "./plain-text";
 
 type SourceColumnType = {
@@ -295,12 +296,18 @@ export function checkChoices(
   return [...new Set(values)];
 }
 
-/** The decimals of a second a column keeps, where they pass the usual six. */
+/**
+ * The decimals of a second a column's values are read with, where they pass
+ * the usual six: SQL Server's alone. Its `datetime` keeps three hundredths of
+ * a second and is read with seven decimals, which it takes back.
+ */
 export function instantDigitsOf(
   physical: { type: string } | undefined,
+  dialect: DialectName | undefined,
 ): 7 | undefined {
   return physical &&
-    /^datetime(?:2|offset)(?:\(7\))?$/i.test(physical.type.trim())
+    dialect === "sqlserver" &&
+    /^datetime(?:(?:2|offset)(?:\(7\))?)?$/i.test(physical.type.trim())
     ? 7
     : undefined;
 }

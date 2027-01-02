@@ -314,6 +314,7 @@ describe("rows taken back by who added them", () => {
     await deleteRows(deps(), await scopeOf(ben), [theirs], WEB);
     expect(await putBack()).toEqual({
       ids: [mine],
+      became: [],
       left: [theirs, purged],
       linksNotRestored: 0,
       valuesCleared: 0,

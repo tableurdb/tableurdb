@@ -13,13 +13,13 @@ import type { CellValue } from "../cell-values";
 import { numberToDecimal } from "../decimal";
 import { AppError } from "../errors";
 import { keptByMysql, parseJsonDocument } from "../json-text";
-import { MAX_TABLE_FIELDS } from "../limits";
 import { isTimeZone } from "../field-config";
 import { currentZone } from "../time-zones";
 import { dialectOf, mysqlKeyValue, type DialectName } from "./dialect";
 import { FIELD_SQL, sideColumnType, type SideFieldType } from "./field-sql";
 import { isSqlServerBytes, windowsZone } from "./dialect-sqlserver";
 import type { EngineColumn, EngineTable, PhysicalColumn } from "./engine";
+import { givenBack } from "./given-back";
 import { parseIsoInstant } from "./iso-instant";
 import { quoteExternalIdent, SqlParams, type ParameterizedSql } from "./params";
 import { keyColumns, keyType, tableSql } from "./storage";
@@ -34,7 +34,12 @@ import {
 /** A client column, with where and how it is stored. */
 export type StoredColumn = EngineColumn & { physical: PhysicalColumn };
 
-export type ExternalValue = { column: StoredColumn; value: CellValue };
+export type ExternalValue = {
+  column: StoredColumn;
+  value: CellValue;
+  /** The value is the text a page read, given back to a new row (`givenBack`). */
+  asRead?: true;
+};
 
 function external(table: EngineTable) {
   const found = table.external;
@@ -543,6 +548,22 @@ export function buildExternalLock(
   };
 }
 
+/** What a statement writes in one column of a row. */
+function valueSql(
+  dialect: DialectName,
+  { column, value, asRead }: ExternalValue,
+  params: SqlParams,
+  held?: string,
+): string {
+  if (!asRead) return writeValue(dialect, column, value, params, held);
+  const back =
+    typeof value === "string"
+      ? givenBack(dialect, column.physical, value)
+      : undefined;
+  if (!back) throw new AppError("column_is_read_only", column.label);
+  return back.sql(params.bind(back.bound));
+}
+
 function assignments(
   dialect: DialectName,
   values: readonly ExternalValue[],
@@ -550,19 +571,11 @@ function assignments(
   /** An update's: each value may read the one it replaces. */
   update = false,
 ): Array<{ name: string; sql: string }> {
-  if (values.length > MAX_TABLE_FIELDS)
-    throw new AppError("invalid_column_count");
-  return values.map(({ column, value }) => {
-    const name = quoteExternalIdent(column.physical.name);
+  return values.map((item) => {
+    const name = quoteExternalIdent(item.column.physical.name);
     return {
       name,
-      sql: writeValue(
-        dialect,
-        column,
-        value,
-        params,
-        update ? name : undefined,
-      ),
+      sql: valueSql(dialect, item, params, update ? name : undefined),
     };
   });
 }
@@ -713,7 +726,7 @@ export function buildInsertedId(
       .map((name, index) => {
         const item = given[index];
         if (!item) throw new AppError("source_row_key_unknown");
-        return `t.${quoteExternalIdent(name)} = ${writeValue(d.name, item.column, item.value, params)}`;
+        return `t.${quoteExternalIdent(name)} = ${valueSql(d.name, item, params)}`;
       })
       .join(" and ");
     return {

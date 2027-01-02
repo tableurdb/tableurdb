@@ -20,6 +20,7 @@ import {
   instantDigitsOf,
   isRowKey,
   rowError,
+  rowHidden,
   buildExternalDelete,
   buildExternalInsert,
   buildExternalLock,
@@ -31,10 +32,15 @@ import {
   buildSideEnsure,
   buildSideLock,
   buildSideUpsert,
+  buildExactValues,
+  buildUntakenColumns,
   buildTriggerCheck,
   buildWatchMarks,
   type CellValue,
   eachRecord,
+  FIELD_SQL,
+  givenBack,
+  givingBack,
   type EngineCatalog,
   type EngineColumn,
   type EngineTable,
@@ -58,7 +64,12 @@ import {
   type SummaryEvent,
   TASKS,
 } from "../queue/jobs.js";
-import { assertRowsStayInRule, changedField, readByIds } from "../data/rows.js";
+import {
+  assertRowsStayInRule,
+  changedField,
+  hasRules,
+  readByIds,
+} from "../data/rows.js";
 import { chunks } from "../chunks.js";
 import { lostToCodePage } from "./kept-text.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
@@ -71,6 +82,7 @@ import {
   upsertEnrichmentValues,
 } from "./enrichment-values.js";
 import { engineGivingBack, loadEngine } from "../data/engine.js";
+import { rowFingerprint, storedNames } from "./row-fingerprint.js";
 import {
   sourcePools,
   wasRolledBack,
@@ -228,18 +240,52 @@ function storedColumns(
   return found;
 }
 
+/** A text in a field of texts: there already, it goes back whatever it is. */
+function isTextOf(column: EngineColumn, value: unknown): value is string {
+  return (
+    typeof value === "string" && FIELD_SQL[column.fieldType].holds === "text"
+  );
+}
+
+/** Whether a field takes back the value it was read with. */
+function takesBack(
+  table: EngineTable,
+  column: StoredColumn,
+  value: unknown,
+): boolean {
+  if (value === null || column.relation || isTextOf(column, value)) return true;
+  const instantDigits = instantDigitsOf(
+    column.physical,
+    table.external?.dialect,
+  );
+  try {
+    assertCellValue({ ...givingBack(column), instantDigits }, value);
+    return true;
+  } catch (error) {
+    if (error instanceof AppError) return false;
+    throw error;
+  }
+}
+
 function externalValues(
+  table: EngineTable,
   columns: ReadonlyMap<string, StoredColumn>,
   values: Readonly<Record<string, CellValue>>,
 ): ExternalValue[] {
+  const dialect = table.external?.dialect;
   return Object.entries(values).map(([name, value]) => {
     const column = columns.get(name);
     if (!column) throw new AppError("unknown_column", name);
     if (!column.relation) {
-      assertCellValue(
-        { ...column, instantDigits: instantDigitsOf(column.physical) },
-        value,
-      );
+      if (!(column.givesBack && isTextOf(column, value))) {
+        assertCellValue(
+          {
+            ...column,
+            instantDigits: instantDigitsOf(column.physical, dialect),
+          },
+          value,
+        );
+      }
       return { column, value };
     }
     return { column, value: oneLink(value) };
@@ -264,7 +310,7 @@ export function oneLink(value: CellValue): CellValue {
 
 /** The fields of rows read under lock, by id. */
 async function readRows(
-  context: ExternalWriteContext,
+  context: Pick<ExternalWriteContext, "engine">,
   run: Run,
   ids: readonly string[],
   fields: readonly string[],
@@ -483,6 +529,9 @@ async function recordApplied(
     columns?: readonly string[];
     /** The watched column's value the write left (`readMarks`). */
     mark?: string | undefined;
+    /** The fingerprint of the whole row the write left (`wholeOf`). */
+    whole?: string | undefined;
+    beside?: HeldBeside;
   }>,
 ): Promise<void> {
   if (applied.length === 0) return;
@@ -498,6 +547,11 @@ async function recordApplied(
           rowId: item.rowId,
           row: item.row,
           ...(item.mark === undefined ? {} : { mark: item.mark }),
+          ...(item.whole === undefined ? {} : { whole: item.whole }),
+          ...(item.beside?.exact ? { exact: item.beside.exact } : {}),
+          ...(item.beside?.unheld?.length
+            ? { unheld: item.beside.unheld }
+            : {}),
         },
       })),
     );
@@ -765,6 +819,22 @@ export function assertKeyKept(
   }
 }
 
+/**
+ * Whether a write keeps the whole of each row it leaves, as a fingerprint:
+ * where the row can be taken back, to tell it from one that another program
+ * has worked on since. Nobody takes back an import by its rows, nor what
+ * someone under a rule wrote.
+ */
+function keepsWhole(context: ExternalWriteContext): boolean {
+  const { table, engine, summary } = context;
+  return (
+    table.externalInsert &&
+    table.externalDelete &&
+    summary === undefined &&
+    !hasRules(engine)
+  );
+}
+
 /** Changes cells of rows, each compared with what the person saw. */
 export async function updateExternalRows(
   db: Database,
@@ -818,7 +888,7 @@ export async function updateExternalRows(
 
   const patches = work.map((update) => {
     const { own, side, controlPlane } = splitSide(
-      externalValues(columns, update.values),
+      externalValues(table, columns, update.values),
     );
     return { update, own, side, controlPlane };
   });
@@ -860,6 +930,10 @@ export async function updateExternalRows(
       ? sameCell(linkKey(ownValue(row, name)), linkKey(value))
       : sameFieldValue(fieldTypeOf(context, name), ownValue(row, name), value);
   const intents: Intent[] = [];
+  const whole = !sideOnly && keepsWhole(context);
+  const readBack = whole
+    ? [...new Set([...fields, ...storedNames(context.engine.table)])]
+    : fields;
   let marks: ReadonlyMap<string, string> = new Map();
   // Compares what the person saw, records the intents, then fences
   // against a lock that committed meanwhile (ADR 0033).
@@ -966,7 +1040,7 @@ export async function updateExternalRows(
           }
           await assertRowsStayInRule(run, context.engine, ids, fields);
           if (!sideOnly) marks = await readMarks(run, table, watched, ids);
-          const read = await readRows(context, run, ids, fields);
+          const read = await readRows(context, run, ids, readBack);
           // The client's own rules may make the key of what the row holds.
           const rekeyed = ids.find((id) => !read.has(id));
           if (rekeyed !== undefined) {
@@ -1028,6 +1102,9 @@ export async function updateExternalRows(
         row,
         columns: changedColumns(intent.oldValue, row),
         mark: marks.get(rowId),
+        whole: whole
+          ? rowFingerprint(context.engine.table, stored.get(rowId))
+          : undefined,
       };
     }),
   );
@@ -1035,7 +1112,9 @@ export async function updateExternalRows(
 }
 
 /** The fields TableurDB keeps for a client's table (ADR 0046). */
-function keptColumns(context: ExternalWriteContext): readonly EngineColumn[] {
+function keptColumns(
+  context: Pick<ExternalWriteContext, "engine">,
+): readonly EngineColumn[] {
   return context.engine.table.columns.filter(
     (column) => column.physical?.controlPlane,
   );
@@ -1046,7 +1125,7 @@ function keptColumns(context: ExternalWriteContext): readonly EngineColumn[] {
  * beside them (ADR 0046), which that query reads as empty.
  */
 function withKept(
-  context: ExternalWriteContext,
+  context: Pick<ExternalWriteContext, "engine">,
   rows: ReadonlyMap<string, Record<string, unknown>>,
   bags: ReadonlyMap<string, Record<string, unknown>>,
   fields: readonly string[],
@@ -1164,21 +1243,31 @@ export async function insertExternalRows(
   context: ExternalWriteContext,
   rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
   /** Per row, the delete it puts back from the trash. */
-  restores?: readonly DeletedRow[],
+  restores?: readonly GivenBackRow[],
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "insert");
   if (rows.length === 0) return [];
-  const fields = [...new Set(rows.flatMap((values) => Object.keys(values)))];
-  const columns = storedColumns(context, fields, "insert");
+  const typed = [...new Set(rows.flatMap((values) => Object.keys(values)))];
+  const columns = storedColumns(context, typed, "insert");
+  const given = (restores ?? []).flatMap(({ asRead }) =>
+    asRead.map(({ column }) => column.name),
+  );
+  const fields = [...new Set([...typed, ...given])];
   const { table, watched } = await writeTarget(db, context);
   const mysqlLike =
     table.external?.dialect === "mysql" ||
     table.external?.dialect === "mariadb";
-  const statements = rows.map((values) => {
+  const statements = rows.map((sent, index) => {
+    const asRead = restores?.[index]?.asRead ?? [];
+    const exact = new Set(asRead.map(({ column }) => column.name));
     // TableurDB's own fields go in the side row, once the key is known.
-    const { own, side, controlPlane } = splitSide(
-      externalValues(columns, values),
-    );
+    const { own, side, controlPlane } = splitSide([
+      ...externalValues(table, columns, sent).filter(
+        ({ column }) => !exact.has(column.name),
+      ),
+      ...asRead,
+    ]);
+    const values = { ...restores?.[index]?.shown, ...sent };
     // MySQL and MariaDB name the new row apart: by its key or AUTO_INCREMENT.
     const inserted = mysqlLike ? buildInsertedId(table, own) : null;
     if (mysqlLike && !inserted) throw new AppError("source_row_key_unknown");
@@ -1197,9 +1286,10 @@ export async function insertExternalRows(
     action: "insert",
     oldValue: null,
     newValue: { ...statement.values },
-    ...(restores?.[index] ? { restores: restores[index].id } : {}),
+    ...(restores?.[index] ? { restores: restores[index].deleted.id } : {}),
   }));
   const intents: Intent[] = [];
+  const whole = keepsWhole(context);
   const result = await written(
     db,
     context,
@@ -1241,7 +1331,14 @@ export async function insertExternalRows(
       }
       await assertRowsStayInRule(run, context.engine, ids, fields);
       const marks = await readMarks(run, table, watched, ids);
-      const read = await readRows(context, run, ids, fields);
+      const read = await readRows(
+        context,
+        run,
+        ids,
+        whole
+          ? [...new Set([...fields, ...storedNames(context.engine.table)])]
+          : fields,
+      );
       await assertNotSetAside(run, table, "insert", () =>
         ids.some((id) => !read.has(id)),
       );
@@ -1261,7 +1358,7 @@ export async function insertExternalRows(
         { run, change },
         table,
         ids.map((rowId, index) => {
-          const deleted = restores?.[index];
+          const deleted = restores?.[index]?.deleted;
           const own = deleted?.rowId === rowId;
           return { rowId, since: own ? deleted.requestedAt : undefined };
         }),
@@ -1303,6 +1400,9 @@ export async function insertExternalRows(
         rowId,
         row: pick(read.get(rowId), fields),
         mark: result.marks.get(rowId),
+        whole: whole
+          ? rowFingerprint(context.engine.table, result.read.get(rowId))
+          : undefined,
       };
     }),
   );
@@ -1318,19 +1418,25 @@ export async function deleteExternalRows(
   context: ExternalWriteContext,
   rowIds: readonly string[],
   fields: readonly string[],
+  /**
+   * What each row must still hold once locked (`rowFingerprint`): one that
+   * holds something else is passed over, and not among the ids answered.
+   */
+  still?: ReadonlyMap<string, string>,
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "delete");
   const places = new Map(rowIds.map((id, place) => [id, place]));
-  const ids = [...places.keys()];
+  const asked = [...places.keys()];
+  let ids = asked;
   if (ids.length === 0) return [];
   const { table } = await writeTarget(db, context);
   await assertWritable(db, context.table.id, ids, { delete: true }, places);
-  const statements = ids.map((id) => buildExternalDelete(table, id));
   const kept = keptColumns(context);
   const recorded = [
     ...new Set([...fields, ...kept.map((column) => column.name)]),
   ];
   const intents: Intent[] = [];
+  let beside: ReadonlyMap<string, HeldBeside> = new Map();
   await withHeld(db, async (held) => {
     await written(db, context, sourceId, intents, async (run, change) => {
       for (const chunk of chunks(ids, CHUNK)) {
@@ -1343,6 +1449,15 @@ export async function deleteExternalRows(
         seen,
         recorded,
       );
+      if (still) {
+        ids = asked.filter(
+          (id) =>
+            rowFingerprint(context.engine.table, current.get(id)) ===
+            still.get(id),
+        );
+        if (ids.length === 0) return;
+      }
+      beside = await heldBeside(run, context, ids, current, recorded);
       const planned = ids.map((id): Intent => {
         if (!current.has(id)) {
           throw refusedAt("source_row_missing", places.get(id));
@@ -1358,7 +1473,9 @@ export async function deleteExternalRows(
       await recordIntents(db, context, sourceId, planned);
       intents.push(...planned);
       await assertWritable(db, context.table.id, ids, { delete: true }, places);
-      for (const statement of statements) await changeRow(change, statement);
+      for (const id of ids) {
+        await changeRow(change, buildExternalDelete(table, id));
+      }
       await assertNotSetAside(
         run,
         table,
@@ -1394,9 +1511,88 @@ export async function deleteExternalRows(
       intent,
       rowId: intent.rowId ?? "",
       row: null,
+      beside: beside.get(intent.rowId ?? ""),
     })),
   );
   return ids;
+}
+
+/** What a deleted row held that the trail of its fields does not say. */
+type HeldBeside = {
+  /** By field, the whole of a value it shows a part of (`buildExactValues`). */
+  exact?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The fields that held a value nobody gives back: one no page reads, or one
+   * the person who deleted the row is not shown.
+   */
+  unheld?: readonly string[] | undefined;
+};
+
+async function heldBeside(
+  run: Run,
+  context: ExternalWriteContext,
+  ids: readonly string[],
+  rows: ReadonlyMap<string, Record<string, unknown>>,
+  recorded: readonly string[],
+): Promise<ReadonlyMap<string, HeldBeside>> {
+  const { table } = context.engine;
+  const columns = table.columns.filter(
+    (column): column is StoredColumn =>
+      column.physical !== undefined &&
+      !column.physical.side &&
+      !column.physical.controlPlane,
+  );
+  const shown = new Set(recorded);
+  /** Of a row, whether a field's value is not in what was read, or not whole. */
+  const lacks = (row: Record<string, unknown>, column: StoredColumn) =>
+    rowError(row, column.name) !== null ||
+    !takesBack(table, column, ownValue(row, column.name) ?? null);
+  const among = (holds: (row: Record<string, unknown>) => boolean) =>
+    ids.some((id) => {
+      const row = rows.get(id);
+      return row !== undefined && holds(row);
+    });
+  const named = (list: readonly StoredColumn[]) =>
+    new Set(list.map(({ name }) => name));
+  const hidden = named(
+    columns.filter(
+      ({ name }) => !shown.has(name) || among((row) => rowHidden(row, name)),
+    ),
+  );
+  const refused = named(
+    columns.filter((column) => among((row) => lacks(row, column))),
+  );
+  const found = new Map<string, HeldBeside>();
+  for (const chunk of chunks(ids, CHUNK)) {
+    const asked = buildExactValues(table, chunk, { refused, hidden });
+    const answers = new Map(
+      asked
+        ? (await run(asked)).map((answer) => [String(answer.id), answer])
+        : [],
+    );
+    for (const id of chunk) {
+      const row = rows.get(id);
+      if (!row) continue;
+      const answer = answers.get(id) ?? {};
+      const exact: Record<string, string> = {};
+      const unheld = new Set<string>();
+      for (const [index, name] of (asked?.names ?? []).entries()) {
+        const held = answer[`e${String(index)}`];
+        if (typeof held !== "string") continue;
+        if (!hidden.has(name)) exact[name] = held;
+        else if (!shown.has(name) || rowHidden(row, name)) unheld.add(name);
+      }
+      for (const { name } of columns) {
+        const unread = shown.has(name) && rowError(row, name) !== null;
+        if (unread && !Object.hasOwn(exact, name)) unheld.add(name);
+      }
+      found.set(id, {
+        ...(Object.keys(exact).length > 0 ? { exact } : {}),
+        ...(unheld.size > 0 ? { unheld: [...unheld] } : {}),
+      });
+    }
+  }
+  return found;
 }
 
 /** Intents with no outcome this long after were cut short: read the row. */
@@ -1742,9 +1938,21 @@ export async function readExternalAudit(
 type DeletedRow = {
   id: string;
   rowId: string;
+  userId: string;
   oldValue: unknown;
+  /** None of a row an older version deleted. */
+  beside: HeldBeside;
   requestedAt: Date;
   displayName: string;
+};
+
+/** A row put back from the trash, beside the values its fields take. */
+type GivenBackRow = {
+  deleted: DeletedRow;
+  /** What goes back as it was read, whatever its field takes (`givenBack`). */
+  asRead: ExternalValue[];
+  /** The same as a page shows it, for the trail. */
+  shown: Readonly<Record<string, CellValue>>;
 };
 
 /**
@@ -1766,7 +1974,17 @@ async function deletedRows(
       join.onRef("a.writeId", "=", "w.id").on("a.step", "=", "applied"),
     )
     .innerJoin("users as u", "u.id", "w.userId")
-    .select(["w.id", "w.rowId", "w.oldValue", "w.requestedAt", "u.displayName"])
+    .select([
+      "w.id",
+      "w.rowId",
+      "w.userId",
+      "w.oldValue",
+      "w.requestedAt",
+      "u.displayName",
+      sql<HeldBeside>`jsonb_build_object('exact', a.detail -> 'exact', 'unheld', a.detail -> 'unheld')`.as(
+        "beside",
+      ),
+    ])
     .where("w.tableId", "=", tableId)
     .where("w.action", "=", "delete")
     .where("w.rowId", "is not", null)
@@ -1857,15 +2075,21 @@ export async function listExternalTrash(
 /**
  * Puts rows deleted through TableurDB back, best effort (ADR 0007): each
  * one is added again with the stored values its delete recorded, through
- * the compared, recorded write path. Fields the account may not fill on a
- * new row are left to the client's defaults; a key the client makes
- * again gives the row a new id.
+ * the compared, recorded write path. A value of a type TableurDB only reads
+ * goes back too, where its text says it whole; those that cannot are counted
+ * (`valuesCleared`). What the client's database fills by itself is left to
+ * it: a key it makes again gives the row another id (`became`).
  */
 export async function restoreExternalRows(
   db: Database,
   context: ExternalWriteContext,
   rowIds: readonly string[],
-): Promise<string[]> {
+): Promise<{
+  ids: string[];
+  valuesCleared: number;
+  became: Array<{ was: string; is: string }>;
+}> {
+  const sourceId = assertEnabled(context, "insert");
   const deleted = await deletedRows(
     db,
     context.table.id,
@@ -1875,6 +2099,7 @@ export async function restoreExternalRows(
   if (deleted.length !== new Set(rowIds).size) {
     throw new AppError("no_row");
   }
+  const { table } = context.engine;
   const insertable = new Set(
     context.catalog.columns
       .filter(
@@ -1883,29 +2108,278 @@ export async function restoreExternalRows(
       )
       .map((column) => column.name),
   );
-  const rows = deleted.map((row) => {
+  const stored = table.columns.filter(
+    (column): column is StoredColumn => column.physical !== undefined,
+  );
+  const untaken = new Map(
+    (
+      await sourcePools().read(sourceId, (run) =>
+        run(buildUntakenColumns(table)),
+      )
+    ).map((row) => [String(row.name), String(row.why)]),
+  );
+  const dialect = table.external?.dialect;
+  let valuesCleared = 0;
+  const rows: Array<Record<string, CellValue>> = [];
+  const back = deleted.map((row): GivenBackRow => {
     const old = (row.oldValue ?? {}) as Record<string, unknown>;
     const values: Record<string, CellValue> = {};
-    for (const column of context.engine.table.columns) {
-      if (!column.physical || !insertable.has(column.name)) continue;
-      if (!Object.hasOwn(old, column.name)) continue;
-      // A kept field recorded empty clears nothing: a delete made by an
-      // older version did not see what was kept, which is still there.
-      if (column.physical.controlPlane && ownValue(old, column.name) === null) {
+    const asRead: ExternalValue[] = [];
+    const shown: Record<string, CellValue> = {};
+    valuesCleared += row.beside.unheld?.length ?? 0;
+    const unheld = new Set(row.beside.unheld);
+    for (const column of stored) {
+      const { name, physical } = column;
+      if (!Object.hasOwn(old, name) || unheld.has(name)) continue;
+      const held = ownValue(old, name) ?? null;
+      const ours = physical.side === true || physical.controlPlane === true;
+      const exact = ownValue(row.beside.exact ?? {}, name);
+      const why = ours ? undefined : untaken.get(physical.name);
+      if (why !== undefined) {
+        // What the database makes by itself, it makes again.
+        if (why === "denied" && (held !== null || exact)) valuesCleared += 1;
         continue;
       }
-      values[column.name] = (
-        column.relation
-          ? linkKey(ownValue(old, column.name))
-          : ownValue(old, column.name)
-      ) as CellValue;
+      // A kept field recorded empty clears nothing: a delete made by an
+      // older version did not see what was kept, which is still there.
+      if (physical.controlPlane && held === null) continue;
+      const writes = ours || insertable.has(name);
+      const takes = writes && takesBack(table, column, held);
+      if (takes) {
+        values[name] = (column.relation ? linkKey(held) : held) as CellValue;
+      }
+      const text = exact ?? held;
+      if (takes && exact === undefined) continue;
+      if (ours) {
+        valuesCleared += 1;
+      } else if (text === null) {
+        // Said, or the column would take the value it has by default.
+        asRead.push({ column, value: null });
+      } else if (
+        typeof text === "string" &&
+        dialect &&
+        givenBack(dialect, physical, text)
+      ) {
+        asRead.push({ column, value: text, asRead: true });
+        if (!takes) shown[name] = (held ?? text) as CellValue;
+      } else {
+        valuesCleared += 1;
+      }
     }
-    return values;
+    rows.push(values);
+    return { deleted: row, asRead, shown };
   });
-  return insertExternalRows(
+  const ids = await insertExternalRows(
     db,
     { ...context, engine: engineGivingBack(context.engine) },
     rows,
-    deleted,
+    back,
   );
+  const became = deleted.flatMap(({ rowId: was }, index) => {
+    const is = ids[index];
+    return is === undefined || is === was ? [] : [{ was, is }];
+  });
+  return { ids, valuesCleared, became };
+}
+
+/**
+ * Of rows an account deleted in a client's table, those it may still bring
+ * back (`mine`) and those that stay deleted (`left`), as `deletedStill` says
+ * of TableurDB's own. One that is there already is in neither list, but one
+ * whose key another program has given to a row of its own stays deleted.
+ */
+export async function externalDeletedStill(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+  userId: string,
+): Promise<{ mine: string[]; left: string[] }> {
+  const asked = [...new Set(rowIds)];
+  if (asked.length === 0) return { mine: [], left: [] };
+  const deleted = new Map(
+    (await deletedRows(db, engine.table.id, asked, asked.length)).map((row) => [
+      row.rowId,
+      row.userId,
+    ]),
+  );
+  const there = new Set(await idsThere(db, engine, asked));
+  const isMine = (id: string) => deleted.get(id) === userId && !there.has(id);
+  return {
+    mine: asked.filter(isMine),
+    left: asked.filter(
+      (id) => !isMine(id) && (deleted.has(id) || !there.has(id)),
+    ),
+  };
+}
+
+/** Of these rows, those the client's table holds now. */
+async function idsThere(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+): Promise<string[]> {
+  const there: string[] = [];
+  for (const chunk of chunks(rowIds, CHUNK)) {
+    const rows = await readByIds(db, engine, chunk, "UTC", []);
+    there.push(...rows.map((row) => row.id));
+  }
+  return there;
+}
+
+/** Whether someone made this write, and not an automation. */
+const byHand = (source: string | null): boolean =>
+  source?.startsWith("automation:") !== true;
+
+/**
+ * Deletes rows an account added to a client's table, or put back there, where
+ * nobody else has worked on them since (`goes`), and names those that are
+ * there and stay (`kept`): another account wrote one through TableurDB, took
+ * a step of its circuit or commented on it, or the row no longer holds what
+ * TableurDB last left in it, which another program changed. What an automation
+ * wrote is nobody's work, as on a table of TableurDB's own. The rows are
+ * compared once more under their lock.
+ */
+export async function takeBackExternalRows(
+  db: Database,
+  context: ExternalWriteContext,
+  rowIds: readonly string[],
+): Promise<{ ids: string[]; kept: string[] }> {
+  const { goes, kept } = await externalStillMine(db, context, rowIds);
+  if (goes.size === 0) return { ids: [], kept };
+  const ids = await deleteExternalRows(
+    db,
+    context,
+    [...goes.keys()],
+    context.engine.table.columns.map((column) => column.name),
+    goes,
+  );
+  const gone = new Set(ids);
+  return {
+    ids,
+    kept: [...kept, ...[...goes.keys()].filter((id) => !gone.has(id))],
+  };
+}
+
+/** What a row was last left as by TableurDB, since it came in the table. */
+type LeftAs = {
+  came: Date;
+  /** Its fingerprint, unless the last write of it kept none. */
+  whole: string | undefined;
+  /** What TableurDB keeps for it, as each write left it. */
+  kept: Record<string, unknown>;
+  worked: boolean;
+};
+
+/** The rows nobody else has worked on, each by what it holds, and the others. */
+async function externalStillMine(
+  db: Database,
+  context: ExternalWriteContext,
+  rowIds: readonly string[],
+): Promise<{ goes: Map<string, string>; kept: string[] }> {
+  const { userId, engine } = context;
+  const sourceId = assertEnabled(context, "delete");
+  const tableId = engine.table.id;
+  const asked = [...new Set(rowIds)];
+  const ours = engine.table.columns.flatMap(({ name, physical }) =>
+    physical?.side || physical?.controlPlane ? [name] : [],
+  );
+  const own = new Set(storedNames(engine.table));
+  const names = [...own, ...ours];
+  const read = await sourcePools().read(sourceId, (run) =>
+    readRows(context, run, asked, names),
+  );
+  const there = [...read.keys()];
+  if (there.length === 0) return { goes: new Map(), kept: [] };
+  const now = withKept(
+    context,
+    read,
+    await loadEnrichmentValues(db, tableId, there),
+    names,
+  );
+  const writes = await db
+    .selectFrom("externalWrites as w")
+    .innerJoin("externalWriteSteps as a", (join) =>
+      join.onRef("a.writeId", "=", "w.id").on("a.step", "=", "applied"),
+    )
+    .select([
+      "w.userId",
+      "w.action",
+      "w.source",
+      "w.requestedAt",
+      sql<string>`a.detail ->> 'rowId'`.as("rowId"),
+      sql<Record<string, unknown> | null>`a.detail -> 'row'`.as("row"),
+      sql<string | null>`a.detail ->> 'whole'`.as("whole"),
+    ])
+    .where("w.tableId", "=", tableId)
+    .where((eb) =>
+      eb.or([
+        eb("w.rowId", "in", there),
+        eb(sql<string>`a.detail ->> 'rowId'`, "in", there),
+      ]),
+    )
+    .orderBy("w.requestedAt")
+    .orderBy("w.id")
+    .execute();
+  const left = new Map<string, LeftAs>();
+  for (const { rowId, action, row, whole, ...write } of writes) {
+    // A row under the key of one deleted is another program's, until one is
+    // added here.
+    if (action === "delete") left.delete(rowId);
+    if (action === "insert") {
+      left.set(rowId, {
+        came: write.requestedAt,
+        whole: undefined,
+        kept: {},
+        worked: false,
+      });
+    }
+    const last = left.get(rowId);
+    if (!last) continue;
+    const written = Object.entries(row ?? {});
+    if (action === "insert" || written.some(([name]) => own.has(name))) {
+      last.whole = whole ?? undefined;
+    }
+    for (const [name, value] of written) {
+      if (!own.has(name)) last.kept[name] = value;
+    }
+    const visitor = write.source?.startsWith("form:") === true;
+    if (visitor || (write.userId !== userId && byHand(write.source))) {
+      last.worked = true;
+    }
+  }
+  const comments = await db
+    .selectFrom("comments")
+    .select(["rowId", "createdAt as at"])
+    .where("tableId", "=", tableId)
+    .where("rowId", "in", there)
+    .where("authorId", "<>", userId)
+    .where("deletedAt", "is", null)
+    .execute();
+  const steps = await db
+    .selectFrom("externalStatusEvents")
+    .select(["rowId", "at", "source"])
+    .where("tableId", "=", tableId)
+    .where("rowId", "in", there)
+    .where("userId", "<>", userId)
+    .execute();
+  const since = [...comments, ...steps.filter(({ source }) => byHand(source))];
+  for (const { rowId, at } of since) {
+    const last = left.get(rowId);
+    if (last && at > last.came) last.worked = true;
+  }
+  const goes = new Map<string, string>();
+  for (const [id, row] of now) {
+    const last = left.get(id);
+    const whole = rowFingerprint(engine.table, row);
+    if (
+      last &&
+      !last.worked &&
+      whole !== undefined &&
+      whole === last.whole &&
+      holds((name) => ownValue(row, name) ?? null, last.kept)
+    ) {
+      goes.set(id, whole);
+    }
+  }
+  return { goes, kept: there.filter((id) => !goes.has(id)) };
 }

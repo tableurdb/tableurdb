@@ -455,6 +455,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   external_insert_off: msg`Adding rows is not allowed on this table: an administrator can enable it in its source`,
   external_delete_off: msg`Deleting rows is not allowed on this table: an administrator can enable it in its source`,
   external_table_no_key: msg`This table has no primary key: its rows cannot be changed`,
+  external_table_too_wide: msg`This table has too many columns for a page to read in Oracle. Show a view of it in the database that holds fewer.`,
   external_action_unavailable: msg`This action is not available on a client's table yet`,
   external_table_synced: msg`This table is a copy refreshed on a schedule: change it in the client's database`,
   source_sync_too_large: msg`This table has over a million rows: read it live rather than from a copy`,

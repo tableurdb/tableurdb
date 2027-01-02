@@ -26,6 +26,7 @@ import type { RowsState } from "../grid/use-rows";
 import { useUndo } from "../grid/use-undo";
 import { useCellFiles } from "./cell-files";
 import { CellSaves } from "./cell-saves";
+import { RowKeys } from "./row-keys";
 import { RowsInOrder } from "./rows-in-order";
 import {
   fieldsIn,
@@ -93,8 +94,12 @@ export function useRowWrites(input: {
   rowsById: ReadonlyMap<string, RowItem>;
   /** Names the people a cell holds, where a notice writes what was typed. */
   people: People;
-  /** A client's table: a row deleted there has no trash to come back from. */
+  /** A client's table: its rows live in another database. */
   external: boolean;
+  /** Whether a row deleted here can be put back, and one added taken back. */
+  givesBack: boolean;
+  /** Asks before rows that nothing would bring back are deleted. */
+  askForGood: (count: number) => Promise<boolean>;
   /** Rows keep the order given by hand: a copy goes under its row. */
   byHand: boolean;
   /** The view's filter: a new row takes the values it asks for. */
@@ -106,6 +111,7 @@ export function useRowWrites(input: {
   onRemoved: (rowIds: readonly string[]) => void;
 }) {
   const { tableId, columns, rows, rowsById, external, byHand } = input;
+  const { givesBack, askForGood } = input;
   const { onRemoved } = input;
   const { people } = input;
   const { ask, askForStep, everyField } = input.reason;
@@ -120,6 +126,8 @@ export function useRowWrites(input: {
     [locale, people],
   );
   const { gesture, undo, undoStep, redo, canUndo, canRedo } = useUndo();
+  // As long as those steps: each names its rows as they were called then.
+  const [keys] = useState(() => new RowKeys());
   const within = useCallback(
     <T>(keep: Keep | undefined, make: (keep: Keep) => Promise<T>) =>
       keep ? make(keep) : gesture(make),
@@ -399,7 +407,7 @@ export function useRowWrites(input: {
       why?: string,
       carries?: boolean,
     ): Promise<boolean> => {
-      const still = cellSaves.besides(given, left);
+      const still = cellSaves.besides(keys.of(given), keys.of(left));
       if (still.updates.length === 0) return false;
       const updates = writeValues(still.updates, columns);
       const reason = why ?? (await askForStep(touchedFields(updates)));
@@ -408,11 +416,14 @@ export function useRowWrites(input: {
         valuesBefore(updates, rowsNow()),
         reason,
         valuesLeft(still.left, columns),
-        { carries, undoes: asOf },
+        {
+          carries,
+          undoes: new Map([...asOf].map(([id, at]) => [keys.now(id), at])),
+        },
       );
       return written === updates.length;
     },
-    [columns, askForStep, saveCells, rowsNow, cellSaves],
+    [columns, askForStep, saveCells, rowsNow, cellSaves, keys],
   );
 
   /**
@@ -588,8 +599,8 @@ export function useRowWrites(input: {
    * row of a link to one is put back only over the row the step left there.
    */
   const replayLinks = useCallback(
-    async (cell: LinkCell, change: LinkChange) => {
-      const { rowId, column } = cell;
+    async ({ rowId: was, column }: LinkCell, change: LinkChange) => {
+      const rowId = keys.now(was);
       if (linksOneRow(column)) {
         const holding = (links: readonly LinkValue[]) => [
           { rowId, values: { [column.name]: [...links] } },
@@ -603,9 +614,9 @@ export function useRowWrites(input: {
         return;
       }
       const reason = await askForStep([column.name]);
-      await saveLinks(cell, change, reason);
+      await saveLinks({ rowId, column }, change, reason);
     },
-    [askForStep, saveLinks, replayCells],
+    [askForStep, saveLinks, replayCells, keys],
   );
 
   /** A change of links kept as one step, sent again as one of its own. */
@@ -733,21 +744,33 @@ export function useRowWrites(input: {
       const reason = why ?? (await askForStep(everyField));
       const gone: string[] = [];
       const kept: string[] = [];
-      const outcome = await inParts(rowIds, async (part) => {
-        const done = await trpc.rows.deleteMany.mutate({
-          tableId,
-          rowIds: part,
-          reason,
-          takesBack: true,
-        });
-        gone.push(...done.ids);
-        kept.push(...done.kept);
-      });
+      const outcome = await inParts(
+        rowIds.map((rowId) => keys.now(rowId)),
+        async (part) => {
+          const done = await trpc.rows.deleteMany.mutate({
+            tableId,
+            rowIds: part,
+            reason,
+            takesBack: true,
+          });
+          gone.push(...done.ids);
+          kept.push(...done.kept);
+        },
+      );
       onRemoved(gone);
       sayRowsKept(kept.length, titlesOf(kept));
       if (outcome.refused) sayRefused(outcome);
     },
-    [askForStep, everyField, inParts, tableId, onRemoved, titlesOf, sayRefused],
+    [
+      askForStep,
+      everyField,
+      inParts,
+      tableId,
+      onRemoved,
+      titlesOf,
+      sayRefused,
+      keys,
+    ],
   );
 
   /**
@@ -761,23 +784,27 @@ export function useRowWrites(input: {
       let left = 0;
       let links = 0;
       let values = 0;
-      const outcome = await inParts(rowIds, async (part) => {
-        const back = await trpc.rows.restore.mutate({
-          tableId,
-          rowIds: part,
-          reason,
-          takesBack: true,
-        });
-        left += back.left.length;
-        links += back.linksNotRestored;
-        values += back.valuesCleared;
-      });
-      sayRowsLeft(left);
+      const outcome = await inParts(
+        rowIds.map((rowId) => keys.now(rowId)),
+        async (part) => {
+          const back = await trpc.rows.restore.mutate({
+            tableId,
+            rowIds: part,
+            reason,
+            takesBack: true,
+          });
+          left += back.left.length;
+          links += back.linksNotRestored;
+          values += back.valuesCleared;
+          keys.became(back.became);
+        },
+      );
+      sayRowsLeft(left, external);
       sayLinksLeft(links);
-      sayValuesCleared(values);
+      sayValuesCleared(values, external);
       if (outcome.refused) sayRefused(outcome);
     },
-    [askForStep, everyField, inParts, tableId, sayRefused],
+    [askForStep, everyField, inParts, tableId, sayRefused, external, keys],
   );
 
   // Adds again the rows a refusal left out, from its notice.
@@ -853,8 +880,8 @@ export function useRowWrites(input: {
         });
         if (reason === false) return [];
         const ids = await addRows(list, reason, how);
-        // A client's row has no trash to come back from: no undo there.
-        if (!external && ids.length > 0) {
+        // Undone, they go to the trash: no undo where there is none.
+        if (givesBack && ids.length > 0) {
           keep({
             label: t`Insert`,
             undo: () => takeBackRows(ids),
@@ -863,7 +890,7 @@ export function useRowWrites(input: {
         }
         return ids;
       }),
-    [within, t, ask, addRows, takeBackRows, putBackRows, sayRefused, external],
+    [within, t, ask, addRows, takeBackRows, putBackRows, sayRefused, givesBack],
   );
   useEffect(() => {
     // The gesture they were part of is over: they are one of their own.
@@ -883,9 +910,8 @@ export function useRowWrites(input: {
 
   /**
    * A paste: the cells it writes over, then the rows it adds past the last
-   * one, asked for one reason and kept as one step to undo. Rows added to a
-   * client's table are out of it: they have no trash to come back from. A
-   * paste whose cells were not all saved adds no row, and gives null; saved,
+   * one, asked for one reason and kept as one step to undo. Rows added where
+   * none can be put back are out of it. A paste whose cells were not all saved adds no row, and gives null; saved,
    * it gives the rows it added. `firstNumber` is the number the first of them
    * takes in the view.
    */
@@ -896,7 +922,7 @@ export function useRowWrites(input: {
       firstNumber: number,
     ): Promise<string[] | null> => {
       const list = pasted.map((values) => pastedRow(values, asked));
-      if (external || given.length === 0 || list.length === 0) {
+      if (!givesBack || given.length === 0 || list.length === 0) {
         if (!(await updateCells(given))) return null;
         return list.length > 0 ? await insertRows(list, { firstNumber }) : [];
       }
@@ -924,7 +950,7 @@ export function useRowWrites(input: {
       addRows,
       takeBackRows,
       putBackRows,
-      external,
+      givesBack,
     ],
   );
 
@@ -936,6 +962,7 @@ export function useRowWrites(input: {
     (rowIds: string[]): Promise<string[]> =>
       gesture(async (keep) => {
         if (rowIds.length === 0) return [];
+        if (!givesBack && !(await askForGood(rowIds.length))) return [];
         const reason = await ask(everyField).catch((cause: unknown) => {
           sayRefused({ written: 0, cause });
           return false as const;
@@ -943,36 +970,32 @@ export function useRowWrites(input: {
         if (reason === false) return [];
         const outcome = await removeRows(rowIds, reason);
         const deleted = rowIds.slice(0, outcome.written);
-        if (deleted.length > 0 && external) {
-          // Deleted in the client's database: nothing to restore from.
-          toast.success(
-            plural(deleted.length, {
+        const said = external
+          ? plural(deleted.length, {
               one: `# row deleted from the client's database`,
               other: `# rows deleted from the client's database`,
-            }),
-          );
-        } else if (deleted.length > 0) {
+            })
+          : plural(deleted.length, {
+              one: "# row deleted",
+              other: "# rows deleted",
+            });
+        if (deleted.length > 0 && !givesBack) toast.success(said);
+        else if (deleted.length > 0) {
           const step: UndoEntry = {
             label: t`Delete`,
             undo: () => putBackRows(deleted),
             redo: () => takeBackRows(deleted),
           };
-          toast.success(
-            plural(deleted.length, {
-              one: "# row deleted",
-              other: "# rows deleted",
-            }),
-            {
-              action: {
-                label: t`Undo`,
-                onClick: () => {
-                  void undoStep(step).catch((cause: unknown) =>
-                    sayAndReport(cause, errorText),
-                  );
-                },
+          toast.success(said, {
+            action: {
+              label: t`Undo`,
+              onClick: () => {
+                void undoStep(step).catch((cause: unknown) =>
+                  sayAndReport(cause, errorText),
+                );
               },
             },
-          );
+          });
           keep(step);
         }
         if (outcome.refused) sayRefused(outcome);
@@ -994,6 +1017,8 @@ export function useRowWrites(input: {
       sayRefused,
       errorText,
       external,
+      givesBack,
+      askForGood,
     ],
   );
 
@@ -1046,15 +1071,15 @@ export function useRowWrites(input: {
     async (rowIds: string[], place: RowPlace, since?: string) => {
       const moved = await trpc.rows.move.mutate({
         tableId,
-        rowIds,
-        place,
+        rowIds: rowIds.map((rowId) => keys.now(rowId)),
+        place: keys.place(place),
         since,
       });
       rows.refresh();
       sayPlacesKept(moved.kept.length, titlesOf(moved.kept));
       return moved;
     },
-    [tableId, rows, titlesOf],
+    [tableId, rows, titlesOf, keys],
   );
   /**
    * Puts rows beside another, and gives what puts them back where they were,
@@ -1158,8 +1183,15 @@ export function useRowWrites(input: {
     );
   }, [redo, errorText]);
 
+  /** Rows came back from the trash, by another way than an undo. */
+  const followKeys = useCallback(
+    (rows: ReadonlyArray<{ was: string; is: string }>) => keys.became(rows),
+    [keys],
+  );
+
   return {
     gesture,
+    followKeys,
     carryRow,
     rowNow,
     updateCells,

@@ -14,6 +14,7 @@ import {
   OPTION_COLORS,
   PRIMARY_TYPES,
   type FieldType,
+  leastPageColumns,
 } from "@tableurdb/core";
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
@@ -42,6 +43,9 @@ type ExposeInput = {
   baseId: string;
   tables: ReadonlyArray<{ schema: string; name: string }>;
 };
+
+/** The columns an Oracle query gives at the most (ORA-01792). */
+const ORACLE_COLUMNS = 1_000;
 
 const keyOf = (table: { schema: string; name: string }) =>
   `${table.schema}\u0000${table.name}`;
@@ -650,6 +654,13 @@ export async function exposeTables(
     const table = found.get(keyOf(wanted));
     if (!table)
       throw new AppError("unknown_table", `${wanted.schema}.${wanted.name}`);
+    const read = leastPageColumns(
+      table.columns.length,
+      table.primaryKey.length,
+    );
+    if (source.engine === "oracle" && read > ORACLE_COLUMNS) {
+      throw new AppError("external_table_too_wide", table.name);
+    }
     return table;
   });
   // The tables here already that a new one gave a link.

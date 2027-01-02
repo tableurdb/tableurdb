@@ -55,7 +55,7 @@ import {
   sourceEngine,
   type CatalogRows,
 } from "../data/engine.js";
-import { countVisibleRows, listCollaborators } from "../data/rows.js";
+import { countVisibleRows, hasRules, listCollaborators } from "../data/rows.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { listFolders } from "../data/folders.js";
 import { insertBase, updateBase } from "../data/schema-ops.js";
@@ -389,6 +389,14 @@ export const catalogBaseProcedures = {
                           insert: table.externalInsert && written,
                           delete: table.externalDelete && written,
                         },
+                        // Whether a row deleted from here comes back: it is
+                        // added again, by someone no rule keeps from a part
+                        // of the table (`trashScope`).
+                        givesBack:
+                          table.externalInsert &&
+                          table.externalDelete &&
+                          written &&
+                          !hasRules(engine),
                         // Rows named by a key: they may have states (ADR 0137).
                         keyed,
                         // Why they are read without one, while something is

@@ -26,15 +26,19 @@ import { LoadFailed } from "../shell/load-failed";
  */
 export function RowTrashDialog({
   tableId,
+  external,
   askReason,
   onClose,
   onRestored,
 }: {
   tableId: string;
+  /** A client's table: its rows go back to another database. */
+  external: boolean;
   /** Why the rows come back, where a field asks for a reason. */
   askReason: () => Promise<ReasonAnswer>;
   onClose: () => void;
-  onRestored: () => void;
+  /** Told of the rows that another database gave another key. */
+  onRestored: (became: ReadonlyArray<{ was: string; is: string }>) => void;
 }) {
   const { t } = useLingui();
   const when = useWhen();
@@ -70,6 +74,7 @@ export function RowTrashDialog({
       const rowIds = [...picked];
       let links = 0;
       let values = 0;
+      const became: Array<{ was: string; is: string }> = [];
       const outcome = await writeInParts(rowIds, WRITE_BATCH, async (part) => {
         const back = await trpc.rows.restore.mutate({
           tableId,
@@ -78,9 +83,10 @@ export function RowTrashDialog({
         });
         links += back.linksNotRestored;
         values += back.valuesCleared;
+        became.push(...back.became);
       });
       sayLinksLeft(links);
-      sayValuesCleared(values);
+      sayValuesCleared(values, external);
       if (outcome.written > 0) {
         toast.success(
           plural(outcome.written, {
@@ -89,7 +95,7 @@ export function RowTrashDialog({
           }),
         );
         setPicked(new Set(rowIds.slice(outcome.written)));
-        onRestored();
+        onRestored(became);
       }
       if (outcome.refused) refusal.say(outcome.cause);
       await queryClient.invalidateQueries({
@@ -104,9 +110,11 @@ export function RowTrashDialog({
       <DialogContent
         title={t`Row trash`}
         description={
-          own
-            ? t`The rows you deleted come back as drafts, with their original number. Rows others deleted are not listed here.`
-            : t`Deleted rows come back as drafts, with their original number.`
+          external
+            ? t`The rows deleted from here go back to the connected database as drafts. It may give one another key.`
+            : own
+              ? t`The rows you deleted come back as drafts, with their original number. Rows others deleted are not listed here.`
+              : t`Deleted rows come back as drafts, with their original number.`
         }
       >
         {trash.isLoading ? (
