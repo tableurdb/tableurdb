@@ -694,7 +694,7 @@ describe("restore.sh, what it ends on and leaves", () => {
     assert.ok(removed.at(-1) > made && made >= 0);
     // What it runs itself can be told again by the next one.
     for (const call of calls) {
-      if (!/^run |keys status/.test(call)) continue;
+      if (!call.startsWith("run ") && !call.includes("keys status")) continue;
       assert.match(call, /--label tableurdb\.restore=fake /);
     }
   });
