@@ -289,6 +289,18 @@ export function FieldEditor({
     return { ...now, typed };
   }
 
+  /**
+   * What the server would refuse without saying which part is said here,
+   * under that part, which takes the keyboard.
+   */
+  function lacks(held: FieldDraft): boolean {
+    const missing = draftProblems(held, isNew)[0];
+    if (!missing) return false;
+    setTried(true);
+    document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
+    return true;
+  }
+
   async function send(over = false) {
     const { column, typed } = await onto(over);
     refusal.clear();
@@ -375,18 +387,6 @@ export function FieldEditor({
   async function readPutBack() {
     const now = await readNow();
     if (now) openOn(now, draftOver(latest.current, opened.draft, now.draft));
-  }
-
-  /**
-   * What the server would refuse without saying which part is said here,
-   * under that part, which takes the keyboard.
-   */
-  function lacks(held: FieldDraft): boolean {
-    const missing = draftProblems(held, isNew)[0];
-    if (!missing) return false;
-    setTried(true);
-    document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
-    return true;
   }
 
   function save() {
