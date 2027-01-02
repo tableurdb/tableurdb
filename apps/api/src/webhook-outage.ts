@@ -209,7 +209,8 @@ async function tell(
       tableId: hook.tableId,
       data: {
         webhookId: hook.id,
-        // The path of an address can carry a secret: a mail tells its host.
+        // By its host without a name, and an email address as it is: a path
+        // or a query can carry a secret.
         name: hook.name || (hostOf(hook.target) ?? hook.target),
         ...data,
       },

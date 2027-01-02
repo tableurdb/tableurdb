@@ -1117,16 +1117,20 @@ describe("a table's webhook, as its receiver gets it", () => {
         .where("id", "=", hook.id)
         .executeTakeFirstOrThrow();
       answer = 410;
-      for (const given of ["Shipping", ""]) {
+      for (const given of [
+        { name: "Shipping" },
+        { name: "", target: `https://${HOST}/orders/s3cret` },
+        { name: "", target: `https://${HOST}/in/g1@g2/s3cret` },
+        { name: "", target: `https://${HOST}/in?to=a@example.org&key=s3cret` },
+      ]) {
         await updateWebhook(db, key, ownerId, hook.id, {
           active: true,
-          name: given,
+          ...given,
         });
         await run(await added());
       }
-      await updateWebhook(db, key, ownerId, hook.id, { name });
-      expect(names).toEqual(["Shipping", new URL(target).host]);
-      expect(target).not.toBe(new URL(target).host);
+      await updateWebhook(db, key, ownerId, hook.id, { name, target });
+      expect(names).toEqual(["Shipping", HOST, HOST, HOST]);
     });
 
     it("forgets what failed once it is sent elsewhere, tested, or asked to send again", async () => {

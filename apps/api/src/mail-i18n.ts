@@ -10,6 +10,7 @@ import {
   type AlertKind,
   type InstanceSettings,
 } from "@tableurdb/core";
+import { hostOf } from "./data/outbound.js";
 import type { RoleGift } from "./data/role-notices.js";
 import type { NotificationKind } from "./notifications.js";
 
@@ -489,10 +490,14 @@ export function notificationSubject(
     return DONE_BY[done](locale, actor, tableQuoted(locale, tableName));
   }
   if (answered) return PROPOSAL_ANSWERED[locale][answered](tableName);
+  const name = data.name ?? "—";
+  // A webhook may bear its address for a name, as did those without one in
+  // what waits since an earlier version: a mail carries none of its path.
+  const host = kind.startsWith("webhook_") ? hostOf(name) : null;
   return hasOneLine(kind)
     ? NOTIFICATION_SUBJECTS[locale][kind](tableName, {
         instance: voice.name,
-        name: data.name ?? "—",
+        name: host ?? name,
         reason: data.reason,
       })
     : tableName;
