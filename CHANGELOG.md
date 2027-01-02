@@ -170,6 +170,20 @@ first.
   nothing twice. `admin.sources.setSync` and `setWatch` take only what changes: what the first
   was not sent, as `fullEvery`, went back to its first value, and now stays. Its `opened`
   (`live` or `copy`) says how the table was read on the page.
+- **For whoever calls the REST API:** these refusals name what is wrong, and some answers
+  change with it. A key that is not one is named before the one that is missing:
+  `"filters"` sent in place of `filter` answered that `filter` was required. Changing or
+  deleting the records a filter matches refuses a wrong filter as `invalid_body`, its body
+  being what holds it, where it answered as a list does. The code of a link that is refused
+  and of a text no database can keep comes with `record` and `field`, from the tools too.
+- **In a list of fields named by label, a label that holds a comma goes between double
+  quotes,** with the sign or the word that goes with it:
+  `?fieldKey=label&fields="Amount, net",Title&sort="-Amount, net"`, and
+  `summaries="sum:Amount, net"`. No record could be read by such a label. A quote inside is
+  doubled, and a label that is itself written between quotes is quoted once more. A label
+  that starts with `-` can be sorted by.
+- **For whoever calls the API of the application:** `rows.audit` gives a JSON field's document
+  as its text, as `rows.read` does, where it gave an object whose long numbers were rounded.
 - **Answers to public forms have a limit of their own:** 60 a minute from one address,
   where they counted with what a link shows, 240. A program that fills a form writes
   fewer rows before it is stopped, and a class may still answer together. Set it in
@@ -811,6 +825,55 @@ first.
 - **The sign-in page keeps the keyboard:** "Forgot your password?" and the way back put it in
   the form they open. Why an earlier sign-in was refused is no longer said over the second
   step that a right password opens.
+- **A tab left open by one person is loaded anew for the next.** When someone else signed in
+  from another tab of the same browser, by their organization or with their password, the
+  first tab went on under the name of the one before: what it read next was the other's, and
+  a cell written there was signed by them. The server now refuses what such a page asks, and
+  the page opens again for whoever is signed in. What was typed and not saved is not given to
+  them, nor written in their name. So do the tabs of an administrator who starts to act as
+  someone from another one, or whose time as them is over.
+- **What an administrator typed is not lost when they start or stop acting as someone.** "Act
+  as this person" and "Stop" ask before a page that holds something unsaved is left, while it
+  can still be saved, and so does "Sign out", which asked once the session was over. In
+  another tab, or once the time is over, what was typed stays on the page to be copied, which
+  says that nothing more can be saved there and offers to be loaded again.
+- **A shared view that reads a field hidden from you says so.** One that filters, sorts or
+  groups by such a field reads it as empty, so that nothing tells what it holds: the list
+  could be empty, or in another order, without a word. A line above the rows now says that
+  they, or their order, may not be those others see, on a dashboard's view too. A board, a
+  calendar, a timeline, a map or a list laid out by such a field was drawn by another one, as
+  if it were the view's own: it says that its rows may not be where others see them.
+- **A code by email sent before can still be typed.** Asked again too soon, or once the hour's
+  codes were all sent, the page refused and had no field for the one just received, as on a
+  phone that came back from the mail. The field is there, as one signs in, chooses a second
+  factor or moves to another address.
+- **Who sets up a second factor because their organization asks for one is taken back to what
+  they had opened,** an application's request included. They stayed on their account's
+  settings, and the application waited.
+- **Two tabs of a first sign-in by the organization both open the account.** The second failed.
+- **A row's history shows a document's numbers digit for digit.** In a JSON field, a long
+  number lost its last digits there: two values that differ by them alone read the same, and
+  no field was named. The cell and "Put back" always had them whole.
+- **A deletion refused for one record says which,** by the tools and by the API, as a change
+  does: by its place in `record`, and by its id when a filter chose them. So do a batch on a
+  client's table, and the undo of a call, which gives the id in `detail`.
+- **A program's new secret comes into sight, and is read out:** an application's, a token's,
+  an administration token's. It was drawn at the top of the page, above what one was looking
+  at, and the keyboard stayed on the button.
+- **The API page offers "Comment" to whoever may write one,** a commenter included. It was
+  offered to those who may change records alone.
+- **An application's long name holds in the page,** where one allows it and in the list of
+  applications. One that an administrator revokes while its request is open is said to be
+  gone as soon as "Allow" is pressed.
+- **The OpenAPI document says 503,** which every request may answer, `Retry-After` with it,
+  while the instance is in maintenance or reads too much at once. Its maintenance is no
+  longer written in the log as errors, one a request.
+- **A directory that sends a parameter twice, or a start no list has, is told so** (400,
+  `invalidValue`) by the SCIM API. It read a fault of the server.
+- **The n8n node takes what an expression gives:** a search or a record ID that is a number, a
+  filter that is an object. It left them out without a word, and the node read, or listed,
+  every record. What has no text is refused, by the name of the option, and so is an option
+  whose expression gives nothing: a filter read from a field the item lacks read every record.
 - **Each word agrees with what it speaks of,** in French, Spanish and Portuguese: "All" and
   "None" had one gender for every noun. One unread notification is said in the singular,
   and a notice is written in the product's letters.
