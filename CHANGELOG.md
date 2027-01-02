@@ -170,6 +170,26 @@ first.
   nothing twice. `admin.sources.setSync` and `setWatch` take only what changes: what the first
   was not sent, as `fullEvery`, went back to its first value, and now stays. Its `opened`
   (`live` or `copy`) says how the table was read on the page.
+- **The settings of a field and the circuit of a table are not saved over a colleague's:** a
+  field's window sent the whole of it, as it was when it was opened, and took out an option
+  someone had just added, with the values of the rows that held it. Its name, its description
+  and each of its boxes are now saved by what you changed alone. Its type and its settings, and
+  a circuit, say that someone else saved them meanwhile, and you choose, as for an automation;
+  saved over theirs, the options they added or renamed stay, and the rows in a state they added
+  go where you say, when each of you added one too. An earlier version of a field put back goes
+  over nothing saved at that moment either: it is refused, and the window reads the field and its
+  history again, what you typed kept. The options someone adds to a list while the file of an
+  import is read stay as well, in a table the import makes too, and so does the option it starts
+  with once a row holds it.
+- **For whoever calls the API of the application:** `catalog.updateColumn` takes `opened`, the
+  `fieldType` and the `config` that `catalog.list` gave, and `catalog.saveCircuit` takes the
+  circuit as `opened`: once someone else has saved them, the change is refused (409,
+  `saved_meanwhile`). Without it, nothing changes. A long conversion asks it again as it begins,
+  and when it is tried again. `catalog.fieldUses` gives the buttons, the steps, the states and
+  the row templates too: `addresses`, `steps`, `states`, `templates`.
+- **A JSON document beside a MySQL table is refused where the table would round it:** MySQL's
+  `JSON` holds some 17 digits of a number with decimals, or past 64 bits. The document was
+  kept with other digits than those typed, and nothing said so (`source_value_invalid`).
 - **For whoever calls the REST API:** these refusals name what is wrong, and some answers
   change with it. A key that is not one is named before the one that is missing:
   `"filters"` sent in place of `filter` answered that `filter` was required. Changing or
@@ -955,6 +975,44 @@ first.
   marked, and said, where the refusal gave the path of a value; removed, it takes its mark
   with it. The permissions whose words speak of a circuit's steps say that they need "Take
   a circuit's steps" too.
+- **An open row, a board and the circuit's own page follow a circuit that changes:** they
+  offered steps and states that were no longer there until a reload. What was being changed on
+  the circuit's page stays, and so does the reason or the signature being written for a step.
+- **A row's history says what each step did:** from which state to which, and by which step, under
+  the names its owner gives them. A step of a shipped circuit that was given another name and
+  another meaning still read "signed", "locked" or "submitted", on a row nobody had signed. Its
+  menu offers a first step by that name too.
+- **The name of a state or of a step stays as it is typed:** a word that a shipped circuit
+  has, written in English on a page in another language, turned into its translation as one
+  typed it.
+- **The keyboard stays in the list of steps and states:** choosing where the first step starts
+  from, or taking a state or a step away, sent it back to the top of the page.
+- **A JSON document beside a client's table is kept in its one spelling,** on MariaDB, SQL Server
+  and Oracle as on TableurDB's own tables: with other spaces or exponents, the same document
+  made two groups, and a filter found one of the two. Those already there take it the next time
+  they are written.
+- **A number is taken back as the grid shows it, in each language:** in German, in Spanish and in
+  Portuguese, `1.000` and `1.234.567` were refused when typed in a cell, or pasted from another
+  window, as a text that reads two ways. They are read as the field writes them, where it does.
+  A list pasted in which a point writes decimals is still refused, and so is `1.000` in a form, a
+  filter, an import and the API. `1.234.567` reads one way where a comma writes the decimals, and
+  is taken there in a form, a filter and an import told so too. An import still proposes a text
+  for a column of such values, which may be codes (`192.168.100`).
+- **A field's window marks the box at fault:** a currency of one or two letters, and the name of
+  an option longer than 80 characters, were refused under the name of an internal setting. The
+  first is said under its box, and the second can no longer be typed.
+- **A table written in a formatted text reads as words in a cell,** on a card and on paper: its bars
+  and its line of dashes filled the line.
+- **Two copies of one table asked together are both made,** the second under the next free name:
+  it failed with "A table already has this name", each time it was tried again.
+- **The copy of a table opens on the kind of view its table opens on:** of a kanban, a calendar, a
+  gallery or a form, it made a grid of the same name.
+- **Each thing that uses a field is named before it is deleted:** the steps of the circuit that ask
+  for it, the states that keep it open, the buttons whose address it fills in and the row
+  templates that do. "Nothing else in the base uses it" was said of them.
+- **Counts are in the account's language from the first page:** in a browser of another language,
+  the fields of a base's diagram, the rows of a calendar and what a form lacks were counted
+  in the browser's until the page was loaded again.
 - **The list of the pending invitations names each role in the reader's language.** One made in
   Administration is given by its name, in `madeName`, by the administration API too.
 - **A computed column of an Oracle table is said read-only** before its table is added, as SQL
