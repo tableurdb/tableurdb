@@ -113,15 +113,120 @@ test("a phone turned while one writes keeps what is written", async ({
   await expect(page.getByRole("button", { name: "Send it" })).toBeVisible();
   await page.getByRole("button", { name: "Form fields" }).click();
   await expect(label).toHaveValue("Send it");
-  await page.getByRole("textbox", { name: "Label for Name" }).click();
-  await page.keyboard.type("Who you are");
-  saved = answered(page, "catalog.updateView");
+  // The window stays as it is, and what is typed there is saved as it is left.
+  const named = page.getByRole("textbox", { name: "Label for Name" });
+  await named.click();
+  await page.keyboard.type("Who you");
   await page.setViewportSize(ON_ITS_SIDE);
+  await expect(named).toBeFocused();
+  await page.keyboard.type(" are");
+  saved = answered(page, "catalog.updateView");
+  await page.keyboard.press("Tab");
   await saved;
-  await expect(
-    page.getByRole("textbox", { name: "Label for Name" }),
-  ).toHaveValue("Who you are");
+  await page
+    .getByRole("dialog", { name: "Form fields" })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(named).toHaveValue("Who you are");
   await expect(notice).toHaveCount(0);
+});
+
+test("a row being made from a link stays there as the phone is turned", async ({
+  page,
+}) => {
+  const { tableId, rowId, path } = await withRow(page, "Lena Linker");
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parts",
+    label: "Parts",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  // A row of the other table is more than its name: its form is opened.
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "room",
+    label: "Room",
+    fieldType: "text",
+    required: true,
+  });
+  const making = page.getByRole("dialog", { name: "New row in Samples" });
+  const notes = making.getByLabel("Notes");
+  /** Names a row no one made yet, and begins to fill it. */
+  const begin = async (name: string) => {
+    await page.keyboard.type(name);
+    await page.getByRole("option", { name: `Create “${name}”` }).click();
+    await making.getByLabel("Room").fill("Attic");
+    await notes.fill(`All about the ${name}`);
+  };
+
+  // From the panel of a row, over the page upright and beside it on its side.
+  await page.setViewportSize(UPRIGHT);
+  await page.goto(`${path}?row=${rowId}`);
+  const over = page.getByRole("dialog", { name: "Row details" });
+  await over.getByRole("button", { name: "Edit Parts" }).first().click();
+  await begin("Box");
+  for (const size of [ON_ITS_SIDE, UPRIGHT, ON_ITS_SIDE]) {
+    await page.setViewportSize(size);
+    await expect(notes).toHaveValue("All about the Box");
+  }
+  let linked = answered(page, "rows.setLinks");
+  await making.getByRole("button", { name: "Add the row" }).click();
+  await linked;
+  // The page takes its shape once the dialog is closed.
+  await expect(over).toHaveCount(0);
+  const beside = page.getByRole("complementary", { name: "Row details" });
+  await expect(beside.getByText("Box", { exact: true })).toBeVisible();
+
+  // From a cell of the grid, which upright gives its rows as cards.
+  await beside.getByRole("button", { name: "Close", exact: true }).click();
+  const row = page.getByRole("row").filter({
+    has: page.getByText("Chair", { exact: true }),
+  });
+  await row.locator('[data-column="parts"]').first().click();
+  await page.keyboard.press("Enter");
+  await begin("Lid");
+  await page.setViewportSize(UPRIGHT);
+  await expect(notes).toHaveValue("All about the Lid");
+  await expect(page.getByRole("grid")).toHaveCount(1);
+  linked = answered(page, "rows.setLinks");
+  await making.getByRole("button", { name: "Add the row" }).click();
+  await linked;
+  await expect(page.getByRole("list", { name: "Rows" })).toBeVisible();
+  await expect(page.getByRole("grid")).toHaveCount(0);
+  await page.goto(`${path}?row=${rowId}`);
+  await expect(over.getByText("Lid", { exact: true })).toBeVisible();
+  await expect(page.getByText(GIVEN_BACK)).toHaveCount(0);
+});
+
+test("a search goes on as the phone is turned", async ({ page }) => {
+  const { tableId, path } = await withRow(page, "Sam Searcher");
+  const { id: viewId } = await send<{ id: string }>(
+    page,
+    "catalog.createView",
+    { tableId, name: "All", viewType: "grid" },
+  );
+  const { token } = await send<{ token: string }>(page, "catalog.createShare", {
+    viewId,
+  });
+  for (const [address, search] of [
+    [`${path}/${viewId}`, page.getByRole("main").getByLabel("Search").first()],
+    [`/s/${token}`, page.getByLabel("Search")],
+  ] as const) {
+    await page.setViewportSize(UPRIGHT);
+    await page.goto(address);
+    await search.click();
+    await page.keyboard.type("Ch");
+    await page.setViewportSize(ON_ITS_SIDE);
+    // The rows, cards upright, are a table on its side.
+    await expect(
+      page.getByRole("columnheader", { name: "Notes" }),
+    ).toBeVisible();
+    await expect(search).toBeFocused();
+    await page.keyboard.type("air");
+    await expect(search).toHaveValue("Chair");
+  }
 });
 
 test("a step someone else takes leaves the reason one is writing", async ({

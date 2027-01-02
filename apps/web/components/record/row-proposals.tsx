@@ -35,7 +35,7 @@ import {
   proposalFields,
 } from "./row-proposal-model";
 
-export type Proposal = RouterOutputs["rows"]["proposals"]["proposals"][number];
+type Proposal = RouterOutputs["rows"]["proposals"]["proposals"][number];
 
 /** A proposal as its session ended under it. */
 type BegunProposal = ReturnType<Answers["answered"]> & { note: string };
@@ -192,13 +192,10 @@ export function RowProposals(props: {
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
   /** Opens the form of a change to propose. */
   onPropose: () => void;
-  /** The one being declined, and a word on why typed: the panel holds it. */
-  declining: Proposal | null;
-  onDeclining: (proposal: Proposal | null) => void;
   /** Told once its list is drawn: the panel then shows it whole. */
   onRead?: () => void;
 }) {
-  const { row, onRead, declining, onDeclining: setDeclining } = props;
+  const { row, onRead } = props;
   const { t } = useLingui();
   const api = useTRPC();
   const context = useTable();
@@ -213,6 +210,7 @@ export function RowProposals(props: {
   }, [read, onRead]);
   const refresh = useProposalsRead(table.id);
   const { busy, run } = useAct(refresh);
+  const [declining, setDeclining] = useState<Proposal | null>(null);
   const byName = new Map(table.columns.map((column) => [column.name, column]));
   const show = (name: string, value: unknown) => {
     const column = byName.get(name);

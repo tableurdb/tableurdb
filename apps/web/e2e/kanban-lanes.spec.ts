@@ -616,8 +616,8 @@ test("a step whose question is closed on its way ends as the server answers", as
   ).toBeVisible();
   await expect(undo).toBeDisabled();
 
-  // Gone with the step itself, once someone else has taken another: refused,
-  // it says so, and holds back no Undo.
+  // Closed once someone else has taken another, which leaves what was typed:
+  // refused, it says so, and holds back no Undo.
   await card("Ash").click();
   await page.getByRole("button", { name: "End it" }).click();
   letGo = await answer();
@@ -627,6 +627,9 @@ test("a step whose question is closed on its way ends as the server answers", as
     rowId,
     transitionKey: "back",
   });
+  await expect.poll(() => cards("In review", "Red")).toEqual([]);
+  await expect(asked.getByRole("textbox")).toHaveValue("Checked");
+  await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toHaveCount(0);
   await letGo();
   await expect(page.getByText("Status change refused")).toBeVisible();

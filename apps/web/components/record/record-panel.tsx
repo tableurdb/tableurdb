@@ -98,12 +98,7 @@ import { panelDrawing } from "./panel-value";
 import { RowComments } from "./row-comments";
 import { RowHistory } from "./row-history";
 import { proposesOnly } from "./row-proposal-model";
-import {
-  type Proposal,
-  ProposeDialog,
-  RowProposals,
-  useBegunProposal,
-} from "./row-proposals";
+import { ProposeDialog, RowProposals, useBegunProposal } from "./row-proposals";
 import type { ReasonAnswer } from "../table/use-reason";
 import { printAlone } from "../../lib/print-alone";
 import { RowStatus, useFirstSteps } from "./row-status";
@@ -524,7 +519,6 @@ export function RecordPanel({
   // One the session ended under is open again as its row is.
   const begun = useBegunProposal(row?.id);
   const [proposing, setProposing] = useState(proposalAsked || begun);
-  const [declining, setDeclining] = useState<Proposal | null>(null);
   if (asked !== answered) {
     setAnswered(asked);
     if (asked) {
@@ -585,13 +579,7 @@ export function RecordPanel({
     : 0;
   const [showHidden, setShowHidden] = useState(false);
   const [filling] = useState(() => new RowFilling());
-  // A dialog of the panel goes with it: a phone turned while one is open leaves
-  // the panel as it is, and with it what is typed in the dialog.
-  const turned = useNarrowScreen();
-  const [narrow, setNarrow] = useState(turned);
-  const held =
-    asking || steps.asking || proposing || completing || declining !== null;
-  if (narrow !== turned && !held) setNarrow(turned);
+  const narrow = useNarrowScreen();
   const panelRef = usePanelFocus(row?.id, !narrow);
   // A cell's comment is asked for to be written: the keyboard goes to the
   // box, once the panel has noted what opened it.
@@ -953,8 +941,6 @@ export function RecordPanel({
                   row={row}
                   askReason={askReason}
                   onPropose={() => setProposing(true)}
-                  declining={declining}
-                  onDeclining={setDeclining}
                   onRead={showAsked}
                 />
               ) : (

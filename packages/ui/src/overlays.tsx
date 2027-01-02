@@ -6,6 +6,7 @@
  */
 import { keepKeyboard } from "./kept-keyboard";
 import { asksForMenu } from "./menu-key";
+import { holdDialog } from "./open-dialogs";
 import { useTabStop } from "./scroll-area";
 import { useUiText } from "./text";
 import { DialogWork, isTypedField } from "./typed";
@@ -228,6 +229,8 @@ export function DialogContent({
   const descriptionId = useId();
   const [work] = useState(() => new DialogWork());
   const [asking, setAsking] = useState(false);
+  const open = state?.open === true;
+  useEffect(() => (open ? holdDialog() : undefined), [open]);
   if (!state) throw new Error("DialogContent must be inside a Dialog");
   const holds = () => !disposable && work.held();
   return (

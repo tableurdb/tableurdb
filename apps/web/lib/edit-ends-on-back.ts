@@ -4,9 +4,13 @@ import type { RouterHistory } from "@tanstack/react-router";
 export const WRITTEN_IN =
   "input:focus, textarea:focus, [contenteditable]:focus";
 
-/** Ends the edit under way, as a click elsewhere does. */
-export function endEdit(page: Pick<Document, "querySelector">): void {
-  page.querySelector<HTMLElement>(WRITTEN_IN)?.blur();
+/** Ends the edit under way, as a click elsewhere does; gives its field. */
+export function endEdit(
+  page: Pick<Document, "querySelector">,
+): HTMLElement | null {
+  const field = page.querySelector<HTMLElement>(WRITTEN_IN);
+  field?.blur();
+  return field;
 }
 
 /**

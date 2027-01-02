@@ -87,8 +87,6 @@ export function useTakeStep(shown?: RowItem): {
     keep?: Keep,
   ) => Promise<boolean>;
   busy: boolean;
-  /** Whether a dialog of it is there, which what is under it waits for. */
-  asking: boolean;
   dialogs: ReactNode;
 } {
   const { t, i18n } = useLingui();
@@ -262,7 +260,7 @@ export function useTakeStep(shown?: RowItem): {
       </ConfirmDialog>
     </>
   ) : null;
-  return { take, busy, asking: asking !== null, dialogs };
+  return { take, busy, dialogs };
 }
 
 /** What a signed step sends: its meaning, its proof, and its reason. */
