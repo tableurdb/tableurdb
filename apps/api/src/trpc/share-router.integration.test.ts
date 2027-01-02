@@ -142,6 +142,45 @@ describe("a public link's password", () => {
     expect(JSON.stringify(told)).not.toMatch(/Draft 3|Talks/);
   });
 
+  it("says a field's description beside the question a form asks without one, and on no other link", async () => {
+    const note = "Paid by the sponsor: never say it";
+    const { name: fee } = await owner.call().catalog.addColumn({
+      tableId,
+      label: "Fee",
+      fieldType: "text",
+      description: note,
+    });
+    const descriptionOn = async (token: string) => {
+      const { columns } = await visitor.call().share.open({ token });
+      return columns.find((column) => column.name === fee)?.description;
+    };
+    expect(await descriptionOn((await link()).token)).toBeNull();
+    const { baseId } = await db
+      .selectFrom("dataTables")
+      .select("baseId")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const { token } = await owner.call().catalog.createBaseShare({ baseId });
+    const { tables } = await visitor.call().share.openBase({ token });
+    expect(JSON.stringify(tables)).toContain("Fee");
+    expect(JSON.stringify(tables)).not.toContain(note);
+
+    const form = await owner
+      .call()
+      .catalog.createView({ tableId, name: "Fees", viewType: "form" });
+    const ask = (field: { column: string; description?: string }) =>
+      owner.call().catalog.updateView({
+        viewId: form.id,
+        patch: { form: { fields: [field] } },
+      });
+    await ask({ column: fee });
+    const asked = (await owner.call().catalog.createShare({ viewId: form.id }))
+      .token;
+    expect(await descriptionOn(asked)).toBe(note);
+    await ask({ column: fee, description: "In euros" });
+    expect(await descriptionOn(asked)).toBeNull();
+  });
+
   it("opens a link with no password at once, and buys no proof", async () => {
     const { token } = await link();
     expect(await unlock(token, "anything at all")).toEqual({

@@ -20760,6 +20760,10 @@ msgstr "A automatização foi executada"
 msgid "The automation ran as far as its wait. The rest comes later."
 msgstr "A automatização foi executada até à sua espera. O resto vem mais tarde."
 
+#: lib/known-text.ts
+msgid "The automation’s script gave a reason that may quote data you cannot read: ask an owner of the base"
+msgstr "O script da automatização deu um motivo que pode citar dados que não pode ler: pergunte a um proprietário da base"
+
 #: lib/errors.ts
 msgid "The backup service does not answer: no backup was asked for"
 msgstr "O serviço de cópias de segurança não responde: não foi pedida nenhuma cópia de segurança"
