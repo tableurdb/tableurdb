@@ -603,6 +603,38 @@ test("a cell chosen while a paste is being saved stays the one chosen", async ({
   await expect(chosen).toHaveAccessibleName("Name: Alpha");
 });
 
+// Seen to be wrong, undone, and pasted again from the same cells.
+test("a paste undone leaves chosen the cells it was made on", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Una Undo");
+  const rows = ["Ash", "Birch", "Cedar", "Dogwood"];
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: rows.map((name) => ({ name })),
+  });
+  await page.reload();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  const chosen = page.locator('[role="gridcell"][aria-selected="true"]');
+  await expect(drawn).toHaveText(rows);
+
+  // Two rows written and three added: the rows added go, the two stay chosen.
+  await drawn.nth(2).click();
+  await paste(page, { text: "A\nB\nC\nD\nE" });
+  await expect(chosen).toHaveText(["A", "B", "C", "D", "E"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(drawn).toHaveText(rows);
+  await expect(chosen).toHaveText(["Cedar", "Dogwood"]);
+  await expect(page.getByRole("grid")).toBeFocused();
+
+  await paste(page, { text: "F\nG\nH" });
+  await expect(drawn).toHaveText(["Ash", "Birch", "F", "G", "H"]);
+  await expect(chosen).toHaveText(["F", "G", "H"]);
+  await expect
+    .poll(() => held(page, "name"))
+    .toEqual(["Ash", "Birch", "F", "G", "H"]);
+});
+
 test("rows pasted among those a link names are linked too", async ({
   page,
 }) => {

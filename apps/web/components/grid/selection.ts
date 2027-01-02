@@ -85,10 +85,10 @@ export type Chosen = {
   /** Whether some of these rows are not read: only their places tell them. */
   unread: boolean;
   columns: readonly string[];
-  /** Its active cell, by its rank among these rows, and its field. */
-  active: { row: number; column: string | undefined };
-  /** The rank of the row at the other end; none without a range. */
-  anchor: { row: number } | null;
+  /** Its active cell, by its rank among these rows and these fields. */
+  active: { row: number; column: number };
+  /** Whether it is a range, whose other end is the cell farthest from it. */
+  ranged: boolean;
 };
 
 const sameCell = (a: Cell | null, b: Cell | null) =>
@@ -124,44 +124,66 @@ function otherEnd(places: readonly number[], end: number): number | undefined {
 }
 
 /**
- * Where what was chosen now stands: nowhere once its active cell is not
- * shown. A range is what is left of it, as long as its rows and its fields
- * are side by side; else its active cell alone is left: what is done to a
- * selection is never done to a row nobody chose.
+ * The active end of a range, and its other one where what is left of it is
+ * side by side. `places` are those of its rows, or of its fields, in the
+ * order they were chosen in, and `active` the rank of the active one among
+ * them: once it is gone, the nearest of those left `standsIn` for it.
+ */
+function endsOf(
+  places: ReadonlyArray<number | undefined>,
+  active: number,
+  standsIn: boolean,
+) {
+  const left = places.filter((place) => place !== undefined);
+  const nearest = active === 0 ? left[0] : left.at(-1);
+  const end = places[active] ?? (standsIn ? nearest : undefined);
+  return { end, other: end === undefined ? undefined : otherEnd(left, end) };
+}
+
+/**
+ * Where what was chosen now stands. A range is what is left of it, as long
+ * as its rows and its fields are side by side; else its active cell alone is
+ * left: what is done to a selection is never done to a row nobody chose. A
+ * cell being edited has none to stand in for it: the keyboard would go on
+ * from a cell it was not on.
  */
 function standing(
-  { rows, unread, columns, active, anchor }: Chosen,
+  chosen: Chosen,
   still: boolean,
   sheet: Sheet,
+  editing: boolean,
 ): Pick<SelectionState, "active" | "anchor"> {
-  const places = still
+  const { rows, columns, active } = chosen;
+  const found = still
     ? null
     : sheet.placesOf(new Set(rows.ids.filter((id) => id !== undefined)));
-  const id = rows.ids[active.row];
-  const r = !places
-    ? rows.from + active.row
-    : id === undefined
-      ? undefined
-      : places.get(id);
-  const c =
-    active.column === undefined ? -1 : sheet.columns.indexOf(active.column);
-  if (r === undefined || c < 0) return { active: null, anchor: null };
-  const to = { r, c };
   // Of the rows not read, nobody knows which are left.
-  if (!anchor || (places && unread)) return { active: to, anchor: null };
-  const fromRow = places
-    ? otherEnd([...places.values()], r)
-    : rows.from + anchor.row;
-  const shown = columns
-    .map((name) => sheet.columns.indexOf(name))
-    .filter((place) => place >= 0);
-  const fromColumn = otherEnd(shown, c);
+  const ranged = chosen.ranged && !(found && chosen.unread);
+  const r = endsOf(
+    rows.ids.map((id, offset) => {
+      if (!found) return rows.from + offset;
+      return id === undefined ? undefined : found.get(id);
+    }),
+    active.row,
+    ranged && !editing,
+  );
+  const c = endsOf(
+    columns.map((name) => {
+      const place = sheet.columns.indexOf(name);
+      return place < 0 ? undefined : place;
+    }),
+    active.column,
+    ranged && !editing,
+  );
+  if (r.end === undefined || c.end === undefined) {
+    return { active: null, anchor: null };
+  }
   return {
-    active: to,
+    active: { r: r.end, c: c.end },
     anchor:
-      fromRow === undefined || fromColumn === undefined
+      !ranged || r.other === undefined || c.other === undefined
         ? null
-        : { r: fromRow, c: fromColumn },
+        : { r: r.other, c: c.other },
   };
 }
 
@@ -267,8 +289,8 @@ export class GridSelection {
       rows,
       unread: rows.ids.includes(undefined),
       columns: sheet.columns.slice(range.c1, range.c2 + 1),
-      active: { row: active.r - range.r1, column: sheet.columns[active.c] },
-      anchor: anchor && { row: anchor.r - range.r1 },
+      active: { row: active.r - range.r1, column: active.c - range.c1 },
+      ranged: anchor !== null,
     };
   }
 
@@ -313,12 +335,13 @@ export class GridSelection {
     const { chosen, state } = this;
     if (!chosen) return;
     const still = standStill(chosen.rows, sheet);
-    const { active, anchor } = standing(chosen, still, sheet);
+    const editing = state.editing !== null;
+    const { active, anchor } = standing(chosen, still, sheet, editing);
     const moved =
       !sameCell(active, state.active) || !sameCell(anchor, state.anchor);
     const fills =
       !moved && this.filling !== null && standStill(this.filling, sheet);
-    const lost = !active ? "cell" : chosen.anchor && !anchor ? "range" : null;
+    const lost = !active ? "cell" : chosen.ranged && !anchor ? "range" : null;
     if (moved || (state.fillTo !== null && !fills)) {
       const at = state.active ?? state.lost?.at;
       this.become({
@@ -334,6 +357,9 @@ export class GridSelection {
       // Those read since are known from now on; those not read, which only
       // their places told, are let go of for good once rows moved.
       this.chosen = this.held();
+    } else if (editing && !active) {
+      // The edit over, the rest of its range does not come back either.
+      this.chosen = { ...chosen, ranged: false };
     } else if (
       !still &&
       lost === null &&

@@ -255,9 +255,10 @@ first.
 - **The cell chosen stays on its row:** a grid kept its place alone. Someone else adding or
   deleting a row above, a sort, a group folded or a field hidden put the frame on another row
   or field, and what one typed, pasted or emptied went there. It now goes with its row and
-  its field, and so does a range, as long as no row or field comes between its own: then the
-  cell one was on is all that is left. Once its row is gone, no cell is chosen, which a screen
-  reader is told, and the next arrow goes on from there.
+  its field. So does a range, less the rows that go, be it by an undo, as long as no row or
+  field comes between its own: then the cell one was on is all that is left. Once no row
+  chosen is left, no cell is chosen, which a screen reader is told, and the next arrow goes
+  on from there.
 - **A row that leaves the view as one types in it** (its filter, its sort, a group folded) keeps
   its editor open, and Tab, Shift Tab or Enter then saves on that row and chooses no cell:
   they went on from the row that had taken its place, and what was typed next was written

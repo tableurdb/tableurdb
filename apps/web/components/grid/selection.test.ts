@@ -424,6 +424,50 @@ describe("what is chosen, as the rows and the fields change", () => {
     }
   });
 
+  it("is a range still with the row or the field it ended on gone", () => {
+    for (const [left, active, other] of [
+      [sheet(["r0", "r1", "r2", "r4"]), { r: 2, c: 1 }, { r: 1, c: 0 }],
+      [sheet(["r4", "r2", "r1", "r0"]), { r: 1, c: 1 }, { r: 2, c: 0 }],
+      [sheet(["r0", "r1"]), { r: 1, c: 1 }, { r: 1, c: 0 }],
+      [sheet(ROWS, ["c", "a"]), { r: 3, c: 1 }, { r: 1, c: 1 }],
+      // A row nobody chose came among those left.
+      [sheet(["r0", "r1", "r9", "r2"]), { r: 3, c: 1 }, null],
+    ] as const) {
+      const selection = ranged();
+      selection.follow(left);
+      expect(selection.getState()).toMatchObject({ active, anchor: other });
+      // Back, as by an undo: all of it again, from the cell one was on.
+      selection.follow(sheet(ROWS));
+      expect(selection.getState()).toMatchObject({
+        active: { r: 3, c: 1 },
+        anchor: { r: 1, c: 0 },
+        lost: null,
+      });
+    }
+    // Drawn from its last row up, it goes on from its first one left.
+    const up = over(ROWS);
+    up.update({ anchor: { r: 3, c: 1 }, active: { r: 1, c: 0 } });
+    up.follow(sheet(["r0", "r2", "r3", "r4"]));
+    expect(up.getState()).toMatchObject({
+      active: { r: 1, c: 0 },
+      anchor: { r: 2, c: 1 },
+    });
+    up.follow(sheet(["r0", "r4"]));
+    expect(up.getState()).toMatchObject({ active: null, anchor: null });
+  });
+
+  it("is no other cell of its range while the one that goes is edited", () => {
+    const selection = ranged();
+    selection.update({ editing: { rowId: "r3", column: "b" } });
+    selection.follow(sheet(["r0", "r1", "r2"]));
+    expect(selection.getState().active).toBeNull();
+    selection.update({ editing: null });
+    selection.follow(sheet(["r0", "r1", "r2", "r4"]));
+    expect(selection.getState().active).toBeNull();
+    selection.follow(sheet(ROWS));
+    expect(selection.getRange()).toEqual({ r1: 3, c1: 1, r2: 3, c2: 1 });
+  });
+
   it("holds the rows not read by their places, until rows move", () => {
     const rows = [...ROWS.slice(0, 2), undefined, undefined, undefined];
     const selection = over(rows);
@@ -444,6 +488,11 @@ describe("what is chosen, as the rows and the fields change", () => {
     selection.update({ anchor: { r: 3, c: 0 }, active: { r: 0, c: 0 } });
     selection.follow(sheet(["r9", "r0", "r1", undefined, undefined]));
     expect(selection.getRange()).toEqual({ r1: 1, c1: 0, r2: 1, c2: 0 });
+    // Nor does one of them stand in for the cell one was on.
+    const gone = over(["r0", "r1", undefined, undefined]);
+    gone.update({ anchor: { r: 3, c: 0 }, active: { r: 0, c: 0 } });
+    gone.follow(sheet(["r1", undefined, undefined]));
+    expect(gone.getState()).toMatchObject({ active: null, anchor: null });
   });
 
   it("is nothing where its one row was not read and rows moved", () => {
