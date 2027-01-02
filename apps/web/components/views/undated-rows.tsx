@@ -134,14 +134,15 @@ type UndatedRows = ReturnType<typeof useUndatedRows>;
 
 /** How many rows have no date, in the view's bar: it lists them, or not. */
 export function UndatedButton({ undated }: { undated: UndatedRows }) {
+  const { t } = useLingui();
   const { locale } = useLocale();
   const narrow = useNarrowScreen();
   const { open, total } = undated;
   if (total <= 0 && !open) return null;
-  const label = plural(total, {
+  const label = t`${plural(total, {
     one: "# without a date",
     other: "# without a date",
-  });
+  })}`;
   return (
     <Button
       size="xs"

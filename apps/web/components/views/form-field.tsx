@@ -144,13 +144,14 @@ export function FormField(props: {
  * its control; the keyboard is taken to the first of them.
  */
 export function FormProblems({ count }: { count: number }) {
+  const { t } = useLingui();
   if (count === 0) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {plural(count, {
+      {t`${plural(count, {
         one: "One field needs correcting, marked above.",
         other: "# fields need correcting, marked above.",
-      })}
+      })}`}
     </p>
   );
 }

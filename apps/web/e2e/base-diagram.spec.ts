@@ -116,6 +116,18 @@ test("a base's tables are drawn with their links, and told in words", async ({
   await expect(size).toContainText("100%");
   await drawing.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(page.getByRole("grid")).toBeVisible();
+
+  // First opened in a browser of another language than the account's, it is
+  // whole in the account's.
+  await send(page, "auth.setLanguage", { locale: "fr" });
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`/b/${baseId}/diagram`);
+  await expect(
+    page.getByRole("heading", { name: "Tables et liens de Lab" }),
+  ).toBeVisible();
+  const french = page.getByRole("region", { name: "Schéma" });
+  await expect(french).toContainText("2 autres champs");
+  await expect(french).not.toContainText("fields");
 });
 
 test("the diagram is moved by a mouse, and read on a phone", async ({

@@ -101,14 +101,15 @@ function resultText(job: Job, key: string): string | undefined {
 
 /** Gaps from a finished snapshot import or base copy. */
 function SnapshotGapsReport({ gaps }: { gaps: string[] }) {
+  const { t } = useLingui();
   if (gaps.length === 0) return null;
   return (
     <details className="mt-1 text-xs">
       <summary className="cursor-pointer text-muted-foreground">
-        {plural(gaps.length, {
+        {t`${plural(gaps.length, {
           one: "# point to check",
           other: "# points to check",
-        })}
+        })}`}
       </summary>
       <ul className="mt-1 max-h-48 list-disc overflow-y-auto pl-4">
         {gaps.map((gap) => (
