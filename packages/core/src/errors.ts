@@ -626,6 +626,8 @@ export const ERRORS = {
   syslog_unreachable: [BAD, "Syslog collector unreachable"],
   invalid_syslog_target: [BAD, "Syslog collector not allowed"],
   invalid_automation: [BAD, "Invalid automation"],
+  /** Watched, and nothing tells its changes (`toldByFields`). */
+  field_never_told: [BAD, "A change of this field starts nothing"],
   /** A text of an automation puts in a name that nothing gives. */
   unknown_text_key: [BAD, "Unknown name in a text"],
   /** The automation one calls is gone, or is not one another starts here. */

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./journey";
 import {
   accessibilityViolations,
+  openBaseSettings,
   pickFieldType,
   signUpWithTable,
 } from "./setup.ts";
@@ -572,4 +573,173 @@ test("a button is pressed on every row ticked, and says which it left or failed 
   );
   await expect(cut).not.toContainText("It was not pressed");
   await cut.getByRole("button", { name: "Close" }).last().click();
+});
+
+// What a formula is worth changes when a field of its row does: waited for,
+// it starts what waits. What nothing tells of is not offered, and a formula
+// that became such a field since is said on the page of what waits for it.
+test("what waits for a formula starts once it is worth something else, and says what nothing tells of", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Total Watcher");
+  const tableId = tableIdOf(page);
+  const base = /\/b\/[^/]+/.exec(page.url())?.[0] ?? "";
+  const formula = async (name: string, label: string, formulaSource: string) =>
+    send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      label,
+      fieldType: "formula",
+      formulaSource,
+    });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "qty",
+    label: "Quantity",
+    fieldType: "number",
+  });
+  await formula("total", "Total", "{qty} * 2");
+  await formula("age", "Age", "TODAY()");
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "num",
+    label: "Number",
+    fieldType: "autonumber",
+  });
+  await formula("code", "Code", '{num} & "-" & {name}');
+  const made = await send(page, "rows.insert", {
+    tableId,
+    values: { name: "Bolts", qty: 3 },
+  });
+  const rowId = /[0-9a-f-]{36}/.exec(JSON.stringify(made.result.data))?.[0];
+  const write = (values: Record<string, unknown>) =>
+    send(page, "rows.updateMany", { tableId, updates: [{ rowId, values }] });
+  await page.reload();
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Recount");
+  await main.getByLabel("When").selectOption("row_updated");
+  const watched = main.getByRole("group", {
+    name: "Watched fields (none checked: all)",
+  });
+  const not =
+    "not offered, since a change that comes from other rows, from today's date or from the instance starts nothing.";
+  await expect(watched.getByText(`Age: ${not}`)).toBeVisible();
+  await expect(watched).toHaveAccessibleDescription(`Age: ${not}`);
+  await expect(watched.getByLabel("Age")).toHaveCount(0);
+  // The number of a row never changes: what it is joined to may.
+  await expect(watched.getByLabel("Code")).toBeVisible();
+  await watched.getByLabel("Total").focus();
+  await page.keyboard.press("Space");
+  await expect(watched.getByLabel("Total")).toBeChecked();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Now {{total}}");
+  await fitsAPhone(page);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  const waits = page.url();
+
+  // A field it does not read, then the one it does.
+  await write({ notes: "Before" });
+  await write({ qty: 5 });
+  await page.goto(`${base}/t/${tableId}`);
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  await expect(notes).toHaveText(["Now 10"], { timeout: 30_000 });
+
+  // A webhook is asked in the same words.
+  await openBaseSettings(page, base);
+  await page.getByRole("button", { name: "New webhook" }).click();
+  const form = page.getByRole("form", { name: "New webhook" });
+  await form.getByLabel("Channel").selectOption({ label: "Email" });
+  await form.getByLabel("Target").fill("totals@example.org");
+  await expect(form.getByText(`Age: ${not}`)).toBeVisible();
+  await form.getByLabel("Total").check();
+  await fitsAPhone(page);
+  await form.getByRole("button", { name: "Add webhook" }).click();
+  const hook = page.getByRole("listitem").filter({
+    hasText: "totals@example.org",
+  });
+  await expect(hook).toBeVisible();
+  const starts = /^It waits for a change of Total, .* starts nothing:/;
+  await expect(hook.getByText(starts)).toHaveCount(0);
+
+  // The formula reads today's date from now on: nothing tells of it.
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "total",
+    formulaSource: "{qty} * 2 + DAY(TODAY())",
+  });
+  await page.reload();
+  await expect(hook.getByText(starts)).toBeVisible();
+  await page.goto(waits);
+  const list = main.getByRole("region", { name: "Automations of Samples" });
+  await expect(list.getByText(starts)).toBeVisible();
+  await expect(main.getByText(starts)).toHaveCount(2);
+  await fitsAPhone(page);
+  // Still chosen, so that it can be taken out; then it is offered no more.
+  await watched.getByLabel("Total").click();
+  await expect(watched.getByLabel("Total")).toHaveCount(0);
+  await expect(watched.getByText(`Total, Age: ${not}`)).toBeVisible();
+  await watched.getByLabel("Quantity").check();
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText("Saved")).toBeVisible();
+  await expect(main.getByText(starts)).toHaveCount(0);
+});
+
+test("an automation says that its step was taken out of the circuit, on its page and to its author", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Step Watcher");
+  const tableId = tableIdOf(page);
+  const base = /\/b\/[^/]+/.exec(page.url())?.[0] ?? "";
+  await page.goto(`${base}/t/${tableId}/circuit`);
+  const main = page.getByRole("main");
+  const start = main.getByLabel("Start from");
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  await start.selectOption("simple_review");
+  await expect(main.getByLabel("Name of state 2")).toHaveValue("In review");
+  await main
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Reviews");
+  await save.click();
+  await expect(main.getByText("Saved")).toBeVisible();
+
+  await page.goto(`${base}/t/${tableId}/automations`);
+  await newAutomation(page, "Tell the committee");
+  await main.getByLabel("When").selectOption("step_taken");
+  const step = main.getByLabel("Step", { exact: true });
+  await step.selectOption({ label: "Submit" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  const gone =
+    "The step it starts on is no longer in the circuit: it does not start until another is chosen.";
+  await expect(main.getByText(gone)).toHaveCount(0);
+
+  // The step goes from the circuit: its author hears of it.
+  await page.goto(`${base}/t/${tableId}/circuit`);
+  await main
+    .getByRole("button", { name: /^Remove the step/ })
+    .first()
+    .click();
+  await save.click();
+  await expect(main.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+  await page
+    .getByText(
+      "Tell the committee no longer starts: its step was taken out of the circuit of Samples",
+    )
+    .click();
+  // It leads to the automation, whose page shows no other step for its own.
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(main.getByText(gone)).toHaveCount(2);
+  await expect(step.locator("option:checked")).toHaveText(
+    "Step no longer in the circuit",
+  );
+  await fitsAPhone(page);
+  await step.selectOption({ label: "Approve" });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText("Saved")).toBeVisible();
+  await expect(main.getByText(gone)).toHaveCount(0);
 });

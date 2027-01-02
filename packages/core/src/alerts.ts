@@ -1,7 +1,7 @@
 /**
  * What an instance tells its administrators about (ROADMAP #17, #25): a
  * backup that is late or failed, storage nearly full, a certificate close
- * to its end, a source out of reach, failures piling up, indexes waiting
+ * to its end, a source that cannot be read, failures piling up, indexes waiting
  * for the tables' owner. Which alerts are
  * due is decided here, from facts the server gathers and the thresholds
  * the administrators chose: nothing here reads a clock or a database.
@@ -35,6 +35,65 @@ const ALERT_REMINDER_HOURS = ceilingOf("alerts.reminder_hours");
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
+/**
+ * What keeps the watched tables of a source from being read, the widest
+ * first: it does not answer, its host is not one the instance allows, no
+ * secure connection is made with it, it refuses the sign-in, it has no such
+ * database, or some tables are not read, each for the reason its page says.
+ */
+const SOURCE_TROUBLES = [
+  "silent",
+  "host",
+  "encryption",
+  "sign_in",
+  "database",
+  "tables",
+] as const;
+type SourceTrouble = (typeof SOURCE_TROUBLES)[number];
+
+/**
+ * The trouble behind the code a check left. An alert opened before its code
+ * was kept was of a source that did not answer.
+ */
+export function sourceTrouble(
+  code: string | number | null | undefined,
+): SourceTrouble {
+  switch (code) {
+    case undefined:
+    case "source_unreachable":
+    case "source_timeout":
+      return "silent";
+    case "source_host_not_allowed":
+      return "host";
+    case "source_tls_failed":
+    case "source_tls_unavailable":
+      return "encryption";
+    case "source_auth_failed":
+    case "source_address_refused":
+      return "sign_in";
+    case "source_unknown_database":
+      return "database";
+    default:
+      return "tables";
+  }
+}
+
+/** What a check says of a table it has read all the same. */
+const WATCH_NOTES = new Set(["source_changes_expired", "source_watch_future"]);
+
+/**
+ * The code an alert names of those the checks of one source's tables left:
+ * the widest trouble's, or null when all of them were read.
+ */
+export function unreadCode(codes: readonly string[]): string | null {
+  const wide = (code: string) => SOURCE_TROUBLES.indexOf(sourceTrouble(code));
+  return (
+    codes
+      .filter((code) => !WATCH_NOTES.has(code))
+      .sort((one, other) => wide(one) - wide(other))[0] ?? null
+  );
+}
+
 /** What the server found when it last looked. */
 export type AlertFacts = {
   /** The last backup reported, and the last that succeeded; null if none. */
@@ -46,8 +105,8 @@ export type AlertFacts = {
   storagePercent: number | null;
   /** When the certificate people are served expires; null without TLS. */
   certificateExpires: Date | null;
-  /** Sources with a watched table that could not be read. */
-  unreachableSources: ReadonlyArray<{ id: string; name: string }>;
+  /** Sources with a watched table that could not be read, and why. */
+  unreadSources: ReadonlyArray<{ id: string; name: string; code: string }>;
   /** Failed jobs, webhook deliveries, and automation runs in 24 hours. */
   failures: number;
   /**
@@ -150,11 +209,11 @@ export function dueAlerts(
     }
   }
   if (settings.alertSources) {
-    for (const source of facts.unreachableSources) {
+    for (const source of facts.unreadSources) {
       due.push({
         kind: "source_unreachable",
         subject: source.id,
-        detail: { name: source.name },
+        detail: { name: source.name, code: source.code },
       });
     }
   }

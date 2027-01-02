@@ -16,6 +16,7 @@ import {
   type BackupFailure,
   type BackupOrigin,
   type DueAlert,
+  unreadCode,
   trimEndRun,
   ceilingOf,
 } from "@tableurdb/core";
@@ -203,21 +204,29 @@ async function alertFacts(deps: AlertDeps, now: Date): Promise<AlertFacts> {
         .executeTakeFirst(),
     ),
   );
-  // A source is out of reach when the last check of one of its watched
-  // tables could not connect, or got no answer in time: a server that hangs,
-  // or a network that drops what is sent to it, is as far away as one that
-  // refuses. A check that reads it again clears this.
-  const unreachableSources = await deps.db
+  // What the last check of each watched table ran into, by source: one that
+  // is away, or that refuses, starts none of the webhooks and automations
+  // that wait for it. A check that reads the table again clears this.
+  const checked = await deps.db
     .selectFrom("externalWatches as w")
     .innerJoin("dataTables as t", "t.id", "w.tableId")
     .innerJoin("sources as s", "s.id", "t.sourceId")
-    .select(["s.id", "s.name"])
-    .where("w.errorCode", "in", ["source_unreachable", "source_timeout"])
+    .select([
+      "s.id",
+      "s.name",
+      sql<string[]>`array_agg(distinct w.error_code)`.as("codes"),
+    ])
+    .where("w.errorCode", "is not", null)
     .where(liveTable("t"))
-    .distinct()
+    .groupBy(["s.id", "s.name"])
     .orderBy("s.name", "asc")
-    .limit(100)
     .execute();
+  const unreadSources = checked
+    .flatMap(({ id, name, codes }) => {
+      const code = unreadCode(codes);
+      return code ? [{ id, name, code }] : [];
+    })
+    .slice(0, 100);
   const count = sql<number>`count(*)::int`.as("value");
   const [jobs, deliveries, runs] = await Promise.all([
     deps.db
@@ -250,7 +259,7 @@ async function alertFacts(deps: AlertDeps, now: Date): Promise<AlertFacts> {
         : null,
     storagePercent: await storagePercent(deps.files),
     certificateExpires: expires ? new Date(expires) : null,
-    unreachableSources,
+    unreadSources,
     failures:
       (jobs?.value ?? 0) + (deliveries?.value ?? 0) + (runs?.value ?? 0),
     // Not counted is not waiting: the error is in the log, and the other
@@ -360,7 +369,7 @@ async function notifyAlertChanges(
       await emitInstanceEvent(db, log, {
         type: "datasource.unreachable",
         subject: alert.subject || "source",
-        fields: {},
+        fields: { code: String(alert.detail.code) },
       });
     }
     if (alert.kind === "storage_full") {

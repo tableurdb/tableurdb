@@ -1372,6 +1372,10 @@ msgstr "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
+#: components/fields/watched-fields.tsx
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
 msgid "{figure}: see the rows"
@@ -1743,6 +1747,10 @@ msgstr "{name} moved {rows} in {table}"
 #: components/shell/base-activity.tsx
 msgid "{name} moved a row in {table}"
 msgstr "{name} moved a row in {table}"
+
+#: components/shell/notification-items.ts
+msgid "{name} no longer starts: its step was taken out of the circuit of {table}"
+msgstr "{name} no longer starts: its step was taken out of the circuit of {table}"
 
 #: components/shell/base-activity.tsx
 msgid "{name} opened {table}"
@@ -2445,8 +2453,16 @@ msgid "A change made in Administration asks for your password or second factor a
 msgstr "A change made in Administration asks for your password or second factor again. The proof stays valid for five minutes."
 
 #: lib/errors.ts
+msgid "A change of “{detail}” starts nothing: watch the fields it is made from."
+msgstr "A change of “{detail}” starts nothing: watch the fields it is made from."
+
+#: lib/errors.ts
 msgid "A change of this field cannot be proposed: it is computed, a link or a file"
 msgstr "A change of this field cannot be proposed: it is computed, a link or a file"
+
+#: lib/errors.ts
+msgid "A change of this field starts nothing: watch the fields it is made from"
+msgstr "A change of this field starts nothing: watch the fields it is made from"
 
 #: components/admin/limits-tab.tsx
 msgid "A channel"
@@ -3335,13 +3351,14 @@ msgstr "A snapshot's archive, unpacked"
 msgid "A source already has this name"
 msgstr "A source already has this name"
 
+#: components/admin/alerts-section.tsx
 #: components/admin/notify-common.tsx
-msgid "A source is reachable again"
-msgstr "A source is reachable again"
+msgid "A source cannot be read"
+msgstr "A source cannot be read"
 
 #: components/admin/notify-common.tsx
-msgid "A source is unreachable"
-msgstr "A source is unreachable"
+msgid "A source is read again"
+msgstr "A source is read again"
 
 #: components/admin/auth-labels.ts
 msgid "A source without TLS"
@@ -7910,6 +7927,7 @@ msgstr "Deleted bases, tables, fields, views, and dashboards wait there with the
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
+#: components/fields/watched-fields.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
@@ -9168,8 +9186,7 @@ msgid "Export account data"
 msgstr "Export account data"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Export as CSV"
 
@@ -9204,6 +9221,10 @@ msgstr "Export view to Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Export view to JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Export what follows"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -11748,6 +11769,10 @@ msgstr "It stops running now and keeps its settings: someone who manages its bas
 #: components/admin/accesses-tab.tsx
 msgid "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
 msgstr "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
+
+#: components/fields/watched-fields.tsx
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -14328,6 +14353,10 @@ msgstr "No schedule"
 #: components/settings/account-settings.tsx
 msgid "No second factor"
 msgstr "No second factor"
+
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
 
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
@@ -19621,10 +19650,6 @@ msgstr "Source manager role taken away"
 msgid "Source not found"
 msgstr "Source not found"
 
-#: components/admin/alerts-section.tsx
-msgid "Source out of reach"
-msgstr "Source out of reach"
-
 #: components/admin/sources-tab.tsx
 msgid "Source type"
 msgstr "Source type"
@@ -19816,6 +19841,10 @@ msgstr "Step"
 #: components/views/form-steps.tsx
 msgid "Step {step} of {steps}"
 msgstr "Step {step} of {steps}"
+
+#: components/table/automations-page.tsx
+msgid "Step no longer in the circuit"
+msgstr "Step no longer in the circuit"
 
 #: components/admin/change-labels.ts
 msgid "Step taken"
@@ -21094,6 +21123,10 @@ msgstr "The figures were read again."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "The file ends after {count} events, at that of {date}: it is not the whole trail."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "The file is read again on its own. A row found by its key is updated, another is added."
@@ -21276,6 +21309,10 @@ msgstr "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base6
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
 msgstr "The hour, from 0 to 23."
@@ -21416,6 +21453,10 @@ msgstr "The last characters."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "The last file holds what was left: the whole trail is exported."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."
@@ -21981,8 +22022,16 @@ msgid "The sort, the filters and the fields you choose here are shown to you alo
 msgstr "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
 
 #: components/admin/alerts-section.tsx
+msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
+msgstr "The source {name} answers, without the database it reads: its watched tables could not be read."
+
+#: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."
 msgstr "The source {name} does not answer: its watched tables could not be read."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
+msgstr "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
 
 #: components/admin/relaxations-tab.tsx
 msgid "The source connects over verified TLS again. If its database offers none, its tables stop answering until it does."
@@ -22015,6 +22064,10 @@ msgstr "The start is after the end."
 #: components/table/table-pages.tsx
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "The states a row goes through and the steps between them: what each step asks, and who takes it."
+
+#: components/table/automations-page.tsx
+msgid "The step it starts on is no longer in the circuit: it does not start until another is chosen."
+msgstr "The step it starts on is no longer in the circuit: it does not start until another is chosen."
 
 #: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
@@ -24646,17 +24699,17 @@ msgstr "Warnings"
 msgid "Watched fields"
 msgstr "Watched fields"
 
-#: components/settings/webhooks-panel.tsx
+#: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Watched fields (none checked: all)"
-
-#: components/table/automations-page.tsx
-msgid "Watched fields (none: all)"
-msgstr "Watched fields (none: all)"
 
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Watched table"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Watched tables of the source {name} could not be read: the source's page says why for each."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"

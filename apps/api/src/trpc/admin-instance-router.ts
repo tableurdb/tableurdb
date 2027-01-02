@@ -565,7 +565,18 @@ export const adminInstanceProcedures = {
       const tls = ctx.tls();
       return {
         generatedAt: new Date().toISOString(),
-        health,
+        health: {
+          ...health,
+          // A channel by its service: its name is what someone typed.
+          integrationErrors: health.integrationErrors.map(
+            ({ id, provider, lastError, lastDeliveryAt }) => ({
+              id,
+              provider,
+              lastError,
+              lastDeliveryAt,
+            }),
+          ),
+        },
         runtime,
         tls: tls ? { mode: tls.mode, expires: tls.server.expires } : null,
       };

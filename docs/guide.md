@@ -786,7 +786,16 @@ when a row takes a step of its circuit; when a row or one of its cells is
 commented on, or a thread there resolved; when a figure of the table passes a value;
 on a schedule, from every five minutes to one day of the month, or its last; when
 another automation calls it; or when another program posts to its own secret address. One that watches changes can
-start on a row created too. A row that meets the filter
+start on a row created too, and may name the fields it waits for. A formula is one of
+them when it reads nothing but the fields of its own row: a change of one of those starts
+the automation if the formula gives something else since. A lookup, a rollup, a formula
+that reads one of them, a link or today's date, the row's state, and when or by whom the
+row was last changed are not offered, and the form says so: other rows, the clock or the
+instance change them, and no change of the row tells of it. Wait for the fields they are
+made from, in their own table where they are in another. On a client's table, which keeps
+no former value, a change of a field the formula reads starts it whatever the formula gives,
+and a change made in the client's own database starts it whatever the field, since which
+one is not known. A webhook waits for a field the same way. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. A deleted row put back is not a new
 one, and starts none of these. An imported file starts none either: its rows

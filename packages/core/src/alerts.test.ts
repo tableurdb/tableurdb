@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { alertMailDue, dueAlerts, type AlertFacts } from "./alerts";
+import {
+  alertMailDue,
+  dueAlerts,
+  sourceTrouble,
+  unreadCode,
+  type AlertFacts,
+} from "./alerts";
 import { INSTANCE_DEFAULTS } from "./instance";
 
 const now = new Date("2026-11-13T12:00:00Z");
@@ -10,7 +16,7 @@ const quiet: AlertFacts = {
   backupsScheduled: null,
   storagePercent: 40,
   certificateExpires: new Date("2027-11-13T12:00:00Z"),
-  unreachableSources: [],
+  unreadSources: [],
   failures: 0,
   indexesWaiting: 0,
 };
@@ -84,9 +90,9 @@ describe("the alerts that are due", () => {
         INSTANCE_DEFAULTS,
         {
           ...quiet,
-          unreachableSources: [
-            { id: "a", name: "ERP" },
-            { id: "b", name: "CRM" },
+          unreadSources: [
+            { id: "a", name: "ERP", code: "source_timeout" },
+            { id: "b", name: "CRM", code: "source_auth_failed" },
           ],
         },
         now,
@@ -111,7 +117,7 @@ describe("the alerts that are due", () => {
           lastBackup: failed,
           storagePercent: 99,
           certificateExpires: hoursAgo(1),
-          unreachableSources: [{ id: "a", name: "ERP" }],
+          unreadSources: [{ id: "a", name: "ERP", code: "source_timeout" }],
           failures: 9_999,
         },
         {
@@ -205,11 +211,63 @@ describe("each alert, whole, at its threshold", () => {
         detail: { percent: 95, threshold: 90 },
       },
     ]);
-    expect(due({ unreachableSources: [{ id: "a", name: "ERP" }] })).toEqual([
-      { kind: "source_unreachable", subject: "a", detail: { name: "ERP" } },
+    expect(
+      due({
+        unreadSources: [
+          { id: "a", name: "ERP", code: "source_unknown_database" },
+        ],
+      }),
+    ).toEqual([
+      {
+        kind: "source_unreachable",
+        subject: "a",
+        detail: { name: "ERP", code: "source_unknown_database" },
+      },
     ]);
     expect(due({ failures: 60 })).toEqual([
       { kind: "failures", subject: "", detail: { count: 60, threshold: 50 } },
     ]);
+  });
+});
+
+describe("why a source cannot be read", () => {
+  it.each([
+    [undefined, "silent"],
+    ["source_unreachable", "silent"],
+    ["source_timeout", "silent"],
+    ["source_host_not_allowed", "host"],
+    ["source_tls_failed", "encryption"],
+    ["source_tls_unavailable", "encryption"],
+    ["source_auth_failed", "sign_in"],
+    ["source_address_refused", "sign_in"],
+    ["source_unknown_database", "database"],
+    ["source_table_missing", "tables"],
+    ["source_query_failed", "tables"],
+    ["internal_error", "tables"],
+  ])("takes %s for %s", (code, trouble) => {
+    expect(sourceTrouble(code)).toBe(trouble);
+  });
+
+  it("finds nothing in what a check notes of a table it read", () => {
+    expect(unreadCode([])).toBeNull();
+    expect(
+      unreadCode(["source_changes_expired", "source_watch_future"]),
+    ).toBeNull();
+  });
+
+  it("names the widest of several", () => {
+    expect(
+      unreadCode([
+        "source_changes_expired",
+        "source_table_missing",
+        "source_auth_failed",
+      ]),
+    ).toBe("source_auth_failed");
+    expect(unreadCode(["source_auth_failed", "source_timeout"])).toBe(
+      "source_timeout",
+    );
+    expect(unreadCode(["internal_error", "source_tls_failed"])).toBe(
+      "source_tls_failed",
+    );
   });
 });

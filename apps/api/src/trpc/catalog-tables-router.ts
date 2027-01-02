@@ -22,6 +22,8 @@ import {
   saveTableCircuit,
   loadTableCircuit,
 } from "../data/status-circuits.js";
+import { tellStepsGone } from "../automations.js";
+import { logFault } from "../http.js";
 import { enqueueJob } from "../jobs.js";
 import {
   createFolder,
@@ -54,6 +56,7 @@ import {
   handle,
 } from "./guard.js";
 import { asking, requestNames } from "./init.js";
+import { automationDeps } from "./automations-router.js";
 import { queueDeps } from "./jobs-router.js";
 import { logPublish, standing } from "./catalog-shared.js";
 import type { Context } from "./context.js";
@@ -286,6 +289,7 @@ export const catalogTableProcedures = {
           "schema.manage",
         );
         assertCircuitDefinition(input.circuit);
+        const before = await loadTableCircuit(ctx.db, table.id);
         const named = [
           ...input.circuit.states.flatMap(
             (state) => state.writableFields ?? [],
@@ -309,9 +313,7 @@ export const catalogTableProcedures = {
           if (unknown.length > 0) {
             // One the circuit names already may be in the trash since: the
             // screen does not show it, and it is kept until it is put back.
-            const { states, steps } = definitionOf(
-              await loadTableCircuit(ctx.db, table.id),
-            );
+            const { states, steps } = definitionOf(before);
             const kept = new Set([
               ...states.flatMap((state) => state.writableFields ?? []),
               ...steps.flatMap((step) => step.fields),
@@ -349,6 +351,13 @@ export const catalogTableProcedures = {
           keyed: (table.externalKey ?? []).length > 0,
         });
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        // The circuit is saved: a notice that does not go is said in the log.
+        try {
+          const deps = await automationDeps(ctx);
+          await tellStepsGone(deps, table.id, before, circuit);
+        } catch (error) {
+          logFault(ctx.req, error, "steps gone notice failed");
+        }
         return circuit;
       }),
     ),

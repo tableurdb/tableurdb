@@ -4,6 +4,7 @@
  * the person cannot turn off offers no way out.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import type { PersonChannel, PersonChannelsChange } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
@@ -326,8 +327,17 @@ describe("a person's notices", () => {
     expect(smtp.received).toEqual([]);
   });
 
-  it("stops the whole digest from its link, without a session", async () => {
+  it("stops the whole digest from its link, without a session, what waited for it included", async () => {
     await savePreference(db, userId, "reply", ["in_app", "email_daily"]);
+    await deliverPersonNotices(deps, [
+      {
+        userId,
+        event: "reply",
+        bellKind: "reply",
+        data: { table: "Factures" },
+        link: `${env.PUBLIC_URL}/t/x`,
+      },
+    ]);
     const token = unsubscribeToken(env.AUTH_ENCRYPTION_KEY, {
       userId,
       event: null,
@@ -337,6 +347,127 @@ describe("a person's notices", () => {
     expect(answer.ok).toBe(true);
     expect(await channelsFor(db, userId, "mention")).toEqual(["in_app"]);
     expect(await channelsFor(db, userId, "reply")).toEqual(["in_app"]);
+    // The answer says none comes any more: what waited does not leave.
+    smtp.received.length = 0;
+    expect(await sendDigests({ db, env, log: () => undefined }, "daily")).toBe(
+      0,
+    );
+    expect(smtp.received).toEqual([]);
+    expect(
+      await db
+        .selectFrom("notificationDigestItems")
+        .select("id")
+        .where("userId", "=", userId)
+        .execute(),
+    ).toEqual([]);
+  });
+
+  it("leaves out of a digest a kind of notice no longer chosen for it, and sends the others", async () => {
+    await savePreference(db, userId, "reply", ["in_app", "email_daily"]);
+    await savePreference(db, userId, "mention", ["in_app", "email_daily"]);
+    await deliverPersonNotices(
+      deps,
+      (["reply", "mention"] as const).map((event) => ({
+        userId,
+        event,
+        bellKind: event,
+        data: { table: `Waits for a ${event}` },
+        link: `${env.PUBLIC_URL}/t/x`,
+      })),
+    );
+    await savePreference(db, userId, "reply", { email_daily: null });
+    expect(await sendDigests({ db, env, log: () => undefined }, "daily")).toBe(
+      1,
+    );
+    const text = mailText(await smtp.next(address));
+    expect(text).toContain("Waits for a mention");
+    expect(text).not.toContain("Waits for a reply");
+    await savePreference(db, userId, "mention", ["in_app"]);
+  });
+
+  describe("what waits for a digest, its reader told another way since", () => {
+    const digest = (period: "daily" | "weekly") =>
+      sendDigests({ db, env, log: () => undefined }, period);
+    /** Told by these channels, which are then changed: what waits is named. */
+    const told = async (
+      name: string,
+      channels: PersonChannel[],
+      change: PersonChannelsChange,
+    ) => {
+      await savePreference(db, userId, "reply", channels);
+      await deliverPersonNotices(deps, [
+        {
+          userId,
+          event: "reply",
+          bellKind: "reply",
+          data: { table: name },
+          link: `${env.PUBLIC_URL}/t/x`,
+        },
+      ]);
+      await mails.run();
+      smtp.received.length = 0;
+      await savePreference(db, userId, "reply", change);
+    };
+    const waits = () =>
+      db
+        .selectFrom("notificationDigestItems")
+        .select("period")
+        .where("userId", "=", userId)
+        .execute();
+
+    it("leaves in the other digest, once", async () => {
+      await told("Moved on", ["email_daily"], {
+        email_daily: null,
+        email_weekly: true,
+      });
+      expect(await digest("daily")).toBe(0);
+      expect(await digest("weekly")).toBe(1);
+      const weekly = mailText(await smtp.next(address));
+      expect(weekly).toContain("Moved on");
+      expect(weekly).toContain("Stop this weekly digest");
+      // Sooner, for one who chose the sooner.
+      await told("Moved back", ["email_weekly"], {
+        email_weekly: null,
+        email_daily: true,
+      });
+      expect(await digest("daily")).toBe(1);
+      expect(mailText(await smtp.next(address))).toContain("Moved back");
+      expect(await digest("weekly")).toBe(0);
+      expect(await waits()).toEqual([]);
+    });
+
+    it("leaves in the last of its digest, for one told at once from now on", async () => {
+      await told("Last one", ["email_daily"], {
+        email_daily: null,
+        email_immediate: true,
+      });
+      // The other digest looks at both, for another kind of notice.
+      await savePreference(db, userId, "mention", ["email_weekly"]);
+      expect(await digest("weekly")).toBe(0);
+      await savePreference(db, userId, "mention", ["in_app"]);
+      expect(await digest("daily")).toBe(1);
+      expect(mailText(await smtp.next(address))).toContain("Last one");
+      expect(await waits()).toEqual([]);
+    });
+
+    it("does not leave twice by what told it already", async () => {
+      await told("Told at once", ["email_immediate", "email_daily"], {
+        email_daily: null,
+      });
+      expect(await digest("daily")).toBe(0);
+      expect(await waits()).toEqual([]);
+      await told("In both", ["email_daily", "email_weekly"], {
+        email_daily: null,
+      });
+      expect(await digest("weekly")).toBe(1);
+      expect(mailText(await smtp.next(address))).toContain(
+        "What waited for you (1):",
+      );
+      expect(await waits()).toEqual([{ period: "daily" }]);
+      expect(await digest("daily")).toBe(0);
+      expect(await waits()).toEqual([]);
+      await savePreference(db, userId, "reply", ["in_app"]);
+    });
   });
 
   it("offers no way out of a notice the person cannot turn off", async () => {

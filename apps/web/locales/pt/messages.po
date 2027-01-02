@@ -1372,6 +1372,10 @@ msgstr "{field}: «{date}» precisa de um ano com quatro algarismos. Nada foi gu
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
+#: components/fields/watched-fields.tsx
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: não é proposto, porque uma alteração que vem de outras linhas, da data de hoje ou da instância não inicia nada."
+
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
 msgid "{figure}: see the rows"
@@ -1743,6 +1747,10 @@ msgstr "{name} moveu {rows} em {table}"
 #: components/shell/base-activity.tsx
 msgid "{name} moved a row in {table}"
 msgstr "{name} moveu uma linha em {table}"
+
+#: components/shell/notification-items.ts
+msgid "{name} no longer starts: its step was taken out of the circuit of {table}"
+msgstr "{name} já não se inicia: o seu passo foi retirado do circuito de {table}"
 
 #: components/shell/base-activity.tsx
 msgid "{name} opened {table}"
@@ -2445,8 +2453,16 @@ msgid "A change made in Administration asks for your password or second factor a
 msgstr "Uma alteração feita na Administração volta a pedir a sua palavra-passe ou o seu segundo fator. A prova é válida durante cinco minutos."
 
 #: lib/errors.ts
+msgid "A change of “{detail}” starts nothing: watch the fields it is made from."
+msgstr "Uma alteração de «{detail}» não inicia nada: vigie os campos a partir dos quais é calculado."
+
+#: lib/errors.ts
 msgid "A change of this field cannot be proposed: it is computed, a link or a file"
 msgstr "Não é possível propor uma alteração deste campo: é calculado, uma ligação ou um ficheiro"
+
+#: lib/errors.ts
+msgid "A change of this field starts nothing: watch the fields it is made from"
+msgstr "Uma alteração deste campo não inicia nada: vigie os campos a partir dos quais é calculado"
 
 #: components/admin/limits-tab.tsx
 msgid "A channel"
@@ -3335,13 +3351,14 @@ msgstr "O ficheiro comprimido de um instantâneo, descomprimido"
 msgid "A source already has this name"
 msgstr "Já existe uma fonte com este nome"
 
+#: components/admin/alerts-section.tsx
 #: components/admin/notify-common.tsx
-msgid "A source is reachable again"
-msgstr "Uma fonte está de novo acessível"
+msgid "A source cannot be read"
+msgstr "Não é possível ler uma fonte"
 
 #: components/admin/notify-common.tsx
-msgid "A source is unreachable"
-msgstr "Uma fonte está inacessível"
+msgid "A source is read again"
+msgstr "Uma fonte volta a ser lida"
 
 #: components/admin/auth-labels.ts
 msgid "A source without TLS"
@@ -7910,6 +7927,7 @@ msgstr "As bases, as tabelas, os campos, as vistas e os painéis eliminados espe
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
+#: components/fields/watched-fields.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
@@ -9168,8 +9186,7 @@ msgid "Export account data"
 msgstr "Exportar os dados da conta"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Exportar em CSV"
 
@@ -9204,6 +9221,10 @@ msgstr "Exportar a vista para Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Exportar a vista em JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Exportar o que se segue"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -11748,6 +11769,10 @@ msgstr "Deixa de ser executado agora e mantém as suas definições: quem gere a
 #: components/admin/accesses-tab.tsx
 msgid "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
 msgstr "Deixa de funcionar agora, para quem quer que o tenha. Aquilo a que dá acesso fica como está; o seu autor pode criar outro."
+
+#: components/fields/watched-fields.tsx
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "Espera uma alteração de {fields}, mas uma alteração que vem de outras linhas, da data de hoje ou da instância não inicia nada: vigie os campos a partir dos quais é calculado."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -14328,6 +14353,10 @@ msgstr "Nenhum agendamento"
 #: components/settings/account-settings.tsx
 msgid "No second factor"
 msgstr "Nenhum segundo fator"
+
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "Não foi possível estabelecer uma ligação segura à fonte {name}: as suas tabelas vigiadas não foram lidas. Verifique o seu certificado e se oferece TLS."
 
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
@@ -19621,10 +19650,6 @@ msgstr "Papel de gestor de fontes removido"
 msgid "Source not found"
 msgstr "Fonte não encontrada"
 
-#: components/admin/alerts-section.tsx
-msgid "Source out of reach"
-msgstr "Fonte inacessível"
-
 #: components/admin/sources-tab.tsx
 msgid "Source type"
 msgstr "Tipo na fonte"
@@ -19816,6 +19841,10 @@ msgstr "Passo"
 #: components/views/form-steps.tsx
 msgid "Step {step} of {steps}"
 msgstr "Passo {step} de {steps}"
+
+#: components/table/automations-page.tsx
+msgid "Step no longer in the circuit"
+msgstr "Passo que já não está no circuito"
 
 #: components/admin/change-labels.ts
 msgid "Step taken"
@@ -21094,6 +21123,10 @@ msgstr "Os números foram lidos de novo."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "O ficheiro neste endereço é demasiado grande para importar (256 MB, 64 MB para Excel, 20 MB para JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "O ficheiro termina após {count} eventos, no de {date}: não é todo o registo."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "O ficheiro é lido de novo automaticamente. Uma linha encontrada pela sua chave é atualizada, outra é adicionada."
@@ -21276,6 +21309,10 @@ msgstr "O cabeçalho contém o HMAC-SHA256 do corpo, em hexadecimal ou em base64
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "O cabeçalho contém o segredo tal como o escreve aqui, incluindo a palavra que o precede, como «Bearer» ou «Basic»."
 
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "O anfitrião da fonte {name} não é permitido: não foi possível ler as suas tabelas vigiadas. O operador tem de o permitir."
+
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
 msgstr "A hora, de 0 a 23."
@@ -21416,6 +21453,10 @@ msgstr "Os últimos caracteres."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "O último erro é um motivo curto, nunca um segredo. Enviar um teste contacta um sinal de vida uma vez, sem esperar pelo seu agendamento."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "O último ficheiro contém o que restava: todo o registo está exportado."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."
@@ -21981,8 +22022,16 @@ msgid "The sort, the filters and the fields you choose here are shown to you alo
 msgstr "A ordenação, os filtros e os campos que escolhe aqui só são mostrados a si, até os guardar para todos ou sair da tabela."
 
 #: components/admin/alerts-section.tsx
+msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
+msgstr "A fonte {name} responde, mas a base de dados já não está lá: não foi possível ler as suas tabelas vigiadas."
+
+#: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."
 msgstr "A fonte {name} não responde: não foi possível ler as suas tabelas vigiadas."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
+msgstr "A fonte {name} recusa o início de sessão: não foi possível ler as suas tabelas vigiadas. Verifique a conta, a palavra-passe e os endereços de onde pode ligar-se."
 
 #: components/admin/relaxations-tab.tsx
 msgid "The source connects over verified TLS again. If its database offers none, its tables stop answering until it does."
@@ -22015,6 +22064,10 @@ msgstr "O início é posterior ao fim."
 #: components/table/table-pages.tsx
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Os estados por que passa uma linha e os passos entre eles: o que cada passo pede e quem o dá."
+
+#: components/table/automations-page.tsx
+msgid "The step it starts on is no longer in the circuit: it does not start until another is chosen."
+msgstr "O passo que a inicia já não está no circuito: não se inicia até ser escolhido outro."
 
 #: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
@@ -24646,17 +24699,17 @@ msgstr "Avisos"
 msgid "Watched fields"
 msgstr "Campos vigiados"
 
-#: components/settings/webhooks-panel.tsx
+#: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Campos vigiados (nenhum assinalado: todos)"
-
-#: components/table/automations-page.tsx
-msgid "Watched fields (none: all)"
-msgstr "Campos vigiados (nenhum: todos)"
 
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Tabela vigiada"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Não foi possível ler tabelas vigiadas da fonte {name}: a página da fonte diz o motivo de cada uma."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"

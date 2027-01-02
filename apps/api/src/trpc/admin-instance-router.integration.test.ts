@@ -969,23 +969,41 @@ describe("the support bundle", () => {
     },
   });
 
-  it("gathers health and how the instance is set up, without a secret the settings hold", async () => {
+  it("gathers health and how the instance is set up, without an address nor a secret the settings hold", async () => {
+    const channel = await db
+      .insertInto("instanceIntegrations")
+      .values({
+        provider: "ntfy",
+        name: "ops.corp.example",
+        lastError: "HTTP 500",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
     const bundle = await callIn(admin, place()).admin.supportBundle();
-    expect(bundle.runtime).toMatchObject({
-      publicUrl: "https://grid.example.org",
-      storage: "s3",
-      trustedProxies: ["192.0.2.10", "198.51.100.0/24"],
-      proxyPlaintext: true,
-      outboundProxy: {
-        host: "proxy.example.org:3128",
-        except: ["*.corp.example"],
+    await db
+      .deleteFrom("instanceIntegrations")
+      .where("id", "=", channel.id)
+      .execute();
+    expect(bundle.health.integrationErrors).toEqual([
+      {
+        id: channel.id,
+        provider: "ntfy",
+        lastError: "HTTP 500",
+        lastDeliveryAt: null,
       },
+    ]);
+    expect(bundle.runtime).toMatchObject({
+      https: true,
+      storage: "s3",
+      trustedProxies: 2,
+      proxyPlaintext: true,
+      outboundProxy: true,
       smtp: true,
       oidc: false,
       saml: false,
       siem: false,
       syslog: false,
-      sourceHosts: ["db.example.org"],
+      sourceHosts: 1,
     });
     expect(bundle.health.counts.users).toBeGreaterThan(0);
     expect(bundle.tls).toEqual({
@@ -997,6 +1015,14 @@ describe("the support bundle", () => {
       expect(written).not.toContain(secret);
     }
     expect(written).not.toContain("access-key-example");
+    for (const address of [
+      "example.org",
+      "corp.example",
+      "192.0.2.10",
+      "198.51.100.0",
+    ]) {
+      expect(written).not.toContain(address);
+    }
   });
 
   it("is refused to whoever does not operate the instance", async () => {

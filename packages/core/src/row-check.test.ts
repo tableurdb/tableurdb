@@ -30,6 +30,7 @@ const fields: CheckedField[] = [
   stored("team", "relation_one_to_many"),
   stored("total", "rollup"),
   stored("moved", "last_modified_time"),
+  stored("number", "autonumber"),
   formula("span", {
     op: "call",
     fn: "datetime_diff",
@@ -58,12 +59,17 @@ describe("what a rule of a table's rows reads", () => {
 
   it("says when it reads what a write to the row does not change with", () => {
     // A link, what is read through one, a date the instance sets.
-    for (const name of ["team", "total", "moved", "gone"]) {
+    for (const name of ["team", "total", "moved", "number", "gone"]) {
       expect(reads(gte(col(name), col("qty"))), name).toEqual({
         fields: new Set(["qty"]),
         outside: true,
       });
     }
+    // Told that such a one never changes, it passes it over.
+    const tried = formula("tried", gte(col("number"), col("qty")));
+    expect(
+      checkReads([...fields, tried], "tried", new Set(["autonumber"])),
+    ).toEqual({ fields: new Set(["qty"]), outside: false });
     // A moment, in the formula or in one it reads.
     for (const moment of ["today", "now", "last_modified_time"] as const) {
       expect(reads(gte(col("end"), call(moment))).outside, moment).toBe(true);

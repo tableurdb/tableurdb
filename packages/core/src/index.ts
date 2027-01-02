@@ -72,6 +72,7 @@ export { linkChange, readLongList } from "./link-trail";
 
 export { COMPARING_OPERATORS, type FilterCheck } from "./query/filter-sql";
 export { buildKeptRows } from "./query/kept-fields";
+export { buildFormulasChanged } from "./query/formula-changes";
 
 export {
   embedOriginsInputSchema,
@@ -725,6 +726,7 @@ export {
   findAllowedTransition,
   takesTransition,
   stepBetween,
+  hasStep,
   definitionOf,
   initialState,
   stateAllows,
@@ -924,6 +926,7 @@ export {
 } from "./row-proposal";
 
 export { type CheckedField, checkReads, rowChecks } from "./row-check";
+export { toldByFields, watchedFields } from "./watched-fields";
 
 export {
   BASE_TEMPLATES,
@@ -1226,6 +1229,8 @@ export {
   ALERT_CHOICES,
   alertMailDue,
   dueAlerts,
+  sourceTrouble,
+  unreadCode,
   type AlertChoice,
   type AlertFacts,
   type AlertKind,

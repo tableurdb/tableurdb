@@ -40,11 +40,12 @@ function moves(expr: FormulaExpr): boolean {
  * among them read in their turn, each once. `outside` says that it also
  * reads what no write to its row changes with: a field the row does not
  * store (a link, what is read through one, a date the instance sets), a
- * field that is gone, or a moment.
+ * field that is gone, or a moment. Fields of a type in `still` are passed over.
  */
 export function checkReads(
   fields: readonly CheckedField[],
   name: string,
+  still?: ReadonlySet<FieldType>,
 ): { fields: ReadonlySet<string>; outside: boolean } {
   const byName = new Map(fields.map((field) => [field.name, field]));
   const read = new Set<string>();
@@ -63,7 +64,7 @@ export function checkReads(
         visit(field.config.expr);
       } else if (field && isWritableType(field.fieldType)) {
         read.add(named);
-      } else {
+      } else if (!field || !still?.has(field.fieldType)) {
         outside = true;
       }
     }

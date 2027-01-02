@@ -5,6 +5,7 @@ import {
   assertCircuitEdit,
   definitionOf,
   findAllowedTransition,
+  hasStep,
   initialState,
   stateAllows,
   stateByKey,
@@ -63,6 +64,12 @@ const compliance: StatusCircuit = {
 };
 
 describe("status circuit", () => {
+  it("knows the steps it has by their key", () => {
+    expect(hasStep(compliance, "submit")).toBe(true);
+    expect(hasStep(compliance, "submitted")).toBe(false);
+    expect(hasStep({ ...compliance, transitions: [] }, "submit")).toBe(false);
+  });
+
   it("names the compliance transition for each former setStatus target", () => {
     expect(transitionKeyForStatus("submitted")).toBe("submit");
     expect(transitionKeyForStatus("locked")).toBe("lock");

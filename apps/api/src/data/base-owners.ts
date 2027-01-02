@@ -39,8 +39,9 @@ export async function ownerIds(
 }
 
 /**
- * Live bases this account owns by its own role, and nobody else who can
- * still sign in owns: those its erasure or its hand-over gives on.
+ * Live bases this account owns, by its own role or a group's, and nobody
+ * else who can still sign in owns: those its erasure or its hand-over gives
+ * on.
  */
 export async function soleOwnerBases(
   db: Database,
@@ -48,15 +49,24 @@ export async function soleOwnerBases(
 ): Promise<{ id: string; name: string }[]> {
   return db
     .selectFrom("bases as b")
-    .innerJoin("attributions as own", (join) =>
-      join
-        .onRef("own.scopeId", "=", "b.id")
-        .on("own.scope", "=", "base")
-        .on("own.role", "=", "owner")
-        .on("own.userId", "=", userId),
-    )
     .select(["b.id", "b.name"])
     .where(liveBase("b"))
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("attributions as own")
+          .leftJoin("groupMembers as gm", "gm.groupId", "own.groupId")
+          .innerJoin("users as u", (join) =>
+            join.on(sql<boolean>`u.id = coalesce(own.user_id, gm.user_id)`),
+          )
+          .select("own.id")
+          .whereRef("own.scopeId", "=", "b.id")
+          .where("own.scope", "=", "base")
+          .where("own.role", "=", "owner")
+          .where("u.id", "=", userId)
+          .where("u.program", "=", false),
+      ),
+    )
     .where((eb) =>
       eb.not(
         eb.exists(

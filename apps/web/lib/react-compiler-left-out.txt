@@ -19,10 +19,8 @@ components/admin/open-base.tsx OpenBase
 components/admin/people-file-dialog.tsx PeopleFileDialog
 components/admin/refresh-fields.tsx RefreshFields
 components/admin/rights-at.tsx RightsAt
-components/admin/sign-in-trail.tsx SignInTrail
 components/admin/sources-tab.tsx SourcesTab
 components/admin/support-tab.tsx SupportTab
-components/admin/trails.tsx ChangesTrail
 components/auth/auth-page.tsx AuthPage
 components/brand/instance-mark.tsx InstanceMark
 components/dashboards/dashboard-list.tsx DashboardList
