@@ -1385,10 +1385,9 @@ export function viewConfigForReader(
     [...namedFields(config)].filter((name) => !hidden.has(name)),
   );
   const next = { ...pruneViewConfig(config, known) };
-  // A folded stack is named by a value of the field it stacks by.
-  if (config.stackColumn && hidden.has(config.stackColumn)) {
-    delete next.collapsedStacks;
-  }
+  // A folded stack is named by a value of the field it stacks by: kept while
+  // that field is one the reader sees, and not when nothing says which it is.
+  if (next.stackColumn === undefined) delete next.collapsedStacks;
   return next;
 }
 
