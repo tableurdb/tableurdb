@@ -30,10 +30,19 @@ written while the option was being renamed.
   event of before it held is read under the names of today: the trash, a row's or a cell's history, an
   undo, a field's settings put back. An option taken off its list comes back under
   the name it had.
+- **Settings put back follow each renaming as those in place did** (0229): a view's, a webhook's, an
+  automation's, and the conditions and the formula of a field. Where two options were made one since, a
+  condition that would show more keeps no row until someone saves it.
 - **A renaming keeps the writers out, as a conversion does**, and a row's write compares the options it was
   checked against with those there, under the lock of its table: one that names an option which has lost
-  that name is refused (`field_changed`). An import reads its fields again and goes on, each line
-  under the name its option has now. It stops when a field it fills has another type.
+  that name is refused (`field_changed`), and so is any write checked under a rule of rows that may name it.
+  A step waits for it at the table, holding no row.
+- **An import's file says the names of the moment it was asked**, however long it waits and however often
+  it is taken up again: each line goes in under the name its option has now, and a list it made keeps
+  what people have made of it since. It reads its fields again and goes on when they change, and stops
+  when a field it fills has another type.
+- **A long conversion changes no row before its switch**, the names of its options included: cancelled
+  or failed, it leaves the rows and the list as they were.
 
 ## Consequences
 
@@ -41,8 +50,8 @@ written while the option was being renamed.
   were in its trash or its history.
 - Options renamed before this version are not known: what was kept under their former names comes back
   under them, as it did.
-- The settings of a view, of a webhook, of an automation or of a widget that are put back from
-  their history name the options they named then.
+- A file that someone goes on writing with a former name, and that an automation reads at each run, names an
+  option that is gone: its lines are refused, or add it again, as its settings say.
 - A restore point is a base of its own, whose rows, lists and rules are of the same moment: nothing in
   it is renamed.
 

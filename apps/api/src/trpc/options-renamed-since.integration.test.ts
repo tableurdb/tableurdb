@@ -6,7 +6,11 @@
  * cells held past a limit set since, and nothing else.
  */
 import { randomBytes } from "node:crypto";
-import type { CellValue, FilterGroup } from "@tableurdb/core";
+import {
+  type CellValue,
+  type FilterGroup,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
@@ -251,6 +255,265 @@ describe("what was kept under an option's former name", () => {
     expect(await row()).toMatchObject({
       state: "Waiting",
       tags: ["On hold", "Open"],
+    });
+  });
+
+  describe("put back in the settings that name it", () => {
+    const where = (
+      option: string,
+      column = "state",
+      op: "is_not" | "has_none_of" = "is_not",
+    ): FilterGroup => ({
+      conjunction: "and",
+      conditions: [{ column, op, value: op === "is_not" ? option : [option] }],
+    });
+    type Kind = "view" | "webhook" | "automation" | "column";
+    /** Puts back what its last change, or `back` ones before, replaced. */
+    const putBack = async (kind: Kind, id: string, field: string, back = 0) => {
+      const { events } = await owner.call().catalog.earlier({ kind, id });
+      const edited = events.filter(
+        ({ verb, changes }) =>
+          verb === "edited" && changes.some((change) => change.field === field),
+      );
+      await owner.call().catalog.revert({
+        kind,
+        id,
+        eventId: edited[back]?.id ?? "",
+        field,
+        seen: { [field]: await stored(kind, id, field) },
+      });
+    };
+    const stored = async (kind: Kind, id: string, field: string) => {
+      const table = {
+        view: "views",
+        webhook: "webhooks",
+        automation: "automations",
+        column: "dataColumns",
+      } as const;
+      const row = await db
+        .selectFrom(table[kind] as "views")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+      return (row as Record<string, unknown>)[field];
+    };
+    const renameTwice = async () => {
+      await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+      // Another option takes the former name, and the first a third one.
+      await rename(
+        [{ from: "On hold", to: "Later" }],
+        "Open",
+        "Later",
+        "Waiting",
+      );
+    };
+
+    it("a view's filter goes on keeping out the rows it kept out, through a link too", async () => {
+      const call = owner.call();
+      const view = await call.catalog.createView({
+        tableId,
+        name: "Held back",
+        viewType: "grid",
+        config: { filter: where("Waiting") },
+      });
+      const { id: notes } = await call.catalog.createTable({
+        baseId: world.baseId,
+        name: `Notes ${String(tables)}`,
+        columns: [{ name: "title", label: "Title", fieldType: "text" }],
+      });
+      const link = await call.catalog.addRelation({
+        tableId: notes,
+        targetTableId: tableId,
+        kind: "one_to_many",
+        label: "Order",
+      });
+      const shown = await call.catalog.addLookup({
+        tableId: notes,
+        relation: link.name,
+        target: "state",
+      });
+      const far = await call.catalog.createView({
+        tableId: notes,
+        name: "Held back",
+        viewType: "grid",
+        config: { filter: where("Waiting", shown.name, "has_none_of") },
+      });
+      for (const { id } of [view, far]) {
+        await call.catalog.updateView({ viewId: id, config: {} });
+      }
+      await renameTwice();
+      for (const { id } of [view, far]) await putBack("view", id, "config");
+      expect(await stored("view", view.id, "config")).toMatchObject({
+        filter: where("Later"),
+      });
+      expect(await stored("view", far.id, "config")).toMatchObject({
+        filter: where("Later", shown.name, "has_none_of"),
+      });
+      // What it names now is read as it is: another option has that name.
+      await call.catalog.updateView({
+        viewId: view.id,
+        config: { filter: where("Waiting") },
+      });
+      await call.catalog.updateView({ viewId: view.id, config: {} });
+      await putBack("view", view.id, "config");
+      expect(await stored("view", view.id, "config")).toMatchObject({
+        filter: where("Waiting"),
+      });
+    });
+
+    it("says the new name too in what the renaming itself replaced", async () => {
+      const call = owner.call();
+      const view = await call.catalog.createView({
+        tableId,
+        name: "Held back",
+        viewType: "grid",
+        config: { filter: where("Waiting") },
+      });
+      const { id: hook } = await call.catalog.createWebhook({
+        tableId,
+        kind: "smtp",
+        target: "desk@example.org",
+        events: ["insert"],
+        filter: where("Waiting"),
+      });
+      await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+      await putBack("view", view.id, "config");
+      await putBack("webhook", hook, "filter");
+      expect(await stored("view", view.id, "config")).toMatchObject({
+        filter: where("On hold"),
+      });
+      expect(await stored("webhook", hook, "filter")).toEqual(where("On hold"));
+    });
+
+    it("keeps every row out where two options became one", async () => {
+      const call = owner.call();
+      const view = await call.catalog.createView({
+        tableId,
+        name: "Held back",
+        viewType: "grid",
+        config: { filter: where("Waiting") },
+      });
+      await call.catalog.updateView({ viewId: view.id, config: {} });
+      await rename([{ from: "Waiting", to: "Open" }], "Open");
+      // Its rows are no longer told from the others': it names no field.
+      await putBack("view", view.id, "config");
+      // Its rows are no longer told from the others': it names no field.
+      expect(await stored("view", view.id, "config")).toMatchObject({
+        filter: where("Waiting", REMOVED_FIELD),
+      });
+      const shown = await call.rows.read({ tableId, viewId: view.id });
+      expect(shown.rows).toEqual([]);
+    });
+
+    it("a webhook's filter, an automation and a field's conditions follow it", async () => {
+      const call = owner.call();
+      const { id: hook } = await call.catalog.createWebhook({
+        tableId,
+        kind: "smtp",
+        target: "desk@example.org",
+        events: ["insert"],
+        filter: where("Waiting"),
+      });
+      const automation = {
+        name: "Hold",
+        trigger: { type: "enters_filter" as const, filter: where("Waiting") },
+        actions: [
+          { type: "update_record" as const, values: { state: "Waiting" } },
+        ],
+      };
+      const { id: held } = await call.automations.create({
+        tableId,
+        ...automation,
+      });
+      const flag = await call.catalog.addColumn({
+        tableId,
+        name: "flag",
+        label: "Flag",
+        fieldType: "formula",
+        formulaSource: 'IF({state} = "Waiting", "no", "yes")',
+      });
+      const button = {
+        label: "Open",
+        action: "open_url" as const,
+        url: "https://example.org",
+      };
+      const press = await call.catalog.addColumn({
+        tableId,
+        name: "press",
+        label: "Press",
+        fieldType: "button",
+        config: { button: { ...button, when: where("Waiting") } },
+      });
+      const { id: teams } = await call.catalog.createTable({
+        baseId: world.baseId,
+        name: `Teams ${String(tables)}`,
+        columns: [{ name: "title", label: "Title", fieldType: "text" }],
+      });
+      const link = await call.catalog.addRelation({
+        tableId: teams,
+        targetTableId: tableId,
+        kind: "many_to_many",
+        label: "Orders",
+      });
+      const change = (
+        table: string,
+        name: string,
+        config: Record<string, unknown>,
+      ) => call.catalog.updateColumn({ tableId: table, name, config });
+      await change(teams, link.name, {
+        selectFrom: { filter: where("Waiting") },
+      });
+      const count = await call.catalog.addRollup({
+        tableId: teams,
+        label: "Left",
+        relation: link.name,
+        target: "title",
+        fn: "count",
+        filter: where("Waiting"),
+      });
+
+      await call.catalog.updateWebhook({ webhookId: hook, filter: null });
+      await call.automations.update({
+        automationId: held,
+        ...automation,
+        enabled: true,
+        trigger: { type: "row_created" },
+        actions: [{ type: "update_record", values: { state: "Open" } }],
+      });
+      await call.catalog.updateColumn({
+        tableId,
+        name: "flag",
+        formulaSource: '"yes"',
+      });
+      await change(tableId, "press", { button });
+      await change(teams, link.name, {});
+      await change(teams, count.name, {});
+      await renameTwice();
+
+      await putBack("webhook", hook, "filter");
+      expect(await stored("webhook", hook, "filter")).toEqual(where("Later"));
+      await putBack("automation", held, "trigger");
+      expect(await stored("automation", held, "trigger")).toMatchObject({
+        filter: where("Later"),
+      });
+      await putBack("automation", held, "actions");
+      expect(await stored("automation", held, "actions")).toMatchObject([
+        { values: { state: "Later" } },
+      ]);
+      await putBack("column", flag.id, "config");
+      expect((await rowsOf())[0]).toMatchObject({ flag: "no" });
+      await putBack("column", press.id, "config");
+      expect(await stored("column", press.id, "config")).toMatchObject({
+        button: { when: where("Later") },
+      });
+      await putBack("column", link.id, "config");
+      expect(await stored("column", link.id, "config")).toMatchObject({
+        selectFrom: { filter: where("Later") },
+      });
+      await putBack("column", count.id, "config");
+      expect(await stored("column", count.id, "config")).toMatchObject({
+        filter: where("Later"),
+      });
     });
   });
 
