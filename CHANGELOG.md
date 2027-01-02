@@ -603,6 +603,8 @@ public link of a timeline shows its bars. Each is told below.
   reads them, a field that brings them through a link, a column that a connected database
   computes, the people that a notice would go to. A script of a trial works with what was last
   read of those.
+- **The rows of one change are told in the order they were written,** to webhooks and
+  automations: those written within one millisecond came in any order.
 - **The author of an automation is told of a run that started by itself, for a row or at its
   time for instance, and that a stop of the instance cut,** in the application and by mail, as
   of any run that fails: once a day at most for each automation, or each time to whoever had
