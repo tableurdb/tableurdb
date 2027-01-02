@@ -12,7 +12,7 @@ import { setMemberRole } from "../data/members.js";
 import { addRelation } from "../data/relations.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
 import { readByIds } from "../data/rows.js";
-import { insertBase, insertTable } from "../data/schema-ops.js";
+import { insertBase, insertTable, updateColumn } from "../data/schema-ops.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -352,6 +352,69 @@ describe("rows taken back by who added them", () => {
     letGo();
     await theirs;
     expect(await mine).toEqual({ ids: [], kept: ids });
+  });
+
+  it("takes back a row whose fields alone have changed since", async () => {
+    const list = (...names: string[]) => ({
+      options: names.map((name) => ({ name, color: "gray" as const })),
+    });
+    const baseId = (await insertBase(db, ada, { name: "Yard" })).id;
+    await setMemberRole(db, ada, { baseId, userId: ben, role: "editor" });
+    const orders = (
+      await insertTable(db, ada, {
+        baseId,
+        name: "Orders",
+        columns: [
+          { name: "title", label: "Title", fieldType: "text" },
+          { name: "size", label: "Size", fieldType: "text" },
+          {
+            name: "state",
+            label: "State",
+            fieldType: "single_select",
+            config: list("Open", "Waiting"),
+          },
+        ],
+      })
+    ).id;
+    const scope = async (userId: string) => scopeOf(userId, orders);
+    const change = async (input: Parameters<typeof updateColumn>[3]) => {
+      const table = await findLiveTable(db, orders);
+      if (!table) throw new Error("no table");
+      await updateColumn(db, ada, table, input);
+    };
+    const ids = await createRows(
+      deps(),
+      await scope(ben),
+      ["Renamed", "Chosen", "Brought back", "Converted"].map((title) => ({
+        values: { title, size: "12", state: "Waiting" },
+      })),
+      WEB,
+    );
+    const [renamed = "", chosen = "", back = "", converted = ""] = ids;
+    await deleteRows(deps(), await scope(ben), [back], WEB);
+    await putBackRows(deps(), await scope(ben), [back], WEB);
+    // Each of these writes every row, under the name of who asked for it.
+    await change({
+      name: "state",
+      config: list("Open", "On hold"),
+      optionRenames: [{ from: "Waiting", to: "On hold" }],
+    });
+    await change({ name: "size", fieldType: "number" });
+    const write = async (rowId: string, state: string, meta: WriteMeta) =>
+      updateRows(
+        deps(),
+        await scope(ada),
+        [{ rowId, values: { state } }],
+        meta,
+      );
+    // A large table's are written a batch at a time, before the field changes.
+    await write(converted, "Open", { source: "conversion" });
+    // Chosen by hand, a value is someone's work.
+    await write(chosen, "Open", WEB);
+    expect(await takeBackRows(deps(), await scope(ben), ids, WEB)).toEqual({
+      ids: [renamed, back, converted].sort(),
+      kept: [chosen],
+    });
   });
 
   it("keeps a row that an automation has taken out of its writer's reach", async () => {

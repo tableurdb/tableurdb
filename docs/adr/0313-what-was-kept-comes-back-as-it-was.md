@@ -26,6 +26,9 @@ written while the option was being renamed.
   unique values stays refused: two rows cannot hold it.
 - **An undo in the grid is asked of the trail.** The screen says that it puts back; the server takes
   a value as given back only where the trail says that the cell held it.
+  Each of its two values, the one given back and the one the cell must still hold, is read under
+  the names of today. What a change of the table's fields wrote in a row, its options renamed or
+  a field converted, is nobody's work on it: the undo that takes the row back does.
 - **Each renaming of options is kept, beside the trail and in its order** (`option_renames`). What an
   event of before it held is read under the names of today: the trash, a row's or a cell's history, an
   undo, a field's settings put back. An option taken off its list comes back under

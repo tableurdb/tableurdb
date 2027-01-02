@@ -28,7 +28,14 @@ import {
 } from "../data/rows.js";
 import { type RowScope, type RowUpdate, scopeGivingBack } from "./rows.js";
 
-type Held = { rowId: string; field: string; event: string; held: unknown };
+/** A write of a cell: what it held before, and what it was left. */
+type Held = {
+  rowId: string;
+  field: string;
+  event: string;
+  held: unknown;
+  left: unknown;
+};
 
 const cellKey = (rowId: string, field: string) => `${rowId} ${field}`;
 
@@ -50,6 +57,14 @@ export async function cellsUndone(
       column.tableId === scope.table.id && column.required
         ? [[column.name, column] as const]
         : [],
+    ),
+  );
+  // What each cell is expected to hold: what the step undone left there.
+  const shown = new Map(
+    given.flatMap(({ rowId, expected = {} }) =>
+      Object.entries(expected).map(
+        ([field, value]) => [cellKey(rowId, field), value] as const,
+      ),
     ),
   );
   const asked = given.flatMap(({ rowId, values }) =>
@@ -84,28 +99,31 @@ export async function cellsUndone(
     const key = cellKey(cell.rowId, cell.field);
     held.set(key, [...(held.get(key) ?? []), cell]);
   }
-  // The write each value was there before: the last one, where several were.
   const from = new Map(
-    asked.flatMap(({ rowId, field, column, value }) => {
-      const before = held
-        .get(cellKey(rowId, field))
-        ?.find((cell) =>
-          sameAsSeen(
-            column.fieldType,
-            cellFromAudit(column, cell.held) ?? null,
-            value,
-          ),
-        );
-      return before ? [[cellKey(rowId, field), before.event] as const] : [];
+    asked.map(({ rowId, field, column, value }) => {
+      const key = cellKey(rowId, field);
+      return [
+        key,
+        eventsOf(column, held.get(key) ?? [], value, shown.get(key)),
+      ] as const;
     }),
   );
   const renames = external
     ? () => []
-    : await renamesSince(db, [...from.values()]);
-  const named = (rowId: string, values: Readonly<Record<string, CellValue>>) =>
+    : await renamesSince(
+        db,
+        [...from.values()].flatMap(({ before, after }) =>
+          [before, after].filter((event) => event !== undefined),
+        ),
+      );
+  const named = (
+    rowId: string,
+    values: Readonly<Record<string, CellValue>>,
+    side: keyof Events,
+  ) =>
     Object.fromEntries(
       Object.entries(values).map(([field, value]) => {
-        const event = from.get(cellKey(rowId, field));
+        const event = from.get(cellKey(rowId, field))?.[side];
         const column = columns.get(field);
         return [
           field,
@@ -121,19 +139,45 @@ export async function cellsUndone(
       }),
     ) as Record<string, CellValue>;
   const limited = asked.filter((cell) => cell.limited);
-  const there = limited.every(({ rowId, field }) =>
-    from.has(cellKey(rowId, field)),
+  const there = limited.every(
+    ({ rowId, field }) => from.get(cellKey(rowId, field))?.before !== undefined,
   );
   return {
     scope: there && limited.length > 0 ? scopeGivingBack(scope) : scope,
     updates: given.map((update) => ({
       ...update,
-      values: named(update.rowId, update.values),
+      values: named(update.rowId, update.values, "before"),
       ...(update.expected
-        ? { expected: named(update.rowId, update.expected) }
+        ? { expected: named(update.rowId, update.expected, "after") }
         : {}),
     })),
   };
+}
+
+/** The writes that the two values of a cell are read from. */
+type Events = { before?: string | undefined; after?: string | undefined };
+
+/**
+ * Since which write the page names the two values of a cell: the one given
+ * back (`before`), since the last that found it there; the one the cell is
+ * expected to hold (`after`), since that same write where it left it. An undo
+ * made once an option was renamed left the new name, which the page does not
+ * know: what it expects is then as old as the last write that found it.
+ */
+function eventsOf(
+  column: EngineColumn,
+  writes: readonly Held[],
+  value: CellValue,
+  expected: CellValue | undefined,
+): Events {
+  const was = (cell: unknown, asked: CellValue) =>
+    sameAsSeen(column.fieldType, cellFromAudit(column, cell) ?? null, asked);
+  const found = (asked: CellValue) =>
+    writes.find(({ held }) => was(held, asked));
+  const before = found(value);
+  if (expected === undefined) return { before: before?.event };
+  const after = before && was(before.left, expected) ? before : found(expected);
+  return { before: before?.event, after: after?.event };
 }
 
 /** Whether a value is refused for a limit of its field alone. */

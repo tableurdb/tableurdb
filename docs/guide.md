@@ -19,7 +19,8 @@ is at fault, by its number in the view.
 An undo takes back what you did, and nothing of what someone else has done since.
 A value they have changed stays as they left it, and so does a row you added that
 they have filled in, linked or commented, or one you moved that they have moved
-since: the page says which.
+since: the page says which. An option renamed in between is the same value, under
+its new name, and a field renamed or converted is nobody's work on your row.
 
 A click chooses a cell, which stays on its row and its field while others add,
 delete or move some. An address, an e-mail or a phone number opens from the cell

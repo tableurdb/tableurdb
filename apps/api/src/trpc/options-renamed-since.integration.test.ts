@@ -20,11 +20,22 @@ import {
   clientSource,
   type ClientSource,
 } from "../sources/client-source.test-helpers.js";
-import { undoChange, updateRecords } from "../public-api/operations.js";
+import {
+  createRecords,
+  undoChange,
+  updateRecords,
+} from "../public-api/operations.js";
 import type { Actor, PublicApiDeps } from "../public-api/types.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { cellsUndone } from "../services/undo-cells.js";
-import { findLiveTable, loadRowScope, updateRows } from "../services/rows.js";
+import {
+  createRows,
+  deleteRows,
+  findLiveTable,
+  loadRowScope,
+  restoreRows,
+  updateRows,
+} from "../services/rows.js";
 import { addColumn, updateColumn } from "../data/schema-ops.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode, type TestBrowser } from "./caller.test-helpers.js";
@@ -87,6 +98,29 @@ describe("what was kept under an option's former name", () => {
       seen: held ?? {},
     });
   };
+
+  /** The owner, as a program that calls the API for them. */
+  const program = async (): Promise<[PublicApiDeps, Actor]> => [
+    {
+      db,
+      bus: recordingBus().bus,
+      publicUrl: "https://grid.example.org",
+      keys: keyRing(randomBytes(32)),
+      log: () => undefined,
+    },
+    {
+      user: {
+        id: world.ownerId,
+        email: "owner@example.org",
+        displayName: "Olive Owner",
+        isAdmin: false,
+        isSupport: false,
+        isAuditor: false,
+        instanceRoles: [],
+      },
+      bindings: await loadBindings(db, world.ownerId),
+    },
+  ];
 
   beforeAll(async () => {
     world = await baseWorld("renamed_since", "Renamed since");
@@ -195,26 +229,60 @@ describe("what was kept under an option's former name", () => {
     expect(await row()).toMatchObject({ tags: ["On hold", "Open"] });
   });
 
+  it("comes back with the whole row, past a limit set since and with its link, or not at all", async () => {
+    const call = owner.call();
+    const { id: clients } = await call.catalog.createTable({
+      baseId: world.baseId,
+      name: `Clients ${String(tables)}`,
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    await call.catalog.addRelation({
+      tableId,
+      targetTableId: clients,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+    });
+    const { ids } = await call.rows.insertMany({
+      tableId: clients,
+      rows: [{ name: "North" }, { name: "South" }],
+    });
+    const [north = "", south = ""] = ids;
+    const whole = async () => {
+      const [held] = await rowsOf();
+      const links = held?.client as Array<{ label: string }> | undefined;
+      return { ...(await row()), client: links?.map(({ label }) => label) };
+    };
+    await write({ client: [north] });
+    await write({ qty: "3", state: "Open", tags: [] });
+    const written = await lastEvent();
+    await write({ client: [south] });
+    await call.catalog.updateColumn({
+      tableId,
+      name: "qty",
+      config: { max: "5" },
+    });
+    await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+    const now = { qty: "3", state: "Open", tags: [], client: ["South"] };
+    expect(await whole()).toEqual(now);
+
+    // The row it named is in the trash: nothing of the row is written.
+    await call.rows.deleteMany({ tableId: clients, rowIds: [north] });
+    expect(await errorCode(revert(written))).toBe("unknown_row");
+    expect(await whole()).toEqual(now);
+
+    await call.rows.restore({ tableId: clients, rowIds: [north] });
+    await revert(written);
+    expect(await whole()).toEqual({
+      qty: "500",
+      state: "On hold",
+      tags: ["On hold", "Open"],
+      client: ["North"],
+    });
+  });
+
   it("is given back by the undo of a program's write, compared under its new name too", async () => {
-    const actor: Actor = {
-      user: {
-        id: world.ownerId,
-        email: "owner@example.org",
-        displayName: "Olive Owner",
-        isAdmin: false,
-        isSupport: false,
-        isAuditor: false,
-        instanceRoles: [],
-      },
-      bindings: await loadBindings(db, world.ownerId),
-    };
-    const deps: PublicApiDeps = {
-      db,
-      bus: recordingBus().bus,
-      publicUrl: "https://grid.example.org",
-      keys: keyRing(randomBytes(32)),
-      log: () => undefined,
-    };
+    const [deps, actor] = await program();
     const { change } = await updateRecords(deps, actor, tableId, {
       records: [{ id: rowId, fields: { state: "Open", tags: ["Open"] } }],
     });
@@ -231,6 +299,29 @@ describe("what was kept under an option's former name", () => {
       state: "On hold",
       tags: ["On hold", "Opened"],
     });
+  });
+
+  it("lets a program undo the rows it added, unless they were written since", async () => {
+    const [deps, actor] = await program();
+    const create = () =>
+      createRecords(deps, actor, tableId, {
+        records: [{ fields: { title: "Second", state: "Waiting" } }],
+      });
+    const [left, written] = [await create(), await create()];
+    await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+    await updateRecords(deps, actor, tableId, {
+      records: [
+        { id: written.records[0]?.id ?? "", fields: { state: "Open" } },
+      ],
+    });
+    const undone = async (change: string | undefined) =>
+      errorCode(undoChange(deps, actor, tableId, change ?? ""));
+    expect(await undone(written.change)).toBe("revert_stale");
+    expect(await undone(left.change)).toBe("ok");
+    expect((await rowsOf()).map(({ id }) => id)).toEqual([
+      rowId,
+      written.records[0]?.id,
+    ]);
   });
 
   it("gives a list its former names back with its rows, when the list is put back", async () => {
@@ -561,6 +652,59 @@ describe("what was kept under an option's former name", () => {
       });
     });
 
+    it("is undone and redone under the names of now, whenever they changed", async () => {
+      const waiting = { state: "Waiting", tags: ["Waiting", "Open"] };
+      const open = { state: "Open", tags: ["Open"] };
+      await write(open);
+      // Only the name that the cells no longer hold: no row is written.
+      await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+      await undo(waiting, open);
+      expect(await row()).toMatchObject({
+        state: "On hold",
+        tags: ["On hold", "Open"],
+      });
+      await undo(open, waiting);
+      expect(await row()).toMatchObject(open);
+      await rename([{ from: "Open", to: "Opened" }], "Opened", "On hold");
+      await undo(waiting, open);
+      expect(await row()).toMatchObject({
+        state: "On hold",
+        tags: ["On hold", "Opened"],
+      });
+    });
+
+    it("leaves a cell empty again, and filled again, after a rename", async () => {
+      const filled = { state: "Waiting", tags: ["Waiting"] };
+      const empty = { state: null, tags: [] };
+      await write(filled);
+      await write(empty);
+      await rename([{ from: "Waiting", to: "On hold" }], "Open", "On hold");
+      await undo(filled, empty);
+      expect(await row()).toMatchObject({
+        state: "On hold",
+        tags: ["On hold"],
+      });
+      await undo(empty, filled);
+      expect(await row()).toMatchObject({ state: null, tags: [] });
+    });
+
+    it("leaves what someone has chosen since, though it has the name of before", async () => {
+      await write({ state: "Open" });
+      await rename(
+        [{ from: "Open", to: "Opened" }],
+        "Opened",
+        "Waiting",
+        "Open",
+      );
+      await write({ state: "Open" });
+      expect(
+        await errorCode(undo({ state: "Waiting" }, { state: "Open" })),
+      ).toBe("row_conflict");
+      // Its own step is undone: the name is the one it was given.
+      await undo({ state: "Opened" }, { state: "Open" });
+      expect(await row()).toMatchObject({ state: "Opened" });
+    });
+
     it("is held to every limit when its cell never held it", async () => {
       await write({ qty: "7" });
       await owner
@@ -598,12 +742,40 @@ describe("an undo in the grid of a client's table", () => {
       tables: (role) => [
         "create table orders (id int primary key, qty numeric)",
         "insert into orders values (1, 500)",
-        `grant select, update on orders to ${role}`,
+        `grant select, insert, update, delete on orders to ${role}`,
       ],
-      writes: { update: true, insert: false, delete: false },
+      writes: { update: true, insert: true, delete: true },
     });
   });
   afterAll(() => source.close());
+
+  const table = async () => {
+    const found = await findLiveTable(source.db, source.tableId);
+    if (!found) throw new Error("no table");
+    return found;
+  };
+  const scope = async () =>
+    loadRowScope(
+      source.db,
+      { userId: source.actor, bindings: source.scope.bindings },
+      await table(),
+    );
+  const write = async (values: Record<string, CellValue>, undoes: boolean) => {
+    const given = [{ rowId: "1", values }];
+    const into = undoes
+      ? await cellsUndone(source.db, await scope(), given)
+      : { scope: await scope(), updates: given };
+    await updateRows(source.services(), into.scope, into.updates, {
+      source: "web",
+    });
+  };
+  const limit = async (max: string) =>
+    updateColumn(source.db, source.actor, await table(), {
+      name: source.field("qty"),
+      config: { max },
+    });
+  const held = async () =>
+    (await source.client.query<{ qty: string }>("select qty from orders")).rows;
 
   it("gives back what its cells held past a limit set since, and nothing else", async () => {
     const { db, actor, tableId } = source;
@@ -615,35 +787,9 @@ describe("an undo in the grid of a client's table", () => {
         config: options("Open", "Waiting"),
       })
     ).name;
-    const table = async () => {
-      const found = await findLiveTable(db, tableId);
-      if (!found) throw new Error("no table");
-      return found;
-    };
-    const scope = async () =>
-      loadRowScope(
-        db,
-        { userId: actor, bindings: source.scope.bindings },
-        await table(),
-      );
-    const write = async (
-      values: Record<string, CellValue>,
-      undoes: boolean,
-    ) => {
-      const given = [{ rowId: "1", values }];
-      const into = undoes
-        ? await cellsUndone(db, await scope(), given)
-        : { scope: await scope(), updates: given };
-      await updateRows(source.services(), into.scope, into.updates, {
-        source: "web",
-      });
-    };
     await write({ [state]: "Waiting" }, false);
     await write({ [qty]: "7", [state]: "Open" }, false);
-    await updateColumn(db, actor, await table(), {
-      name: qty,
-      config: { max: "100" },
-    });
+    await limit("100");
     await updateColumn(db, actor, await table(), {
       name: state,
       config: options("Open"),
@@ -655,9 +801,34 @@ describe("an undo in the grid of a client's table", () => {
       "value_out_of_range",
     );
     await write({ [qty]: "500", [state]: "Waiting" }, true);
-    const { rows } = await source.client.query<{ qty: string }>(
-      "select qty from orders",
+    expect(await held()).toEqual([{ qty: "500" }]);
+  });
+
+  it("takes nothing from a row that had the same key before", async () => {
+    const qty = source.field("qty");
+    // Another program deletes the row, and a new one takes its key.
+    await source.client.query("delete from orders");
+    await createRows(
+      source.services(),
+      await scope(),
+      [{ values: { [source.field("id")]: "1", [qty]: "7" } }],
+      { source: "web" },
     );
-    expect(rows).toEqual([{ qty: "500" }]);
+    expect(await errorCode(write({ [qty]: "500" }, true))).toBe(
+      "value_out_of_range",
+    );
+    await limit("1000");
+    await write({ [qty]: "600" }, false);
+    await write({ [qty]: "8" }, false);
+    await limit("100");
+    await write({ [qty]: "600" }, true);
+    expect(await held()).toEqual([{ qty: "600" }]);
+    // Deleted here and put back, it is the row it was.
+    await write({ [qty]: "9" }, false);
+    const web = { source: "web" };
+    await deleteRows(source.services(), await scope(), ["1"], web);
+    await restoreRows(source.services(), await scope(), ["1"], web);
+    await write({ [qty]: "600" }, true);
+    expect(await held()).toEqual([{ qty: "600" }]);
   });
 });

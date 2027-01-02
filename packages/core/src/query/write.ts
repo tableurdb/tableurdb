@@ -641,12 +641,23 @@ function namedSince(
 }
 
 /**
+ * Whether what `e` wrote in a row of `table` came of a change of the table's
+ * fields, under the name of who made it, and is work of nobody's on the row: an
+ * option renamed, a field converted. Kept in one transaction with what the
+ * field became, or, of a long conversion, under its own source. Its number
+ * alone does not say which (`CHANGE_ID`).
+ */
+const ofItsFields = (table: string): string =>
+  `(e."source" = 'conversion' or (e."xact_id", e."occurred_at") in (select f."xact_id", f."occurred_at" from "data_columns" c join "audit_events" f on f."action" = 'catalog' and f."catalog_table" = 'data_columns' and coalesce(f."new_value" ->> 'id', f."old_value" ->> 'id') = c."id"::text where c."table_id" = ${table}::uuid))`;
+
+/**
  * Whether another write has touched one of these rows since a change: one
  * line when it has. A row written by the change was locked until it was
  * kept, so whatever touched it since took a later place on the trail. An
  * event whose old value holds `note` only keeps the links of a row in the
- * trash, and wrote nothing of the row. A row that another has named since
- * (`namedBy`) is touched too.
+ * trash, and wrote nothing of the row; nor does a change of the table's fields
+ * (`ofItsFields`). A row that another has named since (`namedBy`) is touched
+ * too.
  */
 export function buildFindLaterWrite(input: {
   tableId: string;
@@ -662,7 +673,7 @@ export function buildFindLaterWrite(input: {
   const rows = params.bindTextArray(input.rowIds);
   const change = `${params.bind(input.change)}::xid8`;
   const since = `e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change})`;
-  const own = `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and ${since} and jsonb_exists(e."old_value", ${params.bind(input.note)}) is not true`;
+  const own = `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and ${since} and jsonb_exists(e."old_value", ${params.bind(input.note)}) is not true and ${ofItsFields(table)} is not true`;
   const named = namedSince(
     params,
     input.namedBy ?? [],
@@ -679,7 +690,8 @@ export function buildFindLaterWrite(input: {
  * table, added or put back, which is work of theirs too: a write of another
  * account on the trail, of the row or of one that names it (`namedBy`), an
  * answer a form's visitor gave, or a comment. What an automation wrote is
- * nobody's work: it may fill in every row that is added.
+ * nobody's work: it may fill in every row that is added. Nor is what a change of
+ * the table's fields wrote there (`ofItsFields`).
  */
 export function buildFindOthersWork(input: {
   tableId: string;
@@ -694,7 +706,7 @@ export function buildFindOthersWork(input: {
   const me = params.bind(input.userId);
   const theirs = `e."write_order" >= came."place" and (e."user_id" <> ${me}::uuid or starts_with(e."source", 'form:')) and starts_with(e."source", 'automation:') is not true`;
   const worked = [
-    `exists (select 1 from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = r."id" and ${theirs})`,
+    `exists (select 1 from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = r."id" and ${theirs} and ${ofItsFields(table)} is not true)`,
     `exists (select 1 from "comments" c where c."table_id" = ${table}::uuid and c."row_id" = r."id"::text and c."author_id" <> ${me}::uuid and c."deleted_at" is null and c."created_at" > came."at")`,
     ...namedSince(params, input.namedBy, theirs),
   ];
@@ -778,9 +790,11 @@ export function buildReadFilesHeld(input: {
 const CELL_VALUES_READ = 50;
 
 /**
- * What these cells held before each of their latest writes, the last first,
- * by the trail of the table or, for a `client`'s, of what was written there
- * through TableurDB. A cell is given as `buildReadHeldCells` gives it.
+ * What these cells held before each of their latest writes (`held`), and what
+ * it left there (`left`), the last first, by the trail of the table or, for a
+ * `client`'s, of what was written there through TableurDB, since a row was last
+ * added under that key: before it, another had it. One put back from the trash
+ * is the one it was. A cell is given as `buildReadHeldCells` gives it.
  */
 export function buildReadCellsHeld(input: {
   tableId: string;
@@ -796,11 +810,20 @@ export function buildReadCellsHeld(input: {
   const params = new SqlParams();
   const cells = params.bind(JSON.stringify(input.cells));
   const table = params.bind(input.tableId);
+  const rows = input.client
+    ? params.bindTextArray([...new Set(input.cells.map(({ rowId }) => rowId))])
+    : "";
+  // A row added names its key once it has one: its write's step says it.
+  const added = input.client
+    ? ` left join (select s."detail" ->> 'rowId' as "rowId", max(i."write_order") as "place" from "external_writes" i join "external_write_steps" s on s."write_id" = i."id" and s."step" = 'applied' where i."table_id" = ${table}::uuid and i."action" = 'insert' and i."restores" is null and s."detail" ->> 'rowId' = any(${rows}) group by 1) came on came."rowId" = f."rowId"`
+    : "";
   const writes = input.client
-    ? `"external_writes" e where e."table_id" = ${table}::uuid and e."row_id" = f."rowId" and not exists (select 1 from "external_write_steps" s where s."write_id" = e."id" and s."step" = 'abandoned')`
+    ? `"external_writes" e where e."table_id" = ${table}::uuid and e."row_id" = f."rowId" and not exists (select 1 from "external_write_steps" s where s."write_id" = e."id" and s."step" = 'abandoned') and (came."place" is null or e."write_order" > came."place")`
     : `"audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId"::uuid`;
+  const cell = (side: string) =>
+    `(select ${HELD_CELL} from (values (h."${side}")) c(v)) as "${side}"`;
   return {
-    text: `select f."rowId", f."field", h."event", (select ${HELD_CELL} from (values (h."held")) c(v)) as "held" from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text) cross join lateral (select e."id" as "event", e."write_order", e."old_value" -> f."field" as "held" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
+    text: `select f."rowId", f."field", h."event", ${cell("held")}, ${cell("left")} from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text)${added} cross join lateral (select e."id" as "event", e."write_order", e."old_value" -> f."field" as "held", e."new_value" -> f."field" as "left" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
     values: params.values,
   };
 }

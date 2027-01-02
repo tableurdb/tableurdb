@@ -195,6 +195,64 @@ test("rows taken back leave the one a colleague has written in", async ({
   await ben.context().close();
 });
 
+test("an option renamed meanwhile is undone and redone under its new name", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Namer");
+  const { baseId, tableId } = idsIn(page);
+  const ben = await colleague(page, browser);
+  await made(page, "rows.insert", {
+    tableId,
+    values: { name: "Ash", status: "To do" },
+  });
+  await ben.goto(`/b/${baseId}/t/${tableId}`);
+  const names = cells(ben, "name");
+  const states = cells(ben, "status");
+  await expect(states).toHaveText(["To do"]);
+
+  // A choice changed, then its row copied: the names of both choices change.
+  await states.first().click();
+  const chosen = answered(ben, "rows.updateMany");
+  await paste(ben, "Done");
+  await chosen;
+  await names.first().click({ button: "right" });
+  await ben.getByRole("menuitem", { name: "Duplicate row" }).click();
+  await expect(states).toHaveText(["Done", "Done"]);
+  await made(page, "catalog.updateColumn", {
+    tableId,
+    name: "status",
+    config: {
+      options: ["Planned", "In progress", "Finished"].map((name) => ({
+        name,
+        color: "gray",
+      })),
+    },
+    optionRenames: [
+      { from: "To do", to: "Planned" },
+      { from: "Done", to: "Finished" },
+    ],
+  });
+  await expect(states).toHaveText(["Finished", "Finished"]);
+
+  // The copy goes: nobody has worked on it. The choice is the one it was.
+  await undo(ben).click();
+  await expect(names).toHaveText(["Ash"]);
+  const held = async () =>
+    (await rowsOf(page, tableId)).map(({ status }) => status);
+  for (const [button, now] of [
+    [undo, "Planned"],
+    [redo, "Finished"],
+    [undo, "Planned"],
+  ] as const) {
+    await button(ben).click();
+    await expect(states).toHaveText([now]);
+    expect(await held()).toEqual([now]);
+  }
+  await expect(notices(ben)).toHaveCount(0);
+  await ben.context().close();
+});
+
 test("an undo that was not heard is redone, and one of rows already back brings the others", async ({
   page,
   browser,
