@@ -871,6 +871,7 @@ test("an administrator makes a token for a script, which changes a setting, and 
   page,
 }) => {
   const blocked = watchPolicy(page);
+  const name = `Nightly ${uniqueStamp()}`;
   const control = new pg.Client({ connectionString: controlUrl });
   await control.connect();
   try {
@@ -882,7 +883,7 @@ test("an administrator makes a token for a script, which changes a setting, and 
     await expect(
       page.getByLabel("Address of the API", { exact: true }),
     ).toHaveValue(/^https:\/\/[^/]+\/api\/v1\/admin$/);
-    await page.getByLabel("Token name", { exact: true }).fill("Nightly");
+    await page.getByLabel("Token name", { exact: true }).fill(name);
     await page.getByRole("checkbox", { name: /^Settings/ }).check();
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.getByRole("button", { name: "Make a token" }).click();
@@ -943,10 +944,10 @@ test("an administrator makes a token for a script, which changes a setting, and 
     );
 
     // The token is listed with what it may do, and revoked at once.
-    const line = page.getByRole("row", { name: /Nightly/ });
+    const line = page.getByRole("row", { name: new RegExp(name) });
     await expect(line).toContainText("Settings");
     await page
-      .getByRole("button", { name: "Revoke the token Nightly" })
+      .getByRole("button", { name: `Revoke the token ${name}` })
       .click();
     await page
       .getByRole("dialog")
