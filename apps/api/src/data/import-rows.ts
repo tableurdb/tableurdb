@@ -18,7 +18,7 @@ import type { Database } from "@tableurdb/db";
 import { cellsNotTaking, refusedFileCells } from "../attachments.js";
 import type { SheetRow } from "../import-file.js";
 import { fileCellsOf, keysOutOfReach, linkIds } from "../services/rows.js";
-import type { ImportColumns } from "./import-columns.js";
+import type { ImportColumns, ImportKey } from "./import-columns.js";
 import { unguardedCell } from "./import-options.js";
 import type { ImportReport, KeyedLine, Refusal } from "./import-report.js";
 import type { ImportRequest } from "./import-request.js";
@@ -92,6 +92,7 @@ export class FileKeys {
   constructor(
     private readonly input: ImportRequest,
     private readonly column: WriteColumn,
+    private readonly by: ImportKey,
   ) {}
 
   read(rows: readonly SheetRow[]): void {
@@ -104,7 +105,7 @@ export class FileKeys {
         this.whole = false;
         continue;
       }
-      const key = cellText(reading.value).trim();
+      const key = this.by.spelled(reading.value);
       if (key !== "") this.seen.add(key);
     }
   }
@@ -180,9 +181,14 @@ export function readLines(
 /** Lines of a batch that write the same row: the last one wins. */
 type Merged = KeyedLine & { values: Record<string, CellValue> };
 
-function merge(before: Merged | undefined, key: string, item: ReadLine) {
+function merge(
+  before: Merged | undefined,
+  { key, said }: Pick<Merged, "key" | "said">,
+  item: ReadLine,
+) {
   return {
     key,
+    said,
     line: item.line,
     values: { ...before?.values, ...item.values },
     earlier: before ? [...before.earlier, before.line] : [],
@@ -200,15 +206,15 @@ export async function matchKeys(
   db: Database,
   input: ImportRequest,
   known: ReadonlyMap<string, KnownRow>,
-  keyName: string,
+  by: ImportKey,
   lines: readonly ReadLine[],
   report: ImportReport,
 ): Promise<ImportRows> {
   const keyHeader = input.source.headers[input.upsertSource ?? 0] ?? "";
-  const refuse = (line: number, key: string, why: Partial<Refusal>) => {
+  const refuse = (line: number, said: string, why: Partial<Refusal>) => {
     report.refuse(line, {
       column: keyHeader,
-      value: cutTo(key, 80),
+      value: cutTo(said, 80),
       message: "Refused",
       ...why,
     });
@@ -217,22 +223,24 @@ export async function matchKeys(
   const added = new Map<string, Merged>();
   const changes = new Map<string, Merged & { existing: boolean }>();
   for (const item of lines) {
-    const key = cellText(ownValue(item.values, keyName)).trim();
+    const value = ownValue(item.values, by.name);
+    const key = by.spelled(value);
+    const said = cellText(value).trim();
     const match = known.get(key);
     if (key === "" && input.keyRequired) {
-      refuse(item.line, key, { code: "value_required", detail: keyHeader });
+      refuse(item.line, said, { code: "value_required", detail: keyHeader });
     } else if (key === "") {
       inserts.push(item);
     } else if (!match) {
-      added.set(key, merge(added.get(key), key, item));
+      added.set(key, merge(added.get(key), { key, said }, item));
     } else if (match.twins) {
       // Which of them the line means, nothing says: none is written.
-      refuse(item.line, key, { code: "key_shared" });
+      refuse(item.line, said, { code: "key_shared" });
     } else if (match.locked) {
-      refuse(item.line, key, { message: "Row locked", code: "row_locked" });
+      refuse(item.line, said, { message: "Row locked", code: "row_locked" });
     } else {
       changes.set(match.id, {
-        ...merge(changes.get(match.id), key, item),
+        ...merge(changes.get(match.id), { key, said }, item),
         existing: match.existing,
       });
     }
@@ -252,7 +260,7 @@ export async function matchKeys(
     const change = changes.get(id);
     if (!change) continue;
     changes.delete(id);
-    refuse(change.line, change.key, { code: "access_denied" });
+    refuse(change.line, change.said, { code: "access_denied" });
   }
   return {
     inserts: [

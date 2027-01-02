@@ -48,6 +48,8 @@ type ReplacedLine = { line: number; by: number; key: string };
 /** A key written by `line`, over the `earlier` lines of its batch. */
 export type KeyedLine = {
   key: string;
+  /** The key as the line says it. */
+  said: string;
   line: number;
   earlier: readonly number[];
 };
@@ -148,7 +150,7 @@ export class ImportReport {
 
   /** Counts the lines each key written replaced, a refused one's apart. */
   settleKeys(written: readonly KeyedLine[]): void {
-    for (const { key, line, earlier } of written) {
+    for (const { key, said, line, earlier } of written) {
       if (this.refused.has(line)) continue;
       const last = this.keyLines.get(key);
       for (const over of last === undefined ? earlier : [last, ...earlier]) {
@@ -157,7 +159,7 @@ export class ImportReport {
           this.replacedLines.push({
             line: over,
             by: line,
-            key: reportedText(cutTo(key, 80)),
+            key: reportedText(cutTo(said, 80)),
           });
         }
       }

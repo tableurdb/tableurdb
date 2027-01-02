@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameAsSeen, sameFieldValue } from "./seen-cell";
+import { keySpelling, sameAsSeen, sameFieldValue } from "./seen-cell";
 
 describe("a cell compared with what its writer saw", () => {
   it("takes a value read twice the same way", () => {
@@ -223,5 +223,45 @@ describe("a value compared as its field keeps it", () => {
     ).toBe(true);
     expect(sameFieldValue(undefined, "a", "a")).toBe(true);
     expect(sameFieldValue(undefined, "12.50", "12.5")).toBe(true);
+  });
+});
+
+describe("a value spelled as a key", () => {
+  it.each([
+    ["text", " A-1 ", "A-1"],
+    ["number", "12.50", 12.5],
+    ["rating", 3, "3"],
+    ["duration", 5400, "5400.0"],
+    ["date", "2027-01-04", "2027-01-04"],
+    ["datetime", "2027-01-04T07:00:00+00:00", "2027-01-04T08:00:00.000+01:00"],
+    ["json", { b: [2], a: 1 }, '{"a":1.0,"b":[2]}'],
+    ["boolean", true, "true"],
+    ["multi_select", ["Red", "Blue"], ["Red", "Blue"]],
+    ["relation_one_to_many", [{ id: "C7", label: "Ada" }], "C7"],
+  ])("gives one spelling to two writings of one %s", (type, left, right) => {
+    expect(keySpelling(type, left)).not.toBe("");
+    expect(keySpelling(type, left)).toBe(keySpelling(type, right));
+  });
+
+  it.each([
+    ["text", "007", "7"],
+    ["text", "2027-01-04T07:00:00Z", "2027-01-04T07:00:00+00:00"],
+    ["number", "1", "1.000000000000000001"],
+    ["datetime", "2027-01-04T07:00:00.000001Z", "2027-01-04T07:00:00Z"],
+    ["json", '{"a":1}', '{"a":"1"}'],
+    ["multi_select", ["a, b"], ["a", "b"]],
+    ["relation_one_to_many", [{ id: "c7" }], [{ id: "C7" }]],
+  ])("keeps two %s apart", (type, left, right) => {
+    expect(keySpelling(type, left)).not.toBe(keySpelling(type, right));
+  });
+
+  it("spells an empty cell as nothing, whatever its type", () => {
+    for (const type of ["text", "number", "datetime", "json", "user"]) {
+      for (const empty of [null, undefined, ""]) {
+        expect(keySpelling(type, empty)).toBe("");
+      }
+    }
+    expect(keySpelling("multi_select", [])).toBe("");
+    expect(keySpelling("relation_one_to_many", [])).toBe("");
   });
 });

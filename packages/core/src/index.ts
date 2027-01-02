@@ -178,7 +178,7 @@ export {
   sharesOf,
 } from "./aggregate-display";
 export { jsonCellText, prettyJson } from "./json-text";
-export { sameAsSeen, sameFieldValue } from "./seen-cell";
+export { keySpelling, sameAsSeen, sameFieldValue } from "./seen-cell";
 
 export {
   carriesGuard,
