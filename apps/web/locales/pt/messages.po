@@ -21523,6 +21523,10 @@ msgid "The instance's database has no room left: nothing was saved. Tell its adm
 msgstr "A base de dados da instância já não tem espaço: nada foi guardado. Avise o administrador."
 
 #: lib/errors.ts
+msgid "The instance's database is busy with another change: nothing was done. Try again in a moment."
+msgstr "A base de dados da instância está ocupada com outra alteração: nada foi feito. Tente de novo dentro de instantes."
+
+#: lib/errors.ts
 msgid "The instance's environment sets this: its operator changes it where the instance is installed"
 msgstr "O ambiente da instância define isto: o operador altera-o no local onde a instância está instalada"
 

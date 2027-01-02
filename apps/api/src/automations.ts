@@ -17,6 +17,7 @@ import {
   callProofOf,
   type AutomationStep,
   type AutomationTrigger,
+  type ErrorCode,
   answersCall,
   automationFieldsGone,
   FIGURE_KEY,
@@ -277,7 +278,7 @@ import {
   type RowServiceDeps,
 } from "./services/rows.js";
 import { lastComments } from "./data/comments.js";
-import { databaseFailure } from "./data/pg-error.js";
+import { publicFailure } from "./data/pg-error.js";
 import { commentTold, type ToldComment } from "./services/row-comments.js";
 import {
   assertRowLink,
@@ -2508,10 +2509,10 @@ function refusalText(error: unknown): string | null {
   // A script's own error, or the ceiling it reached, in its own words.
   if (error instanceof ScriptFailure) return cutTo(error.message, 300);
   // A public error keeps its words, which the app translates from its code:
-  // a client's database refusing a value, a locked row, a missing field.
-  if (error instanceof AppError && error.code !== "internal_error") {
-    return cutTo(error.message, 200);
-  }
+  // a client's database refusing a value, a locked row, a missing field, or
+  // what the instance's own database did.
+  const told = publicFailure(error);
+  if (told && told.code !== "internal_error") return cutTo(told.message, 200);
   if (error instanceof Error) {
     if (/^(Unknown column|Invalid value): /.test(error.message))
       return cutTo(error.message, 120);
@@ -2538,14 +2539,21 @@ const CALLS_OUT: ReadonlySet<AutomationAction["type"]> = new Set<
   AutomationAction["type"]
 >(["call_webhook", "send_slack", "send_teams", "send_email", "import_file"]);
 
+const OF_THE_DATABASE: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "database_unreachable",
+  "database_busy",
+  "database_full",
+]);
+
 /**
- * Whether a failure is the instance's own: its database away or full, or a
- * bug. Nobody asked to go on past that, and its log says it.
+ * Whether a failure is the instance's own: its database away, busy or full, or
+ * a bug. Nobody asked to go on past that, and its log says it. A client's
+ * database that is busy is told of by its own refusal.
  */
 function isOwnFault(type: AutomationAction["type"], error: unknown): boolean {
-  const own = databaseFailure(error);
-  if (own) {
-    return ["database_unreachable", "database_full"].includes(own.code);
+  const told = publicFailure(error);
+  if (told && told.code !== "internal_error") {
+    return OF_THE_DATABASE.has(told.code);
   }
   return refusalText(error) === null && !CALLS_OUT.has(type);
 }

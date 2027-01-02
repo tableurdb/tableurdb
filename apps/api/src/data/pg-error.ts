@@ -123,8 +123,15 @@ function goneSinceRead(error: unknown): AppError | null {
 }
 
 /**
+ * What PostgreSQL says when another change was in the way: a lock waited for
+ * past `lock_timeout`, a deadlock, two transactions that crossed.
+ */
+const HELD_UP = new Set(["55P03", "40P01", "40001"]);
+
+/**
  * What TableurDB's own database did to a request, when a person can be
- * told: it gave no connection (`database_unreachable`), had no room left
+ * told: it gave no connection (`database_unreachable`), was held up by another
+ * change for too long (`database_busy`), had no room left
  * on its disk to write (`database_full`, SQLSTATE 53100), was given a
  * text too long for a field of unique values, where no caller named the
  * field (`unique_value_too_long`), or a role or a group deleted meanwhile.
@@ -138,8 +145,12 @@ export function databaseFailure(error: unknown): AppError | null {
     if (current instanceof DatabaseUnreachable) {
       return new AppError("database_unreachable", { cause: current });
     }
-    if ("code" in current && current.code === "53100") {
+    const code = "code" in current ? current.code : undefined;
+    if (code === "53100") {
       return new AppError("database_full", { cause: current });
+    }
+    if (typeof code === "string" && HELD_UP.has(code)) {
+      return new AppError("database_busy", { cause: current });
     }
     seen.add(current);
     current = "cause" in current ? current.cause : undefined;

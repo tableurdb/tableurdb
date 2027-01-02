@@ -76,6 +76,9 @@ describe("automation step errors", () => {
     ).toBe("Value already used in the source: orders_label_key");
     expect(stepError(new AppError("row_locked"))).toBe("Row locked");
     expect(stepError(new Error("socket hang up"))).toBe("Network error");
+    // What the instance's own database did is not a call that failed.
+    const held = Object.assign(new Error("lock timeout"), { code: "55P03" });
+    expect(stepError(held)).toBe("Database busy");
   });
 });
 

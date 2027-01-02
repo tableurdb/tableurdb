@@ -72,6 +72,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invitation_domain_not_allowed: msg`On this instance, people are invited only with your organization's addresses`,
   instance_maintenance: msg`The instance is under maintenance. Try again later.`,
   database_unreachable: msg`The instance cannot reach its database: nothing was done. Try again in a moment.`,
+  database_busy: msg`The instance's database is busy with another change: nothing was done. Try again in a moment.`,
   database_full: msg`The instance's database has no room left: nothing was saved. Tell its administrator.`,
   instance_storage_full: msg`The instance has no room left for files: nothing was saved. Tell its administrator.`,
   storage_unavailable: msg`The instance cannot reach its file storage right now. Try again in a moment.`,
@@ -622,6 +623,7 @@ export function unreached(cause: unknown): boolean {
 
 /** Refusals of the moment: they say nothing of what the reader may see. */
 const OF_THE_MOMENT: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "database_busy",
   "instance_maintenance",
   "read_timeout",
   "reads_busy",
