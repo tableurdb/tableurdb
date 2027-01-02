@@ -34,9 +34,10 @@ n’importe quel outil PostgreSQL peut lire. Il est gratuit, sous licence MIT,
 sans offre payante.
 
 Vous venez d’Airtable ? Une base se reprend avec un jeton que vous donnez :
-ses tables, ses champs et ses lignes arrivent, jusqu’à 100 000 lignes en tout.
-Les pièces jointes, les filtres des vues et les calculs des cumuls ne passent
-pas, et un rapport le dit.
+ses tables, ses champs, ses lignes et ses fichiers joints arrivent, jusqu’à
+100 000 lignes en tout. Les filtres des vues et les calculs des cumuls ne
+passent pas : un rapport le dit, et compte, champ par champ, tout fichier
+resté là-bas.
 
 [Essayer et installer](/fr/install/)
 
