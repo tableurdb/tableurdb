@@ -643,7 +643,8 @@ A workbook's times have no time zone. They are written as the grid shows
 them, and read the same way: in the field's own time zone if it has one,
 otherwise in yours. In the hour that comes twice when clocks go back, the
 second passage is written as a text with its offset, `2026-10-25 02:30 +01:00`,
-so that it comes back as it was.
+so that it comes back as it was. So is a date before March 1900, or past the end
+of 9999 on your clocks: a spreadsheet has no such day.
 
 A cell of a workbook brings what it shows: a time alone, `8:30` or `26:15`,
 is a duration; `20%` is 20, as when it is typed; a code keeps its zeros,

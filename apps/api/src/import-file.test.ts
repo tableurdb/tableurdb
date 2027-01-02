@@ -821,6 +821,25 @@ describe("what a workbook's cells show", () => {
     ]);
   });
 
+  it("reads the days of early 1900 as the sheet shows them", async () => {
+    const formats = ["yyyy-mm-dd", "yyyy-mm-dd hh:mm"];
+    const days = [
+      ["1", "1900-01-01"],
+      ["31", "1900-01-31"],
+      ["59", "1900-02-28"],
+      ["61", "1900-03-01"],
+    ] as const;
+    const { rows } = await readImport(
+      "xlsx",
+      sheetBytes(
+        formats,
+        ["Day", "At"],
+        days.map(([serial]) => [n(serial), n(`${serial}.5`)]),
+      ),
+    );
+    expect(cellsOf(rows)).toEqual(days.map(([, day]) => [day, `${day} 12:00`]));
+  });
+
   it("reads the last day's hours, what a base writes for a date with no end", async () => {
     const formats = ["yyyy-mm-dd hh:mm:ss", "yyyy-mm-dd hh:mm:ss"];
     const last = await readImport(

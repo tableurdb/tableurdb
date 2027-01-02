@@ -151,6 +151,7 @@ export {
   readInstantText,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "./typed-text";
 
 export {

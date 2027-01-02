@@ -1,7 +1,11 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EngineColumn, ExportFormat } from "@tableurdb/core";
+import {
+  type EngineColumn,
+  type ExportFormat,
+  readInstantText,
+} from "@tableurdb/core";
 import ExcelJS from "exceljs";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -315,6 +319,62 @@ describe("exportWriter", () => {
     expect(cellsOf(read.rows)).toEqual([
       ["2026-10-25 02:30", "2026-10-25 02:30 +01:00"],
     ]);
+  });
+
+  it.each(["UTC", "Europe/Paris", "America/New_York", "Asia/Tokyo"])(
+    "gives back every day and moment it was given, the first and the last in %s",
+    async (timeZone) => {
+      const days = [
+        "0001-01-01",
+        "1789-07-14",
+        "1899-12-31",
+        "1900-01-01",
+        "1900-02-28",
+        "1900-03-01",
+        "2026-07-01",
+        "9999-12-31",
+      ];
+      const day = column("day", "Day", "date");
+      const at = column("at", "At", "datetime");
+      for (const value of days) {
+        const moments = ["00:00:00", "12:30:00", "23:59:59"].map(
+          (clock) => `${value}T${clock}.000Z`,
+        );
+        for (const moment of moments) {
+          const bytes = await writtenOne(
+            "xlsx",
+            [day, at],
+            { day: value, at: moment },
+            timeZone,
+          );
+          const [read] = cellsOf((await readImport("xlsx", bytes)).rows);
+          expect(read?.[0]).toBe(value);
+          const back = readInstantText(read?.[1] ?? "", { timeZone }) ?? "";
+          expect(new Date(back).toISOString()).toBe(moment);
+        }
+      }
+    },
+  );
+
+  it("writes as a text a day no sheet shows as it is", async () => {
+    const day = column("day", "Day", "date");
+    const at = column("at", "At", "datetime");
+    const held = async (field: typeof day, value: string, zone = "UTC") => {
+      const workbook = new ExcelJS.Workbook();
+      const row = { [field.name]: value };
+      const bytes = await writtenOne("xlsx", [field], row, zone);
+      await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
+      return workbook.worksheets[0]?.getCell("A2").value;
+    };
+    expect(await held(day, "1850-05-05")).toBe("1850-05-05");
+    expect(await held(day, "1900-02-28")).toBe("1900-02-28");
+    expect(await held(day, "1900-03-01")).toEqual(new Date("1900-03-01"));
+    const last = "9999-12-31T23:59:59.000Z";
+    expect(await held(at, last)).toEqual(new Date(last));
+    expect(await held(at, last, "Europe/Paris")).toBe(last);
+    expect(await held(at, "1850-05-05T14:30:00.000Z")).toBe(
+      "1850-05-05 14:30 +00:00",
+    );
   });
 
   it("writes when a row was made as a date, whatever its microseconds", async () => {

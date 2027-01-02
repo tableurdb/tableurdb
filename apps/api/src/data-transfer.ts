@@ -36,6 +36,7 @@ import {
   publicError,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "@tableurdb/core";
 import { granted, holds } from "./access/declaration.js";
 import type { Database } from "@tableurdb/db";
@@ -95,7 +96,11 @@ import { errorBody, publicErrorBody, logFault } from "./http.js";
 import { budgetFor } from "./read-budget.js";
 import { onceGone } from "./response-gone.js";
 import { importCeiling, type RowsFixed } from "./row-ceilings.js";
-import { type WrittenNumbers, writtenNumbers } from "./workbook-format.js";
+import {
+  hasSerial,
+  type WrittenNumbers,
+  writtenNumbers,
+} from "./workbook-format.js";
 import { openTable } from "./access/open-table.js";
 
 type Deps = {
@@ -329,7 +334,8 @@ function excelValue(
   }
   if (typeof value === "string") {
     if (isDayColumn(column) && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      return new Date(`${value}T00:00:00Z`);
+      const day = new Date(`${value}T00:00:00Z`);
+      return hasSerial(day.getTime()) ? day : value;
     }
     if (
       isInstantColumn(column) &&
@@ -337,7 +343,8 @@ function excelValue(
     ) {
       const time = Date.parse(value);
       // A sheet's cells have no zone: they hold what the grid shows, and
-      // its offset too where the same time had come before.
+      // its offset too where the same time had come before, or where no
+      // cell counts that day.
       if (Number.isFinite(time)) {
         const zone = fieldZone(
           column.dateFormat && !column.config.date
@@ -345,7 +352,9 @@ function excelValue(
             : column.config,
           timeZone ? { timeZone } : {},
         );
-        return repeatedWallText(time, zone) ?? new Date(wallMillis(time, zone));
+        const wall = wallMillis(time, zone);
+        if (!hasSerial(wall)) return zonedWallText(time, zone);
+        return repeatedWallText(time, zone) ?? new Date(wall);
       }
     }
   }
