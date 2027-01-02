@@ -1876,6 +1876,10 @@ msgstr "Compte de {name} verrouillé après des connexions manquées"
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "Le rôle de {name} permet de modifier les champs de cette table : pas tant qu’une règle lui cache des lignes, des champs ou des vues de celle-ci."
 
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# autre fichier n’a pas été conservé} other {# autres fichiers n’ont pas été conservés}}"
+
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
 msgstr "{others, plural, one {Ligne {row}, « {value} », et # autre : {reason}} other {Ligne {row}, « {value} », et # autres : {reason}}}"

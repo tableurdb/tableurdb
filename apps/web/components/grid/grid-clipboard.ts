@@ -468,7 +468,7 @@ export function planPaste(input: {
 }
 
 /** How many reasons a notice gives; past them, it says how many more. */
-const REASONS_SAID = 4;
+export const REASONS_SAID = 4;
 
 /** A pasted text as a notice quotes it: one line, and not a whole page. */
 function quoted(raw: string): string {

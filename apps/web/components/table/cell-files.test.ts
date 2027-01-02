@@ -1,7 +1,12 @@
 import { MAX_CELL_FILES } from "@tableurdb/core";
-import { describe, expect, it } from "vitest";
-import { FileRefused, type SentFile } from "../../lib/send-file";
-import { addToCell } from "./cell-files";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  FileRefused,
+  type RefusedFile,
+  type SentFile,
+} from "../../lib/send-file";
+import { addToCell, refusedLines } from "./cell-files";
 
 const file = (name: string, size = 4) =>
   new File(["x".repeat(size)], name, { type: "text/plain" });
@@ -88,5 +93,37 @@ describe("files added to a cell", () => {
     cell.send = () => Promise.reject(new FileRefused("busy"));
     expect(await add([file("a")])).toBe(false);
     expect(said.written).toEqual([]);
+  });
+});
+
+describe("what is said of the files a cell did not keep", () => {
+  beforeAll(() => {
+    i18n.loadAndActivate({ locale: "en", messages: {} });
+  });
+  const said = (...files: Array<[name: string, cause: string]>) =>
+    refusedLines(
+      files.map(([name, cause]): RefusedFile => ({ name, cause })),
+      ({ name, cause }) => `${name}: ${String(cause)}`,
+    );
+
+  it("is a line for each of a few, in their order", () => {
+    expect(
+      said(["a", "heavy"], ["b", "heavy"], ["c", "kind"], ["d", "heavy"]),
+    ).toEqual(["a: heavy", "b: heavy", "c: kind", "d: heavy"]);
+  });
+
+  it("is a few of many, no reason left out, and how many others", () => {
+    const heavy = Array.from({ length: 18 }, (_, at): [string, string] => [
+      String(at + 1),
+      "heavy",
+    ]);
+    expect(said(...heavy, ["a", "kind"], ["b", "full"])).toEqual([
+      "1: heavy",
+      "2: heavy",
+      "a: kind",
+      "b: full",
+      "16 other files were not kept",
+    ]);
+    expect(said(...heavy.slice(0, 5)).at(-1)).toBe("1 other file was not kept");
   });
 });

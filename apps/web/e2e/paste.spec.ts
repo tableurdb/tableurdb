@@ -322,6 +322,26 @@ test("files pasted or dropped on a cell join those it holds", async ({
     .poll(async () => (await names())[1])
     .toEqual(["south.txt", "low.txt", "last.txt"]);
 
+  // Of many it names a few and counts the others: its close button stays in
+  // the window, and nothing else puts such a notice away.
+  const closes = async (said: string) => {
+    const notice = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: said });
+    await notice.getByRole("button", { name: "Close the notice" }).click();
+    await expect(notice).toHaveCount(0);
+  };
+  await closes("“4 tool.bin” was not kept");
+  const many = Array.from(
+    { length: 17 },
+    (_, at) => `a picture of the workshop, number ${String(at + 1)} tool.bin`,
+  );
+  await paste(page, { files: many });
+  await expect(page.getByText(/number 4 tool.bin” was not kept/)).toHaveText(
+    /\n13 other files were not kept$/,
+  );
+  await closes("13 other files were not kept");
+
   // On a phone, in the editor of the row's panel, and by its keyboard alone.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Bravo", exact: true }).click();

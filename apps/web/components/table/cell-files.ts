@@ -8,6 +8,7 @@ import { useFileRefusal } from "../../lib/file-refusal";
 import { attachmentList } from "../../lib/format";
 import { useInOrder } from "../../lib/in-order";
 import { useLargestFile } from "../../lib/largest-file";
+import { reportFailure } from "../../lib/report-failure";
 import {
   filesThatFit,
   type RefusedFile,
@@ -19,6 +20,7 @@ import {
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { Keep, UndoStack } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
+import { REASONS_SAID } from "../grid/grid-clipboard";
 import type { CellUpdate } from "./row-writes";
 
 /** Adds files to those a cell holds. Resolves once they are, or are refused. */
@@ -59,6 +61,39 @@ export async function addToCell(
   );
   if (refused.length > 0) how.refused(refused);
   return added.length > 0 && (await how.write([...how.held(), ...added]));
+}
+
+/**
+ * What a notice says of the files that were not kept, a line each. Of many,
+ * it names a few, one of each reason first, and counts the others: with a
+ * line for each, its close button was above the window.
+ */
+export function refusedLines(
+  refused: readonly RefusedFile[],
+  why: (file: RefusedFile) => string,
+): string[] {
+  const reasons = new Set<string>();
+  const first: RefusedFile[] = [];
+  const again: RefusedFile[] = [];
+  for (const file of refused) {
+    // The same sentence, whatever the file, is the same reason.
+    const reason = why({ ...file, name: "" });
+    (reasons.has(reason) ? again : first).push(file);
+    reasons.add(reason);
+  }
+  const named = new Set([...first, ...again].slice(0, REASONS_SAID));
+  const others = refused.length - named.size;
+  return [
+    ...refused.filter((file) => named.has(file)).map(why),
+    ...(others > 0
+      ? [
+          plural(others, {
+            one: "# other file was not kept",
+            other: "# other files were not kept",
+          }),
+        ]
+      : []),
+  ];
 }
 
 /**
@@ -103,16 +138,10 @@ export function useCellFiles(input: {
               }),
             ),
           refused: (refused) => {
-            const lines: string[] = [];
-            for (const file of refused) {
-              sayAndReport(
-                file.cause,
-                () => refusal(file),
-                (line) => lines.push(line),
-              );
-            }
-            // One notice, a file a line: of several, only the last few show.
-            // A list waits for whoever reads it.
+            for (const { cause } of refused) reportFailure("error", cause);
+            const lines = refusedLines(refused, refusal);
+            // One notice: of several, only the last few show. A list waits for
+            // whoever reads it.
             toast.error(lines.join("\n"), {
               style: { whiteSpace: "pre-line" },
               duration: lines.length > 1 ? Number.POSITIVE_INFINITY : undefined,

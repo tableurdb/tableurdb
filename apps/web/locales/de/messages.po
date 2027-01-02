@@ -1876,6 +1876,10 @@ msgstr "Konto von {name} nach fehlgeschlagenen Anmeldungen gesperrt"
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "Die Rolle von {name} erlaubt es, die Felder dieser Tabelle zu ändern: nicht, solange eine Regel dieser Person Zeilen, Felder oder Ansichten der Tabelle vorenthält."
 
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# weitere Datei wurde nicht behalten} other {# weitere Dateien wurden nicht behalten}}"
+
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
 msgstr "{others, plural, one {Zeile {row}, „{value}“ und # weiterer: {reason}} other {Zeile {row}, „{value}“ und # weitere: {reason}}}"

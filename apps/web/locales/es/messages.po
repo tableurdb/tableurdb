@@ -1876,6 +1876,10 @@ msgstr "Cuenta de {name} bloqueada tras varios inicios de sesión fallidos"
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "El rol de {name} permite cambiar los campos de esta tabla: no mientras una regla le oculte filas, campos o vistas de ella."
 
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# archivo más no se ha guardado} other {# archivos más no se han guardado}}"
+
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
 msgstr "{others, plural, one {Fila {row}, «{value}» y # más: {reason}} other {Fila {row}, «{value}» y # más: {reason}}}"
