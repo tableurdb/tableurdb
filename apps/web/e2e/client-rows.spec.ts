@@ -172,6 +172,28 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     ).toContainText("None yet");
     expect(await accessibilityViolations(page)).toEqual([]);
 
+    // What is written in its cell goes on there once it is out of sight.
+    await outside(
+      "insert into codes select 'Z' || n, 'Code ' || n from generate_series(100, 250) n",
+    );
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}`);
+    const written = page.getByRole("gridcell", { name: "label: None yet" });
+    await written.click();
+    await page.keyboard.type("Still");
+    await page.mouse.wheel(0, 3_000);
+    await expect(
+      page.getByRole("gridcell", { name: "label: Code 190" }),
+    ).toBeVisible();
+    await page.keyboard.type(" here");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(
+        async () =>
+          (await outside("select label from codes where code = ''")).rows[0]
+            ?.label,
+      )
+      .toBe("Still here");
+
     // Statuses (ADR 0033): submitted, then locked from the row's panel.
     await page.goto(`/b/${baseId ?? ""}/t/${tableId}?row=1`);
     const panel = page.getByRole("complementary", {

@@ -39,7 +39,7 @@ export function linkedScope(
   address: LinkedAddress,
 ): LinkedScope | undefined {
   const { by, of: rowId } = address;
-  if (!by || !rowId) return undefined;
+  if (!by || rowId === undefined) return undefined;
   for (const table of tables) {
     const column = table.columns.find(({ id }) => id === by);
     if (column) {

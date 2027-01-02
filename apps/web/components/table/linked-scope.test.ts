@@ -45,6 +45,11 @@ describe("linkedScope", () => {
     });
   });
 
+  it("keeps to the rows linked to one whose key is an empty text", () => {
+    const scope = linkedScope(tables, "orders", linkedAddress(link, ""));
+    expect(linkedFrom(scope)).toMatchObject({ rowId: "" });
+  });
+
   it("asks nothing without a link to this table that the reader is shown", () => {
     for (const address of [
       {},
