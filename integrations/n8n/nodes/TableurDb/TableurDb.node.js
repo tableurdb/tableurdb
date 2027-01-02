@@ -195,7 +195,7 @@ class TableurDb {
               type: "string",
               default: "",
               description:
-                "A view of the table: its filter, sort and fields apply",
+                "A view of the table: its filter and sort apply. The fields it hides come too, unless Fields names those you want",
             },
           ],
         },
@@ -315,11 +315,13 @@ async function listRecords(node, index, path) {
   const returnAll = node.getNodeParameter("returnAll", index) === true;
   const options = node.getNodeParameter("listOptions", index, {});
   const query = {};
-  for (const key of ["fields", "filter", "search", "sort", "view"]) {
+  for (const [key, name] of LIST_OPTIONS) {
     const value = options[key];
-    if (typeof value === "string" && value.trim() !== "") {
-      query[key] = value.trim();
-    }
+    const given = textGiven(
+      key === "filter" && isObject(value) ? JSON.stringify(value) : value,
+      name,
+    );
+    if (given !== "") query[key] = given;
   }
   query.limit = returnAll
     ? PAGE
@@ -368,11 +370,40 @@ async function call(node, method, path, extra = {}) {
 const PARAMETER_WORDS = { recordId: "record ID", keyField: "key field" };
 
 function idParameter(node, name, index) {
-  const value = node.getNodeParameter(name, index);
-  const text = typeof value === "string" ? value.trim() : "";
-  if (text === "")
-    throw new Error(`Give the ${PARAMETER_WORDS[name] ?? name}.`);
+  const words = PARAMETER_WORDS[name] ?? name;
+  const text = textGiven(node.getNodeParameter(name, index), `The ${words}`);
+  if (text === "") throw new Error(`Give the ${words}.`);
   return text;
+}
+
+/** What a list of records may be asked with, and the name each goes by. */
+const LIST_OPTIONS = Object.entries({
+  fields: "Fields",
+  filter: "Filter",
+  search: "Search",
+  sort: "Sort",
+  view: "View ID",
+});
+
+/**
+ * A value as the request writes it, empty for none. An expression may give
+ * another kind than a text: a number is its text, and what has none is
+ * refused. Left out, it would give every record in place of those asked for.
+ */
+function textGiven(value, name) {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value.trim();
+  if (Number.isFinite(value)) return String(value);
+  throw new Error(`${name} takes a text, not ${nounOf(value)}.`);
+}
+
+function nounOf(value) {
+  if (Array.isArray(value)) return "a list";
+  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+}
+
+function isObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function wholeNumber(value) {
@@ -395,7 +426,7 @@ function fieldsOf(value) {
       });
     }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isObject(parsed)) {
     throw new Error("Fields is a JSON object of field names and values.");
   }
   return parsed;
