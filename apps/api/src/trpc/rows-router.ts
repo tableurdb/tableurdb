@@ -77,6 +77,7 @@ import { readClientHistory } from "../sources/row-history.js";
 import { attachExternalStatuses, type Drift } from "../sources/statuses.js";
 import { loadEngine, type CatalogRows } from "../data/engine.js";
 import { eventView, newTableColumns } from "../data/import-options.js";
+import { lastRename } from "../data/option-renames.js";
 import { keepStagedImport, loadStagedImport } from "../data/import-staging.js";
 import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
 import { linkCandidates } from "../data/link-candidates.js";
@@ -1090,6 +1091,7 @@ export const rowsRouter = t.router({
             dayOrder: input.dayOrder,
             timeZone: input.timeZone,
             ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
+            asOf: await lastRename(ctx.db, access.table.id),
           },
         });
         if (created) {

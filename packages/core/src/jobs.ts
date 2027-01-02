@@ -144,6 +144,11 @@ export const importJobInputSchema = z
     dayOrder: z.enum(["day-first", "month-first"]).optional(),
     timeZone: z.string().max(64).optional(),
     stripTextGuard: z.boolean().optional(),
+    /**
+     * The place, among the writes, of the last rename of the table's options
+     * as it was asked; null before any. The file says the names of then.
+     */
+    asOf: z.string().regex(/^\d+$/).nullable().optional(),
   })
   .strict();
 /** An Airtable base's id, as its address or the API writes it. */

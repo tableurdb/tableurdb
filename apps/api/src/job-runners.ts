@@ -362,7 +362,7 @@ const runImport =
       );
       return engine;
     };
-    const engine = await scopeOf(bindings);
+    await scopeOf(bindings);
     const people = await listCollaborators(deps.db, table.baseId);
     const folder = await localFolder("import");
     const refusedPath = join(folder.path, "refused");
@@ -451,8 +451,8 @@ const runImport =
           onRefused: (lines) => refused.add(lines),
           ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
           eventKey: `job:${job.id}`,
-          rowScope: engine,
-          rowScopeNow: async () =>
+          ...(input.asOf === undefined ? {} : { asOf: input.asOf }),
+          rowScope: async () =>
             scopeOf(
               (await authorTable(deps.db, job, input.tableId, "data.import"))
                 .bindings,

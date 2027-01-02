@@ -527,7 +527,7 @@ describe("a row rule on what is written", () => {
         addOptions: false,
         canManage: false,
         eventKey: `test:${randomBytes(4).toString("hex")}`,
-        rowScope: scope.engine,
+        rowScope: () => Promise.resolve(scope.engine),
       });
     };
     /** What an edit of the row titled `title` answers the same person. */
@@ -698,7 +698,7 @@ describe("a row rule on what is written", () => {
         addOptions: false,
         canManage: false,
         eventKey: `test:${randomBytes(4).toString("hex")}`,
-        rowScope: scope.engine,
+        rowScope: () => Promise.resolve(scope.engine),
       });
     };
     const titled = async (title: string) => {

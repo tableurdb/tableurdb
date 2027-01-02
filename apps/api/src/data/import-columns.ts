@@ -18,6 +18,7 @@ import { type CatalogRows, loadEngine } from "./engine.js";
 import { addOptions } from "./field-options.js";
 import {
   findOptions,
+  isFirstOption,
   newTableColumns,
   OptionFinder,
 } from "./import-options.js";
@@ -33,6 +34,12 @@ export type ImportKey = {
   spelled: (value: unknown) => string;
 };
 
+/**
+ * A column as the file's lines are read. They say the names its options had
+ * as the import was asked; `since`, what these were renamed until it was read.
+ */
+export type FileColumn = WriteColumn & { since?: RenamesSince };
+
 /** The columns an import writes to, once those it makes are made. */
 export type ImportColumns = {
   /** The whole table, where keys are looked up. */
@@ -44,8 +51,10 @@ export type ImportColumns = {
   own: CatalogRows["columns"];
   /** The column each source of the file goes to. */
   targets: ReadonlyMap<number, string>;
+  /** The importer's reading of the table, when one is given (`rowScope`). */
+  scope: EngineCatalog | undefined;
   /** How each column a file may fill reads a cell. */
-  importable: ReadonlyMap<string, WriteColumn>;
+  importable: ReadonlyMap<string, FileColumn>;
   /** A client's foreign keys among the targets. */
   linked: readonly EngineColumn[];
   /** The column rows are found by, in an import by key. */
@@ -56,9 +65,8 @@ export type ImportColumns = {
   /** What each row it adds takes where the file says nothing (ADR 0254). */
   born: Readonly<Record<string, CellValue>>;
   /**
-   * What its fields' options were renamed since the import began, by field.
-   * The file says the names they had then: its lines go in under those they
-   * have now (`namedNow`).
+   * What its fields' options were renamed since these columns were read, by
+   * field: the lines read by them go in under today's names (`namedNow`).
    */
   renamed: ReadonlyMap<string, RenamesSince>;
   /** The last rename its fields show (`lastRename`). */
@@ -109,8 +117,8 @@ export function namedNow(
  * Reads the fields again after a write was refused because one changed
  * (`field_changed`), and says whether the import goes on with them: an
  * option was renamed, or taken off its list, whose lines are then refused
- * one by one. Not when a field has another type, which the lines were not
- * read for.
+ * one by one. Not when a field it fills has another type, which the lines
+ * were not read for.
  */
 export async function followFields(
   db: Database,
@@ -118,18 +126,19 @@ export async function followFields(
   columns: ImportColumns,
 ): Promise<boolean> {
   const now = await fieldsNow(db, input.table.id);
-  const settings = (engine: EngineCatalog) =>
-    [...columns.targets.values()].map((name) => {
-      const column = engine.table.columns.find((item) => item.name === name);
-      return [name, column?.fieldType, column?.config.options] as const;
-    });
-  const [was, is] = [settings(columns.engine), settings(now.engine)];
-  if (isDeepStrictEqual(was, is)) return false;
-  if (was.some(([, type], at) => is[at]?.[1] !== type)) return false;
-  // Their row rule followed the rename too: read with it, or not at all.
-  const ruled = input.rowScope?.access !== undefined;
-  const scope = ruled ? await input.rowScopeNow?.() : undefined;
-  if (ruled && !scope) return false;
+  // Of every field: the importer's row rule may name one the file does not.
+  const lists = ({ table }: EngineCatalog) =>
+    table.columns.map(({ name, config }) => [name, config.options] as const);
+  const types = ({ table }: EngineCatalog) =>
+    [...columns.targets.values()].map(
+      (name) => table.columns.find((item) => item.name === name)?.fieldType,
+    );
+  if (
+    isDeepStrictEqual(lists(columns.engine), lists(now.engine)) ||
+    !isDeepStrictEqual(types(columns.engine), types(now.engine))
+  ) {
+    return false;
+  }
   columns.renamed = await andSince(
     db,
     input.table.id,
@@ -139,19 +148,32 @@ export async function followFields(
   );
   columns.asOf = now.asOf;
   columns.engine = now.engine;
-  columns.writer = scope?.access
-    ? { ...now.engine, access: scope.access }
-    : now.engine;
   columns.catalog = now.rows;
+  Object.assign(columns, await writingAs(input, now.engine));
   return true;
+}
+
+/**
+ * What an import writes by, once the table's fields are read: the row rule
+ * names their options as they do, or a write of that reading is refused.
+ */
+async function writingAs(
+  input: ImportRequest,
+  engine: EngineCatalog,
+): Promise<Pick<ImportColumns, "scope" | "writer">> {
+  const scope = await input.rowScope?.();
+  return {
+    scope,
+    writer: scope?.access ? { ...engine, access: scope.access } : engine,
+  };
 }
 
 type Targets = {
   /** The column of each source, those still to make left out. */
   targets: Map<number, string>;
   toCreate: Array<ImportCommitInput["mapping"][number]>;
-  /** Sources whose column was made with the table. */
-  precreated: ReadonlySet<number>;
+  /** Sources whose column was made for it: with the table, or by an earlier run. */
+  made: ReadonlySet<number>;
 };
 
 /** A client's foreign keys: each is imported as the key it holds (ADR 0006). */
@@ -182,23 +204,26 @@ export function importableColumns(
   );
 }
 
-/** The columns as the file's lines are read: by the names it began with. */
-function withFormerNames(
-  columns: ReadonlyMap<string, WriteColumn>,
-  before: ReadonlyMap<string, WriteColumn>,
+/** The columns a file may fill, its cells said by names they had before. */
+function fileColumns(
+  engine: EngineCatalog,
+  external: boolean,
   renamed: ImportColumns["renamed"],
-): Map<string, WriteColumn> {
+): Map<string, FileColumn> {
   return new Map(
-    [...columns].map(([name, column]) => {
-      const options = renamed.has(name)
-        ? [
-            ...(before.get(name)?.config.options ?? []),
-            ...(column.config.options ?? []),
-          ]
-        : undefined;
+    [...importableColumns(engine, external)].map(([name, column]) => {
+      const since = renamed.get(name);
+      if (!since) return [name, column];
+      const options = [
+        ...since.flat().map(({ from }) => ({
+          name: from,
+          color: "gray" as const,
+        })),
+        ...(column.config.options ?? []),
+      ];
       return [
         name,
-        options ? { ...column, config: { ...column.config, options } } : column,
+        { ...column, config: { ...column.config, options }, since },
       ];
     }),
   );
@@ -207,29 +232,29 @@ function withFormerNames(
 function chooseTargets(input: ImportRequest): Targets {
   const targets = new Map<number, string>();
   const toCreate: Targets["toCreate"] = [];
-  const precreated = new Set<number>();
-  const made = input.created?.values();
+  const made = new Set<number>();
+  const created = input.created?.values();
   for (const entry of input.mapping) {
     if (entry.column) {
       targets.set(entry.source, entry.column);
-    } else if (entry.create && made) {
-      const name = made.next().value;
+    } else if (entry.create && created) {
+      const name = created.next().value;
       if (!name) throw new AppError("invalid_mapping");
       targets.set(entry.source, name);
-      precreated.add(entry.source);
+      made.add(entry.source);
     } else if (entry.create) {
       if (!input.canManage) throw new AppError("access_denied");
       toCreate.push(entry);
     }
   }
-  return { targets, toCreate, precreated };
+  return { targets, toCreate, made };
 }
 
 /** The selects whose options the file must give, each with its finder. */
 function optionFinders(
   input: ImportRequest,
-  { targets, toCreate, precreated }: Targets,
-  importable: ReadonlyMap<string, WriteColumn>,
+  { targets, toCreate, made }: Targets,
+  importable: ReadonlyMap<string, FileColumn>,
 ): Map<number, OptionFinder> {
   const finders = new Map<number, OptionFinder>();
   for (const { source, create } of toCreate) {
@@ -244,17 +269,12 @@ function optionFinders(
   for (const [source, name] of targets) {
     const column = importable.get(name);
     if (!column || !isListType(column.fieldType)) continue;
-    // One made with the table holds a first option only until its values
-    // are known.
-    const made = precreated.has(source);
-    const { preventNewOptions } = column.config as {
-      preventNewOptions?: boolean;
-    };
-    if (!made && (!mayAdd || preventNewOptions)) continue;
+    const { options = [], preventNewOptions } = column.config;
+    if (!(mayAdd || made.has(source)) || preventNewOptions) continue;
     finders.set(
       source,
       new OptionFinder(
-        made ? [] : (column.config.options ?? []),
+        made.has(source) && isFirstOption(options) ? [] : options,
         column.fieldType === "multi_select",
       ),
     );
@@ -302,16 +322,18 @@ async function makeColumns(
 async function addFoundOptions(
   db: Database,
   input: ImportRequest,
-  { targets, precreated }: Targets,
+  { targets, made }: Targets,
   finders: ReadonlyMap<number, OptionFinder>,
-  before: ReadonlyMap<string, WriteColumn>,
+  before: ReadonlyMap<string, FileColumn>,
 ): Promise<boolean> {
   let added = false;
   for (const [source, finder] of finders) {
     const name = targets.get(source);
     const column = name ? before.get(name) : undefined;
     if (!name || !column || finder.added.length === 0) continue;
-    if (precreated.has(source)) {
+    // A list its people have changed since it was made keeps what they made
+    // of it, as any other.
+    if (made.has(source) && isFirstOption(column.config.options ?? [])) {
       await updateColumn(db, input.userId, input.table, {
         name,
         config: { ...column.config, options: finder.added },
@@ -342,7 +364,9 @@ export async function prepareColumns(
   }
   const external = table.storage === "external";
   let { engine, rows: catalog, asOf } = await fieldsNow(db, table.id);
-  const before = importableColumns(engine, external);
+  const asked = input.asOf === undefined ? asOf : input.asOf;
+  const sinceAsked = () => renamesBetween(db, table.id, asked, asOf);
+  const before = fileColumns(engine, external, await sinceAsked());
   const chosen = chooseTargets(input);
   const { targets } = chosen;
   for (const name of targets.values()) {
@@ -352,18 +376,13 @@ export async function prepareColumns(
   await findOptions(source, finders);
   const created = await makeColumns(db, input, chosen, finders);
   const added = await addFoundOptions(db, input, chosen, finders, before);
-  let renamed: ImportColumns["renamed"] = new Map();
   if (added || chosen.toCreate.length > 0) {
-    const began = asOf;
     ({ engine, rows: catalog, asOf } = await fieldsNow(db, table.id));
-    renamed = await andSince(db, table.id, renamed, began, asOf);
   }
 
   // Keys are looked up in the whole table, so that one outside the rule is
   // refused rather than added again; what is written answers to the rule.
-  const writer: EngineCatalog = input.rowScope?.access
-    ? { ...engine, access: input.rowScope.access }
-    : engine;
+  const { scope, writer } = await writingAs(input, engine);
   // A client's foreign key is a link: each one mapped asks what a link
   // written in a cell asks, of its table now and of each line's key later.
   const mapped = new Set(targets.values());
@@ -388,11 +407,8 @@ export async function prepareColumns(
     catalog,
     own,
     targets,
-    importable: withFormerNames(
-      importableColumns(engine, external),
-      before,
-      renamed,
-    ),
+    scope,
+    importable: fileColumns(engine, external, await sinceAsked()),
     linked,
     key: keyed && {
       name: keyed.name,
@@ -406,7 +422,7 @@ export async function prepareColumns(
           me: input.userId,
           timeZone: input.bornIn ?? input.timeZone,
         }),
-    renamed,
+    renamed: new Map(),
     asOf,
   };
 }

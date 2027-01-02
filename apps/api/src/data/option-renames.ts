@@ -12,13 +12,16 @@ import type { Database } from "@tableurdb/db";
 import type { AuditTx } from "./audit-context.js";
 
 /**
- * Keeps what a change renamed, once the rows and the field's settings are
- * written: whatever the trail held before it comes back through it.
+ * Keeps what a change renamed, once the rows and every setting that follow
+ * are written: whatever the trail held before it comes back through it,
+ * those of this very change included. `lists`
+ * holds the names its field had before, and those it has now.
  */
 export async function keepRenames(
   tx: AuditTx,
   columnId: string,
   renames: readonly OptionRename[],
+  lists: { before: readonly string[]; after: readonly string[] },
 ): Promise<void> {
   const names = newOptionNames(renames);
   if (names.size === 0) return;
@@ -27,6 +30,8 @@ export async function keepRenames(
     .values({
       columnId,
       renames: JSON.stringify([...names].map(([from, to]) => ({ from, to }))),
+      namesBefore: JSON.stringify(lists.before),
+      namesAfter: JSON.stringify(lists.after),
     })
     .execute();
 }
@@ -82,6 +87,44 @@ export async function renamesSince(
     }
   }
   return (event, field) => byField.get(key(event, field)) ?? [];
+}
+
+/** What the options of a base's fields were renamed since an event, in order. */
+export async function renamesOfBase(
+  db: Database,
+  baseId: string,
+  event: string,
+): Promise<
+  Array<{
+    field: { tableId: string; name: string };
+    renames: OptionRename[];
+    before: string[];
+    after: string[];
+  }>
+> {
+  const rows = await db
+    .selectFrom("optionRenames as r")
+    .innerJoin("dataColumns as c", "c.id", "r.columnId")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .innerJoin("auditEvents as e", (join) => join.on("e.id", "=", event))
+    .select(["c.tableId", "c.name", "r.renames"])
+    .select(["r.namesBefore", "r.namesAfter"])
+    .where("t.baseId", "=", baseId)
+    // As in `renamesSince`.
+    .where((eb) =>
+      eb.or([
+        eb("e.writeOrder", "is", null),
+        eb("e.writeOrder", "<", eb.ref("r.writeOrder")),
+      ]),
+    )
+    .orderBy("r.writeOrder")
+    .execute();
+  return rows.map((row) => ({
+    field: { tableId: row.tableId, name: row.name },
+    renames: row.renames as OptionRename[],
+    before: row.namesBefore as string[],
+    after: row.namesAfter as string[],
+  }));
 }
 
 /** The place of the last rename of a table's options among the writes. */

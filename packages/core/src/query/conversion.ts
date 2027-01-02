@@ -311,12 +311,14 @@ export function buildDropConversionGuard(table: string): ParameterizedSql {
   return ownerCall("tableurdb_conversion_drop_guard", table);
 }
 
-/** Holds off every write of a table, and no read, until the transaction ends. */
+/**
+ * Holds off every write of a table, and no read, until the transaction ends.
+ * A row held for a step or for a link to it waits here too, holding nothing
+ * yet: the change may still have to alter the table, past whoever holds it.
+ */
 export function buildLockOutWriters(table: string): ParameterizedSql {
   assertIdentifier(table, "table name");
-  return statement(
-    `lock table ${quoteIdent(table)} in share row exclusive mode`,
-  );
+  return statement(`lock table ${quoteIdent(table)} in exclusive mode`);
 }
 
 /**

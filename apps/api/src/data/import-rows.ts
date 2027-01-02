@@ -6,19 +6,20 @@ import {
   type EngineCatalog,
   type EngineColumn,
   EVENT_COLUMNS,
+  keptOptionRenamed,
   leavesEmpty,
   MAX_READ_LIMIT,
   ownValue,
   readCellValue,
   refusalDetail,
   sameAsSeen,
-  type WriteColumn,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { cellsNotTaking, refusedFileCells } from "../attachments.js";
 import type { SheetRow } from "../import-file.js";
 import { fileCellsOf, keysOutOfReach, linkIds } from "../services/rows.js";
 import {
+  type FileColumn,
   type ImportColumns,
   type ImportKey,
   namedNow,
@@ -60,10 +61,10 @@ export type KnownRow = {
   twins?: string[];
 };
 
-/** One cell of a line, as its field reads it. */
+/** One cell of a line, as its field reads it, under its options' names now. */
 function readCell(
   input: ImportRequest,
-  column: WriteColumn,
+  column: FileColumn,
   row: SheetRow,
   index: number,
 ): ReturnType<typeof readCellValue> {
@@ -76,12 +77,15 @@ function readCell(
       input.stripTextGuard === true,
       input.source.guarded === true,
     );
-  return readCellValue(column, cell, {
+  const reading = readCellValue(column, cell, {
     ...(input.people ? { people: input.people } : {}),
     ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
     ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
     ...(input.timeZone ? { timeZone: input.timeZone } : {}),
   });
+  return "refused" in reading || !column.since
+    ? reading
+    : { value: column.since.reduce(keptOptionRenamed, reading.value) };
 }
 
 /**
@@ -95,7 +99,7 @@ export class FileKeys {
 
   constructor(
     private readonly input: ImportRequest,
-    private readonly column: WriteColumn,
+    private readonly column: FileColumn,
     private readonly by: ImportKey,
   ) {}
 
@@ -209,6 +213,7 @@ function merge(
 export async function matchKeys(
   db: Database,
   input: ImportRequest,
+  { scope }: Pick<ImportColumns, "scope">,
   known: ReadonlyMap<string, KnownRow>,
   by: ImportKey,
   lines: readonly ReadLine[],
@@ -249,10 +254,10 @@ export async function matchKeys(
       });
     }
   }
-  const outside = input.rowScope
+  const outside = scope
     ? await rowsNotWritable(
         db,
-        input.rowScope,
+        scope,
         [...changes].flatMap(([rowId, change]) =>
           change.existing
             ? [{ rowId, fields: Object.keys(change.values) }]

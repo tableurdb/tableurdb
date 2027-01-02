@@ -1074,6 +1074,8 @@ export interface OauthStates {
 
 export interface OptionRenames {
   columnId: string;
+  namesAfter: Json;
+  namesBefore: Json;
   renames: Json;
   writeOrder: Generated<Int8>;
 }

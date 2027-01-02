@@ -107,6 +107,39 @@ describe("two changes of a table's fields at once", () => {
     return Promise.all([one, two]);
   };
 
+  /** A conversion as its job runs it; `meanwhile`, once it has begun. */
+  const convert = async (
+    table: TableRow,
+    asked: Record<string, unknown>,
+    meanwhile: () => Promise<unknown> = () => Promise.resolve(),
+  ) => {
+    const input = { ...asked, tableId: table.id };
+    const job = await db
+      .insertInto("jobs")
+      .values({
+        kind: "convert_column",
+        userId: owner,
+        baseId,
+        tableId: table.id,
+        status: "running",
+        input,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    let begun = false;
+    return runConversion(db, {
+      userId: owner,
+      table,
+      job: { id: job.id, input },
+      progress: async () => {
+        if (begun) return;
+        begun = true;
+        await meanwhile();
+      },
+      writesWhole: true,
+    });
+  };
+
   beforeAll(async () => {
     const created = await createTestDatabase("fields_together");
     db = created.db;
@@ -460,11 +493,7 @@ describe("two changes of a table's fields at once", () => {
       fieldType: "single_select",
       config: { options: [open] },
     });
-    const input = {
-      tableId: table.id,
-      name: "state",
-      fieldType: "multi_select",
-    };
+    const input = { name: "state", fieldType: "multi_select" };
     const before = await openStep(
       db,
       { userId: owner, tableId: table.id },
@@ -478,25 +507,7 @@ describe("two changes of a table's fields at once", () => {
           .execute();
       },
     );
-    const job = await db
-      .insertInto("jobs")
-      .values({
-        kind: "convert_column",
-        userId: owner,
-        baseId,
-        tableId: table.id,
-        status: "running",
-        input,
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const converted = runConversion(db, {
-      userId: owner,
-      table,
-      job: { id: job.id, input },
-      progress: () => Promise.resolve(),
-      writesWhole: true,
-    });
+    const converted = convert(table, input);
     await settledOrWaiting(db, converted);
     before.release();
     await before.done;
@@ -513,5 +524,59 @@ describe("two changes of a table's fields at once", () => {
         trash(table, "code"),
       ]),
     ).toEqual(["table_converting", "table_converting", "table_converting"]);
+  });
+
+  it("gives a converted field the name that is still free once its values are written", async () => {
+    const other = await newTable(text("Name"));
+    const table = await newTable(text("Name"), text("Price"));
+    await convert(
+      table,
+      { name: "price", label: "Amount", fieldType: "number" },
+      async () => {
+        await addColumn(db, owner, table.id, text("amount"));
+        await addRelation(db, owner, {
+          tableId: table.id,
+          label: "Amount 2",
+          kind: "one_to_many",
+          targetTableId: other.id,
+        });
+      },
+    );
+    expect((await fieldsOf(table)).map((f) => [f.name, f.label])).toEqual([
+      ["name", "Name"],
+      ["price", "Amount 3"],
+      ["amount", "amount"],
+      ["amount_2", "Amount 2"],
+    ]);
+    // Left alone, it takes the one it was asked.
+    await db.deleteFrom("jobs").where("tableId", "=", table.id).execute();
+    await convert(table, { name: "price", label: "Cost", fieldType: "text" });
+    expect((await fieldsOf(table))[1]).toMatchObject({ label: "Cost" });
+  });
+
+  it("leaves a field its type under a rule of rows made meanwhile that reads it", async () => {
+    const table = await newTable(text("Name"), {
+      label: "Paid",
+      fieldType: "boolean",
+    });
+    expect(
+      await code(
+        convert(table, { name: "paid", fieldType: "text" }, () =>
+          addColumn(db, owner, table.id, {
+            label: "Is paid",
+            fieldType: "formula",
+            formula: { op: "col", name: "paid" },
+            config: { check: true },
+          }),
+        ),
+      ),
+    ).toBe("row_check_in_use");
+    const [, field] = await db
+      .selectFrom("dataColumns")
+      .select("fieldType")
+      .where("tableId", "=", table.id)
+      .orderBy("position")
+      .execute();
+    expect(field?.fieldType).toBe("boolean");
   });
 });

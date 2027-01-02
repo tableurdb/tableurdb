@@ -175,6 +175,44 @@ describe("an import committed", () => {
     ]);
   });
 
+  it("writes an option renamed while the job waits under its new name", async () => {
+    const options = (...names: string[]) => ({
+      options: names.map((name) => ({ name, color: "gray" })),
+    });
+    const { id: listed } = await owner.call().catalog.createTable({
+      baseId,
+      name: "Titles held",
+      columns: [
+        {
+          name: "title",
+          label: "Title",
+          fieldType: "single_select",
+          config: options("Dune", "Emma"),
+        },
+        { name: "pages", label: "Pages", fieldType: "number" },
+      ],
+    });
+    const committed = await owner.call().rows.importCommit({
+      importId: await staged("owner"),
+      target: { kind: "existing", tableId: listed },
+      mapping: [
+        { source: 0, column: "title" },
+        { source: 1, column: "pages" },
+      ],
+    });
+    await owner.call().catalog.updateColumn({
+      tableId: listed,
+      name: "title",
+      config: options("Dune, the novel", "Emma"),
+      optionRenames: [{ from: "Dune", to: "Dune, the novel" }],
+    });
+    await work(committed.jobId);
+    expect(await titles(listed)).toEqual([
+      ["Dune, the novel", "412"],
+      ["Emma", "474"],
+    ]);
+  });
+
   it("makes a new table from the file for who manages the base", async () => {
     const committed = await owner.call().rows.importCommit({
       importId: await staged("owner"),

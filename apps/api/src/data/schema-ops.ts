@@ -302,7 +302,7 @@ function standingChecks(rows: CatalogRows, tableId: string): Set<string> {
  * link or the day's date, a date it compares made a text. The rule would
  * go on being shown, and hold nothing.
  */
-function assertChecksStand(
+export function assertChecksStand(
   before: CatalogRows,
   after: CatalogRows,
   tableId: string,
@@ -1420,17 +1420,7 @@ async function followRenamedOptions(
   name: string,
   renamed: RenamedOptions,
 ): Promise<void> {
-  const fields = [{ tableId, name }];
-  // The list grows as it is read: a field shown through a link may be shown
-  // through another in its turn, or come back to one already seen.
-  for (const field of fields) {
-    for (const shown of await shownThroughLinks(tx, field)) {
-      const seen = fields.some(
-        (known) => known.tableId === shown.tableId && known.name === shown.name,
-      );
-      if (!seen) fields.push(shown);
-    }
-  }
+  const fields = await fieldsShowing(tx, { tableId, name });
   const boards = await filtersReadBeside(tx, tableId, fields);
   for (const field of fields) {
     await renameFormulaOptions(tx, field, renamed);
@@ -1471,10 +1461,10 @@ export async function dashboardFiltersOf(
  * What the filters of the dashboards of a table's base stand on, as the
  * options of these fields are renamed.
  */
-async function filtersReadBeside(
-  tx: AuditTx,
+export async function filtersReadBeside(
+  tx: Database | AuditTx,
   tableId: string,
-  renamed: ReadonlyArray<{ tableId: string; name: string }>,
+  renamed: readonly FieldPlace[],
 ): Promise<FiltersRead> {
   const { baseId } = await tx
     .selectFrom("dataTables")
@@ -1530,11 +1520,33 @@ async function renameFormulaOptions(
   }
 }
 
+/** A field, by its table and its name. */
+export type FieldPlace = { tableId: string; name: string };
+
+/** A field, and those of other tables that show its values through links. */
+export async function fieldsShowing(
+  tx: Database | AuditTx,
+  first: FieldPlace,
+): Promise<FieldPlace[]> {
+  const fields = [first];
+  // The list grows as it is read: a field shown through a link may be shown
+  // through another in its turn, or come back to one already seen.
+  for (const field of fields) {
+    for (const shown of await shownThroughLinks(tx, field)) {
+      const seen = fields.some(
+        (known) => known.tableId === shown.tableId && known.name === shown.name,
+      );
+      if (!seen) fields.push(shown);
+    }
+  }
+  return fields;
+}
+
 /** The lookups that show the values of a field through a link to its table. */
 async function shownThroughLinks(
-  tx: AuditTx,
-  field: { tableId: string; name: string },
-): Promise<Array<{ tableId: string; name: string }>> {
+  tx: Database | AuditTx,
+  field: FieldPlace,
+): Promise<FieldPlace[]> {
   const lookups = await tx
     .selectFrom("relations as r")
     .innerJoin("dataColumns as link", "link.id", "r.fromColumnId")
@@ -2230,6 +2242,8 @@ export function columnAsAsked(
 export type ColumnPlan = {
   column: ColumnRow;
   own: ColumnRow[];
+  /** Its new name, when it takes one. */
+  label: string | undefined;
   fieldType: FieldType;
   converting: boolean;
   config: ColumnConfig;
@@ -2392,6 +2406,7 @@ export async function planColumnUpdate(
   return {
     column,
     own,
+    label: input.label,
     fieldType,
     converting,
     config,
@@ -2552,7 +2567,7 @@ export async function applyColumnUpdate(
           fieldType,
           config: config as Record<string, unknown>,
           isUnique: unique,
-          ...(input.label !== undefined ? { label: input.label } : {}),
+          ...(plan.label !== undefined ? { label: plan.label } : {}),
           ...(input.description !== undefined
             ? { description: input.description }
             : {}),
@@ -2573,19 +2588,21 @@ export async function applyColumnUpdate(
       const refollowed = !isDeepStrictEqual(config.watch, watch);
       if (refollowed) await settleStamps(tx, table);
       if (isListType(column.fieldType)) {
-        // As asked, not as planned: a job has renamed the rows' already.
+        // As asked, not as planned: a job's rows come under these already.
         const asked = input.optionRenames ?? [];
         await renameKeptOptions(tx, table.id, column.name, asked);
-        await keepRenames(tx, column.id, asked);
+        const before = selectOptionNames(columnConfig(column));
+        const after = selectOptionNames(config);
         const renamed = renamedOptions(
-          selectOptionNames(columnConfig(column)),
-          selectOptionNames(config),
+          before,
+          after,
           asked,
           input.writesWhole ?? true,
         );
         if (renamed) {
           await followRenamedOptions(tx, table.id, column.name, renamed);
         }
+        await keepRenames(tx, column.id, asked, { before, after });
       }
       if (column.isPrimary && !PRIMARY_TYPES.has(fieldType)) {
         await tx

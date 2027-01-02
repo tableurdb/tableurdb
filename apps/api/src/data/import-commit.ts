@@ -158,7 +158,7 @@ export async function importIntoTable(
       input,
       columns,
       key
-        ? await matchKeys(db, input, known, key, valid, report)
+        ? await matchKeys(db, input, columns, known, key, valid, report)
         : { inserts: valid, updates: [], keyed: [] },
       report,
     );

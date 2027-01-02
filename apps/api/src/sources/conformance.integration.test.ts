@@ -8226,7 +8226,7 @@ describe("conformance of formulas across engines", () => {
           addOptions: false,
           canManage: false,
           eventKey: `import-blind:${engine}`,
-          rowScope: blind.engine,
+          rowScope: () => Promise.resolve(blind.engine),
           bindings: await loadBindings(db, ruledUser),
         }),
       ).rejects.toMatchObject({ code: "access_denied" });
@@ -8277,7 +8277,7 @@ describe("conformance of formulas across engines", () => {
         addOptions: false,
         canManage: false,
         eventKey: `import-rule:${engine}`,
-        rowScope: ruled,
+        rowScope: () => Promise.resolve(ruled),
         bindings: await loadBindings(db, ruledUser),
       });
       expect(outside).toMatchObject({ inserted: 0, updated: 0, failed: 1 });
@@ -8341,7 +8341,7 @@ describe("conformance of formulas across engines", () => {
         addOptions: false,
         canManage: false,
         eventKey: `import-teams:${engine}`,
-        rowScope: ruled,
+        rowScope: () => Promise.resolve(ruled),
         bindings: await loadBindings(db, ruledUser),
       });
       expect(reached, engine).toMatchObject({

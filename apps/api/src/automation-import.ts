@@ -17,6 +17,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { granted } from "./access/declaration.js";
 import { chunks } from "./chunks.js";
+import { readerEngine } from "./data/acl.js";
 import { announceRows } from "./data/announce.js";
 import { whileHeld } from "./data/held-lock.js";
 import { importIntoTable } from "./data/import-commit.js";
@@ -263,7 +264,13 @@ export async function importFollowed(
             written.any = true;
           },
           eventKey: `automation:${input.automationId}:${String(Date.now())}`,
-          rowScope: scope.engine,
+          rowScope: async () =>
+            (
+              await readerEngine(deps.db, table.id, {
+                userId,
+                bindings: scope.bindings,
+              })
+            ).engine,
           bindings: scope.bindings,
         });
         const gone =

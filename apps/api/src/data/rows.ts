@@ -2099,7 +2099,8 @@ async function placesBeside(
  * a conversion or a renamed option may have changed since. With the table's
  * lock held, none can change until it commits: a field no longer of that
  * type refuses it, and so does a value of `written` whose option is not
- * there any more under that name.
+ * there any more under that name. So does any renamed option, from someone
+ * a rule of rows narrows: the rule they were read by may name it.
  */
 async function holdFields(
   tx: AuditTx,
@@ -2108,7 +2109,11 @@ async function holdFields(
   fields: readonly string[],
   written: ReadonlyArray<Readonly<Record<string, CellValue>>>,
 ): Promise<void> {
-  const names = [...new Set(fields)];
+  const ruled = engine.access?.rowFilter(engine.table.id) !== undefined;
+  const lists = engine.table.columns.filter(
+    (column) => ruled && isListType(column.fieldType),
+  );
+  const names = [...new Set([...fields, ...lists.map(({ name }) => name)])];
   if (names.length === 0) return;
   await runRows(tx, buildLockForRowWrite(context.physicalName));
   const now = await tx
@@ -2133,11 +2138,12 @@ async function holdFields(
         return Array.isArray(value) ? value : [value];
       }),
     );
-    const moved = was.filter((name, at) => named.has(name) && is[at] !== name);
+    const moved = was.filter((name, at) => is[at] !== name);
+    const said = moved.filter((name) => named.has(name));
     if (
-      moved.some((name) => !is.includes(name)) ||
+      said.some((name) => !is.includes(name)) ||
       // Still there, elsewhere: put in another order, or another's name now.
-      (await everRenamed(tx, column.id, moved))
+      (await everRenamed(tx, column.id, ruled ? moved : said))
     ) {
       throw new AppError("field_changed", column.name);
     }

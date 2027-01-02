@@ -413,7 +413,7 @@ describe("field and row rules on PostgreSQL", () => {
       addOptions: false,
       canManage: false,
       eventKey: `import:rule-${suffix}`,
-      rowScope: await editorEngine(ordersId),
+      rowScope: () => editorEngine(ordersId),
     });
     expect(result).toMatchObject({ inserted: 0, unchanged: 1, failed: 1 });
     // The row outside the rule is refused on its line, and left as it was.
