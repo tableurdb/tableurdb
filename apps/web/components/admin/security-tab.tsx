@@ -1,4 +1,4 @@
-import type { InstanceSettingsPatch } from "@tableurdb/core";
+import { type InstanceSettingsChange, namesChanged } from "@tableurdb/core";
 import {
   Button,
   Label,
@@ -22,6 +22,7 @@ import { SavedHere, useSaving } from "../shell/save-state";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { AccessReport } from "./access-report";
 import { EmergencySection } from "./emergency-section";
+import { type ListDraft, typedOn } from "./settings-changed";
 
 /**
  * A choice among values, with the current one kept when it is not among
@@ -135,11 +136,11 @@ function SecurityTab() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const settings = useQuery(api.admin.settings.queryOptions());
-  const [allowlistDraft, setAllowlistDraft] = useState<string | null>(null);
+  const [allowlistDraft, setAllowlistDraft] = useState<ListDraft | null>(null);
   const [offerEnd, setOfferEnd] = useState(false);
   const allowed = settings.data?.signInAllowlist ?? [];
   const typedRanges =
-    allowlistDraft === null ? allowed : rangesIn(allowlistDraft);
+    allowlistDraft === null ? allowed : rangesIn(allowlistDraft.text);
   const leave = useLeaveGuard(typedRanges.join("\n") !== allowed.join("\n"));
   async function endPasswordAccess(): Promise<boolean> {
     const ended = await trpc.admin.endPasswordAccess.mutate();
@@ -150,7 +151,7 @@ function SecurityTab() {
   }
   const saving = useSaving();
   /** Saves a change, said under the title of the section `at` names. */
-  function save(at: string, patch: InstanceSettingsPatch): Promise<boolean> {
+  function save(at: string, patch: InstanceSettingsChange): Promise<boolean> {
     return saving.save(at, async () => {
       await trpc.admin.updateSettings.mutate(patch);
       await Promise.all(
@@ -406,17 +407,24 @@ function SecurityTab() {
             rows={4}
             className="max-w-md font-mono text-xs"
             placeholder={"192.0.2.0/24\n2001:db8::/32"}
-            value={allowlistDraft ?? data.signInAllowlist.join("\n")}
-            onChange={(event) => setAllowlistDraft(event.target.value)}
+            value={allowlistDraft?.text ?? allowed.join("\n")}
+            onChange={(event) =>
+              setAllowlistDraft(
+                typedOn(allowlistDraft, allowed, event.target.value),
+              )
+            }
           />
           <Button
             type="button"
             size="sm"
             className="self-start"
             onClick={() =>
-              void save("section-5", { signInAllowlist: typedRanges }).then(
-                (saved) => saved && setAllowlistDraft(null),
-              )
+              void save("section-5", {
+                signInAllowlist: namesChanged(
+                  allowlistDraft?.was ?? allowed,
+                  typedRanges,
+                ),
+              }).then((saved) => saved && setAllowlistDraft(null))
             }
           >
             {t`Save allowlist`}

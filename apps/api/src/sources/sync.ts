@@ -53,6 +53,7 @@ import { publishCatalog, publishRows } from "../realtime/channels.js";
 import { sourcePools } from "./pools.js";
 import {
   FUTURE_LIMIT,
+  holdReading,
   keyOf,
   LOOKBACK_SECONDS,
   WINDOW_LIMIT,
@@ -70,10 +71,13 @@ const RETRY_SECONDS = 300;
 /** A copy no longer read is dropped this long after: reads under way end. */
 const DROP_AFTER_MS = 60_000;
 
+/** What is left out stays as it is set, or takes its default (ADR 0311). */
 type SyncInput = {
   tableId: string;
+  /** How whoever asks sees the table read: another may have changed it. */
+  opened?: "live" | "copy";
   /** Null reads the table live again, and drops its copy. */
-  intervalMinutes: number | null;
+  intervalMinutes?: number | null;
   /** Full copy each time, or changed rows plus a periodic full reconcile. */
   syncMode?: "full" | "incremental";
   /** Client column that moves on every change; required for incremental. */
@@ -153,6 +157,12 @@ export async function setTableSync(
     db,
     { userId: actorId, tableId: table.id, source: "web" },
     async (tx) => {
+      await holdReading(tx, table.id);
+      const held = await tx
+        .selectFrom("externalSyncs")
+        .select(["intervalMinutes", "syncMode", "changeColumn", "fullEvery"])
+        .where("tableId", "=", table.id)
+        .executeTakeFirst();
       if (input.intervalMinutes === null) {
         await tx
           .deleteFrom("externalSyncs")
@@ -171,32 +181,38 @@ export async function setTableSync(
         );
         return;
       }
-      const syncMode = input.syncMode ?? "full";
+      // A copy asked for where there is one: it stays as it is set.
+      if (held && input.opened === "live") return;
+      // A setting of a copy that is gone would bring the copy back.
+      if (!held && input.opened === "copy") {
+        throw new AppError("saved_meanwhile");
+      }
+      const syncMode = input.syncMode ?? held?.syncMode ?? "full";
       const changeColumn =
-        syncMode === "incremental" ? (input.changeColumn ?? null) : null;
+        syncMode === "full"
+          ? null
+          : input.changeColumn === undefined
+            ? (held?.changeColumn ?? null)
+            : input.changeColumn;
       if (syncMode === "incremental") {
         await assertChangeColumn(tx, table.id, sourceId, changeColumn);
       }
+      const settings = {
+        intervalMinutes: input.intervalMinutes ?? held?.intervalMinutes ?? 15,
+        syncMode,
+        changeColumn,
+        fullEvery: input.fullEvery ?? held?.fullEvery ?? 24,
+        updatedBy: actorId,
+      };
       await tx
         .insertInto("externalSyncs")
-        .values({
-          tableId: table.id,
-          intervalMinutes: input.intervalMinutes,
-          syncMode,
-          changeColumn,
-          fullEvery: input.fullEvery ?? 24,
-          updatedBy: actorId,
-        })
+        .values({ tableId: table.id, ...settings })
         .onConflict((conflict) =>
           conflict.column("tableId").doUpdateSet({
-            intervalMinutes: input.intervalMinutes ?? 15,
-            syncMode,
-            changeColumn,
-            fullEvery: input.fullEvery ?? 24,
+            ...settings,
             // New settings start from a full copy, which takes the mark.
             watermark: null,
             refreshCount: 0,
-            updatedBy: actorId,
             updatedAt: new Date(),
           }),
         )

@@ -1,4 +1,10 @@
-import { AppError, MAX_ROW_TEMPLATES, NAME_CHARS } from "@tableurdb/core";
+import {
+  AppError,
+  byName,
+  MAX_ROW_TEMPLATES,
+  NAME_CHARS,
+  partsChanged,
+} from "@tableurdb/core";
 import {
   Button,
   Dialog,
@@ -24,7 +30,7 @@ import { useAnswers } from "../views/use-answers";
 import { ConfirmDialog, Refusal, useAction } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { answersHolding } from "./new-row-fields";
-import { templateFields } from "./row-template-model";
+import { templateFields, valuesOfTemplate } from "./row-template-model";
 import { useTable } from "./table-context";
 
 /** A template being written: a new one, or one already there. */
@@ -86,8 +92,13 @@ function TemplateForm(props: {
       draft.id
         ? trpc.catalog.updateRowTemplate.mutate({
             templateId: draft.id,
-            name: name.trim(),
-            values,
+            // What was not touched is not sent: someone else may have set it.
+            ...(name.trim() === draft.name ? {} : { name: name.trim() }),
+            values: partsChanged(
+              byName(),
+              valuesOfTemplate(draft.values, props.columns),
+              values,
+            ) as typeof values,
           })
         : trpc.catalog.createRowTemplate.mutate({
             tableId: table.id,

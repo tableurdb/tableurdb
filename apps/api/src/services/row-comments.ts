@@ -120,6 +120,8 @@ type NewComment = {
   parentId?: string | undefined;
   field?: string | undefined;
   source: CommentSource;
+  /** Notes the comment made, in the transaction that writes it. */
+  made?: ((tx: Database, id: string) => Promise<void>) | undefined;
 };
 
 /**
@@ -175,6 +177,7 @@ async function commentOnce(
     parentId,
     columnId: column?.id,
     source,
+    made: input.made,
   });
   await announceComments(deps, tableId);
   await deps.notify(

@@ -3,8 +3,11 @@ import pg from "pg";
 import {
   accessibilityViolations,
   clusterUrl,
+  holdReplies,
   MAKE_ADMINISTRATOR,
+  makingAs,
   proveItIsYou,
+  SAVED_MEANWHILE,
   signUpWithTable,
   uniqueStamp,
   watchPolicy,
@@ -674,7 +677,7 @@ test("a source of many tables is searched, and what was ticked is kept", async (
     for (let n = 1; n <= 40; n += 1) {
       const name = `sheet_${String(n).padStart(2, "0")}`;
       await many.query(
-        `create table ${name} (id int primary key); grant select on ${name} to ${account}`,
+        `create table ${name} (id int primary key, changed_at timestamptz not null default now()); grant select on ${name} to ${account}`,
       );
     }
     await many.end();
@@ -716,6 +719,61 @@ test("a source of many tables is searched, and what was ticked is kept", async (
     await expose.click();
     await expect(page.getByText("2 tables added to Lab")).toBeVisible();
     await expect(dialog.getByLabel("Expose public.sheet_39")).toBeDisabled();
+
+    // Someone else sets its copy from another window: what is changed here
+    // leaves the rest as they set it, and copies no table put back live.
+    await search.fill("sheet_39");
+    await page.keyboard.press("Enter");
+    const sheet = dialog
+      .getByRole("listitem")
+      .filter({ hasText: "public.sheet_39" });
+    const reading = sheet.getByLabel("Reading");
+    const pace = sheet.getByLabel("Interval in minutes");
+    await reading.selectOption({ label: "Copy in TableurDB" });
+    await expect(pace).toHaveValue("15");
+    const { rows: declared } = await control.query<{ id: string }>(
+      `select t.id from data_tables as t join sources as s on s.id = t.source_id
+        where s.name = $1 and t.external_name = 'sheet_39'`,
+      [`Many ${stamp}`],
+    );
+    const tableId = declared[0]?.id ?? "";
+    const copy = async () =>
+      (
+        await control.query<Record<string, unknown>>(
+          `select interval_minutes as pace, sync_mode as mode,
+                  change_column as by, full_every as whole
+             from external_syncs where table_id = $1`,
+          [tableId],
+        )
+      ).rows[0];
+    const colleague = (part: object) =>
+      makingAs(page)("admin.sources.setSync", { tableId, ...part });
+    const change = async (minutes: string) => {
+      await pace.fill(minutes);
+      const answer = page.waitForResponse("**/trpc/admin.sources.setSync**");
+      await page.keyboard.press("Tab");
+      await answer;
+    };
+    let hear = await holdReplies(page, /^admin\.sources\.exposures$/);
+    const theirs = { mode: "incremental", by: "changed_at", whole: 6 };
+    await colleague({
+      syncMode: "incremental",
+      changeColumn: "changed_at",
+      fullEvery: 6,
+    });
+    await change("30");
+    await hear();
+    expect(await copy()).toEqual({ pace: 30, ...theirs });
+    await expect(sheet.getByLabel("Change column")).toHaveValue("changed_at");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    hear = await holdReplies(page, /^admin\.sources\.exposures$/);
+    await colleague({ intervalMinutes: null });
+    await change("45");
+    await hear();
+    await expect(page.getByText(SAVED_MEANWHILE)).toBeVisible();
+    await expect(reading).toHaveValue("live");
+    expect(await copy()).toBeUndefined();
+
     // A search is no text to lose: the dialog closes without asking.
     await search.fill("sheet_38");
     await dialog.getByRole("button", { name: "Close" }).click();

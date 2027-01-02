@@ -120,7 +120,12 @@ import { useUndo } from "../grid/use-undo";
 import { tableTakesUndo, undoShortcut } from "../../lib/keyboard-undo";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { reasonOf, useErrorText, worthAsking } from "../../lib/errors";
+import {
+  reasonOf,
+  refusedAs,
+  useErrorText,
+  worthAsking,
+} from "../../lib/errors";
 import { answersLater, unreadable } from "../../lib/failed-reads";
 import { useFullScreen } from "../../lib/full-screen";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -297,11 +302,13 @@ function DashboardEditor(props: BoardProps) {
         return draftOf(saved);
       },
       remove: async (id) => {
-        await trpc.dashboards.deleteWidget.mutate({
-          dashboardId: props.dashboardId,
-          widgetId: id,
-        });
-        await refresh();
+        await trpc.dashboards.deleteWidget
+          .mutate({ dashboardId: props.dashboardId, widgetId: id })
+          .catch((cause: unknown) => {
+            // A colleague has just deleted it: it is done.
+            if (!refusedAs(cause, "unknown_widget")) throw cause;
+          })
+          .finally(refresh);
       },
       layout: async (widgets) => {
         // Read again, refused too: a colleague's widget may be there by now.

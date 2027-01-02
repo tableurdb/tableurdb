@@ -2,13 +2,14 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { useState } from "react";
-import { useErrorText } from "../../lib/errors";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { formatClock } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { reportFailure } from "../../lib/report-failure";
-import { Refused } from "./dialogs";
+import { MineOrTheirs, Refused } from "./dialogs";
 import {
   begun,
+  dropped,
   ended,
   saves,
   type SaveMark,
@@ -86,6 +87,18 @@ export function SaveState(props: {
 export function useSaving() {
   const errorText = useErrorText();
   const [marks, setMarks] = useState<SaveMarks>(new Map());
+  /** What is said of something refused, which is told to the instance too. */
+  const refused = (key: string, cause: unknown, meanwhile: boolean) => {
+    reportFailure("error", cause);
+    return {
+      key,
+      status: "error" as const,
+      at: null,
+      // A refusal the page wrote itself is said as it is, to nobody else.
+      refusal: cause instanceof Refused ? cause.message : errorText(cause),
+      meanwhile,
+    };
+  };
   return {
     marks,
     /** Whether something is being saved. */
@@ -101,24 +114,28 @@ export function useSaving() {
         at: null,
         refusal: null,
       };
-      const end = (mark: Omit<SaveMark, "key">) => {
-        setMarks((now) => ended(now, from, { key, ...mark }));
+      const end = (mark: SaveMark) => {
+        setMarks((now) => ended(now, from, mark));
       };
       setMarks((now) => begun(now, from));
       try {
         await action();
-        end({ status: "saved", at: new Date(), refusal: null });
+        end({ key, status: "saved", at: new Date(), refusal: null });
         return true;
       } catch (cause) {
-        // A refusal the page wrote itself is said as it is, to nobody else.
-        const refused = cause instanceof Refused;
-        end({
-          status: "error",
-          at: null,
-          refusal: refused ? cause.message : errorText(cause),
-        });
-        reportFailure("error", cause);
+        end(refused(key, cause, refusedAs(cause, "saved_meanwhile")));
         return false;
+      }
+    },
+    /** Drops what was refused, once `read` gave what someone else saved. */
+    drop: async (key: string, read: () => Promise<unknown>) => {
+      try {
+        await read();
+        setMarks((now) => dropped(now, key));
+      } catch (cause) {
+        // Theirs could not be read: which of the two is kept is still asked.
+        const mark = refused(key, cause, true);
+        setMarks((now) => new Map(now).set(key, mark));
       }
     },
   };
@@ -126,17 +143,40 @@ export function useSaving() {
 
 export type Saving = ReturnType<typeof useSaving>;
 
-/** How the last save of `at`'s controls went, drawn beside them. */
-export function SavedHere(props: { saving: Saving; at: string }) {
-  const mark = props.saving.marks.get(props.at);
+/**
+ * How the last save of `at`'s controls went, drawn beside them. Of what is
+ * saved as one `whole`, whoever is refused because someone else saved another
+ * says which of the two is kept (ADR 0311).
+ */
+export function SavedHere(props: {
+  saving: Saving;
+  at: string;
+  whole?: {
+    /** Saves what is on screen over theirs. */
+    onMine: () => Promise<unknown>;
+    /** Reads theirs in its place. */
+    onTheirs: () => Promise<unknown>;
+  };
+}) {
+  const { saving, at, whole } = props;
+  const mark = saving.marks.get(at);
   if (!mark) return null;
-  if (mark.status === "error") {
-    return (
+  if (mark.status !== "error") {
+    return <SaveState status={mark.status} savedAt={mark.at} />;
+  }
+  return (
+    <div>
       <p role="alert" className="flex items-start gap-1 text-sm text-danger">
         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         {mark.refusal}
       </p>
-    );
-  }
-  return <SaveState status={mark.status} savedAt={mark.at} />;
+      {whole && mark.meanwhile ? (
+        <MineOrTheirs
+          busy={saving.busy}
+          onMine={whole.onMine}
+          onTheirs={() => saving.drop(at, whole.onTheirs)}
+        />
+      ) : null}
+    </div>
+  );
 }

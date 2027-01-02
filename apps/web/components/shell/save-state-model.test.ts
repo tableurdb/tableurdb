@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   begun,
+  dropped,
   ended,
   saves,
   type SaveMark,
@@ -61,5 +62,14 @@ describe("where a settings page says it saved", () => {
     });
     // The first alone has gone through: the second is still on its way.
     expect(said(ended(both, first, saved))).toEqual({ sessions: "saving" });
+  });
+
+  it("says no more of what was refused once it is dropped", () => {
+    const marks = new Map([
+      ["banner", mark("banner", "error")],
+      ["locale", mark("locale", "saving")],
+    ]);
+    expect(said(dropped(marks, "banner"))).toEqual({ locale: "saving" });
+    expect(said(dropped(marks, "other"))).toEqual(said(marks));
   });
 });

@@ -2,17 +2,20 @@ import { describe, expect, it } from "vitest";
 import { limitsFromDraft, splitDraft } from "./limits-model";
 
 describe("the limits saved from the page", () => {
-  it("keeps what was typed within bounds, and what was set and left alone", () => {
+  it("names what was typed within bounds, and nothing that was left alone", () => {
     expect(
       limitsFromDraft(
-        { "rate.auth": " 40 ", "rate.app": "3000" },
-        { "rate.api": 1_000 },
+        { "rate.auth": " 40 ", "rate.app": "3000", "rate.share": "60" },
+        { "rate.api": 1_000, "rate.share": 60 },
       ),
-    ).toEqual({ limits: { "rate.auth": 40, "rate.api": 1_000 } });
-    // An emptied field goes back to the shipped value.
-    expect(limitsFromDraft({ "rate.api": "" }, { "rate.api": 1_000 })).toEqual({
-      limits: {},
-    });
+    ).toEqual({ limits: { "rate.auth": 40 } });
+    // An emptied field goes back to the shipped value, and so does one where
+    // it is typed.
+    for (const typed of ["", "3000"]) {
+      expect(
+        limitsFromDraft({ "rate.app": typed }, { "rate.app": 1_000 }),
+      ).toEqual({ limits: { "rate.app": null } });
+    }
   });
 
   it("names a value past its bounds or not whole, and saves nothing", () => {
@@ -24,16 +27,9 @@ describe("the limits saved from the page", () => {
     ).toEqual({ invalid: ["rate.auth", "rate.share", "rate.api"] });
   });
 
-  it("keeps the rows of a file as typed, and one left alone as it was saved", () => {
-    // A ceiling the environment fixes offers no field: what was saved for
-    // it stays, unused while the variable is set.
-    expect(
-      limitsFromDraft(
-        { "export.max_rows": "2500000" },
-        { "import.max_rows": 3_000_000 },
-      ),
-    ).toEqual({
-      limits: { "export.max_rows": 2_500_000, "import.max_rows": 3_000_000 },
+  it("keeps the rows of a file as typed", () => {
+    expect(limitsFromDraft({ "export.max_rows": "2500000" }, {})).toEqual({
+      limits: { "export.max_rows": 2_500_000 },
     });
     expect(limitsFromDraft({ "import.max_rows": "99999" }, {})).toEqual({
       invalid: ["import.max_rows"],

@@ -1,4 +1,4 @@
-import type { Permission } from "@tableurdb/core";
+import { namesChanged, type Permission } from "@tableurdb/core";
 import {
   Button,
   Checkbox,
@@ -31,6 +31,22 @@ import { sayAndReport } from "../../lib/act";
  * Changing a made role changes the access of everyone who holds it, at
  * once; one somebody holds cannot be deleted.
  */
+/** Makes a role, or sends what was changed of one since it was `opened`. */
+async function sendRole(opened: RoleDraft | null, draft: RoleDraft) {
+  const { id, permissions } = draft;
+  const name = draft.name.trim();
+  if (!id || !opened) {
+    await trpc.admin.roles.create.mutate({ name, permissions });
+    return;
+  }
+  // What was not touched is not sent: someone else may have set it since.
+  await trpc.admin.roles.update.mutate({
+    id,
+    ...(name === opened.name ? {} : { name }),
+    permissions: namesChanged(opened.permissions, permissions),
+  });
+}
+
 export function RolesTab() {
   const { t } = useLingui();
   const errorText = useErrorText();
@@ -96,15 +112,7 @@ export function RolesTab() {
   async function save(current: RoleDraft) {
     setBusy(true);
     try {
-      const input = {
-        name: current.name.trim(),
-        permissions: current.permissions,
-      };
-      if (current.id) {
-        await trpc.admin.roles.update.mutate({ id: current.id, ...input });
-      } else {
-        await trpc.admin.roles.create.mutate(input);
-      }
+      await sendRole(opened, current);
       setDraft(null);
       setBusy(false);
       await refresh();

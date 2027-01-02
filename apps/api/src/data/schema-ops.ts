@@ -127,6 +127,7 @@ import {
   keepingStamps,
   settleStamps,
 } from "./field-stamps.js";
+import { ReadMoved } from "./over-others.js";
 import { postgresCode } from "./pg-error.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { placesMoved } from "./whole-order.js";
@@ -380,7 +381,12 @@ function defaultLiteral(
 export async function insertBase(
   db: Database,
   userId: string,
-  input: { name: string; description?: string } & BasePlace,
+  input: {
+    /** The one its page gave it; refused (`ReadMoved`) where it was taken. */
+    id?: string | undefined;
+    name: string;
+    description?: string;
+  } & BasePlace,
   /** In the transaction that makes it: a job notes what it is making. */
   onCreated?: (tx: AuditTx, id: string) => Promise<void>,
 ): Promise<{ id: string }> {
@@ -390,16 +396,16 @@ export async function insertBase(
     const inserted = await tx
       .insertInto("bases")
       .values({
+        ...(input.id ? { id: input.id } : {}),
         name: input.name,
         description: input.description ?? null,
         workspaceId,
       })
+      .onConflict((conflict) => conflict.column("id").doNothing())
       .returning("id")
       .executeTakeFirst();
     const id = inserted?.id;
-    if (!id) {
-      throw new AppError("no_row");
-    }
+    if (!id) throw new ReadMoved();
     await tx
       .insertInto("attributions")
       .values({

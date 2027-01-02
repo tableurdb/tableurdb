@@ -26,7 +26,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
@@ -34,8 +34,14 @@ import { useNeeds } from "../../lib/form-needs";
 import { ENGINE_NAMES } from "../../lib/limits";
 import { useSession } from "../../lib/session";
 import { TIME_ZONES } from "../../lib/time-zones";
-import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
-import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
+import {
+  trpc,
+  useTRPC,
+  type RouterInputs,
+  type RouterOutputs,
+} from "../../lib/trpc";
+import { SecretWhole } from "../../lib/unheard";
+import { ConfirmDialog, SavedMeanwhile, useRefusal } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { useEntityTab } from "./entity-tab";
@@ -44,6 +50,7 @@ import { sourceNeeds } from "./source-needs";
 import { BackLink } from "../shell/back-link";
 
 type Source = RouterOutputs["admin"]["sources"]["list"][number];
+type Change = RouterInputs["admin"]["sources"]["update"];
 
 export function SourcePage(props: { sourceId: string | null }) {
   const { t } = useLingui();
@@ -56,6 +63,8 @@ export function SourcePage(props: { sourceId: string | null }) {
   });
   const named = list.data?.find((item) => item.id === props.sourceId)?.name;
   useEntityTab(props.sourceId === null ? t`Add a source` : named);
+  // How many times the form dropped what it held for what is kept.
+  const [reads, setReads] = useState(0);
   const toList = () => void navigate({ to: "/admin/sources" });
   const back = <BackLink to="/admin/sources">{t`Sources`}</BackLink>;
 
@@ -97,8 +106,15 @@ export function SourcePage(props: { sourceId: string | null }) {
         </p>
       </header>
       <SourceForm
-        key={source?.id ?? "new"}
+        key={`${source?.id ?? "new"}:${String(reads)}`}
         source={source}
+        onTheirs={async () => {
+          await list.refetch({ throwOnError: true });
+          setReads(reads + 1);
+          requestAnimationFrame(() =>
+            document.getElementById("source-name")?.focus(),
+          );
+        }}
         onClose={toList}
         onSaved={() => {
           void queryClient.invalidateQueries({
@@ -127,6 +143,8 @@ function Wanted(props: { of: string; say: string | null }) {
 
 function SourceForm(props: {
   source: Source | undefined;
+  /** Reads the one kept now, and opens the form on it. */
+  onTheirs: () => Promise<void>;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -134,7 +152,14 @@ function SourceForm(props: {
   const refusal = useRefusal();
   const needs = useNeeds();
   const errorText = useErrorText();
-  const existing = props.source;
+  // As the form was opened on it: the list may be read again under it.
+  const [existing] = useState(props.source);
+  const [whole] = useState(
+    () =>
+      new SecretWhole<Pick<Source, "updatedAt">, Change>(
+        (source) => source.updatedAt,
+      ),
+  );
   const [engine, setEngine] = useState<SourceEngine>(
     existing?.engine ?? "postgres",
   );
@@ -237,6 +262,17 @@ function SourceForm(props: {
   const [kept] = useState(shown);
   const leave = useLeaveGuard(shown !== kept);
 
+  /** Asks the server, one thing at a time, and says what it refuses. */
+  async function send(action: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await action();
+    } catch (cause) {
+      refusal.say(cause);
+    }
+    setBusy(false);
+  }
+
   /**
    * A test or a save, once the form holds what both need: said under the
    * field to fill, which takes the keyboard, where two greyed buttons said
@@ -245,13 +281,7 @@ function SourceForm(props: {
   async function run(action: () => Promise<void>) {
     refusal.clear();
     if (!needs.met(wanted())) return;
-    setBusy(true);
-    try {
-      await action();
-    } catch (cause) {
-      refusal.say(cause);
-    }
-    setBusy(false);
+    await send(action);
   }
 
   async function test() {
@@ -271,11 +301,24 @@ function SourceForm(props: {
     });
   }
 
-  function submit(event: SubmitEvent) {
-    event.preventDefault();
-    void run(async () => {
+  /** Saves it over the one the form opened on, or `over` any kept now. */
+  function save(over = false) {
+    return run(async () => {
       if (existing) {
-        await trpc.admin.sources.update.mutate(change(existing.id));
+        await whole.save({
+          opened: existing,
+          sent: change(existing.id),
+          any: over,
+          read: async () => {
+            const list = await trpc.admin.sources.list.query();
+            return list.find((item) => item.id === existing.id) ?? existing;
+          },
+          write: (one, kept) =>
+            trpc.admin.sources.update.mutate({
+              ...one,
+              ...(kept ? { opened: kept.updatedAt } : {}),
+            }),
+        });
       } else {
         await trpc.admin.sources.create.mutate(input());
       }
@@ -326,7 +369,14 @@ function SourceForm(props: {
     return [wantedBy, help].filter(Boolean).join(" ") || undefined;
   }
   return (
-    <form noValidate onSubmit={submit} className="grid grid-cols-2 gap-3">
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      className="grid grid-cols-2 gap-3"
+    >
       {leave.guard}
       <div className="col-span-2 flex flex-col gap-1">
         <Label htmlFor="source-name">{t`Name`}</Label>
@@ -652,7 +702,13 @@ function SourceForm(props: {
           ) : null}
         </div>
       </fieldset>
-      <Refusal text={refusal.text} className="col-span-2" />
+      <SavedMeanwhile
+        className="col-span-2"
+        refusal={refusal}
+        busy={busy}
+        onMine={() => save(true)}
+        onTheirs={() => send(props.onTheirs)}
+      />
       <div className="col-span-2 flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="ghost"

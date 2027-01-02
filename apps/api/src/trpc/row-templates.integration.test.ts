@@ -175,7 +175,7 @@ describe("row templates", () => {
     await as("editor").catalog.updateRowTemplate({
       templateId: id,
       name: "Defect",
-      values: { title: "New" },
+      values: { title: "New", effort: null },
     });
     expect(await list("owner")).toEqual([
       { id, name: "Defect", values: { title: "New", cost: 900 } },

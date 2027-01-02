@@ -16,6 +16,8 @@ import {
   signedHeaders,
 } from "../outbound/index.js";
 import { relaxationAllows } from "../relaxations.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 
 /**
  * How a test reaches the collector it names: the instance asks DNS, and
@@ -84,6 +86,7 @@ export const siemUpdateSchema = z
     url: z.url().max(2048),
     /** Omitted keeps the stored secret. Required on first save. */
     secret: z.string().min(16).max(2048).optional(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -140,6 +143,19 @@ export async function saveSiem(
     nonce = sealed.nonce;
   }
   if (!ciphertext || !nonce) throw new AppError("invalid_webhook");
+  assertOpenedAt(
+    existing,
+    input.opened,
+    existing?.url === input.url &&
+      (input.secret === undefined ||
+        input.secret ===
+          decryptSecret(
+            existing.secretCiphertext,
+            existing.secretNonce,
+            key,
+            "siem",
+          )),
+  );
   const row = {
     id: true as const,
     url: input.url,
@@ -148,20 +164,22 @@ export async function saveSiem(
     updatedBy: userId,
     updatedAt: new Date(),
   };
-  const saved = await db
-    .insertInto("instanceSiem")
-    .values(row)
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({
-        url: row.url,
-        secretCiphertext: row.secretCiphertext,
-        secretNonce: row.secretNonce,
-        updatedBy: row.updatedBy,
-        updatedAt: row.updatedAt,
-      }),
-    )
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  const saved = await writeConnection(db, "instanceSiem", existing, (tx) =>
+    tx
+      .insertInto("instanceSiem")
+      .values(row)
+      .onConflict((conflict) =>
+        conflict.column("id").doUpdateSet({
+          url: row.url,
+          secretCiphertext: row.secretCiphertext,
+          secretNonce: row.secretNonce,
+          updatedBy: row.updatedBy,
+          updatedAt: row.updatedAt,
+        }),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
   await recordAuthEvent(db, {
     action: "settings_changed",
     actorId: userId,

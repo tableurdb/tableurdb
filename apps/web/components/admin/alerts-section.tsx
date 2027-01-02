@@ -10,7 +10,7 @@ import {
   ALERT_CHOICES,
   type AlertChoice,
   type AlertKind,
-  type InstanceSettingsPatch,
+  type InstanceSettingsChange,
 } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -89,7 +89,7 @@ export function AlertsSection() {
   const spared = new Set<AlertChoice>(choices.data?.spared ?? []);
   const when = useWhen().instant;
   const saving = useSaving();
-  const save = (patch: InstanceSettingsPatch) =>
+  const save = (patch: InstanceSettingsChange) =>
     saving.save("alerts", async () => {
       await trpc.admin.updateSettings.mutate(patch);
       await queryClient.invalidateQueries({

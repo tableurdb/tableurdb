@@ -1,4 +1,10 @@
-import { AppError, indexName, type EngineTable } from "@tableurdb/core";
+import {
+  AppError,
+  indexName,
+  type EngineTable,
+  type ErrorCode,
+  ownValue,
+} from "@tableurdb/core";
 import { DatabaseUnreachable } from "@tableurdb/db";
 
 /**
@@ -97,13 +103,33 @@ export function valueTaken(
   return refusal;
 }
 
+/** What these keys lead to is deleted by whoever manages it, at any time. */
+const LEADS_TO: Record<string, ErrorCode> = {
+  role_bindings_made_role_id_fkey: "unknown_role",
+  invitations_made_role_id_fkey: "unknown_role",
+  status_transition_grants_made_role_id_fkey: "unknown_role",
+  role_bindings_group_id_fkey: "unknown_group",
+  group_members_group_id_fkey: "unknown_group",
+};
+
+/**
+ * What was read a moment before it was written down, and deleted in between,
+ * as a request that came a moment later would be told.
+ */
+function goneSinceRead(error: unknown): AppError | null {
+  if (!isForeignKeyViolation(error)) return null;
+  const code = ownValue(LEADS_TO, constraintName(error) ?? "");
+  return code ? new AppError(code, { cause: error }) : null;
+}
+
 /**
  * What TableurDB's own database did to a request, when a person can be
  * told: it gave no connection (`database_unreachable`), had no room left
- * on its disk to write (`database_full`, SQLSTATE 53100), or was given a
+ * on its disk to write (`database_full`, SQLSTATE 53100), was given a
  * text too long for a field of unique values, where no caller named the
- * field (`unique_value_too_long`). Whichever it is, nothing was done. What
- * the driver said rides along as its cause, for the log only.
+ * field (`unique_value_too_long`), or a role or a group deleted meanwhile.
+ * Whichever it is, nothing was done. What the driver said rides along as its
+ * cause, for the log only.
  */
 export function databaseFailure(error: unknown): AppError | null {
   const seen = new Set<unknown>();
@@ -120,7 +146,7 @@ export function databaseFailure(error: unknown): AppError | null {
   }
   return tooLongForUnique(error)
     ? new AppError("unique_value_too_long", { cause: error })
-    : null;
+    : goneSinceRead(error);
 }
 
 /**

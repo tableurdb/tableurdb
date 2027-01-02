@@ -123,7 +123,7 @@ describe("limits and usage", () => {
 
   it("sets the rows an export writes, which a job then reads, unless the environment fixes them", async () => {
     await admin.call().admin.updateSettings({
-      limits: { "rate.report": 60, "export.max_rows": 2_500_000 },
+      limits: { "export.max_rows": 2_500_000 },
     });
     expect(await exportCeiling(db)).toBe(2_500_000);
     expect(
@@ -136,10 +136,12 @@ describe("limits and usage", () => {
     expect(await importCeiling(db, env)).toBe(500_000);
     await expect(
       admin.call().admin.updateSettings({
-        limits: { "rate.report": 60, "import.max_rows": 3_000_000 },
+        limits: { "import.max_rows": 3_000_000 },
       }),
     ).rejects.toMatchObject({ cause: { code: "set_by_environment" } });
-    await admin.call().admin.updateSettings({ limits: { "rate.report": 60 } });
+    await admin.call().admin.updateSettings({
+      limits: { "export.max_rows": null },
+    });
     expect(await exportCeiling(db)).toBe(1_000_000);
   });
 

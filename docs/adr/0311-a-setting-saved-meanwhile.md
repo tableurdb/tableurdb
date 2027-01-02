@@ -36,19 +36,21 @@ show on it again.
   switch of the same automation, and goes on from what it left. The page remembers what it sent
   with no answer: where that is what is stored, the next save, whatever it says, replaces it.
 - **Arrangements of a dashboard go one at a time,** each worked out from the places the one before
-  left.
+  left. One that names a widget deleted meanwhile passes over it, and carries the others.
 - **Whoever is refused chooses.** What they typed stays on screen, beside two buttons: save theirs
   over the other, or drop it and read the other.
 - **A name or a place is never a reason to refuse.** Dashboards are arranged together: a widget
   that someone's arrangement covers, because their page did not know of it, goes to the first free
   place.
 - **A caller that does not say what it was opened on is not refused,** as for a row's write.
-- **The page names what it makes.** An automation and a widget take an `id` as their editor opens,
-  a comment as it is sent. Sent again because its answer was lost, it is the one already there, by
-  the same author and in the same place: the automation is saved as it now is, its webhook at a new
-  address since the first was shown to nobody; the widget is drawn as it was last sent, and stays
-  where it was put; the comment is given back, and nobody is told of it twice. An id
-  that is someone else's is refused like any that cannot be used.
+- **The page names what it makes.** An automation, a widget and a webhook take an `id` as their
+  editor opens, a comment, a view and a base as they are sent. Sent again because its answer was
+  lost, it is the one already there, by the same author and in the same place: the automation is
+  saved as it now is, its webhook at a new address since the first was shown to nobody; a webhook
+  of the table is saved as it was last sent, and signed with a new secret for the same reason; the
+  widget is drawn as it was last sent, and stays where it was put; the comment, the view and the
+  base are given back, and nobody is told of a comment twice. An id that is someone else's is
+  refused like any that cannot be used.
 
 ## Consequences
 
@@ -66,3 +68,48 @@ show on it again.
 - **Merging two versions of an automation.** Steps read what those before them give: two halves
   that each worked may make a whole that nobody wrote.
 - **A lock while someone edits.** It is held by whoever left their page open.
+
+## Amendment, 2027-01-01: every other setting
+
+Every mutation the server answers was read for what it writes from a page's copy. The same two
+ways hold each of those that could lose something.
+
+**Sent part by part,** written into what is stored, one save after the other:
+
+| What                                                                   | Its parts                                                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| The limits of the instance                                             | each limit; `null` puts the shipped value back                                                         |
+| The other settings of the instance                                     | each setting; each address, domain or application of a list, each text of the mail and of the identity |
+| A made role                                                            | its name, each permission; the role they make together is checked whole                                |
+| The channels of one's own notices, and those a new account starts with | each channel of each kind                                                                              |
+| An account, a group                                                    | its name, its address; its name, its description                                                       |
+| A model of row                                                         | its name, each field; empty takes the field out                                                        |
+| What a client database's table lets be written                         | each of the three rights                                                                               |
+| A webhook                                                              | its name, its address, its events, its fields, its condition, its headers                              |
+| A client database's table, copied or watched                           | how often, in which mode, by which column, how many refreshes between two whole copies                 |
+
+**Saved whole, and named by what its editor was opened on,** since its parts only mean something
+together:
+
+| What                                                                      | Named by                                                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The rules of a table for a person or a group, taken off too               | the rules as the page was given them                                                            |
+| The mail relay, each identity provider, each collector, a client database | when it was last saved: a secret kept goes with the address it was typed for, and with no other |
+| A channel of the instance's notices                                       | what the page was given of it: its deliveries touch it too                                      |
+
+In both, an editor is opened on what it showed when the first of it was typed: a list read again
+under it, which a colleague changed since, is not what its author had on screen.
+
+What holds a secret is not recognised by reading it, since the page is not given the secret: a
+colleague who changed that alone would be taken for oneself. A save whose answer was lost is sent
+again before the next one. It goes through where it is exactly what is kept, its secret included,
+and the next one replaces it; otherwise someone else saved since, and the author is asked. The
+question stands beside the button that was pressed.
+
+**Left as they are,** because there is nothing in them to lose:
+
+- One choice, made in one gesture, which the next one replaces: a role given and its last day, a
+  switch, a language, an attribute of a person, how often a base takes a restore point, the logo,
+  the order of a list.
+- What is taken away by its name, once confirmed: whatever it has become is taken away.
+- What its author alone sets: their own comment, their calendar's address, their pins.

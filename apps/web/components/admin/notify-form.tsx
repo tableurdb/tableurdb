@@ -17,27 +17,27 @@ import {
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { useErrorText } from "../../lib/errors";
 import { useTRPC } from "../../lib/trpc";
 import {
   ProviderFieldInput,
-  saveIntegration,
   useEventLabel,
   useProviderHelp,
   useProviderLabel,
   useSavedNotice,
+  useSaveIntegration,
   useSystemSchedules,
 } from "./notify-common";
 import {
   chooseProvider,
+  draftOf,
   newDraft,
   type IntegrationDraft,
   type Provider,
   type ScheduledAutomation,
 } from "./notify-model";
-import { sayAndReport } from "../../lib/act";
+import { SavedMeanwhile, useRefusal } from "../shell/dialogs";
 
 export function IntegrationForm(props: {
   providers: readonly Provider[];
@@ -50,11 +50,12 @@ export function IntegrationForm(props: {
   const { t } = useLingui();
   const api = useTRPC();
   const queryClient = useQueryClient();
-  const errorText = useErrorText();
   const providerHelp = useProviderHelp();
   const providerLabel = useProviderLabel();
   const savedNotice = useSavedNotice();
+  const saveIntegration = useSaveIntegration();
   const [busy, setBusy] = useState(false);
+  const refusal = useRefusal();
   const { draft, onDraft } = props;
   const { addable, chosen: provider } = chooseProvider(
     props.providers,
@@ -62,18 +63,23 @@ export function IntegrationForm(props: {
   );
   const editing = draft.editing !== null;
 
-  function save(event: SubmitEvent) {
-    event.preventDefault();
+  /** Saves it over the one the form opened on, or `over` any kept now. */
+  function save(over = false) {
     if (!provider) return;
     setBusy(true);
-    void saveIntegration({
-      id: draft.editing,
-      provider,
-      name: draft.name,
-      events: draft.events,
-      schedules: provider.subscribes ? [] : draft.schedules,
-      values: draft.values,
-    })
+    refusal.clear();
+    return saveIntegration(
+      draft.editing,
+      draft.opened,
+      {
+        provider,
+        name: draft.name,
+        events: draft.events,
+        schedules: provider.subscribes ? [] : draft.schedules,
+        values: draft.values,
+      },
+      over,
+    )
       .then(async (saved) => {
         const notice = savedNotice(saved.restartRequired, provider.id);
         if (notice) toast.message(notice);
@@ -82,12 +88,32 @@ export function IntegrationForm(props: {
           queryKey: api.admin.notify.list.queryKey(),
         });
       })
-      .catch((error: unknown) => sayAndReport(error, errorText))
+      .catch(refusal.say)
+      .finally(() => setBusy(false));
+  }
+
+  /** Drops what is typed for what is kept now. */
+  function readTheirs() {
+    setBusy(true);
+    return queryClient
+      .query({ ...api.admin.notify.list.queryOptions(), staleTime: 0 })
+      .then((list) => {
+        const row = list.find((item) => item.id === draft.editing);
+        onDraft(() => (row ? draftOf(row, props.providers) : newDraft()));
+        refusal.clear();
+      })
+      .catch(refusal.say)
       .finally(() => setBusy(false));
   }
 
   return (
-    <form className="flex max-w-lg flex-col gap-3" onSubmit={save}>
+    <form
+      className="flex max-w-lg flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
       <div className="flex flex-col gap-1">
         <Label htmlFor="notify-provider">{t`Provider`}</Label>
         <Select
@@ -193,6 +219,12 @@ export function IntegrationForm(props: {
           }
         />
       ) : null}
+      <SavedMeanwhile
+        refusal={refusal}
+        busy={busy}
+        onMine={() => save(true)}
+        onTheirs={readTheirs}
+      />
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || !provider}>
           {editing ? t`Save changes` : t`Add integration`}
@@ -201,7 +233,10 @@ export function IntegrationForm(props: {
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onDraft(newDraft)}
+            onClick={() => {
+              refusal.clear();
+              onDraft(newDraft);
+            }}
           >
             {t`Cancel`}
           </Button>

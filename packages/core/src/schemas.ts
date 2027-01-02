@@ -40,6 +40,7 @@ import {
 } from "./view-config";
 import { AppError, eachRecord } from "./errors";
 import { type RowsBehind, rowsBehindSchema } from "./rows-behind";
+import { namesChange } from "./setting-parts";
 
 const fieldTypeSchema = z.enum(FIELD_TYPES);
 
@@ -116,7 +117,14 @@ export const columnDefinitionSchema = z
 
 export type ColumnDefinition = z.infer<typeof columnDefinitionSchema>;
 
+/**
+ * What names a thing its page makes: sent again because its answer was lost,
+ * it is the one already there (ADR 0311).
+ */
+const madeIdSchema = z.uuid().optional();
+
 export const createBaseInputSchema = z.object({
+  id: madeIdSchema,
   name: labelSchema,
   description: descriptionSchema.optional(),
   template: z
@@ -882,6 +890,20 @@ export const madeRoleInputSchema = z.object({
   permissions: z.array(z.enum(PERMISSIONS)).min(1).max(PERMISSIONS.length),
 });
 
+/** What is changed of one: its name, and the permissions given or taken out. */
+export const madeRoleChangeSchema = z
+  .object({
+    id: z.uuid(),
+    name: madeRoleInputSchema.shape.name.optional(),
+    permissions: namesChange(
+      madeRoleInputSchema.shape.permissions,
+      z.enum(PERMISSIONS),
+    ).optional(),
+  })
+  .strict();
+
+export type MadeRoleChange = z.infer<typeof madeRoleChangeSchema>;
+
 /**
  * The reason a change is recorded with: the one given, whether a field asks
  * for it or not. A change to a field that asks for one is refused without.
@@ -985,6 +1007,7 @@ export const listViewsInputSchema = z.object({ tableId: z.uuid() });
 export const listBaseViewsInputSchema = z.object({ baseId: z.uuid() });
 
 export const createViewInputSchema = z.object({
+  id: madeIdSchema,
   tableId: z.uuid(),
   name: labelSchema,
   viewType: viewTypeSchema,
@@ -1149,6 +1172,7 @@ export function webhookTargetFits(
 
 export const createWebhookInputSchema = z
   .object({
+    id: madeIdSchema,
     tableId: z.uuid(),
     kind: z.enum(["http", "smtp"]),
     target: z.string().trim().min(1).max(500),

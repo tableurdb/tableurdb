@@ -3,7 +3,7 @@
  * owns, and a base put in the trash or taken out of it by an
  * administrator who is not one of its members.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "./auth/key-ring.js";
@@ -156,16 +156,32 @@ describe("bases in Administration", () => {
         (item) => item.id,
       ),
     ).not.toContain(base.id);
-    // Already there: nothing to put in the trash.
-    expect(
-      await code(admin.call().admin.baseOverview.trash({ baseId: base.id })),
-    ).toBe("no_row");
+    // Asked again from a page that still shows it: it is there, by whoever
+    // put it there, and its owners are told once.
+    const told = async () =>
+      (
+        await db
+          .selectFrom("notifications")
+          .select("id")
+          .where("userId", "=", olga.id)
+          .execute()
+      ).length;
+    const notices = await told();
+    expect(notices).toBeGreaterThan(0);
+    await admin.call().admin.baseOverview.trash({ baseId: base.id });
+    expect(await trashedNames()).toEqual(["Chantier by Ada Admin"]);
+    expect(await told()).toBe(notices);
 
     await admin.call().admin.baseOverview.restore({ baseId: base.id });
     expect(await trashedNames()).toEqual([]);
-    expect(
-      await code(admin.call().admin.baseOverview.restore({ baseId: base.id })),
-    ).toBe("no_row");
+    await admin.call().admin.baseOverview.restore({ baseId: base.id });
+    for (const ask of ["trash", "restore"] as const) {
+      expect(
+        await code(
+          admin.call().admin.baseOverview[ask]({ baseId: randomUUID() }),
+        ),
+      ).toBe("unknown_base");
+    }
 
     // A base its own owner deleted is seen, and restored, from there too.
     await enrollTotp(olga.page);

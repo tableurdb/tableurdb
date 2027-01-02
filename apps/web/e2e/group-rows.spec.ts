@@ -87,7 +87,9 @@ test("a card carried to another column of a kanban is put back by one undo", asy
   await expect.poll(board).toEqual(["Cedar", "Ash", "Dogwood"]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(board).toEqual(["Ash", "Cedar", "Dogwood"]);
-  await expect(page.getByText("Row not found")).toBeVisible();
+  await expect(
+    page.getByText("Not found: it may have been deleted"),
+  ).toBeVisible();
 });
 
 test("a row is added to a group, and carried to another", async ({ page }) => {

@@ -9,15 +9,18 @@ import {
   answered,
   enableTotp,
   findAccount,
+  loseReplies,
   loseWrites,
   mailedLink,
   mailedMessage,
   MAKE_ADMINISTRATOR,
+  makingAs,
   nextTotp,
   openAccountSettings,
   openAdmin,
   proveItIsYou,
   savedHere,
+  SAVED_MEANWHILE,
   signIn,
   signUp,
   signUpWithTable,
@@ -950,6 +953,131 @@ test("an administrator makes a token for a script, which changes a setting, and 
     expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
   } finally {
+    await control.end();
+  }
+});
+
+/** A made-up provider's certificate, as its metadata writes it: it holds no key. */
+const PROVIDER_CERTIFICATE =
+  "MIIBJDCBzAIJAJuQwuySRPP9MAoGCCqGSM49BAMCMBoxGDAWBgNVBAMMD2lkcC5l" +
+  "eGFtcGxlLm9yZzAgFw0yNzAxMDIwMDI4MjRaGA8yMTI2MTIwOTAwMjgyNFowGjEY" +
+  "MBYGA1UEAwwPaWRwLmV4YW1wbGUub3JnMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD" +
+  "QgAEFslgQPx5UzBznMcHRIGJESTGtrPAlwUPt00uxbz667gzRVfgIkIojh2Zmbv4" +
+  "VUNMNduMZYxu+XQPKqSfOT557jAKBggqhkjOPQQDAgNHADBEAiAGzXkQMirCwjsB" +
+  "G3KNDWQkGK3uq756nXDS9B8aPgDccwIgZYYEOJr8srOp57Pu+piI/fv5OGwmaCRh" +
+  "HVnAAW2sn/Q=";
+
+// A connection is saved whole, in place of the one its form was opened on
+// (ADR 0311): what a colleague saved since is never undone unsaid, and one's
+// own, its answer lost, is never said to be someone else's. It changes how
+// people sign in, and puts it back.
+test("a connection saved from a page opened earlier is asked about beside its button", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    await ownAddress(page, "198.51.100.15");
+    const { email } = await signUpWithTable(page, "Connie Connection");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+    await page.goto("/admin");
+    await openAdmin(page, "Connections");
+    const saml = page.locator("#connection-saml");
+    const entry = saml.getByLabel("Entry point (SSO URL)");
+    const save = saml.getByRole("button", { name: "Save SAML" });
+    const sso = (name: string) => `https://idp.example.org/${name}`;
+    const kept = async () =>
+      (
+        await control.query<{ entry_point: string }>(
+          "select entry_point from instance_saml",
+        )
+      ).rows[0]?.entry_point;
+    await saml.getByLabel("Entity ID of this instance").fill("grid");
+    await entry.fill(sso("first"));
+    await saml.getByLabel("Signing certificate").fill(PROVIDER_CERTIFICATE);
+    await save.click();
+    await proveItIsYou(page);
+    await expect(savedHere(saml)).toBeInViewport();
+    await expect(saml.getByLabel("Signing certificate")).toHaveValue("");
+
+    // Saved, and the page hears nothing of it: the next goes over it.
+    const heard = await loseReplies(page, /^admin\.saml\.update$/);
+    await entry.fill(sso("unheard"));
+    await save.click();
+    await expect(saml.getByRole("alert")).toBeInViewport();
+    expect(await kept()).toBe(sso("unheard"));
+    await heard();
+    await entry.fill(sso("second"));
+    await save.click();
+    await expect(savedHere(saml)).toBeVisible();
+    expect(await kept()).toBe(sso("second"));
+
+    // A colleague saves theirs while this one is typed, and the page reads it
+    // again under the form, the network lost and back: it is not taken for
+    // what the form was opened on.
+    const theirs = async (name: string) => {
+      await makingAs(page)("admin.saml.update", {
+        entryPoint: sso(name),
+        issuer: "grid",
+      });
+      const read = answered(page, "admin.saml.get");
+      await page.evaluate(() => {
+        const now = Date.now();
+        Date.now = () => now + 60_000;
+      });
+      await page.context().setOffline(true);
+      await page.context().setOffline(false);
+      await read;
+    };
+    const asked = async (name: string, width: number, height: number) => {
+      await page.setViewportSize({ width, height });
+      await entry.fill(sso("mine"));
+      await theirs(name);
+      // The button at the window's very bottom: what is asked comes under it.
+      await save.evaluate((button) => {
+        button.scrollIntoView({ block: "end" });
+      });
+      await save.click();
+      await expect(saml.getByRole("alert")).toHaveText(SAVED_MEANWHILE);
+      await expect(saml.getByRole("alert")).toBeInViewport({ ratio: 1 });
+      for (const choice of ["Save mine over it", "Drop mine and read theirs"]) {
+        await expect(saml.getByRole("button", { name: choice })).toBeInViewport(
+          { ratio: 1 },
+        );
+      }
+      expect(await kept()).toBe(sso(name));
+    };
+    await asked("theirs", 1280, 720);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.bringToFront();
+    await saml
+      .getByRole("button", { name: "Drop mine and read theirs" })
+      .press("Enter");
+    await expect(entry).toHaveValue(sso("theirs"));
+    // The keyboard goes on from there, not from the page's top.
+    await expect(save).toBeFocused();
+    await asked("theirs-again", 390, 800);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.bringToFront();
+    await saml
+      .getByRole("button", { name: "Save mine over it" })
+      .press("Enter");
+    await expect(savedHere(saml)).toBeInViewport();
+    await expect(save).toBeFocused();
+    expect(await kept()).toBe(sso("mine"));
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await saml.getByRole("button", { name: "Clear saved SAML" }).click();
+    await page
+      .getByRole("dialog", { name: "Clear saved SAML?" })
+      .getByRole("button", { name: "Clear", exact: true })
+      .click();
+    await expect(entry).toHaveValue("");
+    expect(await kept()).toBeUndefined();
+    expect(blocked).toEqual([]);
+  } finally {
+    await control.query("delete from instance_saml");
     await control.end();
   }
 });

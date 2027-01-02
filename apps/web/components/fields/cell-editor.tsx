@@ -55,6 +55,7 @@ import {
   readingIn,
   useRefusedText,
 } from "../../lib/cell-reading";
+import { Additions } from "../../lib/additions";
 import { composing } from "../../lib/composing";
 import { attachmentList, isLinkArray } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -1057,6 +1058,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const { setLinks, table, tables, people } = useTable();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [additions] = useState(() => new Additions());
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 200);
@@ -1102,15 +1104,21 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     if (!draft || creating) return;
     setCreating(true);
     try {
-      const { id } = await trpc.rows.insert.mutate({
-        ...draft,
+      const { tableId, values } = draft;
+      const asked = {
+        tableId,
+        rows: [values],
         timeZone: getLocalTimeZone(),
-      });
+      };
+      const { ids } = await additions.add(asked, (attempt) =>
+        trpc.rows.insertMany.mutate({ ...asked, attempt }),
+      );
       setQuery("");
       await queryClient.invalidateQueries({
         queryKey: api.rows.linkCandidates.pathKey(),
       });
-      await toggle({ id, label: query.trim() });
+      const [id] = ids;
+      if (id) await toggle({ id, label: query.trim() });
     } catch (cause) {
       sayAndReport(cause, errorText);
     } finally {

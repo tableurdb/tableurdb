@@ -19,7 +19,7 @@ async function signingHook(db: Database, webhookId: string) {
     .select(["tableId", "kind"])
     .where("id", "=", webhookId)
     .executeTakeFirst();
-  if (!hook) throw new AppError("no_row");
+  if (!hook) throw new AppError("unknown_webhook");
   // A mail is not signed: it has no secret.
   if (hook.kind !== "http") throw new AppError("invalid_webhook");
   return hook;
@@ -164,7 +164,7 @@ export async function signingSecrets(
     )
     .orderBy("id", (order) => order.desc().nullsFirst())
     .execute();
-  if (!own) throw new AppError("no_row");
+  if (!own) throw new AppError("unknown_webhook");
   const open = (one: { secretCiphertext: Buffer; secretNonce: Buffer }) =>
     decryptSecret(one.secretCiphertext, one.secretNonce, key, "webhook");
   return { secret: open(own), former: former.map(open) };

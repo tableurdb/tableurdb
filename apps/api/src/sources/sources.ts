@@ -5,10 +5,16 @@
  * only once a connection to it succeeded.
  */
 import type { KeyRing } from "../auth/key-ring.js";
-import { AppError, type SourceInput, type SourceUpdate } from "@tableurdb/core";
+import {
+  AppError,
+  sameDocument,
+  type SourceInput,
+  type SourceUpdate,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { decryptSecret, encryptSecret } from "../auth/crypto.js";
 import { withAudit } from "../data/audit-context.js";
+import { assertAsRead, assertOpenedAt } from "../data/over-others.js";
 import { isForeignKeyViolation } from "../data/pg-error.js";
 import { isUniqueViolation } from "../data/schema-ops.js";
 import { checkPostgres } from "./postgres.js";
@@ -67,6 +73,7 @@ function publicSource(row: SourceRow) {
     checkedAt: row.checkedAt,
     passwordChangedAt: row.passwordChangedAt,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -315,9 +322,9 @@ function assertPasswordStaysWhereItWent(
  */
 async function changedSource(
   deps: SourceDeps,
+  row: SourceRow,
   patch: SourceUpdate,
 ): Promise<SourceInput> {
-  const row = await loadSource(deps.db, patch.id);
   const password =
     patch.password ??
     decryptSecret(
@@ -380,7 +387,8 @@ export async function testSourceChange(
   deps: SourceDeps,
   patch: SourceUpdate,
 ): Promise<SourceCheck> {
-  return testSource(deps, await changedSource(deps, patch));
+  const row = await loadSource(deps.db, patch.id);
+  return testSource(deps, await changedSource(deps, row, patch));
 }
 
 /**
@@ -395,7 +403,13 @@ export async function updateSource(
   /** Where the administrator acts from, for the sign-in trail. */
   ip?: string,
 ) {
-  const next = await changedSource(deps, patch);
+  const row = await loadSource(deps.db, patch.id);
+  const next = await changedSource(deps, row, patch);
+  assertOpenedAt(
+    row,
+    patch.opened,
+    sameDocument(next, await changedSource(deps, row, { id: row.id })),
+  );
   const checked = await testSource(deps, next);
   const replica = replicaConnectionOf(next);
   const sealed = patch.password
@@ -407,6 +421,15 @@ export async function updateSource(
       deps.db,
       { userId: actorId, source: "web" },
       async (tx) => {
+        const held = await tx
+          .selectFrom("sources")
+          .select("updatedAt")
+          .where("id", "=", patch.id)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!held) throw new AppError("unknown_source");
+        // Connecting took seconds: nobody saved another meanwhile.
+        assertAsRead(held, row);
         const changed = await tx
           .updateTable("sources")
           .set({

@@ -1,10 +1,12 @@
 import { expect, test, type Locator, type Page } from "./journey";
 import {
-  accessibilityViolations,
+  fitsAPhone,
   formAsking,
   holdReplies,
   loseReplies,
   makingAs,
+  openBaseSettings,
+  SAVED_MEANWHILE as SAVED,
   signUpWithTable,
 } from "./setup.ts";
 
@@ -57,24 +59,8 @@ const slowly = (page: Page, procedure: string) =>
     { times: 1 },
   );
 
-/** What an editor says once someone else saved the same thing meanwhile. */
-const SAVED = "Someone else saved this meanwhile: your change is not saved";
 /** What it says when no answer came. */
 const LOST = "The server could not be reached.";
-
-/** On a phone, nothing to scroll sideways and nothing a check complains of. */
-async function fitsAPhone(page: Page) {
-  await page.setViewportSize({ width: 390, height: 800 });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  expect(await accessibilityViolations(page)).toEqual([]);
-  // The check opened a page of its own, which took the keyboard.
-  await page.bringToFront();
-  await page.setViewportSize({ width: 1280, height: 720 });
-}
 
 test("a text of a form left alone keeps what a colleague wrote", async ({
   page,
@@ -312,6 +298,33 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
   const undone = await places();
   expect(undone).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
   expect(apart(undone), JSON.stringify(undone)).toBe(true);
+
+  // One a colleague has deleted holds back neither the moves of the others
+  // nor the undo of them, and goes as soon as the page hears of it.
+  const idOf = async (title: string) =>
+    (await read<Board>(page, "dashboards.get", { dashboardId })).widgets.find(
+      (item) => item.title === title,
+    )?.id;
+  const deleted = async (title: string) =>
+    made("dashboards.deleteWidget", {
+      dashboardId,
+      widgetId: await idOf(title),
+    });
+  await deleted("Two");
+  await act(page, "One", "Wider");
+  await expect(widget(page, "Two")).toHaveCount(0);
+  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 4 });
+  await deleted("Three");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(widget(page, "Three")).toHaveCount(0);
+  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
+  await deleted("Four");
+  await act(page, "Four", "Delete");
+  await expect(widget(page, "Four")).toHaveCount(0);
+  expect((await places()).map(({ title }) => title)).toEqual(["One"]);
+  // Deleted here too: an undo brings it back.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(widget(page, "Four")).toBeVisible();
 });
 
 test("an automation is not saved over a colleague's, and its switch is its own", async ({
@@ -450,6 +463,95 @@ test("an automation and a comment whose answers were lost are made once", async 
   await send.click();
   await expect.poll(comments).toHaveLength(2);
   await expect(panel.first()).toBeVisible();
+});
+
+test("a view, a webhook, a linked row and a base whose answers were lost are made once", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Lost Makings");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const main = page.getByRole("main");
+
+  await page.getByRole("button", { name: "New view" }).click();
+  await page.getByRole("menuitem", { name: "Kanban" }).click();
+  const naming = page.getByRole("dialog", { name: "New view" });
+  await naming.getByLabel("View name").fill("By step");
+  let back = await loseReplies(page, /^catalog\.createView$/);
+  const create = naming.getByRole("button", { name: "Create", exact: true });
+  await create.click();
+  await expect(naming.getByRole("alert")).toContainText(LOST);
+  await back();
+  await create.click();
+  await expect(naming).toHaveCount(0);
+  const tab = page
+    .getByRole("navigation", { name: "Views" })
+    .getByRole("link", { name: "By step" });
+  await expect(tab).toHaveCount(1);
+
+  // A row made from a link's list, which the list now finds besides.
+  await made("catalog.addRelation", {
+    tableId,
+    name: "related",
+    label: "Related",
+    kind: "many_to_many",
+    targetTableId: tableId,
+  });
+  await made("rows.insert", { tableId, values: { name: "Ada" } });
+  await page.goto(`/b/${baseId}/t/${tableId}`);
+  await page
+    .locator('[role="gridcell"][data-column="related"]')
+    .first()
+    .click();
+  await page.keyboard.press("Enter");
+  const option = (name: string) => page.getByRole("option", { name });
+  await expect(option("Ada")).toBeVisible();
+  await page.keyboard.type("Zoe");
+  await expect(option("Create “Zoe”")).toBeVisible();
+  back = await loseReplies(page, /^rows\.insertMany$/);
+  await option("Create “Zoe”").click();
+  await expect(page.getByText(LOST).first()).toBeVisible();
+  await back();
+  await option("Create “Zoe”").click();
+  await expect(option("Zoe")).toHaveAttribute("aria-selected", "true");
+  const named = async () =>
+    (
+      await read<{ rows: Array<{ name: string }> }>(page, "rows.read", {
+        tableId,
+      })
+    ).rows.map(({ name }) => name);
+  expect((await named()).filter((name) => name === "Zoe")).toEqual(["Zoe"]);
+  await page.keyboard.press("Escape");
+
+  await openBaseSettings(page, `/b/${baseId}`);
+  await main.getByRole("button", { name: "New webhook" }).first().click();
+  const form = main.getByRole("form", { name: "New webhook" });
+  const target = form.getByLabel("Target", { exact: true });
+  await form.getByLabel("Channel").selectOption({ label: "Email" });
+  await target.fill("desks@example.org");
+  back = await loseReplies(page, /^catalog\.createWebhook$/);
+  const save = form.getByRole("button", { name: "Add webhook" });
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText(LOST);
+  await back();
+  await target.fill("desk@example.org");
+  await save.click();
+  await expect(form).toHaveCount(0);
+  await expect(main.getByText("desk@example.org")).toHaveCount(1);
+  await expect(main.getByText("desks@example.org")).toHaveCount(0);
+
+  await page.goto("/bases/new");
+  await main.getByRole("button", { name: "Next", exact: true }).click();
+  await main.getByLabel("Base name").fill("Trips");
+  back = await loseReplies(page, /^catalog\.createBase$/);
+  const start = main.getByRole("button", { name: "Create", exact: true });
+  await start.click();
+  await expect(main.getByRole("alert")).toContainText(LOST);
+  await back();
+  await start.click();
+  await expect(page).toHaveURL(/\/b\//);
+  const bases = await read<Array<{ name: string }>>(page, "catalog.list", {});
+  expect(bases.filter(({ name }) => name === "Trips")).toHaveLength(1);
 });
 
 test("two people who word two questions of a form at once both keep theirs", async ({
@@ -763,4 +865,48 @@ test("a name and a place are saved whatever a colleague draws, and one after ano
       config: theirs,
     });
   }
+});
+
+test("a webhook opened to be changed keeps what a colleague sets of it meanwhile", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Hook Pair");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const mail = { tableId, kind: "smtp", events: ["insert"] };
+  const { id } = await made("catalog.createWebhook", {
+    ...mail,
+    name: "Desk",
+    target: "desk@example.org",
+  });
+  await made("catalog.createWebhook", {
+    ...mail,
+    name: "Other",
+    target: "other@example.org",
+  });
+  const stored = async () =>
+    (
+      await read<{ webhooks: Array<{ id: string }> }>(
+        page,
+        "catalog.webhooks",
+        { tableId },
+      )
+    ).webhooks.find((hook) => hook.id === id);
+  await openBaseSettings(page, `/b/${baseId}`);
+  const main = page.getByRole("main");
+  const line = (name: string) =>
+    main.getByRole("listitem").filter({ hasText: `${name}@example.org` });
+  await line("desk").getByRole("button", { name: "Change" }).click();
+  const form = main.getByRole("form", { name: "Change the webhook" });
+  await form.getByLabel("Name", { exact: true }).fill("Front desk");
+
+  // They send it elsewhere, for other events. The list is read again under
+  // the form once another webhook is switched off.
+  const theirs = { target: "theirs@example.org", events: ["delete"] };
+  await made("catalog.updateWebhook", { webhookId: id, ...theirs });
+  await line("other").getByRole("checkbox", { name: "Active" }).click();
+  await expect(line("theirs")).toBeVisible();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(await stored()).toMatchObject({ name: "Front desk", ...theirs });
 });

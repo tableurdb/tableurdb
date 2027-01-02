@@ -5,7 +5,21 @@ import { HOST_NAME } from "./oauth-redirect";
 import { WEEK_STARTS } from "./week";
 import { LOCALES, type Locale } from "./locales";
 import { ageRecipientSchema, backupScheduleSchema } from "./backups";
-import { boundsOf, ceilingOf, limitValuesSchema } from "./limits";
+import {
+  boundsOf,
+  ceilingOf,
+  limitChangeSchema,
+  limitValuesSchema,
+} from "./limits";
+import { ownValue } from "./own-value";
+import { AppError } from "./errors";
+import {
+  byName,
+  namesChange,
+  ofNames,
+  type Parting,
+  withParts,
+} from "./setting-parts";
 
 /** The product's name: what an instance is called until it names itself. */
 export const PRODUCT_NAME = "TableurDB";
@@ -89,6 +103,16 @@ const cidrSchema = z
   .regex(
     /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\]|[0-9a-fA-F:]+)(?:\/\d{1,3})?$/,
   );
+
+/** `exe` or `.EXE` as a refused extension is kept: `.exe`. */
+const extensionSchema = z
+  .string()
+  .trim()
+  .transform((raw) => {
+    const withDot = raw.startsWith(".") ? raw : `.${raw}`;
+    return withDot.toLowerCase();
+  })
+  .pipe(z.string().regex(/^\.[a-z0-9]{1,16}$/));
 
 /** Default when neither the setting nor the environment sets a ceiling. */
 export const DEFAULT_ATTACHMENT_MAX_BYTES = ceilingOf("attachment.max_bytes");
@@ -285,16 +309,7 @@ const fields = {
    * below.
    */
   attachmentRefusedExtensions: z
-    .array(
-      z
-        .string()
-        .trim()
-        .transform((raw) => {
-          const withDot = raw.startsWith(".") ? raw : `.${raw}`;
-          return withDot.toLowerCase();
-        })
-        .pipe(z.string().regex(/^\.[a-z0-9]{1,16}$/)),
-    )
+    .array(extensionSchema)
     .max(100)
     .transform((entries) => [...new Set(entries)]),
   /**
@@ -447,6 +462,74 @@ export const instanceSettingsSchema = z.object(
 export const instanceSettingsPatchSchema = z.object(fields).partial().strict();
 
 export type InstanceSettingsPatch = z.infer<typeof instanceSettingsPatchSchema>;
+
+/**
+ * The settings that hold several things, each set by itself (ADR 0311): an
+ * administrator who changes one leaves the others as someone else set them.
+ */
+const PARTINGS: { [Key in keyof Fields]?: Parting } = {
+  limits: byName(),
+  signInAllowlist: ofNames,
+  signupDomains: ofNames,
+  applicationHosts: ofNames,
+  attachmentRefusedExtensions: ofNames,
+  attachmentRefusedKinds: ofNames,
+};
+
+/** Whether a setting holds several things, each set by itself. */
+export const settingsParted = (key: string): boolean =>
+  ownValue(PARTINGS, key) !== undefined;
+
+/** A change as a page sends it: of those, the parts its author changed. */
+export const instanceSettingsChangeSchema = instanceSettingsPatchSchema
+  .extend({
+    limits: limitChangeSchema.optional(),
+    signInAllowlist: namesChange(fields.signInAllowlist, cidrSchema).optional(),
+    signupDomains: namesChange(fields.signupDomains, domainSchema).optional(),
+    applicationHosts: namesChange(
+      fields.applicationHosts,
+      domainSchema,
+    ).optional(),
+    attachmentRefusedExtensions: namesChange(
+      fields.attachmentRefusedExtensions,
+      extensionSchema,
+    ).optional(),
+    attachmentRefusedKinds: namesChange(
+      fields.attachmentRefusedKinds,
+      z.enum(ATTACHMENT_REFUSABLE_KINDS),
+    ).optional(),
+  })
+  .strict();
+
+export type InstanceSettingsChange = z.infer<
+  typeof instanceSettingsChangeSchema
+>;
+
+/** What a change makes of the settings it names, as they now are. */
+export function settingsPatch(
+  current: InstanceSettings,
+  change: InstanceSettingsChange,
+): InstanceSettingsPatch {
+  const patch = instanceSettingsPatchSchema.safeParse(
+    Object.fromEntries(
+      (Object.entries(change) as [keyof InstanceSettings, unknown][]).map(
+        ([key, value]) => {
+          const parting = ownValue(PARTINGS, key);
+          return [
+            key,
+            parting && value !== undefined
+              ? (withParts(parting, current[key], value) ??
+                INSTANCE_DEFAULTS[key])
+              : value,
+          ];
+        },
+      ),
+    ),
+  );
+  // Each part was taken: together they are more than the setting holds.
+  if (!patch.success) throw new AppError("invalid_arguments");
+  return patch.data;
+}
 
 /**
  * The settings a token of the administration API may change (ADR 0086):

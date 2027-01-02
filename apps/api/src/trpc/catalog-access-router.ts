@@ -586,7 +586,13 @@ export const catalogAccessProcedures = {
         const subject = aclSubjectOf(input);
         // Taking a rule away widens its role: the same reach as giving it.
         await assertMayTouchOnTable(ctx, role, input.tableId, subject);
-        await clearTableAcl(ctx.db, user.id, input.tableId, subject);
+        await clearTableAcl(
+          ctx.db,
+          user.id,
+          input.tableId,
+          subject,
+          input.opened,
+        );
         return { ok: true as const };
       }),
     ),

@@ -14580,6 +14580,10 @@ msgid "Not found"
 msgstr "No encontrado"
 
 #: lib/errors.ts
+msgid "Not found: it may have been deleted"
+msgstr "No encontrado: puede que se haya eliminado"
+
+#: lib/errors.ts
 msgid "Not in the form this field takes"
 msgstr "No tiene la forma que admite este campo"
 
@@ -17620,10 +17624,6 @@ msgstr "ID de fila"
 #: lib/errors.ts
 msgid "Row locked"
 msgstr "Fila bloqueada"
-
-#: lib/errors.ts
-msgid "Row not found"
-msgstr "Fila no encontrada"
 
 #: lib/errors.ts
 msgid "Row rules apply to you on this table: its changes are not told, read it whole"
@@ -23423,6 +23423,10 @@ msgstr "Era una prueba: no se ha guardado nada."
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
 msgstr "Este webhook está desactivado: actívelo y vuelva a enviar"
+
+#: lib/errors.ts
+msgid "This webhook no longer exists"
+msgstr "Este webhook ya no existe"
 
 #: lib/errors.ts
 msgid "This webhook now writes to another host: enter its HTTP header again, or take it off, so that it is not sent there unasked"

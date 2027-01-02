@@ -30,7 +30,7 @@ export const createRowTemplateInputSchema = z.object({
 export const updateRowTemplateInputSchema = z.object({
   templateId: z.uuid(),
   name: labelSchema.optional(),
-  /** All its values; those of fields hidden from who writes it are kept. */
+  /** Those it changes, a blank one taken out: the others stay (ADR 0311). */
   values: rowTemplateValuesSchema.optional(),
 });
 

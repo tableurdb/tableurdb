@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  namesChanged,
   partsChanged,
   partsJoined,
   partsLeft,
+  withNames,
   withParts,
 } from "./setting-parts";
 import { VIEW_SETTINGS } from "./view-config";
@@ -109,5 +111,24 @@ describe("a change of a list, item by item", () => {
     expect(partsLeft(VIEW_SETTINGS, both, word("Mail"))).toEqual(must);
     expect(partsLeft(VIEW_SETTINGS, both, word("Older"))).toEqual(both);
     expect(partsLeft(VIEW_SETTINGS, both, both)).toBeUndefined();
+  });
+});
+
+describe("a change of a set of names", () => {
+  it("names those that came and those that went, over what someone else left", () => {
+    const change = namesChanged<string>(["a", "b"], ["b", "c"]);
+    expect(change).toEqual({ a: null, c: true });
+    expect(withNames(["a", "b", "theirs"], change).sort()).toEqual([
+      "b",
+      "c",
+      "theirs",
+    ]);
+    expect(withNames(["a"], { a: null })).toEqual([]);
+    expect(namesChanged(["a", "b"], ["b", "a"])).toEqual({});
+  });
+
+  it("takes the whole set of a caller who gives it", () => {
+    expect(withNames(["a", "b"], ["c"])).toEqual(["c"]);
+    expect(withNames(["a", "b"], [])).toEqual([]);
   });
 });

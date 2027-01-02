@@ -704,6 +704,12 @@ describe("buildOpenApi", () => {
         )
         .map(([method]) => method),
     ).toEqual(["post"]);
+    const comments = document.paths[
+      "/tables/11111111-2222-4333-8444-555555555555/records/{recordId}/comments"
+    ] as typeof records;
+    expect(
+      comments.post?.parameters.map(meant).map(({ name }) => name),
+    ).toContain("Idempotency-Key");
     expect(schemaOf(document, "DealsCreation").properties.records).toEqual({
       type: "array",
       items: { $ref: "#/components/schemas/DealsNew" },

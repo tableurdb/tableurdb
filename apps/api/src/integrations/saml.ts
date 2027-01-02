@@ -11,6 +11,8 @@ import {
   assertProviderRemains,
   type ProviderEnvironment,
 } from "../auth/sso-only.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 
 const PEM_BEGIN = "-----BEGIN CERTIFICATE-----";
 const PEM_END = "-----END CERTIFICATE-----";
@@ -124,6 +126,7 @@ export const samlUpdateSchema = z
     idpCert: z.string().trim().min(1).max(16384).optional(),
     /** Omitted keeps what is stored; off for a new provider (ADR 0111). */
     trustsAddresses: z.boolean().optional(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -270,6 +273,16 @@ export async function saveSaml(
     ? samlCertificateText(input.idpCert)
     : existing?.idpCert;
   if (!idpCert) throw new AppError("invalid_saml_certificate");
+  const trustsAddresses =
+    input.trustsAddresses ?? existing?.trustsAddresses ?? false;
+  assertOpenedAt(
+    existing,
+    input.opened,
+    existing?.entryPoint === input.entryPoint &&
+      existing.issuer === input.issuer &&
+      existing.idpCert === idpCert &&
+      existing.trustsAddresses === trustsAddresses,
+  );
   proveSamlCertificate(idpCert);
 
   const row = {
@@ -277,27 +290,28 @@ export async function saveSaml(
     entryPoint: input.entryPoint,
     issuer: input.issuer,
     idpCert,
-    trustsAddresses:
-      input.trustsAddresses ?? existing?.trustsAddresses ?? false,
+    trustsAddresses,
     updatedBy: userId,
     updatedAt: new Date(),
   };
 
-  const saved = await db
-    .insertInto("instanceSaml")
-    .values(row)
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({
-        entryPoint: row.entryPoint,
-        issuer: row.issuer,
-        idpCert: row.idpCert,
-        trustsAddresses: row.trustsAddresses,
-        updatedBy: row.updatedBy,
-        updatedAt: row.updatedAt,
-      }),
-    )
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  const saved = await writeConnection(db, "instanceSaml", existing, (tx) =>
+    tx
+      .insertInto("instanceSaml")
+      .values(row)
+      .onConflict((conflict) =>
+        conflict.column("id").doUpdateSet({
+          entryPoint: row.entryPoint,
+          issuer: row.issuer,
+          idpCert: row.idpCert,
+          trustsAddresses: row.trustsAddresses,
+          updatedBy: row.updatedBy,
+          updatedAt: row.updatedAt,
+        }),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 
   clearSamlCache(db);
   await recordAuthEvent(db, {

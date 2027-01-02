@@ -458,7 +458,8 @@ export async function gridChannelRights(
       if (!CHANNEL_ID.test(asked)) continue;
       const channel = asked.toLowerCase();
       if (channel === account.id.toLowerCase()) {
-        rights.set(asked, { hearing: "changes", print: "" });
+        // Their notices name what each of their roles shows them.
+        rights.set(asked, { hearing: "changes", print: rightsPrint(own) });
         continue;
       }
       const baseId = baseOf.get(channel);

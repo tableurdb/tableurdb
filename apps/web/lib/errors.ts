@@ -218,7 +218,9 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   unterminated_string: msg`Unclosed text: a quote is missing`,
 
   unknown_row: msg`No row`,
-  no_row: msg`Row not found`,
+  // Said of whatever is asked of and no longer there, a row most often.
+  no_row: msg`Not found: it may have been deleted`,
+  unknown_webhook: msg`This webhook no longer exists`,
   row_locked: msg`Row locked`,
   state_holds_rows: msg`Rows of this client table would be shown sealed with no seal: a state that holds them cannot start to seal, nor can they be moved into one, and the first state cannot seal. Move them through a step that seals them`,
   row_outside_rule: msg`This change would put the row outside what you can reach`,

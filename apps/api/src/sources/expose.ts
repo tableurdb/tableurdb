@@ -482,7 +482,8 @@ type TableWrites = { update: boolean; insert: boolean; delete: boolean };
 export async function setTableWrites(
   deps: SourceDeps,
   actorId: string,
-  input: { tableId: string } & TableWrites,
+  /** One left out stays as it is, whoever set it (ADR 0311). */
+  input: { tableId: string } & Partial<TableWrites>,
 ): Promise<{ baseId: string } & TableWrites> {
   const table = await deps.db
     .selectFrom("dataTables")
@@ -517,16 +518,22 @@ export async function setTableWrites(
     if (asked) throw new AppError("source_write_denied", right);
   }
   const columns = new Map(found.columns.map((column) => [column.name, column]));
-  await withAudit(deps.db, { userId: actorId, source: "web" }, async (tx) => {
-    await tx
+  const trail = { userId: actorId, source: "web" as const };
+  return withAudit(deps.db, trail, async (tx) => {
+    const allowed = await tx
       .updateTable("dataTables")
-      .set({
-        externalUpdate: input.update,
-        externalInsert: input.insert,
-        externalDelete: input.delete,
-      })
+      .set((eb) => ({
+        externalUpdate: input.update ?? eb.ref("externalUpdate"),
+        externalInsert: input.insert ?? eb.ref("externalInsert"),
+        externalDelete: input.delete ?? eb.ref("externalDelete"),
+      }))
       .where("id", "=", table.id)
-      .execute();
+      .returning([
+        "externalUpdate as update",
+        "externalInsert as insert",
+        "externalDelete as delete",
+      ])
+      .executeTakeFirstOrThrow();
     const stored = await tx
       .selectFrom("dataColumns")
       .select(["id", "physicalName", "externalWritable", "externalInsertable"])
@@ -555,13 +562,8 @@ export async function setTableWrites(
         .where("id", "=", column.id)
         .execute();
     }
+    return { baseId: table.baseId, ...allowed };
   });
-  return {
-    baseId: table.baseId,
-    update: input.update,
-    insert: input.insert,
-    delete: input.delete,
-  };
 }
 
 export async function exposeTables(

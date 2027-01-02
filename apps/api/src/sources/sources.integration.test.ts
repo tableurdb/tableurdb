@@ -865,6 +865,17 @@ describe("PostgreSQL sources", () => {
     });
     expect(renamed.name).toBe("ERP prod");
     expect(renamed.passwordChangedAt).toEqual(created.passwordChangedAt);
+    // A form opened before it was renamed does not put its name back, and
+    // the change sent again, its answer lost, is the one already there.
+    const opened = created.updatedAt.toISOString();
+    await expect(
+      updateSource(deps, admin, { id: created.id, connectionLimit: 4, opened }),
+    ).rejects.toMatchObject({ code: "saved_meanwhile" });
+    await updateSource(deps, admin, {
+      id: created.id,
+      name: "ERP prod",
+      opened,
+    });
     const names = (await listSources(db)).map((source) => source.name);
     expect(names).toContain("ERP prod");
     expect(names).not.toContain("ERP");

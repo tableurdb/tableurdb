@@ -122,7 +122,11 @@ export type SourceInput = z.infer<typeof sourceInputSchema>;
 export const sourceUpdateSchema = z
   .object(sourceFields)
   .partial()
-  .extend({ id: z.uuid() })
+  .extend({
+    id: z.uuid(),
+    /** When what the form was opened on was saved (ADR 0311). */
+    opened: z.iso.datetime().optional(),
+  })
   .strict();
 
 export type SourceUpdate = z.infer<typeof sourceUpdateSchema>;

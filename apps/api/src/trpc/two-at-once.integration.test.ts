@@ -12,12 +12,13 @@ import { sql } from "kysely";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
+import { decryptSecret } from "../auth/crypto.js";
 import { keyRing } from "../auth/key-ring.js";
 import { type AuditTx, withAudit } from "../data/audit-context.js";
 import { updateDashboard, upsertWidget } from "../data/dashboards.js";
 import { createMadeRole } from "../data/made-roles.js";
 import { setMemberRole } from "../data/members.js";
-import { purgeColumn } from "../data/schema-ops.js";
+import { insertBase, purgeColumn } from "../data/schema-ops.js";
 import { createWebhook } from "../webhooks.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
@@ -591,6 +592,21 @@ describe("a dashboard two people set at once", () => {
     expect(await shown(dashboardId, third)).toMatchObject({ x: 0, y: 4 });
   });
 
+  it("goes on with the others once a widget is deleted", async () => {
+    const dashboardId = await board();
+    const first = await widget(dashboardId, { x: 0, y: 0, w: 6, h: 2 });
+    const gone = await widget(dashboardId, { x: 6, y: 0, w: 6, h: 2 });
+    await call().dashboards.deleteWidget({ dashboardId, widgetId: gone });
+    const arrange = (...widgets: object[]) =>
+      call().dashboards.layout({ dashboardId, widgets: widgets as never });
+    const wider = { id: first, x: 0, y: 0, w: 7, h: 2 };
+    await arrange(wider, { id: gone, x: 7, y: 0, w: 5, h: 2 });
+    expect(await shown(dashboardId, first)).toMatchObject(wider);
+    const alone = arrange({ id: gone, x: 0, y: 0, w: 5, h: 2 });
+    expect(await errorCode(alone)).toBe("unknown_widget");
+    expect(await shown(dashboardId, first)).toMatchObject(wider);
+  });
+
   it("gives two widgets added at once a place each", async () => {
     const dashboardId = await board();
     const ids = await Promise.all([1, 2, 3].map(() => widget(dashboardId)));
@@ -965,5 +981,114 @@ describe("what is sent again, its answer lost", () => {
     expect(await errorCode(theirs)).toBe("invalid_comment");
     await say({ id: undefined });
     expect(await told()).toBe(2);
+  });
+
+  it("is one webhook, saved as it was last sent, and signed with the secret last told", async () => {
+    const id = randomUUID();
+    const hook = (target: string) => ({
+      id,
+      tableId,
+      name: "Ledger",
+      kind: "smtp" as const,
+      target,
+      events: ["insert" as const],
+    });
+    const ledgers = async () =>
+      (await call().catalog.webhooks({ tableId })).webhooks.filter(
+        ({ name }) => name === "Ledger",
+      );
+    const first = await call().catalog.createWebhook(hook("a@example.org"));
+    await call().catalog.updateWebhook({ webhookId: id, active: false });
+    const again = await call().catalog.createWebhook(hook("b@example.org"));
+    expect([first.id, again.id]).toEqual([id, id]);
+    expect(again.secret).not.toBe(first.secret);
+    expect(await ledgers()).toMatchObject([
+      { id, target: "b@example.org", active: false },
+    ]);
+    // Sent twice at the same moment, it is still one.
+    await Promise.all(
+      [1, 2, 3].map(() => call().catalog.createWebhook(hook("c@example.org"))),
+    );
+    expect(await ledgers()).toHaveLength(1);
+    const key = keyRing(randomBytes(32));
+    const { secret } = await createWebhook(world.db, key, {
+      ...hook("d@example.org"),
+      createdBy: world.ownerId,
+    });
+    const kept = await world.db
+      .selectFrom("webhooks")
+      .select(["secretCiphertext", "secretNonce"])
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(
+      decryptSecret(kept.secretCiphertext, kept.secretNonce, key, "webhook"),
+    ).toBe(secret);
+    // On another table, or someone else's, it says nothing of what it is.
+    const { id: other } = await call().catalog.createTable({
+      baseId: world.baseId,
+      name: "Returns",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    for (const elsewhere of [
+      { tableId: other, createdBy: world.ownerId },
+      { tableId, createdBy: world.viewerId },
+    ]) {
+      const taken = createWebhook(world.db, key, {
+        ...hook("e@example.org"),
+        ...elsewhere,
+      });
+      expect(await errorCode(taken)).toBe("invalid_webhook");
+    }
+    expect(await ledgers()).toMatchObject([{ target: "d@example.org" }]);
+  });
+
+  it("is one view, whoever keeps it", async () => {
+    for (const personal of [false, true]) {
+      const id = randomUUID();
+      const add = (change: object = {}) =>
+        call().catalog.createView({
+          id,
+          tableId,
+          name: "To pay",
+          viewType: "kanban",
+          personal,
+          ...change,
+        });
+      const sent = await Promise.all([add(), add()]);
+      expect(sent.map((view) => view.id)).toEqual([id, id]);
+      expect(await add()).toMatchObject({ id, name: "To pay", personal });
+      const { views } = await call().catalog.views({ tableId });
+      expect(views.filter((view) => view.id === id)).toHaveLength(1);
+      // Kept otherwise, in the trash, or someone else's: said no more than that.
+      expect(await errorCode(add({ personal: !personal }))).toBe(
+        "invalid_view",
+      );
+      await call().catalog.deleteView({ viewId: id });
+      expect(await errorCode(add())).toBe("invalid_view");
+    }
+  });
+
+  it("is one base, which holds what its template gives it once", async () => {
+    const id = randomUUID();
+    const add = (as = id) =>
+      call().catalog.createBase({
+        id: as,
+        name: "Customers",
+        template: "crm",
+      });
+    const [first, again] = await Promise.all([add(), add()]);
+    expect([first.id, again.id]).toEqual([id, id]);
+    expect(await add()).toEqual({ id });
+    const bases = await call().catalog.list();
+    const made = bases.filter((base) => base.name === "Customers");
+    expect(made.map((base) => base.id)).toEqual([id]);
+    const names = made[0]?.tables.map((table) => table.name) ?? [];
+    expect(names.length).toBeGreaterThan(0);
+    expect(new Set(names).size).toBe(names.length);
+    await call().catalog.deleteBase({ baseId: id });
+    expect(await errorCode(add())).toBe("unknown_base");
+    const theirs = randomUUID();
+    await insertBase(world.db, world.viewerId, { id: theirs, name: "Theirs" });
+    expect(await errorCode(add(theirs))).toBe("unknown_base");
   });
 });

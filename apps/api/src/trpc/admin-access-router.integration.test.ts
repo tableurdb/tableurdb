@@ -128,9 +128,8 @@ describe("Administration's oversight of accesses", () => {
           .where("userId", "=", ids.owner)
           .execute(),
       ).toEqual([{ actorId: ids.admin, detail: "admin_revoke_user" }]);
-      expect(
-        await errorCode(admin.call().admin.access.revoke({ id: made.id })),
-      ).toBe("no_row");
+      // Revoked again from a page that still lists it: as it was asked to be.
+      await admin.call().admin.access.revoke({ id: made.id });
       expect(
         await errorCode(admin.call().admin.access.revoke({ id: NOWHERE })),
       ).toBe("no_row");
@@ -264,7 +263,7 @@ describe("Administration's oversight of accesses", () => {
         await errorCode(
           admin.call().admin.access.switchOff({ kind: "webhook", id: NOWHERE }),
         ),
-      ).toBe("no_row");
+      ).toBe("unknown_webhook");
     });
 
     it("is refused to support and to a person outside Administration, and its switching off to an auditor", async () => {

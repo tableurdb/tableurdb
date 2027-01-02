@@ -3,6 +3,7 @@
  * them alone (ADR 0311): two people who each change another one both keep
  * theirs. What it does not name stays, and `null` takes one out.
  */
+import { z } from "zod";
 import { sameDocument } from "./canonical-json";
 import { ownValue } from "./own-value";
 
@@ -43,6 +44,28 @@ export const ofNames: Parting = {
   join: (parts) => orNone(Object.keys(parts), Object.keys(parts).length),
   within: () => undefined,
 };
+
+/** A change of a set of names: each one in, or out (`null`); or all of them. */
+export const namesChange = <List extends z.ZodType, Name extends string>(
+  list: List,
+  name: z.ZodType<Name, string>,
+) =>
+  z.union([
+    list,
+    z.partialRecord(name as z.ZodType<Name, Name>, z.literal(true).nullable()),
+  ]);
+
+/** The names that came in, and those that went (`null`), from one set to another. */
+export const namesChanged = <Name extends string>(
+  was: readonly Name[],
+  now: readonly Name[],
+) => partsChanged(ofNames, was, now) as Partial<Record<Name, true | null>>;
+
+/** A set of names once `change` was made to it. */
+export const withNames = <Name extends string>(
+  stored: readonly Name[],
+  change: readonly Name[] | Partial<Record<Name, true | null>>,
+): Name[] => (withParts(ofNames, stored, change) as Name[] | null) ?? [];
 
 /** What an item of a list is made of, each set by itself. */
 const ITEMS = byName(() => byName());

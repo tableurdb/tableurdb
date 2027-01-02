@@ -1,8 +1,8 @@
 import { reasonOf, unreached } from "./errors";
 
 /**
- * Names each addition, so that the server makes it once (ADR 0247). The
- * same one asked for again, after an answer that never came, keeps its
+ * Names each addition, of rows, a view or a base, so that the server makes
+ * it once (ADRs 0247 and 0311). The same one asked for again, after an answer that never came, keeps its
  * name: what it added then is given back, and nothing is added twice.
  */
 export class Additions {

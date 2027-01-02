@@ -154,7 +154,7 @@ export default defineConfig({
             // was a file of its own, or tied a page to one it has no use for.
             {
               name: "dialogs",
-              test: /[\\/](?:shell[\\/]dialogs|table-scroll|table-clearance|role-label|role-end|admin-list|admin-access|instant-range|cell-format|submit-guard|act|give-back|identity|narrow-screen|aggregate-labels|clipboard|back-link|card-fields|field-roles|filter-values|gestures|kept-folds|link-lives|link-rows|signed-in-only|sum-of|template-keys|view-patch|words-typed|core[\\/]src[\\/](?:rbac|revert|scim)|icons[\\/](?:arrow-left|arrow-right|chevron-up|chevrons-down-up|chevrons-up-down|circle-x|copy|maximize-2|minus|trash))\.(?:tsx?|mjs)$/,
+              test: /[\\/](?:shell[\\/]dialogs|table-scroll|table-clearance|role-label|role-end|admin-list|admin-access|instant-range|cell-format|submit-guard|act|give-back|identity|narrow-screen|aggregate-labels|clipboard|back-link|card-fields|field-roles|figure-goal|filter-values|gestures|kept-folds|link-lives|link-rows|signed-in-only|sum-of|template-keys|time-zones|view-patch|widget-view|words-typed|core[\\/]src[\\/](?:rbac|revert|scim)|icons[\\/](?:arrow-left|arrow-right|chevron-up|chevrons-down-up|chevrons-up-down|circle-x|copy|maximize-2|minus|trash))\.(?:tsx?|mjs)$/,
               includeDependenciesRecursively: false,
               priority: 0.4,
             },

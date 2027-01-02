@@ -57,6 +57,7 @@ import {
   sendSyslogTest,
   syslogUpdateSchema,
 } from "../integrations/syslog.js";
+import { overOthers } from "../data/over-others.js";
 import { smtpReady } from "../mail.js";
 import { isLocalGroup, listGroups } from "../scim/groups.js";
 import {
@@ -184,9 +185,11 @@ export const smtpRouter = t.router({
         if ((await resolveSmtp(ctx.db, ctx.env)).source === "env") {
           throw new AppError("set_by_environment");
         }
-        return saveSmtp(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, admin.id, input, {
-          ip: ctx.req.ip,
-        });
+        return overOthers(() =>
+          saveSmtp(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, admin.id, input, {
+            ip: ctx.req.ip,
+          }),
+        );
       }),
     ),
   clear: asking({ asks: ["settings.manage"] }).mutation(({ ctx }) =>
@@ -223,13 +226,15 @@ export const oidcRouter = t.router({
         if ((await resolveOidc(ctx.db, ctx.env)).source === "env") {
           throw new AppError("set_by_environment");
         }
-        return saveOidc(
-          ctx.db,
-          ctx.env.AUTH_ENCRYPTION_KEY,
-          admin.id,
-          input,
-          ctx.env.PUBLIC_URL,
-          { ip: ctx.req.ip },
+        return overOthers(() =>
+          saveOidc(
+            ctx.db,
+            ctx.env.AUTH_ENCRYPTION_KEY,
+            admin.id,
+            input,
+            ctx.env.PUBLIC_URL,
+            { ip: ctx.req.ip },
+          ),
         );
       }),
     ),
@@ -278,9 +283,11 @@ export const samlRouter = t.router({
         if ((await resolveSaml(ctx.db, ctx.env)).source === "env") {
           throw new AppError("set_by_environment");
         }
-        return saveSaml(ctx.db, admin.id, input, ctx.env.PUBLIC_URL, {
-          ip: ctx.req.ip,
-        });
+        return overOthers(() =>
+          saveSaml(ctx.db, admin.id, input, ctx.env.PUBLIC_URL, {
+            ip: ctx.req.ip,
+          }),
+        );
       }),
     ),
   /** Parses the PEM without saving (ADR 0053). */
@@ -315,9 +322,11 @@ export const githubRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
-        return saveGithub(ctx.db, ctx.env, admin.id, input, {
-          ip: ctx.req.ip,
-        });
+        return overOthers(() =>
+          saveGithub(ctx.db, ctx.env, admin.id, input, {
+            ip: ctx.req.ip,
+          }),
+        );
       }),
     ),
   clear: asking({ asks: ["settings.manage"] }).mutation(({ ctx }) =>
@@ -346,9 +355,11 @@ export const syslogRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
-        return saveSyslog(ctx.db, ctx.env, admin.id, input, {
-          ip: ctx.req.ip,
-        });
+        return overOthers(() =>
+          saveSyslog(ctx.db, ctx.env, admin.id, input, {
+            ip: ctx.req.ip,
+          }),
+        );
       }),
     ),
   clear: asking({ asks: ["settings.manage"] }).mutation(({ ctx }) =>
@@ -379,9 +390,11 @@ export const siemRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
-        return saveSiem(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, admin.id, input, {
-          ip: ctx.req.ip,
-        });
+        return overOthers(() =>
+          saveSiem(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, admin.id, input, {
+            ip: ctx.req.ip,
+          }),
+        );
       }),
     ),
   test: asking({ asks: ["settings.manage"] }).mutation(({ ctx }) =>

@@ -1,7 +1,6 @@
 /**
  * Runs each piece of work once those given before it have ended, whatever
- * came of them: a change worked out from what is saved then reads what the
- * change before it left, and none of two quick ones is lost.
+ * came of them: of a choice taken and given back at once, the last one stays.
  */
 export function inTurn(): <Result>(
   work: () => Promise<Result>,
@@ -13,13 +12,3 @@ export function inTurn(): <Result>(
     return turn;
   };
 }
-
-/** `list` with `item` in it or out of it, once, the others as they are. */
-export const withChoice = <Item>(
-  list: readonly Item[],
-  item: Item,
-  chosen: boolean,
-): Item[] => [
-  ...list.filter((other) => other !== item),
-  ...(chosen ? [item] : []),
-];

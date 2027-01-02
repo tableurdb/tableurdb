@@ -44,7 +44,7 @@ import { LoadFailed } from "../shell/load-failed";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { sayAndReport, useAct } from "../../lib/act";
-import { useErrorText } from "../../lib/errors";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
 import { WEBHOOKS_GUIDE_URL } from "../../lib/source-address";
@@ -337,6 +337,7 @@ async function sendWebhook(
   tableId: string,
   hook: Hook | null,
   draft: WebhookDraft,
+  newId: string,
 ): Promise<string> {
   if (hook) {
     const changes = webhookChanges(hook, draft);
@@ -349,6 +350,7 @@ async function sendWebhook(
     return "";
   }
   const created = await trpc.catalog.createWebhook.mutate({
+    id: newId,
     tableId,
     name: draft.name.trim() || undefined,
     kind: draft.kind,
@@ -472,12 +474,16 @@ function WebhookForm(props: {
   const eventLabel = useEventLabel();
   const api = useTRPC();
   const refusal = useRefusal();
-  const { hook } = props;
+  // As it opened, whatever the list reads since: what someone else set
+  // meanwhile would be sent back as it was, as if typed here.
+  const [hook] = useState(props.hook);
   const instance = useQuery(api.auth.instance.queryOptions());
   const [opened] = useState(() =>
     webhookDraft(hook, new Set(props.columns.map((column) => column.name))),
   );
   const [draft, setDraft] = useState(opened);
+  // A new one is named here: saved again, its answer lost, it is the same.
+  const [newId] = useState(() => crypto.randomUUID());
   const leave = useLeaveGuard(webhookTyped(hook, opened, draft));
   const change = (part: Partial<WebhookDraft>) =>
     setDraft((current) => ({ ...current, ...part }));
@@ -540,7 +546,7 @@ function WebhookForm(props: {
     if (!ready) return;
     setBusy(true);
     try {
-      const secret = await sendWebhook(props.tableId, hook, draft);
+      const secret = await sendWebhook(props.tableId, hook, draft, newId);
       setBusy(false);
       props.onSaved(secret);
     } catch (cause) {
@@ -878,6 +884,8 @@ export function WebhooksPanel(props: {
                         );
                     } catch (cause) {
                       sayAndReport(cause, errorText);
+                      // Deleted meanwhile, perhaps.
+                      await refresh();
                     }
                   }}
                 >
@@ -1008,7 +1016,10 @@ export function WebhooksPanel(props: {
                   setEditing(null);
                   void refresh();
                 }}
-                onCancel={() => setEditing(null)}
+                onCancel={() => {
+                  setEditing(null);
+                  void refresh();
+                }}
                 onRenew={
                   hook.kind === "http"
                     ? () =>
@@ -1054,7 +1065,11 @@ export function WebhooksPanel(props: {
             setAdding(false);
             void refresh();
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={() => {
+            setAdding(false);
+            // It may have been made, its answer lost.
+            void refresh();
+          }}
         />
       ) : (
         <div>
@@ -1115,9 +1130,14 @@ export function WebhooksPanel(props: {
           description={t`It stops at once, and its delivery log goes with it. A deleted webhook cannot be brought back.`}
           confirmLabel={t`Delete`}
           onConfirm={async () => {
-            await trpc.catalog.deleteWebhook.mutate({
-              webhookId: removing.id,
-            });
+            try {
+              await trpc.catalog.deleteWebhook.mutate({
+                webhookId: removing.id,
+              });
+            } catch (cause) {
+              // Someone else has just deleted it: it is done.
+              if (!refusedAs(cause, "unknown_webhook")) throw cause;
+            }
             await refresh();
           }}
         />

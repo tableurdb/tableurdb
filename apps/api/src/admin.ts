@@ -394,8 +394,9 @@ export async function setUserDisabled(
 export const updateAccountInputSchema = z
   .object({
     userId: z.uuid(),
-    displayName: labelSchema,
-    email: z.email().max(254),
+    /** Left out, each stays as it is, whoever set it (ADR 0311). */
+    displayName: labelSchema.optional(),
+    email: z.email().max(254).optional(),
   })
   .strict();
 
@@ -418,7 +419,6 @@ export async function updateAccount(
   if (input.userId === ERASED_USER_ID) {
     throw new AppError("invalid_account");
   }
-  const email = input.email.toLowerCase();
   try {
     return await withAudit(
       db,
@@ -440,8 +440,10 @@ export async function updateAccount(
         if (account.scimUserName !== null && account.deprovisionedAt === null) {
           throw new AppError("invalid_account");
         }
+        const displayName = input.displayName ?? account.displayName;
+        const email = input.email?.toLowerCase() ?? account.email;
         const changed = {
-          displayName: account.displayName !== input.displayName,
+          displayName: account.displayName !== displayName,
           email: account.email !== email,
         };
         // Its address is no mailbox: only its name changes.
@@ -453,7 +455,7 @@ export async function updateAccount(
         const makesAdmin = changed.email && bringsAdmin(email, giver);
         await tx
           .updateTable("users")
-          .set({ displayName: input.displayName, email })
+          .set({ displayName, email })
           .where("id", "=", input.userId)
           .execute();
         if (changed.email) {

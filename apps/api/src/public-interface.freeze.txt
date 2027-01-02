@@ -454,6 +454,7 @@ rest GET /tables/{table}/records/{recordId}/comments answers 409
 rest GET /tables/{table}/records/{recordId}/comments answers 429
 rest GET /tables/{table}/records/{recordId}/comments answers 431
 rest POST /tables/{table}/records/{recordId}/comments path recordId: string uuid
+rest POST /tables/{table}/records/{recordId}/comments header Idempotency-Key?: string
 rest POST /tables/{table}/records/{recordId}/comments takes: object
 rest POST /tables/{table}/records/{recordId}/comments takes.text?: string
 rest POST /tables/{table}/records/{recordId}/comments takes.files?: array
@@ -468,6 +469,7 @@ rest POST /tables/{table}/records/{recordId}/comments answers 401
 rest POST /tables/{table}/records/{recordId}/comments answers 403
 rest POST /tables/{table}/records/{recordId}/comments answers 404
 rest POST /tables/{table}/records/{recordId}/comments answers 409
+rest POST /tables/{table}/records/{recordId}/comments answers 422
 rest POST /tables/{table}/records/{recordId}/comments answers 429
 rest POST /tables/{table}/records/{recordId}/comments answers 431
 rest POST /tables/{table}/comments/{commentId}/resolve path commentId: string uuid
@@ -1357,6 +1359,7 @@ refusal sign_in_address_denied 403
 refusal application_host_refused 403
 refusal application_unreachable 400
 refusal application_unreadable 400
+refusal unknown_webhook 400
 refusal invalid_webhook 400
 refusal invalid_integration 400
 refusal unknown_integration 404

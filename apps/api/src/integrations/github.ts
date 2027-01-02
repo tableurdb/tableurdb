@@ -15,6 +15,8 @@ import {
   type ProviderEnvironment,
 } from "../auth/sso-only.js";
 import { outboundFetch } from "../outbound/index.js";
+import { assertOpenedAt, openedAtSchema } from "../data/over-others.js";
+import { writeConnection } from "./connection.js";
 
 /** Who names the accounts: the issuer their bindings carry. */
 export const GITHUB = "https://github.com";
@@ -36,6 +38,8 @@ export type GithubConfig = {
   /** Only its active members sign in; the number is what identifies it. */
   organization: { login: string; id: string } | null;
 };
+
+type GithubEnv = { AUTH_ENCRYPTION_KEY: KeyRing; PUBLIC_URL: string };
 
 type PublicGithub = {
   configured: boolean;
@@ -60,6 +64,7 @@ export const githubUpdateSchema = z
       .trim()
       .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/)
       .nullable(),
+    opened: openedAtSchema,
   })
   .strict();
 
@@ -191,10 +196,13 @@ export function publicGithub(
 
 export async function resolveGithub(
   db: Database,
-  env: { AUTH_ENCRYPTION_KEY: KeyRing; PUBLIC_URL: string },
+  env: GithubEnv,
 ): Promise<GithubConfig | null> {
   const row = await loadGithubRow(db);
-  if (!row) return null;
+  return row && configOf(row, env);
+}
+
+function configOf(row: GithubRow, env: GithubEnv): GithubConfig {
   return {
     clientId: row.clientId,
     clientSecret: decryptSecret(
@@ -213,7 +221,7 @@ export async function resolveGithub(
 
 export async function saveGithub(
   db: Database,
-  env: { AUTH_ENCRYPTION_KEY: KeyRing; PUBLIC_URL: string },
+  env: GithubEnv,
   userId: string,
   input: GithubUpdate,
   options: {
@@ -222,9 +230,18 @@ export async function saveGithub(
     fetch?: typeof fetch;
   } = {},
 ): Promise<PublicGithub> {
-  const held = await resolveGithub(db, env);
+  const existing = await loadGithubRow(db);
+  const held = existing && configOf(existing, env);
   const clientSecret = input.clientSecret ?? held?.clientSecret;
   if (clientSecret === undefined) throw new AppError("github_client_unknown");
+  assertOpenedAt(
+    existing,
+    input.opened,
+    held?.clientId === input.clientId &&
+      held.clientSecret === clientSecret &&
+      held.organization?.login.toLowerCase() ===
+        input.organization?.toLowerCase(),
+  );
   const organization = await proveGithub(
     { ...input, clientSecret },
     options.fetch,
@@ -239,12 +256,14 @@ export async function saveGithub(
     updatedBy: userId,
     updatedAt: new Date(),
   };
-  const saved = await db
-    .insertInto("instanceGithub")
-    .values({ id: true, ...values })
-    .onConflict((conflict) => conflict.column("id").doUpdateSet(values))
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  const saved = await writeConnection(db, "instanceGithub", existing, (tx) =>
+    tx
+      .insertInto("instanceGithub")
+      .values({ id: true, ...values })
+      .onConflict((conflict) => conflict.column("id").doUpdateSet(values))
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
   await recordAuthEvent(db, {
     action: "settings_changed",
     actorId: userId,

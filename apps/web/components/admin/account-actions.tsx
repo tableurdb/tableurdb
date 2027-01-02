@@ -376,13 +376,17 @@ export function useAccountActions({
     const { target, action } = open;
     const userId = target.id;
     switch (action) {
-      case "edit":
+      case "edit": {
+        // What was not typed is not sent: someone else may have set it since.
+        const displayName = edit.displayName.trim();
+        const email = edit.email.trim();
         await trpc.admin.updateAccount.mutate({
           userId,
-          displayName: edit.displayName,
-          email: edit.email.trim(),
+          ...(displayName === target.displayName ? {} : { displayName }),
+          ...(email === target.email ? {} : { email }),
         });
         break;
+      }
       case "reset": {
         const result = await trpc.admin.sendPasswordReset.mutate({ userId });
         if (result.sent) {

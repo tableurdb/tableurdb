@@ -26,6 +26,7 @@ import {
   integrationIdSchema,
   updateIntegrationSchema,
 } from "../notify/input.js";
+import { overOthers } from "../data/over-others.js";
 import { handle } from "./guard.js";
 import { t } from "./init.js";
 import { asking, requireInstance } from "./admin-procedure.js";
@@ -129,12 +130,14 @@ export const notifyRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
-        const saved = await updateIntegration(
-          ctx.db,
-          ctx.env.AUTH_ENCRYPTION_KEY,
-          admin.id,
-          input,
-          ctx.req.ip,
+        const saved = await overOthers(() =>
+          updateIntegration(
+            ctx.db,
+            ctx.env.AUTH_ENCRYPTION_KEY,
+            admin.id,
+            input,
+            ctx.req.ip,
+          ),
         );
         ctx.req.log.info(
           { actor: admin.id, integration: saved.id },
