@@ -24,11 +24,12 @@ names. Whoever leaves Airtable then had to open each record and send each file a
   cell or a quota, or not to be read: it stays in Airtable, and the report says so, by field and
   reason, with how many and the first ten by name. Once a quota refuses a file, none as large is
   read for nothing.
-- **Files that stop coming are waited for, five minutes at most.** After twenty unread in a row,
-  those being read are tried again every fifteen seconds, and once nothing has come for five minutes
-  the rest are left at once. A cut of a minute costs a few files, and an instance whose firewall
-  closes the files' host ends its import in minutes, where each file would have run out its time. The
-  log says why, once for each cause.
+- **Where the files are is waited for when it does not answer, five minutes at most.** After twenty
+  files in a row without an answer, those being read are tried again every fifteen seconds, and once
+  nothing has answered for five minutes the rest are left at once. A cut of a minute costs a few
+  files, and an instance whose firewall closes that host ends its import in minutes, where each file
+  would have run out its time. A file refused, gone, or too slow to come whole is left alone: the
+  others are asked for. The log says why, once for each cause.
 - **Whoever imports may leave them,** and have their names as before: files count toward their
   quota, and many take hours.
 - **A formula that reads an attachment field comes as its values:** Airtable's reads the files'

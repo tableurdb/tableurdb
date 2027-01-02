@@ -2,10 +2,8 @@ import type { KeyRing } from "./auth/key-ring.js";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   type Permission,
-  airtableFilesLeft,
   airtableToSnapshot,
   ceilingOf,
   AppError,
@@ -105,6 +103,7 @@ import { recordExport } from "./data/export-audit.js";
 import { EXPORT_MIME, exportTable } from "./data-transfer.js";
 import {
   type JobOutcome,
+  jobPause,
   type JobProgress,
   type JobRow,
   type JobRunner,
@@ -1021,28 +1020,25 @@ const runImportAirtable =
         ...(deps.airtableFetch ? { fetcher: deps.airtableFetch } : {}),
       });
       const names = await madeNamesFor(deps.db);
-      const { snapshot, report, files } = airtableToSnapshot({
+      const { snapshot, report, files, left } = airtableToSnapshot({
         name: input.name ?? "Airtable",
         tables: airtable.tables,
         records: airtable.records,
         names,
         withFiles: input.files,
       });
-      const left = airtableFilesLeft();
       const maxRows = await importCeiling(deps.db, deps.rowsFixed);
       const maxFileBytes = await attachmentCeiling(deps);
       const folder = await localFolder("import");
+      // A cancel is heard during a wait too.
+      const pause = jobPause(() => progress(reached, 1_000), deps.log);
       const reading = airtableFiles({
         files,
         addresses: airtable.fileAddresses,
         folder: folder.path,
         onLeft: left.add,
         onUnread: (error) => deps.log(error, "airtable file not read"),
-        // A cancel is heard during a wait too.
-        pause: async (ms) => {
-          await sleep(ms);
-          await progress(reached, 1_000);
-        },
+        pause,
         ...(deps.airtableDownload ? { download: deps.airtableDownload } : {}),
       });
       const created = await importBaseSnapshot(
@@ -1058,6 +1054,7 @@ const runImportAirtable =
           maxRows,
           readFile: reading.read,
           onFileLeft: reading.refused,
+          pause,
           filesAtOnce: ceilingOf("import.files_at_once"),
           // A file is stored once for each table that names it.
           fileCount: [...files.values()].reduce(

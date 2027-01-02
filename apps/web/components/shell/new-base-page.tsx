@@ -414,14 +414,8 @@ function NewBaseForm(props: {
           label: t`Import from Airtable`,
           onDone: (finished) => {
             // They are there alone: said, not left to be found in the report.
-            const left = filesLeftInAirtable(finished.result);
-            if (left > 0) {
-              toast.warning(
-                plural(left, {
-                  one: "# file stayed in Airtable: see why in Tasks",
-                  other: "# files stayed in Airtable: see why in Tasks",
-                }),
-              );
+            if (filesLeftInAirtable(finished.result)) {
+              toast.warning(t`Some files stayed in Airtable: see why in Tasks`);
             }
             return { message: t`Base imported from Airtable` };
           },

@@ -399,26 +399,32 @@ describe("the files of an attachment field", () => {
     const many = Array.from({ length: 35 }, (_, n) =>
       picture(`att${String(n)}`),
     );
-    const { snapshot, report, files } = airtableToSnapshot({
+    const { snapshot, report, files, left } = airtableToSnapshot({
       ...base(many),
       withFiles: true,
     });
     expect(snapshot.tables[0]?.rows?.[0]?.photos).toHaveLength(20);
     expect(files.size).toBe(20);
-    // Before what is only worth knowing: those files are in Airtable alone.
-    const [line, other] = report;
+    // Beside the report: whoever reads the files adds those that do not come.
+    expect(report.map((item) => item.note)).toEqual(["formula_as_values"]);
+    left.add(
+      { table: "Places", field: "Photos" },
+      "files_past_cell",
+      "late.png",
+    );
+    const [line, ...others] = left.report();
+    expect(others).toEqual([]);
     expect(line).toMatchObject({
       field: "Photos",
       note: "files_past_cell",
-      count: 15,
+      count: 16,
     });
-    expect(other?.note).toBe("formula_as_values");
     expect(line?.files).toHaveLength(10);
     expect(line?.files?.[0]).toBe("att20.png");
   });
 
   it("hold what Airtable leaves out of them", () => {
-    const { snapshot, files, report } = airtableToSnapshot({
+    const { snapshot, files, left } = airtableToSnapshot({
       ...base([
         null,
         { id: "att0" },
@@ -432,13 +438,15 @@ describe("the files of an attachment field", () => {
     ]);
     expect([...files.keys()]).toEqual(["att1"]);
     // Two no one can read: said, not dropped without a word.
-    expect(report[0]).toEqual({
-      table: "Places",
-      field: "Photos",
-      note: "files_unread",
-      count: 2,
-      files: ["file", "not an id.png"],
-    });
+    expect(left.report()).toEqual([
+      {
+        table: "Places",
+        field: "Photos",
+        note: "files_unread",
+        count: 2,
+        files: ["file", "not an id.png"],
+      },
+    ]);
     const nothing = airtableToSnapshot({ ...base([]), withFiles: true });
     expect(nothing.snapshot.tables[0]?.rows?.[0]).not.toHaveProperty("photos");
   });

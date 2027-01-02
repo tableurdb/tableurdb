@@ -1048,7 +1048,6 @@ export {
 
 export {
   airtableFilesIn,
-  airtableFilesLeft,
   airtableToSnapshot,
   type AirtableFile,
   type AirtableFileNote,

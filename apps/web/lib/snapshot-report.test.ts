@@ -127,16 +127,17 @@ describe("what is said of it", () => {
 });
 
 describe("the files an import left in Airtable", () => {
-  it("are counted over its lines, whatever the reason", () => {
-    expect(
-      filesLeftInAirtable({
-        report: [
-          { field: "Photos", note: "files_no_room", count: 260, files: ["a"] },
-          { field: "Plans", note: "files_unread", count: 2 },
-          { field: "Total", note: "rollup_as_values" },
-        ],
-      }),
-    ).toBe(262);
+  it("are told from its lines, whatever the reason", () => {
+    for (const note of ["files_no_room", "files_unread", "files_past_cell"]) {
+      expect(
+        filesLeftInAirtable({
+          report: [
+            { field: "Total", note: "rollup_as_values" },
+            { field: "Photos", note, count: 2, files: ["a"] },
+          ],
+        }),
+      ).toBe(true);
+    }
   });
 
   it("are none in a result that says nothing of them", () => {
@@ -145,9 +146,10 @@ describe("the files an import left in Airtable", () => {
       "done",
       {},
       { report: { files: 3 } },
-      { report: [null, { note: "files_unread" }, { note: 3, count: 4 }] },
+      { report: [null, "files_unread", { note: 3, count: 4 }] },
+      { report: [{ field: "Total", note: "rollup_as_values" }] },
     ]) {
-      expect(filesLeftInAirtable(result)).toBe(0);
+      expect(filesLeftInAirtable(result)).toBe(false);
     }
   });
 });

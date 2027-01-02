@@ -160,7 +160,10 @@ describe("a file read from an address", () => {
       response.writeHead(404, { "content-type": "text/html" });
       response.end("<p>Not found</p>");
     });
-    expect(await code(download(port, ca, "/gone"))).toBe("download_unreadable");
+    await expect(download(port, ca, "/gone")).rejects.toMatchObject({
+      code: "download_unreadable",
+      cause: { code: "HTTP_404" },
+    });
   });
 
   it("stops past its ceiling", async () => {

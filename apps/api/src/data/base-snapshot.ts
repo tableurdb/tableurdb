@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   AppError,
   buildPlacesInRange,
@@ -110,6 +109,7 @@ import {
   upsertWidget,
 } from "./dashboards.js";
 import { ERASED_USER_ID } from "./erasure.js";
+import { storedInTime } from "./stored-in-time.js";
 import { definitionOf, MAX_COPY_ROWS, toCell } from "./data-ops.js";
 import {
   columnConfig,
@@ -2303,6 +2303,11 @@ type ImportOptions = {
    * the import.
    */
   onFileLeft?: (id: string, why: "refused" | "no_room", table: string) => void;
+  /**
+   * Waits for a store that does not serve, and rejects when the import is to
+   * stop. Without it, a file the store does not take ends the import.
+   */
+  pause?: (ms: number) => Promise<void>;
   /** Version 3: a table's lines, read from its entry in their order. */
   readLines?: (key: string) => AsyncIterable<SnapshotLine>;
   /** Version 4: a table's comments, read from their entry in their order. */
@@ -2694,6 +2699,7 @@ async function importTableRows(
         stored,
         atOnce: input.filesAtOnce ?? 1,
         onLeft: input.onFileLeft,
+        pause: input.pause,
         onFile: () =>
           input.fileCount === undefined ? Promise.resolve() : run.step(),
       }),
@@ -3158,6 +3164,7 @@ async function restoreFiles(
     stored: Map<string, string | null>;
     atOnce: number;
     onLeft: ImportOptions["onFileLeft"];
+    pause: ImportOptions["pause"];
     /** Runs after each file, brought back or not. */
     onFile: () => Promise<void>;
   },
@@ -3191,7 +3198,9 @@ async function restoreFiles(
         ...source,
       });
     try {
-      const meta = await ("path" in source ? storedInTime(store) : store());
+      const meta = await (input.pause
+        ? storedInTime(store, input.pause)
+        : store());
       input.stored.set(id, meta.key);
       input.report.files += 1;
     } catch (error) {
@@ -3227,29 +3236,6 @@ async function restoreFiles(
   };
   await Promise.all(Array.from({ length: input.atOnce }, work));
   if (failures.length > 0) throw failures[0];
-}
-
-/** What a store that does not serve is given to come back, try after try. */
-const STORE_PAUSES_MS = [1_000, 5_000, 15_000, 30_000];
-
-/**
- * Stores a file kept on this machine, again when the store did not serve: in
- * an import of hours, one answer missed would cost the base and every file
- * before it.
- */
-async function storedInTime<Stored>(
-  store: () => Promise<Stored>,
-): Promise<Stored> {
-  for (const pause of STORE_PAUSES_MS) {
-    try {
-      return await store();
-    } catch (error) {
-      if (!(error instanceof AppError) || error.code !== "storage_unavailable")
-        throw error;
-      await sleep(pause);
-    }
-  }
-  return store();
 }
 
 /** Why a file is left out, when a rule set here or a quota refused it. */

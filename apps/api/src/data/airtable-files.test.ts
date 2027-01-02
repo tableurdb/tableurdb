@@ -16,7 +16,16 @@ const file = (id: string, more: Partial<AirtableFile> = {}): AirtableFile => ({
   ...more,
 });
 
-/** Files served by address; any other address is no file. */
+const unreadable = (code: string) =>
+  new AppError("download_unreadable", {
+    cause: Object.assign(new Error("lost"), { code }),
+  });
+
+/**
+ * Files served by address, a code for how one fails there, `HALF` for one
+ * that stops on its way. No answer comes from any other address.
+ */
+const HALF = "HALF";
 async function reading(
   files: AirtableFile[],
   served: Record<string, string>,
@@ -32,13 +41,10 @@ async function reading(
   const download = (async ({ url, path, maxBytes, timeoutMs }) => {
     asked.push(url);
     times.push(timeoutMs);
-    const body = served[url];
-    if (body === undefined) {
-      throw new AppError("download_unreadable", {
-        cause: Object.assign(new Error("lost"), { code: "ECONNRESET" }),
-      });
-    }
+    const body = served[url] ?? "ECONNRESET";
+    if (/^(E|HTTP_)/.test(body)) throw unreadable(body);
     await writeFile(path, body);
+    if (body === HALF) throw unreadable("ETIMEDOUT");
     if (body.length > maxBytes) throw new AppError("download_too_large");
     return {
       url,
@@ -158,10 +164,19 @@ describe("the files of an Airtable base", () => {
   });
 
   it("say why one was not read, once for each cause", async () => {
-    const { read, causes } = await reading([file("att1"), file("att2")], {});
-    await read("att1", 100);
-    await read("att2", 100);
-    expect(causes).toMatchObject([{ code: "download_unreadable" }]);
+    const { read, causes } = await reading(
+      [file("att1"), file("att2"), file("att3"), file("att4")],
+      {
+        "https://files.example.org/att3": "HTTP_403",
+        "https://files.example.org/att4": "HTTP_503",
+      },
+    );
+    for (const id of ["att1", "att2", "att3", "att4"]) await read(id, 100);
+    expect(causes).toMatchObject([
+      { code: "download_unreadable", cause: { code: "ECONNRESET" } },
+      { cause: { code: "HTTP_403" } },
+      { cause: { code: "HTTP_503" } },
+    ]);
   });
 
   it("are left for each field of the table that loses them, and for no other", async () => {
@@ -207,6 +222,48 @@ describe("the files of an Airtable base", () => {
     expect(asked).toHaveLength(2 * (19 + 21));
     expect(renewals).toBe(19 + 21);
   });
+
+  it.each([
+    ["are gone", "HTTP_404", 30, 0],
+    ["stop on their way", HALF, 30, 0],
+    // No answer comes for these, but one comes between them.
+    ["do not answer, here and there", "ECONNRESET", 90, 3],
+  ])(
+    "are lost alone when they %s, and the others are read without a wait",
+    async (_, fails, among, every) => {
+      const all = Array.from({ length: 120 }, (_item, n) =>
+        file(`att${String(n)}`),
+      );
+      const dead = (n: number) => n < among && (every === 0 || n % every > 0);
+      const { read, left, pauses } = await reading(
+        all,
+        Object.fromEntries(
+          all.map(({ url }, n) => [url, dead(n) ? fails : "one"]),
+        ),
+      );
+      // Each takes a while, as a heavy one does.
+      for (const { id } of all) {
+        vi.setSystemTime(Date.now() + 120_000);
+        await read(id, 100);
+      }
+      expect(left).toHaveLength(all.filter((_item, n) => dead(n)).length);
+      expect(pauses).toEqual([]);
+    },
+  );
+
+  it.each(["ECONNRESET", "HTTP_429", "HTTP_503"])(
+    "are waited for when where they are does not serve: %s",
+    async (fails) => {
+      const all = Array.from({ length: 30 }, (_, n) => file(`att${String(n)}`));
+      const { read, left, pauses } = await reading(
+        all,
+        Object.fromEntries(all.map(({ url }) => [url, fails])),
+      );
+      for (const { id } of all) await read(id, 100);
+      expect(pauses).toHaveLength(20);
+      expect(left).toHaveLength(30);
+    },
+  );
 
   it("are all read after a cut of a minute, but those met as it began", async () => {
     const all = Array.from({ length: 100 }, (_, n) => file(`att${String(n)}`));

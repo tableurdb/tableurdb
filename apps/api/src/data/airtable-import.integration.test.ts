@@ -321,6 +321,7 @@ describe("an Airtable base imported", () => {
                 fieldIdInLinkedTable: "fldPhotos",
               },
             },
+            { id: "fldScan", name: "Scan", type: "multipleAttachments" },
           ],
         },
       ],
@@ -346,7 +347,13 @@ describe("an Airtable base imported", () => {
     };
 
     /** What the last run used, whether it ended well or not. */
-    let used: { store: DiskStore; folders: Set<string>; most: number };
+    let used: {
+      store: DiskStore;
+      folders: Set<string>;
+      most: number;
+      /** What the bar said as the base was read, then made. */
+      reached: number[];
+    };
     const logged: unknown[] = [];
 
     const run = async (
@@ -380,7 +387,7 @@ describe("an Airtable base imported", () => {
         if (unserved >= 0) throw new AppError("storage_unavailable");
         await putFile(...sent);
       };
-      used = { store, folders: new Set(), most: 0 };
+      used = { store, folders: new Set(), most: 0, reached: [] };
       let open = 0;
       let writing = false;
       const outcome = await jobRunners({
@@ -401,7 +408,12 @@ describe("an Airtable base imported", () => {
                     records: [
                       {
                         id: "recV",
-                        fields: { fldRef: "V-1", fldPlace: ["recHall"] },
+                        fields: {
+                          fldRef: "V-1",
+                          fldPlace: ["recHall"],
+                          // Of both tables, so stored for each.
+                          fldScan: [held("attFront", "front.png", png.length)],
+                        },
                       },
                     ],
                   };
@@ -427,7 +439,10 @@ describe("an Airtable base imported", () => {
       }).import_airtable({
         job,
         making: unnoted,
-        progress: () => (writing ? progress() : Promise.resolve()),
+        progress: (done) => {
+          used.reached.push(done);
+          return writing ? progress() : Promise.resolve();
+        },
       });
       return { result: outcome.result as Record<string, unknown>, store };
     };
@@ -455,8 +470,11 @@ describe("an Airtable base imported", () => {
 
     it("copies them into the store, and names those that stayed", async () => {
       const { result, store } = await run(true);
-      expect(result).toMatchObject({ tables: 2, rows: 2, files: 2 });
+      expect(result).toMatchObject({ tables: 2, rows: 2, files: 3 });
       expect(used.most).toBe(4);
+      // The bar goes up with each file, and is full at the last step alone.
+      expect(used.reached).toEqual([...used.reached].sort((a, b) => a - b));
+      expect(used.reached.indexOf(1_000)).toBe(used.reached.length - 1);
       expect([...used.folders].map((folder) => existsSync(folder))).toEqual([
         false,
       ]);
@@ -514,7 +532,7 @@ describe("an Airtable base imported", () => {
       served["/attPlanNew"] = Buffer.alloc(2 * 1024 * 1024, "a");
       try {
         const { result } = await run(true);
-        expect(result).toMatchObject({ rows: 2, files: 1 });
+        expect(result).toMatchObject({ rows: 2, files: 2 });
         expect(result.report).toEqual(
           expect.arrayContaining([
             {
@@ -536,7 +554,7 @@ describe("an Airtable base imported", () => {
 
     it("sends a file again that the store did not take", async () => {
       const { result } = await run(true, undefined, 1);
-      expect(result).toMatchObject({ rows: 2, files: 2 });
+      expect(result).toMatchObject({ rows: 2, files: 3 });
     });
 
     it("removes the base it began when it is stopped among them", async () => {

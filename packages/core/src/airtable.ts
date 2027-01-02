@@ -335,14 +335,16 @@ export function airtableFilesIn(value: unknown): {
 /** The files named in a note: enough to look for them, not a list of all. */
 const FILES_NAMED = 10;
 
+type AirtableFilesLeft = {
+  add: (at: AirtableFilePlace, note: AirtableFileNote, name: string) => void;
+  report: () => AirtableReportItem[];
+};
+
 /** A name from there as the report can keep it: a job's result takes no NUL. */
 const reported = (name: string): string => onOneLine(writableText(name));
 
 /** Counts files left in Airtable, one line of the report by field and reason. */
-export function airtableFilesLeft(): {
-  add: (at: AirtableFilePlace, note: AirtableFileNote, name: string) => void;
-  report: () => AirtableReportItem[];
-} {
+export function airtableFilesLeft(): AirtableFilesLeft {
   const lines = new Map<
     string,
     AirtableReportItem & { count: number; files: string[] }
@@ -542,6 +544,8 @@ export function airtableToSnapshot(input: {
   snapshot: BaseSnapshot;
   report: AirtableReportItem[];
   files: Map<string, AirtableFile>;
+  /** Those already left, past a cell or out of reach: whoever reads adds. */
+  left: AirtableFilesLeft;
 } {
   const made = input.names ?? madeNames();
   const report: AirtableReportItem[] = [];
@@ -1011,9 +1015,9 @@ export function airtableToSnapshot(input: {
       links,
       computed,
     },
-    // Files first: they are still in Airtable alone.
-    report: [...left.report(), ...report],
+    report,
     files,
+    left,
   };
 }
 

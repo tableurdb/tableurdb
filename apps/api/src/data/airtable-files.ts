@@ -5,7 +5,7 @@
  * never goes there. Each request follows the outbound service's rules.
  */
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AirtableFile,
@@ -21,11 +21,11 @@ const DOWNLOAD_MS = ceilingOf("timeout.download_ms");
 const MIB_MS = ceilingOf("timeout.import_file_mib_ms");
 const MIB = 1024 * 1024;
 
-/** So many files unread in a row: it is where they are that does not answer. */
+/** So many files in a row without an answer: where they are is out of reach. */
 const AWAY_AFTER = 20;
 /** Then the files wait for it, asked again at this pace, */
 const AWAY_PAUSE_MS = 15_000;
-/** and once nothing has come for so long, the others are left unasked. */
+/** and once nothing has answered for so long, the others are left unasked. */
 const AWAY_MS = 300_000;
 
 export type AirtableFiles = {
@@ -55,7 +55,7 @@ export function airtableFiles(input: {
   ) => void;
   /** Hears each cause of a file unread, once: it may be this instance's. */
   onUnread: (error: unknown) => void;
-  /** Waits; rejects when the import is to stop. */
+  /** Waits; rejects only when the import is to stop. */
   pause: (ms: number) => Promise<void>;
   download?: typeof downloadOutbound;
 }): AirtableFiles {
@@ -65,10 +65,11 @@ export function airtableFiles(input: {
   /** The smallest file a quota refused: none as large is read any more. */
   let noRoomFrom = Number.POSITIVE_INFINITY;
   const sizes = new Map<string, number>();
-  /** Files unread since the last that answered, and when the first was. */
-  let unread = 0;
-  let unreadSince = 0;
+  /** Files in a row that no answer came for, and when the first was. */
+  let unanswered = 0;
+  let unansweredSince = 0;
   let away = false;
+  let answers = 0;
   const causes = new Set<unknown>();
 
   const leave = (
@@ -93,8 +94,23 @@ export function airtableFiles(input: {
   };
 
   const answered = (): void => {
-    unread = 0;
+    unanswered = 0;
     away = false;
+    answers += 1;
+  };
+
+  /**
+   * Counts a file that no answer came for. True when it is to be asked for
+   * again: a network cut for a minute costs the files met then, not the
+   * thousands after them, and one that stays cut ends the wait for them all.
+   */
+  const waited = async (): Promise<boolean> => {
+    if (unanswered === 0) unansweredSince = Date.now();
+    unanswered += 1;
+    if (unanswered < AWAY_AFTER) return false;
+    away = Date.now() - unansweredSince >= AWAY_MS;
+    if (!away) await input.pause(AWAY_PAUSE_MS);
+    return true;
   };
 
   const addressOf = (file: AirtableFile) => renewed.get(file.id) ?? file.url;
@@ -114,9 +130,11 @@ export function airtableFiles(input: {
         timeoutMs:
           DOWNLOAD_MS + Math.ceil((file.size ?? maxBytes) / MIB) * MIB_MS,
       });
+      answered();
       sizes.set(file.id, size);
       return { path, size, remove };
     } catch (error) {
+      if (aboutTheFile(error) || (await begun(path))) answered();
       await remove();
       throw error;
     }
@@ -169,13 +187,11 @@ export function airtableFiles(input: {
           leave(file, stays, table);
           return undefined;
         }
+        const before = answers;
         try {
-          const read = await readTwice(file, maxBytes);
-          answered();
-          return read;
+          return await readTwice(file, maxBytes);
         } catch (error) {
           if (tooLarge(error)) {
-            answered();
             leave(file, "files_too_large", table);
             return undefined;
           }
@@ -183,16 +199,11 @@ export function airtableFiles(input: {
           if (!causes.has(cause)) input.onUnread(error);
           causes.add(cause);
         }
-        if (unread === 0) unreadSince = Date.now();
-        unread += 1;
-        if (unread < AWAY_AFTER) {
+        // Where the files are answers: this one alone is lost.
+        if (answers !== before || !(await waited())) {
           leave(file, "files_unread", table);
           return undefined;
         }
-        // A network cut for a minute costs the files met then, not the
-        // thousands after them; one that stays cut ends the wait for them all.
-        away = Date.now() - unreadSince >= AWAY_MS;
-        if (!away) await input.pause(AWAY_PAUSE_MS);
       }
     },
     refused: (id, why, table) => {
@@ -206,12 +217,23 @@ export function airtableFiles(input: {
   };
 }
 
-/** What tells a cause from another: a system's code, or the kind of error. */
+/** What tells a cause from another: its code, or the words of one without. */
 function causeOf(error: unknown): unknown {
   const cause = error instanceof AppError ? (error.cause ?? error) : error;
   if (!(cause instanceof Error)) return undefined;
-  return (cause as { code?: unknown }).code ?? cause.name;
+  return (cause as { code?: unknown }).code ?? cause.message;
 }
+
+/** Whether some of a file came before it failed. */
+const begun = (path: string): Promise<boolean> =>
+  stat(path).then(
+    ({ size }) => size > 0,
+    () => false,
+  );
+
+/** An answer about one file, where a 408, a 429 or a 5xx is about them all. */
+const aboutTheFile = (error: unknown): boolean =>
+  tooLarge(error) || /^HTTP_4(?!08|29)/.test(String(causeOf(error)));
 
 const tooLarge = (error: unknown): boolean =>
   error instanceof AppError && error.code === "download_too_large";

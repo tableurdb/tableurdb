@@ -1478,10 +1478,6 @@ msgstr "{least} oder mehr"
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
 msgstr "{left, plural, one {Es ist noch # Wiederherstellungscode übrig.} other {Es sind noch # Wiederherstellungscodes übrig.}}"
 
-#: components/shell/new-base-page.tsx
-msgid "{left, plural, one {# file stayed in Airtable: see why in Tasks} other {# files stayed in Airtable: see why in Tasks}}"
-msgstr "{left, plural, one {# Datei ist in Airtable geblieben: Der Grund steht unter „Aufgaben“} other {# Dateien sind in Airtable geblieben: Der Grund steht unter „Aufgaben“}}"
-
 #: components/table/cell-files.ts
 #: components/views/form-files.tsx
 msgid "{left, plural, one {# file was not added: a cell holds {MAX_CELL_FILES} at most} other {# files were not added: a cell holds {MAX_CELL_FILES} at most}}"
@@ -19471,6 +19467,10 @@ msgstr "Einige Zahlen wurden seit {moment} nicht neu gelesen."
 #: components/dashboards/figures-read.tsx
 msgid "Some figures have not been read again since {time}."
 msgstr "Einige Zahlen wurden seit {time} nicht neu gelesen."
+
+#: components/shell/new-base-page.tsx
+msgid "Some files stayed in Airtable: see why in Tasks"
+msgstr "Einige Dateien sind in Airtable geblieben: Der Grund steht unter „Aufgaben“"
 
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
