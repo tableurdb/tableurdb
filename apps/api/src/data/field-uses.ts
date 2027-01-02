@@ -80,20 +80,7 @@ export async function fieldUses(
     const allowed = viewAllowance(bindings, view.tableId, table.baseId);
     return view.own || allowed === null || allowed.includes(view.id);
   };
-  // A circuit is read with its table's rows; templates, by whoever is not
-  // limited to some of its views (`catalog.getCircuit`, `.rowTemplates`).
-  const reads = (tableId: string) => {
-    const { bindings } = reader;
-    const role = effectiveTableRole(bindings, tableId, table.baseId);
-    const rows = roleGrants(role, "rows.read");
-    const whole = viewAllowance(bindings, tableId, table.baseId) === null;
-    return { rows, templates: rows && whole };
-  };
-  const steps: Word[] = [];
-  const states: Word[] = [];
-  const templates: Named[] = [];
   const addressed = new Set<ColumnRow>();
-  let untold = 0;
   const views = new Map<string, Named & { told: boolean }>();
   const automations = new Map<string, Named & { parts: SavedParts }>();
   const dashboards = new Map<string, Named>();
@@ -142,17 +129,12 @@ export async function fieldUses(
             item.tableId === gone.tableId && columnConfig(item).button?.url;
           if (url && forgetInText(url, gone.name) !== url) addressed.add(item);
         }
-        const may = reads(gone.tableId);
-        const circuit = await naming(tx, gone);
-        const filled = await filling(tx, gone);
-        if (may.rows) {
-          steps.push(...circuit.steps);
-          states.push(...circuit.states);
-        } else untold += circuit.steps.length + circuit.states.length;
-        if (may.templates) templates.push(...filled);
-        else untold += filled.length;
       }
     });
+  // Neither names a link, whose other side goes too: the field alone is read,
+  // in a table whose fields its reader changes, circuit and templates alike.
+  const { steps, states } = await naming(db, column);
+  const templates = await filling(db, column);
 
   const listed = [...automations.values()];
   const whole = await readsWhole(
@@ -208,7 +190,6 @@ export async function fieldUses(
     webhooks: kept.webhook.size,
     rules: kept.rule.size,
     elsewhere:
-      untold +
       using.filter((item) => !named(item)).length +
       (views.size - opening.length) +
       (listed.length - manages.length) +
@@ -234,17 +215,17 @@ async function watching(
 
 /** The steps of the table's circuit that ask for the field, the states that keep it open. */
 async function naming(
-  tx: AuditTx,
+  db: Database,
   field: { tableId: string; name: string },
 ): Promise<{ steps: Word[]; states: Word[] }> {
-  const steps = await tx
+  const steps = await db
     .selectFrom("statusTransitions as s")
     .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
     .select(["s.key", "s.label", "s.requireFields"])
     .where("c.tableId", "=", field.tableId)
     .orderBy("s.position", "asc")
     .execute();
-  const states = await tx
+  const states = await db
     .selectFrom("statusStates as s")
     .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
     .select(["s.key", "s.label", "s.writableFields"])
@@ -264,10 +245,10 @@ async function naming(
 
 /** The table's row templates that fill the field in, by name. */
 function filling(
-  tx: AuditTx,
+  db: Database,
   field: { tableId: string; name: string },
 ): Promise<Named[]> {
-  return tx
+  return db
     .selectFrom("rowTemplates")
     .select(["id", "name"])
     .where("tableId", "=", field.tableId)

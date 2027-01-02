@@ -9,7 +9,7 @@ import {
 } from "@tableurdb/core";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { withAudit } from "../data/audit-context.js";
+import { type AuditTx, withAudit } from "../data/audit-context.js";
 import { createMadeRole } from "../data/made-roles.js";
 import {
   type BaseWorld,
@@ -28,6 +28,50 @@ beforeAll(async () => {
 afterAll(async () => {
   await world.close();
 });
+
+/**
+ * What was asked while somebody else's change was not ended yet, which ends
+ * once as many as `waiting` wait for it.
+ */
+async function askedDuring<Answer>(
+  tableId: string,
+  change: (tx: AuditTx) => Promise<unknown>,
+  waiting: number,
+  ask: () => Promise<Answer>,
+): Promise<Answer> {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let begun: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => {
+    begun = resolve;
+  });
+  const changing = withAudit(
+    world.db,
+    { userId: world.ownerId, tableId, source: "web" },
+    async (tx) => {
+      await change(tx);
+      begun();
+      await held;
+    },
+  );
+  await started;
+  const asked = ask();
+  await vi.waitFor(
+    async () => {
+      const { rows } = await sql<{ n: number }>`
+        select count(*)::int as n from pg_stat_activity
+         where datname = current_database() and wait_event_type = 'Lock'
+      `.execute(world.db);
+      expect(rows[0]?.n).toBeGreaterThanOrEqual(waiting);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  release();
+  await changing;
+  return asked;
+}
 
 describe("the rules of a table", () => {
   let tableId = "";
@@ -298,20 +342,11 @@ describe("the settings of a field", () => {
       .where("tableId", "=", tableId)
       .where("name", "=", "state")
       .executeTakeFirstOrThrow();
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let begun: () => void = () => undefined;
-    const started = new Promise<void>((resolve) => {
-      begun = resolve;
-    });
     // A cell adds one, and has not ended yet.
-    const adding = withAudit(
-      world.db,
-      { userId: world.ownerId, tableId, source: "web" },
-      async (tx) => {
-        await tx
+    const said = await askedDuring(
+      tableId,
+      (tx) =>
+        tx
           .updateTable("dataColumns")
           .set({
             config: parseColumnConfig(
@@ -320,26 +355,11 @@ describe("the settings of a field", () => {
             ) as Config,
           })
           .where("id", "=", column.id)
-          .execute();
-        begun();
-        await held;
-      },
+          .execute(),
+      1,
+      () => save({ name: "state", description: "Where it stands" }),
     );
-    await started;
-    const said = save({ name: "state", description: "Where it stands" });
-    await vi.waitFor(
-      async () => {
-        const { rows } = await sql<{ n: number }>`
-          select count(*)::int as n from pg_stat_activity
-           where datname = current_database() and wait_event_type = 'Lock'
-        `.execute(world.db);
-        expect(rows[0]?.n).toBeGreaterThan(0);
-      },
-      { timeout: 10_000, interval: 50 },
-    );
-    release();
-    await adding;
-    expect(await said).toBe("ok");
+    expect(said).toBe("ok");
     const now = await shown("state");
     expect(now.description).toBe("Where it stands");
     expect(now.options).toEqual(["Open", "Shut", "Waiting"]);
@@ -417,18 +437,27 @@ describe("the settings of a field", () => {
         .flatMap((base) => base.tables)
         .find((table) => table.id === tableId)
         ?.columns.find((column) => column.name === link);
-      return { fieldType: field?.fieldType, config: field?.config as Config };
+      if (!field) throw new Error(`No field ${link}`);
+      return { fieldType: field.fieldType, config: field.config as Config };
     };
     const opened = await hers();
     expect(JSON.stringify(opened)).not.toContain("secret");
     expect(await keep("south")).toBe("ok");
     expect(await hers()).toEqual(opened);
-    const change = { tableId, name: link, label: "Place", opened };
-    expect(
-      await errorCode(
-        world.viewer.call().catalog.updateColumn(change as never),
-      ),
-    ).toBe("ok");
+    const change = (more: object) =>
+      errorCode(
+        world.viewer
+          .call()
+          .catalog.updateColumn({ tableId, name: link, opened, ...more }),
+      );
+    expect(await change({ label: "Place" })).toBe("ok");
+    const named = {
+      conjunction: "and",
+      conditions: [{ column: "name", op: "is_not_empty" }],
+    };
+    expect(await change({ config: { selectFrom: { filter: named } } })).toBe(
+      "ok",
+    );
   });
 });
 
@@ -490,10 +519,22 @@ describe("the circuit of a table", () => {
 
   it("is saved by one of two who ask at once", async () => {
     const opened = await now();
-    const sent = await Promise.all([
-      save(named(opened, "draft", "One"), opened),
-      save(named(opened, "draft", "Two"), opened),
-    ]);
+    const sent = await askedDuring(
+      tableId,
+      (tx) =>
+        tx
+          .selectFrom("dataTables")
+          .select("id")
+          .where("id", "=", tableId)
+          .forUpdate()
+          .execute(),
+      2,
+      () =>
+        Promise.all([
+          save(named(opened, "draft", "One"), opened),
+          save(named(opened, "draft", "Two"), opened),
+        ]),
+    );
     expect([...sent].sort()).toEqual(["ok", "saved_meanwhile"]);
     expect((await now()).states[0]?.label).toBe(
       sent[0] === "ok" ? "One" : "Two",

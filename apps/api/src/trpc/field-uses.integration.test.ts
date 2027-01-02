@@ -381,11 +381,25 @@ describe("what uses a field", () => {
         },
       },
     });
+    await catalog.addColumn({
+      tableId: stays,
+      name: "file",
+      label: "File",
+      fieldType: "button",
+      config: {
+        button: {
+          label: "File",
+          action: "open_url",
+          url: "https://example.org/{{patient}}",
+        },
+      },
+    });
     expect(await uses(owner, name)).toEqual({
       ...NONE,
       views: [{ id: view.id, name: "Taken" }],
+      addresses: [{ tableId: stays, name: "file", label: "File" }],
     });
-    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 2 });
     // Read by one of its views alone.
     const other = await catalog.createView({
       tableId: stays,
@@ -402,7 +416,11 @@ describe("what uses a field", () => {
         viewIds: [viewId],
       });
     await opens(other.id);
-    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    expect(await uses(keeper, name)).toEqual({
+      ...NONE,
+      addresses: [{ tableId: stays, name: "file", label: "File" }],
+      elsewhere: 1,
+    });
     await opens(view.id);
     expect(await uses(keeper, name)).toEqual(await uses(owner, name));
   });
