@@ -1,6 +1,6 @@
 # 0033 — Statuses and signatures on client rows: kept by AnyGridDB, sealed by a fingerprint
 
-- Status: Accepted; amended by 0118, 0124, 0137, 0312
+- Status: Accepted; amended by 0118, 0124, 0137, 0314
 - Date: 2026-11-08
 
 ## Context

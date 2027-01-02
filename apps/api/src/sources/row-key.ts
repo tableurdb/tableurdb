@@ -1,6 +1,6 @@
 /**
  * A row of a client's table is named by its key, and by that key alone: its
- * id names another row, or none, once the table goes by another (ADR 0312).
+ * id names another row, or none, once the table goes by another (ADR 0314).
  * What is kept under an id is kept in a transaction that holds the table to
  * the key the id was read by: the rows take no other until it ends. What is
  * told later of a row names that key too, and the trail says what the row is

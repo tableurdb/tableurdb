@@ -1,6 +1,6 @@
 -- The DBA of a client's table gave it another primary key, or took the one
 -- it had away. What TableurDB keeps for its rows is kept under the key they
--- had then (ADR 0312): the table keeps that key in mind, and no other, until
+-- had then (ADR 0314): the table keeps that key in mind, and no other, until
 -- each of those rows is found under its new one.
 ALTER TABLE data_tables
   ADD COLUMN external_former_key jsonb,

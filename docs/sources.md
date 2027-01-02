@@ -422,7 +422,7 @@ reads through its links, however far.
 
 **Another primary key**, or one of several columns, is followed with what
 TableurDB keeps for the rows: statuses, signatures, comments, history and the
-fields it added (ADR 0312). Each row is read by its former key and by its new
+fields it added (ADR 0314). Each row is read by its former key and by its new
 one at once, so keep the former columns, with their values and their type,
 until the fields are refreshed; then drop them if you wish.
 

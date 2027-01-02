@@ -392,7 +392,7 @@ export const catalogBaseProcedures = {
                         // Rows named by a key: they may have states (ADR 0137).
                         keyed,
                         // Why they are read without one, while something is
-                        // kept under the key they had (ADR 0312).
+                        // kept under the key they had (ADR 0314).
                         keyHeld: keyHeldOf(table),
                         // Storage fields: live table with a key (side schema
                         // or control plane, ADR 0032 / 0046).

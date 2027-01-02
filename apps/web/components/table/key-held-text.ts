@@ -1,6 +1,6 @@
 /**
  * A client's table that took another primary key, or lost the one it had,
- * while TableurDB keeps things for its rows under that one (ADR 0312): it is
+ * while TableurDB keeps things for its rows under that one (ADR 0314): it is
  * read and not written until they are found under the new one. Why, and what
  * to do, in one sentence wherever it is said.
  */

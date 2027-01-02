@@ -606,7 +606,7 @@ type Exposure = {
   tableId: string;
   /** The writes an administrator enabled there (ADR 0006). */
   writes: { update: boolean; insert: boolean; delete: boolean };
-  /** Why its rows go by no key, while something is kept under one (ADR 0312). */
+  /** Why its rows go by no key, while something is kept under one (ADR 0314). */
   keyHeld: ReturnType<typeof keyHeldOf>;
   /** How changes made elsewhere are watched (ADR 0031), if they are. */
   watch: {

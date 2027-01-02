@@ -1,6 +1,6 @@
 /**
  * A client's table whose DBA gives it another primary key, or takes the one
- * it had away (ADR 0312). What TableurDB keeps for its rows is kept under the
+ * it had away (ADR 0314). What TableurDB keeps for its rows is kept under the
  * key they had then: it follows each row to the key it has now, or the table
  * is read without a key, and written by nobody, until it can.
  *
