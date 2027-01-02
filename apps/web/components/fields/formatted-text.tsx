@@ -12,6 +12,13 @@ import { TickedBox, UntickedBox } from "./cell-value";
 const MOST_MARKS = 200;
 
 /**
+ * The most cells a table has for each character typed. Its lines are filled up
+ * to its width: a few thousand short ones under a thousand columns held the
+ * page for minutes, then closed it.
+ */
+const MOST_CELLS = 4;
+
+/**
  * Reads the marks people type, and only those. What would hide a part of the
  * text, or take a line for what its writer did not mean, stays as written:
  * HTML, a link's address kept elsewhere in the text, a line set in by four
@@ -25,6 +32,14 @@ const reader = new Marked({
     def: () => undefined,
     html: () => undefined,
     lheading: () => undefined,
+    table(src) {
+      const head = this.rules.other.tableHeader.exec(src);
+      const table = head && this.rules.block.table.exec(src);
+      if (!table) return false;
+      const columns = (head[2] ?? "").split("|").length;
+      const cells = columns * table[0].split("\n").length;
+      return cells > MOST_CELLS * table[0].length ? undefined : false;
+    },
   },
   hooks: {
     emStrongMask: (paragraph) =>
@@ -63,16 +78,25 @@ function wordsOf(tokens: readonly Token[]): string {
     .join("");
 }
 
-/** The sites whose addresses the words hold. */
-function hostsIn(words: string): string[] {
+/** Signs that turn what follows them round: the words read as another address. */
+const TURNED = /[\u202d\u202e]/;
+
+/**
+ * Whether the words name no other site than `host`. They are read as the eye
+ * does, without the signs nobody sees, and an address that cannot be read is
+ * another site's.
+ */
+function nameNoOther(words: string, host: string): boolean {
+  if (TURNED.test(words)) return false;
   const addresses =
-    words.match(
-      /(?:https?:\/\/|\bwww\.)[^\s/?#"'()<>,;!]*[^\s/?#"'()<>,;!.:]/gi,
-    ) ?? [];
+    words
+      .replace(/\p{Cf}/gu, "")
+      .match(
+        /(?:https?:\/\/|\bwww\.)[^\s/?#"'()<>,;!]*[^\s/?#"'()<>,;!.:]/gi,
+      ) ?? [];
   return addresses
     .map((address) => address.replace(/^www\./i, "https://www."))
-    .filter(isHttpUrl)
-    .map((address) => new URL(address).host);
+    .every((address) => isHttpUrl(address) && new URL(address).host === host);
 }
 
 /**
@@ -81,12 +105,10 @@ function hostsIn(words: string): string[] {
  * another site than the one it opens.
  */
 function followed({ href, tokens }: Tokens.Link | Tokens.Image): string | null {
-  if (href.startsWith("mailto:")) return isEmail(href.slice(7)) ? href : null;
-  if (!isHttpUrl(href)) return null;
-  const { host } = new URL(href);
-  return hostsIn(wordsOf(tokens)).every((named) => named === host)
-    ? href
-    : null;
+  const mailbox = href.startsWith("mailto:");
+  if (mailbox ? !isEmail(href.slice(7)) : !isHttpUrl(href)) return null;
+  const site = mailbox ? "" : new URL(href).host;
+  return nameNoOther(wordsOf(tokens), site) ? href : null;
 }
 
 function Address({
