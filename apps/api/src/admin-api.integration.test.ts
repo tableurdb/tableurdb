@@ -669,11 +669,12 @@ describe("the administration API", () => {
       "GET /settings settings",
       "PATCH /settings settings",
     ]);
-    // Node answers 431 before the route is read: every request meets it.
+    // Node answers 431 before the route is read, and the instance 503 while it
+    // cannot answer: every request meets them.
     expect(
       Object.values(document.paths).flatMap((methods) =>
         Object.values(methods).filter(
-          (operation) => !("431" in (operation.responses ?? {})),
+          ({ responses = {} }) => !("431" in responses && "503" in responses),
         ),
       ),
     ).toEqual([]);

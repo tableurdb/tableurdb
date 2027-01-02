@@ -893,31 +893,17 @@ export function namedRefusal(error: unknown): AppError | undefined {
 const PATH_STEP = /^[A-Za-z0-9_]{1,64}$/;
 
 /**
- * What a Zod (or Zod-shaped) refusal becomes when it names no product
- * code: `invalid_input`, or the code given, with the first issue's path as
- * detail so a client can say which field was wrong. A key the input does not
- * take ends that path: `displayname` for `displayName`. A record's key is the
- * caller's own text: the path stops before any step that is not a plain
- * key or an index, so nothing else it typed is said back or logged.
+ * The refusal of what stands at a path of an input, which its detail says. A
+ * record's key is the caller's own text: the path stops before any step that
+ * is not a plain key or an index, so nothing else it typed is said back or
+ * logged.
  */
-export function invalidInputFromZod(
-  error: unknown,
+export function invalidInputAt(
+  path: readonly unknown[],
   code: ErrorCode = "invalid_input",
 ): AppError {
-  const issues =
-    error instanceof Error ? (error as { issues?: unknown }).issues : undefined;
-  const first = Array.isArray(issues)
-    ? (issues[0] as
-        { path?: unknown; code?: unknown; keys?: unknown } | undefined)
-    : undefined;
-  if (!Array.isArray(first?.path)) return new AppError(code);
-  const path: unknown[] = first.path;
-  const unknownKeys: unknown[] =
-    first.code === "unrecognized_keys" && Array.isArray(first.keys)
-      ? first.keys.slice(0, 1)
-      : [];
   const steps: string[] = [];
-  for (const step of path.concat(unknownKeys)) {
+  for (const step of path) {
     const text =
       typeof step === "number" || typeof step === "string" ? String(step) : "";
     if (!PATH_STEP.test(text)) break;
@@ -926,6 +912,48 @@ export function invalidInputFromZod(
   return steps.length === 0
     ? new AppError(code)
     : new AppError(code, steps.join("."));
+}
+
+type ZodIssue = { path?: unknown; code?: unknown; keys?: unknown } | undefined;
+
+/** Where an issue is: a key the input does not take ends its path. */
+function issuePath(issue: ZodIssue): unknown[] | undefined {
+  if (!Array.isArray(issue?.path)) return undefined;
+  const path: unknown[] = issue.path;
+  return issue.code === "unrecognized_keys" && Array.isArray(issue.keys)
+    ? path.concat(issue.keys.slice(0, 1))
+    : path;
+}
+
+/**
+ * What a Zod (or Zod-shaped) refusal becomes when it names no product
+ * code: `invalid_input`, or the code given, with the first issue's path as
+ * detail so a client can say which field was wrong (`invalidInputAt`). A key
+ * the input does not take is said before the one missing beside it: whoever
+ * sent `displayname` is told of it, not of a `displayName` they believe given.
+ */
+export function invalidInputFromZod(
+  error: unknown,
+  code: ErrorCode = "invalid_input",
+): AppError {
+  const issues =
+    error instanceof Error ? (error as { issues?: unknown }).issues : undefined;
+  const all = Array.isArray(issues) ? (issues as ZodIssue[]) : [];
+  const first = issuePath(all[0]);
+  if (!first) return new AppError(code);
+  const beside = all
+    .filter((issue) => issue?.code === "unrecognized_keys")
+    .map((issue) => issuePath(issue) ?? [])
+    .find(
+      (path) =>
+        path.length === first.length &&
+        path.every((step, at) =>
+          at === path.length - 1
+            ? PATH_STEP.test(String(step))
+            : step === first[at],
+        ),
+    );
+  return invalidInputAt(beside ?? first, code);
 }
 
 /**
@@ -1000,6 +1028,19 @@ export async function ofRecord<Result>(
 export function aboutField<Result>(name: string, check: () => Result): Result {
   try {
     return check();
+  } catch (error) {
+    if (error instanceof AppError) error.field ??= name;
+    throw error;
+  }
+}
+
+/** `aboutField` for a check that waits for the database. */
+export async function ofField<Result>(
+  name: string,
+  check: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await check();
   } catch (error) {
     if (error instanceof AppError) error.field ??= name;
     throw error;

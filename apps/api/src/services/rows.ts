@@ -14,6 +14,7 @@ import {
   assertCellValue,
   assertRequiredValues,
   eachRecord,
+  ofField,
   ofRecord,
   instantDigitsOf,
   type AuditRole,
@@ -99,7 +100,11 @@ import {
   updateExternalRows,
   type ExternalWriteContext,
 } from "../sources/writes.js";
-import { assertLinksInSelection, OtherSides } from "../data/link-selection.js";
+import {
+  assertLinksInSelection,
+  OtherSides,
+  outsideSelection,
+} from "../data/link-selection.js";
 
 export type RowServiceDeps = AnnounceDeps & {
   db: Database;
@@ -554,25 +559,27 @@ async function writeLinks(
   for (const link of links) {
     const column = checked.get(link.column);
     if (!column?.relation) throw new AppError("invalid_relation");
-    const result = await setLinks(
-      deps.db,
-      scope.engine,
-      {
-        userId: scope.actorId,
-        tableId: scope.table.id,
-        physicalName: scope.table.physicalName,
-        column,
-        rowId,
-        ...("targetIds" in link
-          ? { targetIds: link.targetIds }
-          : { change: { add: link.add, remove: link.remove } }),
-        reason,
-        source: meta.source,
-        depth: meta.depth ?? 0,
-        deferRule,
-        sides: held?.sides ?? new OtherSides(),
-      },
-      held,
+    const result = await ofField(column.name, () =>
+      setLinks(
+        deps.db,
+        scope.engine,
+        {
+          userId: scope.actorId,
+          tableId: scope.table.id,
+          physicalName: scope.table.physicalName,
+          column,
+          rowId,
+          ...("targetIds" in link
+            ? { targetIds: link.targetIds }
+            : { change: { add: link.add, remove: link.remove } }),
+          reason,
+          source: meta.source,
+          depth: meta.depth ?? 0,
+          deferRule,
+          sides: held?.sides ?? new OtherSides(),
+        },
+        held,
+      ),
     );
     touched.push(column.relation.targetTableId, ...result.touchedTables);
   }
@@ -679,7 +686,9 @@ async function prepare<Row extends RowInput>(
     }
   });
   for (const [column, keys] of keysGiven) {
-    await assertLinkAllowed(deps, scope, { column, targetIds: [...keys] });
+    await ofField(column, () =>
+      assertLinkAllowed(deps, scope, { column, targetIds: [...keys] }),
+    );
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
   assertRequiredValues(
@@ -701,7 +710,9 @@ async function prepare<Row extends RowInput>(
     for (const link of row.links ?? []) {
       checked.set(
         link.column,
-        await ofRecord(place, () => assertLinkAllowed(deps, scope, link)),
+        await ofRecord(place, () =>
+          ofField(link.column, () => assertLinkAllowed(deps, scope, link)),
+        ),
       );
     }
   }
@@ -872,8 +883,10 @@ async function assertKeysWritable(
     );
     if (written.length === 0) continue;
     const engine = { ...scope.engine, table: target };
-    await assertRowsInScope(deps.db, engine, written, "rows.write");
-    await assertFieldsInScope(deps.db, engine, written, [field]);
+    await ofField(name, async () => {
+      await assertRowsInScope(deps.db, engine, written, "rows.write");
+      await assertFieldsInScope(deps.db, engine, written, [field]);
+    });
   }
 }
 
@@ -895,7 +908,7 @@ async function assertSelections(
     (column) => column.config.selectFrom !== undefined,
   );
   for (const column of limited) {
-    const added = rows.flatMap((row, index) => {
+    const added = rows.map((row, index) => {
       const link = row.links?.find((item) => item.column === column.name);
       const key = Object.hasOwn(row.values, column.name)
         ? oneLink(ownValue(row.values, column.name) ?? null)
@@ -915,13 +928,20 @@ async function assertSelections(
       );
       return asked.filter((target) => !had.has(target));
     });
-    await assertLinksInSelection(
-      deps.db,
-      scope.engine,
-      column,
-      added,
-      choosing(scope),
-    );
+    await ofField(column.name, async () => {
+      const outside = await outsideSelection(
+        deps.db,
+        scope.engine,
+        column,
+        added.flat(),
+        choosing(scope),
+      );
+      eachRecord(added, (targets) => {
+        if (targets.some((target) => outside.has(target))) {
+          throw new AppError("link_outside_selection", column.label);
+        }
+      });
+    });
   }
 }
 

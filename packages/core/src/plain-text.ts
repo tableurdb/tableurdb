@@ -96,35 +96,54 @@ export function writableText(text: string): string {
   return text.replaceAll(ALL_UNWRITABLE, "\uFFFD");
 }
 
+/** A value met in the walk of an input, and the steps that lead to it. */
+type Met = { value: unknown; step?: string | number; under?: Met };
+
+function pathOf(met: Met): Array<string | number> {
+  const steps: Array<string | number> = [];
+  for (let at: Met | undefined = met; at; at = at.under) {
+    if (at.step !== undefined) steps.push(at.step);
+  }
+  return steps.reverse();
+}
+
 /**
- * Whether a value from outside holds a text nothing can keep: PostgreSQL's
- * text takes no NUL, its JSON no half of a surrogate pair, and a name
- * lookup throws on either. Objects and arrays are walked with a list, not
- * by recursion: a body may be nested as deep as its size allows. What is
- * under an `echoed` key is what the caller read and sends back to compare,
- * which a client's database may hold.
+ * Where a value from outside first holds a text nothing can keep, by the steps
+ * to it, if it does: PostgreSQL's text takes no NUL, its JSON no half of a
+ * surrogate pair, and a name lookup throws on either. Objects and arrays are
+ * walked with a list, not by recursion: a body may be nested as deep as its
+ * size allows. What is under an `echoed` key is what the caller read and sends
+ * back to compare, which a client's database may hold.
  */
-export function holdsUnwritableText(
+export function unwritableTextAt(
   value: unknown,
   echoed: ReadonlySet<string> = new Set(),
-): boolean {
-  const pending: unknown[] = [value];
-  while (pending.length > 0) {
-    const item = pending.pop();
+): Array<string | number> | undefined {
+  const pending: Met[] = [{ value }];
+  for (let met = pending.pop(); met; met = pending.pop()) {
+    const item = met.value;
     if (typeof item === "string") {
-      if (UNWRITABLE.test(item)) return true;
+      if (UNWRITABLE.test(item)) return pathOf(met);
     } else if (Array.isArray(item)) {
-      for (const inner of item as unknown[]) pending.push(inner);
+      for (let step = item.length - 1; step >= 0; step -= 1) {
+        pending.push({ value: item[step] as unknown, step, under: met });
+      }
     } else if (typeof item === "object" && item !== null) {
       // A plain object, or the bare kind a query string parses into; a
       // buffer, a date or a stream has a longer line of prototypes.
       const kind = Object.getPrototypeOf(item) as object | null;
       if (kind !== null && Object.getPrototypeOf(kind) !== null) continue;
-      for (const [key, inner] of Object.entries(item)) {
-        if (UNWRITABLE.test(key)) return true;
-        if (!echoed.has(key)) pending.push(inner);
+      const entries = Object.entries(item);
+      if (entries.some(([key]) => UNWRITABLE.test(key))) return pathOf(met);
+      for (const [step, inner] of entries.reverse()) {
+        if (!echoed.has(step)) pending.push({ value: inner, step, under: met });
       }
     }
   }
-  return false;
+  return undefined;
+}
+
+/** Whether a value from outside holds a text nothing can keep. */
+export function holdsUnwritableText(value: unknown): boolean {
+  return unwritableTextAt(value) !== undefined;
 }

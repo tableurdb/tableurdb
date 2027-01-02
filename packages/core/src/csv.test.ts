@@ -177,6 +177,15 @@ describe("a list written as one text", () => {
       '5" screen',
     ]);
   });
+
+  it("is split at the separator it is given alone", () => {
+    expect(listItems('"Amount, net", a;b ,c', /,/)).toEqual([
+      "Amount, net",
+      "a;b",
+      "c",
+    ]);
+    expect(listItems('"a";b', /,/)).toEqual(['"a";b']);
+  });
 });
 
 describe("the end of a line", () => {

@@ -6,7 +6,7 @@
  * row's update, its list of links or what changes in it.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import type { LinkSelection } from "@tableurdb/core";
+import { type LinkSelection, publicError } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -68,6 +68,12 @@ describe("what a link may name", () => {
       () => "ok",
       (error: unknown) => (error as { code?: string }).code ?? String(error),
     );
+  /** The refusal of a batch, and the record and field it names. */
+  const named = (work: Promise<unknown>) =>
+    work.catch((error: unknown) => {
+      const { code, record, field } = publicError(error);
+      return [code, record, field];
+    });
   const book = async (userId: string, targetIds: readonly string[]) => {
     const [id] = await createRows(
       deps(),
@@ -193,7 +199,7 @@ describe("what a link may name", () => {
       );
     }
     expect(
-      await answer(
+      await named(
         updateRows(
           deps(),
           scope,
@@ -207,7 +213,7 @@ describe("what a link may name", () => {
           META,
         ),
       ),
-    ).toBe("access_denied");
+    ).toEqual(["access_denied", 0, "shelf"]);
     // Nor takes away a link to a row it does not see.
     const placed = await book(owner, [shelf.open ?? "", shelf.hidden ?? ""]);
     expect(
@@ -330,7 +336,7 @@ describe("what a link may name", () => {
       );
     }
     expect(
-      await answer(
+      await named(
         updateRows(
           deps(),
           scope,
@@ -344,7 +350,7 @@ describe("what a link may name", () => {
           META,
         ),
       ),
-    ).toBe("link_outside_selection");
+    ).toEqual(["link_outside_selection", 0, "shelf"]);
     expect(await on(id)).toEqual(["also", "open"]);
   });
 
@@ -1220,9 +1226,10 @@ describe("a field's selection, written from the other table", () => {
     // nothing of the row it is on.
     const sequel = (id: string) => ({ column: "sequel", targetIds: [id] });
     expect(await link(books, book.two, sequel(book.one))).toBe("ok");
-    expect(await link(books, book.one, sequel(book.two))).toBe(
+    expect(await link(books, book.one, sequel(book.two))).toEqual([
       "link_outside_selection",
-    );
+      0,
+    ]);
   });
 
   it("holds the inverse field's own selection when the link is written from its table", async () => {

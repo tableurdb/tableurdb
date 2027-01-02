@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { registerTextGuard } from "./text-guard.js";
+import { registerTextGuard, unwritableAt } from "./text-guard.js";
 import { baseProcedure as procedure, t } from "./trpc/init.js";
 import type { Context } from "./trpc/context.js";
 
@@ -53,6 +53,31 @@ describe("registerTextGuard", () => {
       expect(response.body).not.toContain("reached");
     }
     await app.close();
+  });
+
+  it("says where it stands, and in a batch which record and which field", () => {
+    expect(unwritableAt(["records", 41, "fields", "note"])).toMatchObject({
+      code: "invalid_input",
+      detail: "records.41.fields.note",
+      record: 41,
+      field: "note",
+    });
+    expect(unwritableAt(["records", 2, "fields", "tags", 0])).toMatchObject({
+      detail: "records.2.fields.tags.0",
+      record: 2,
+      field: "tags",
+    });
+    // A tool's arguments come in the message that calls it.
+    expect(
+      unwritableAt(["params", "arguments", "records", 0, "fields", "note"]),
+    ).toMatchObject({ record: 0, field: "note" });
+    const alone = unwritableAt(["filter"]);
+    expect(alone).toMatchObject({ detail: "filter" });
+    expect([alone.record, alone.field]).toEqual([undefined, undefined]);
+    // A label is the caller's own text, and is not said back.
+    const label = unwritableAt(["records", 3, "fields", "Last name"]);
+    expect(label.detail).toBe("records.3.fields");
+    expect(label.record).toBe(3);
   });
 
   it("gives a route with its own handler the status", async () => {

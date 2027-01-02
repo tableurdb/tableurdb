@@ -49,7 +49,7 @@ import {
   updateRecords,
 } from "./public-api/index.js";
 import { publicFailure } from "./data/pg-error.js";
-import { logFault } from "./http.js";
+import { isFault, logFault } from "./http.js";
 
 type Deps = {
   db: Database;
@@ -134,7 +134,9 @@ async function run(
     result = await (reads ? readBudget.during(work) : work());
   } catch (error) {
     const { status, body: failed } = failure(error);
-    if (status >= 500) logFault(request, error, "api request failed");
+    if (isFault(status, failed.code)) {
+      logFault(request, error, "api request failed");
+    }
     return reply.code(status).send(errorBody(failed));
   }
   return reply.send(result);
@@ -349,7 +351,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           shared,
           actor,
           tableId,
-          queryOfBody(request.body),
+          queryOfBody(request.body, "invalid_body"),
           reasonOf(request),
         );
       }),
@@ -366,7 +368,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           shared,
           actor,
           tableId,
-          queryOfBody(request.body),
+          queryOfBody(request.body, "invalid_body"),
           reasonOf(request),
         );
       }),

@@ -8,6 +8,7 @@ import {
   isErrorCode,
   namedRefusal,
   aboutField,
+  ofField,
   eachRecord,
   ofRecord,
   publicError,
@@ -125,9 +126,19 @@ describe("invalidInputFromZod", () => {
     expect(refused({ name: "a", items: [{ fn: "sum", as: 1 }] })).toBe(
       "items.0.as",
     );
-    // What is missing comes first, and text that is no key is not said back.
-    expect(refused({ Name: "b" })).toBe("name");
+    // What was sent comes before what is missing beside it, and there alone.
+    expect(refused({ Name: "b" })).toBe("Name");
+    expect(refused({ name: "a", items: [{ Fn: "sum" }] })).toBe("items.0.Fn");
+    expect(refused({ items: [{ Fn: "sum" }] })).toBe("name");
+    expect(refused({ name: "a", items: [{ fn: 1 }], Name: "b" })).toBe(
+      "items.0.fn",
+    );
+    expect(
+      refused({ name: "a", items: [{ fn: 1 }, { fn: "sum", Fn: "b" }] }),
+    ).toBe("items.0.fn");
+    // Text that is no key is not said back.
     expect(refused({ name: "a", "my secret": 1 })).toBeUndefined();
+    expect(refused({ "my secret": 1 })).toBe("name");
   });
 
   it("stops before a step that is the caller's own text", () => {
@@ -209,6 +220,18 @@ describe("public errors, at their edges", () => {
     expect(await refused(3)).toBe(3);
     expect(await refused(3, 0)).toBe(0);
     expect(await ofRecord(3, () => Promise.resolve("ok"))).toBe("ok");
+  });
+
+  it("says which field a check that waits refuses, the innermost first", async () => {
+    const refused = (name: string, field?: string) =>
+      ofField(name, () => {
+        const error = new AppError("unknown_row");
+        error.field = field;
+        return Promise.reject(error);
+      }).catch((error: unknown) => publicError(error).field);
+    expect(await refused("client")).toBe("client");
+    expect(await refused("client", "seller")).toBe("seller");
+    expect(await ofField("client", () => Promise.resolve("ok"))).toBe("ok");
   });
 
   it("says which field's rule refuses a value, the innermost first", () => {

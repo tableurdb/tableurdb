@@ -1045,6 +1045,11 @@ program without writing its filter again.
 field is empty come last, or first with `:empty_first` after it:
 `?sort=due:empty_first`.
 
+With `&fieldKey=label`, a program names fields as the table shows them. In a list
+of fields, a label that holds a comma goes between double quotes, with the sign or
+the word that goes with it: `?fieldKey=label&fields="Amount, net",Title&sort="-Amount, net"`,
+encoded as any address is.
+
 A filter too long for an address goes in a body: `POST …/records/query` and
 `POST …/summary/query` take what the same reads take in their query, as JSON,
 `filter` as the group itself. They change nothing, and a token that only reads

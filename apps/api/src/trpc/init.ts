@@ -3,8 +3,9 @@ import { nestsPast } from "./input-depth.js";
 import "@fastify/cookie";
 import {
   AppError,
-  holdsUnwritableText,
+  invalidInputAt,
   PAGE_PERSON_HEADER,
+  unwritableTextAt,
   UNATTENDED_HEADER,
   type MadeNames,
 } from "@tableurdb/core";
@@ -73,9 +74,9 @@ export const baseProcedure = t.procedure.use(
   async ({ ctx, next, path, type, getRawInput, meta }) => {
     try {
       const raw = await getRawInput();
-      if (nestsPast(raw) || holdsUnwritableText(raw, READ_BACK)) {
-        throw toTRPCError(new AppError("invalid_input"));
-      }
+      if (nestsPast(raw)) throw toTRPCError(new AppError("invalid_input"));
+      const unwritable = unwritableTextAt(raw, READ_BACK);
+      if (unwritable) throw toTRPCError(invalidInputAt(unwritable));
       // Who calls is read once, here, and held for the call, and for the
       // calls it makes of its own for the same request (a first page's
       // read asks its parts). A caller built without a request (a test of

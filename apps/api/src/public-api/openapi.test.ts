@@ -300,6 +300,10 @@ describe("buildOpenApi", () => {
           status !== "431",
         );
       }
+    // The instance may be unable to answer any of them for now.
+    expect(
+      operations.filter((operation) => !("503" in operation.responses)),
+    ).toEqual([]);
     // A generator refuses two groups of one name.
     const tags = document.tags.map((tag) => tag.name);
     expect(tags).toEqual([

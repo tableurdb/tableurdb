@@ -34,10 +34,10 @@ import {
 } from "./auth/admin-tokens.js";
 import type { Env } from "./env.js";
 import { saveInstanceSettings } from "./instance-settings.js";
-import { API_ERROR, TOO_LONG } from "./public-api/openapi.js";
+import { API_ERROR, NOT_NOW, TOO_LONG } from "./public-api/openapi.js";
 import { readSettings } from "./settings.js";
 import { publicFailure } from "./data/pg-error.js";
-import { logFault } from "./http.js";
+import { isFault, logFault } from "./http.js";
 
 type Deps = {
   db: Database;
@@ -116,7 +116,7 @@ async function run(
   } catch (error) {
     const told = publicFailure(error);
     const status = told?.status ?? 500;
-    if (status >= 500) {
+    if (isFault(status, told?.code)) {
       logFault(request, error, "administration api request failed");
     }
     return reply.code(status).send(errorBody(publicError(told)));
@@ -255,6 +255,7 @@ const REFUSALS = {
   "403": refused("The token does not have the scope the request asks."),
   "429": refused("Too many requests from this address this minute."),
   ...TOO_LONG,
+  ...NOT_NOW,
 };
 
 const TEXT = { type: "string" };

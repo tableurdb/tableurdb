@@ -6,10 +6,12 @@ export { isMask, maskExample, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
 export {
   AppError,
   aboutField,
+  ofField,
   eachRecord,
   ofRecord,
   ERROR_CODES,
   ERRORS,
+  invalidInputAt,
   invalidInputFromZod,
   isErrorCode,
   namedRefusal,
@@ -26,6 +28,7 @@ export {
   cutBetween,
   cutTo,
   holdsUnwritableText,
+  unwritableTextAt,
   trimEndRun,
   writableText,
 } from "./plain-text";

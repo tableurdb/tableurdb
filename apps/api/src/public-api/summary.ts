@@ -14,12 +14,14 @@ import {
   type DateSpan,
   describeColumns,
   type EngineCatalog,
+  listText,
   MAX_SUMMARY_FIGURES,
   type ReadSpec,
   type SummaryOrder,
   trimEndRun,
 } from "@tableurdb/core";
 import { keepsShortValues } from "../data/rows.js";
+import { fieldTerms, sortTerm } from "./types.js";
 
 /** The figure told when none is asked: how many records a group holds. */
 export const COUNTS_RECORDS = "count_all";
@@ -45,8 +47,7 @@ function refuse(parameter: string, why: string): AppError {
 
 /** The terms of a comma list, each once. */
 function terms(raw: string | undefined): string[] {
-  const read = (raw ?? "").split(",").map((term) => term.trim());
-  return [...new Set(read.filter(Boolean))];
+  return [...new Set(fieldTerms(raw))];
 }
 
 /** A term cut at a colon, or whole when it holds none. */
@@ -224,15 +225,15 @@ function readOrder(
   groups: SummaryAsked["groups"],
   measures: SummaryAsked["measures"],
 ): SummaryOrder {
-  const direction = term.startsWith("-") ? "desc" : "asc";
-  const key = term.replace(/^[-+]/, "");
+  const named = [...groups, ...measures].map((item) => item.key);
+  const { key, direction } = sortTerm(term, (asked) => named.includes(asked));
   const figure = measures.findIndex((measure) => measure.key === key);
   if (figure >= 0) return { of: "figure", index: figure, direction };
   const group = groups.findIndex((item) => item.key === key);
   if (group >= 0) return { of: "group", index: group, direction };
   throw refuse(
     "sort",
-    `one of ${[...groups, ...measures].map((item) => item.key).join(", ")}, "-" before it for descending`,
+    `one of ${listText(named)}, "-" before it for descending`,
   );
 }
 
