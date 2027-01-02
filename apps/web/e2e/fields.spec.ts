@@ -411,7 +411,7 @@ test.describe("a formatted text", () => {
     await signUpWithTable(page, "Fay Formatted");
     const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
     const typed =
-      "# Plan\n- **one**\n- [x] two\n\nSee [the site](https://example.org/a) <b>now</b>";
+      "# Plan\n- **one**\n- [x] two\n\nSee [the site](https://example.org/a) <b>now</b>\n\n| Kind | Price |\n|---|---|\n| One | 2 |";
     await send(page, "rows.insert", {
       tableId,
       values: { name: "First", notes: typed },
@@ -431,7 +431,7 @@ test.describe("a formatted text", () => {
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     await expect(cell).toHaveText(
-      "Plan\n• one\n☑ two\n\nSee the site <b>now</b>",
+      "Plan\n• one\n☑ two\n\nSee the site <b>now</b>\n\nKind · Price\nOne · 2",
       { useInnerText: false },
     );
 
@@ -446,6 +446,7 @@ test.describe("a formatted text", () => {
     await expect(link).toHaveAttribute("href", "https://example.org/a");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     await expect(panel.getByText("<b>now</b>")).toBeVisible();
+    await expect(panel.getByRole("cell", { name: "One" })).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
 
     // On paper, its words alone. The print dialog is the browser's: it
@@ -459,6 +460,7 @@ test.describe("a formatted text", () => {
     await expect(sheet).toContainText("☑ two");
     await expect(sheet).not.toContainText("# Plan");
     await expect(sheet).not.toContainText("**one**");
+    await expect(sheet).not.toContainText("|");
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect(sheet).toHaveCount(0);
 
