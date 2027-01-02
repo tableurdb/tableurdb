@@ -314,26 +314,34 @@ export function ApiDocs({ baseId }: { baseId: string }) {
             </RuledSection>
             <RuledSection
               title={t`Comments`}
-              description={t`What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread.`}
+              description={
+                offers.comments
+                  ? t`What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread.`
+                  : t`What is said of a row, 500 comments at most.`
+              }
             >
               <CodeSample
                 text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/records/$ID/comments"`}
               />
-              <CodeSample
-                text={sent("POST", "records/$ID/comments", { text })}
-              />
-              <p className="text-sm text-muted-foreground">
-                {t`A comment may carry files: each is sent first, for=comment in its address, and the key it is answered goes in files.`}
-              </p>
-              <CodeSample
-                text={`${call} -F "file=@photo.jpg" \\\n  "${origin}/api/attachments?tableId=${table.id}&for=comment"`}
-              />
-              <CodeSample
-                text={sent("POST", "records/$ID/comments", {
-                  text,
-                  files: ["$KEY"],
-                })}
-              />
+              {offers.comments ? (
+                <>
+                  <CodeSample
+                    text={sent("POST", "records/$ID/comments", { text })}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    {t`A comment may carry files: each is sent first, for=comment in its address, and the key it is answered goes in files.`}
+                  </p>
+                  <CodeSample
+                    text={`${call} -F "file=@photo.jpg" \\\n  "${origin}/api/attachments?tableId=${table.id}&for=comment"`}
+                  />
+                  <CodeSample
+                    text={sent("POST", "records/$ID/comments", {
+                      text,
+                      files: ["$KEY"],
+                    })}
+                  />
+                </>
+              ) : null}
             </RuledSection>
             {files?.length ? (
               <RuledSection

@@ -24796,6 +24796,10 @@ msgid "What is read of the answer to an automation's call"
 msgstr "Ce qui est lu de la réponse à l’appel d’une automatisation"
 
 #: components/settings/api-docs.tsx
+msgid "What is said of a row, 500 comments at most."
+msgstr "Ce qui est dit d’une ligne, 500 commentaires au plus."
+
+#: components/settings/api-docs.tsx
 msgid "What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread."
 msgstr "Ce qui est dit d’une ligne, 500 commentaires au plus. Un nouveau est à votre nom : replyTo répond à un fil, field parle d’un seul champ, et @[Ada](identifiant du compte) dans son texte prévient cette personne. POST vers comments/<id>/resolve résout un fil."
 

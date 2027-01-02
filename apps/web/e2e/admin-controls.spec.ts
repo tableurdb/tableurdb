@@ -2858,6 +2858,54 @@ const listsCut = (page: Page) =>
 
 // Administration scrolls in a frame of its own: the document is never wider
 // than the window, whatever a page holds.
+// The secret of an application is shown once: who registers it sees it where
+// they pressed, however many applications stand above the form.
+test("an administrator registers an application, and its secret is in sight", async ({
+  page,
+}) => {
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    const { email } = await signUpWithTable(page, "Application Admin");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+    await page.goto("/admin/connections/applications");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const told = page.getByRole("group", {
+      name: "Copy the client id and secret now. The secret is shown once.",
+    });
+    const stamp = uniqueStamp();
+    const first = `Ledger ${stamp}`;
+    const long = stamp.padEnd(100, "x");
+    for (const name of [first, `Accounts ${stamp}`, long]) {
+      await page.getByLabel("Name", { exact: true }).fill(name);
+      await page
+        .getByLabel("Redirect URIs")
+        .fill("https://app.example.org/callback");
+      await page.getByRole("button", { name: "Register", exact: true }).click();
+      if (name === first) await proveItIsYou(page);
+      await expect(told).toBeFocused();
+      await expect(
+        told.getByRole("textbox", { name: "Client secret" }),
+      ).toBeInViewport();
+      expect(await accessibilityViolations(page)).toEqual([]);
+      await page.bringToFront();
+      await told.getByRole("button", { name: "Done" }).click();
+      await expect(told).toHaveCount(0);
+      await expect(page.getByRole("row", { name })).toBeVisible();
+    }
+    // The longest name goes to the next line, and pushes nothing away.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const list = page
+      .getByRole("row", { name: first })
+      .locator("xpath=ancestor::table/..");
+    expect(
+      await list.evaluate((frame) => frame.scrollWidth - frame.clientWidth),
+    ).toBe(0);
+  } finally {
+    await control.end();
+  }
+});
+
 test("every page of Administration holds in a phone's width", async ({
   page,
 }) => {

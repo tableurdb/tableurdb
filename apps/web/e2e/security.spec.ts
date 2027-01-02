@@ -887,6 +887,10 @@ test("an administrator makes a token for a script, which changes a setting, and 
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.getByRole("button", { name: "Make a token" }).click();
     await proveItIsYou(page);
+    // Shown once: it takes the keyboard, in sight and read out.
+    await expect(
+      page.getByRole("group", { name: /^Copy this token now/ }),
+    ).toBeFocused();
     const token = await page
       .getByLabel("New token", { exact: true })
       .inputValue();

@@ -6,6 +6,7 @@ import { useCopy } from "../../lib/clipboard";
 import { useNeeds } from "../../lib/form-needs";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { Refusal } from "../shell/dialogs";
+import { ShownOnce } from "../shell/shown-once";
 import { LoadFailed } from "../shell/load-failed";
 
 /** What a new token is asked with, whoever it is for. */
@@ -157,17 +158,17 @@ export function TokenForm({
         <Refusal text={needs.said} className="mt-0 basis-full" />
       </form>
       {made ? (
-        <div className="flex flex-col gap-1 rounded-md border border-primary/40 bg-accent/40 p-2">
-          <p className="text-xs">
-            {t`Copy this token now: it will not be shown again.`}
-          </p>
+        <ShownOnce
+          key={made}
+          say={t`Copy this token now: it will not be shown again.`}
+        >
           <div className="flex items-center gap-2">
             <code className="flex-1 truncate text-xs">{made}</code>
             <Button size="xs" variant="outline" onClick={() => copy(made)}>
               {t`Copy`}
             </Button>
           </div>
-        </div>
+        </ShownOnce>
       ) : null}
     </>
   );
