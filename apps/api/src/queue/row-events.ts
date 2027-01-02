@@ -122,7 +122,7 @@ export async function transactionEvents(
         Object.keys(EVENT_OF).map((action) => sql`${action}`),
         sql`, `,
       )})
-    order by occurred_at, id
+    order by occurred_at, write_order, id
   `.execute(db.withoutPlugins());
   const keyOf = (row: AuditEntry) => `${row.table_id} ${row.record_id}`;
   const added = new Set(

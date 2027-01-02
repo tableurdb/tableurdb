@@ -401,7 +401,7 @@ describe("row events in graphile-worker", () => {
     ]);
   });
 
-  it("tells of a row changed in the transaction that adds another", async () => {
+  it("tells of a row changed in the transaction that adds others, in the order written", async () => {
     const write = { db: database, bus, log: () => undefined };
     const [there = ""] = await createRows(
       write,
@@ -411,14 +411,20 @@ describe("row events in graphile-worker", () => {
     );
     const { table } = await scope();
     const named = sql.table(table.physicalName);
-    await withAudit(
+    // Twenty in one statement: several fall in one millisecond, which their
+    // entries' ids do not order.
+    const added = await withAudit(
       database,
       { userId: owner, tableId, source: "web", events: { depth: 0 } },
       async (tx) => {
-        await sql`insert into ${named} (title) values ('beside')`.execute(tx);
+        const { rows: beside } = await sql<{ id: string }>`
+          insert into ${named} (title)
+          select 'beside ' || n from generate_series(1, 20) n returning id
+        `.execute(tx);
         await sql`update ${named} set title = 'moved' where id = ${there}`.execute(
           tx,
         );
+        return beside.map(({ id }) => id);
       },
     );
     const { rows } = await sql<{ xact: string }>`
@@ -430,9 +436,9 @@ describe("row events in graphile-worker", () => {
       { xact: rows[0]?.xact ?? "" },
       0,
     );
-    expect(told.map(({ event, rowId }) => [event, rowId === there])).toEqual([
-      ["insert", false],
-      ["update", true],
+    expect(told.map(({ event, rowId }) => [event, rowId])).toEqual([
+      ...added.map((id) => ["insert", id]),
+      ["update", there],
     ]);
     await pool.query("delete from graphile_worker._private_jobs");
   });
