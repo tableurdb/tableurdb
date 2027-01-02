@@ -155,13 +155,17 @@ describe("isAmbiguousNumber and isAmbiguousPoint", () => {
 });
 
 describe("points that group thousands", () => {
-  it("are read where there are two or more, whatever the language", () => {
-    for (const mark of [".", ",", undefined] as const) {
-      expect(readNumberText("1.234.567", mark)).toBe("1234567");
-      expect(readNumberText("-12.000.000 €", mark)).toBe("-12000000");
-      for (const text of ["1.23.456", "1234.567.890", "1.234.56"]) {
-        expect(readNumberText(text, mark), text).toBeUndefined();
-      }
+  it("are read where there are two or more and the comma is the decimal mark", () => {
+    expect(readNumberText("1.234.567", ",")).toBe("1234567");
+    expect(readNumberText("-12.000.000 €", ",")).toBe("-12000000");
+    expect(readNumberText("0.125", ",")).toBe("0.125");
+    for (const text of ["1.23.456", "1234.567.890", "1.234.56"]) {
+      expect(readNumberText(text, ","), text).toBeUndefined();
+    }
+    // Beside `1.234`, which is a little over one there, it says no number.
+    for (const mark of [".", undefined] as const) {
+      expect(readNumberText("1.234.567", mark)).toBeUndefined();
+      expect(readNumberText("1.234", mark)).toBe("1.234");
     }
   });
 

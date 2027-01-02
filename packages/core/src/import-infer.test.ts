@@ -84,6 +84,8 @@ describe("a column of codes written in digits", () => {
       ["+33612345678"],
       ["+33 6 12 34 56 78"],
       ["001", "002", "003"],
+      ["192.168.100", "192.168.101", "192.168.110"],
+      ["1.000", "192.168.100"],
     ]) {
       expect(inferFieldType(codes).fieldType, codes.join()).toBe("text");
       expect(inferFieldType(codes, true).fieldType, codes.join()).toBe("text");

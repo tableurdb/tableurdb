@@ -103,11 +103,13 @@ function plainBody(
     return at === -1 ? digits : joined(digits, body.slice(at + 1));
   }
   if (comma === -1) {
-    // Points that group by three, two or more, are thousands everywhere.
-    if (body.indexOf(".") !== point) {
-      return GROUPS_BY_POINT.test(body) ? body.replace(/\./g, "") : undefined;
-    }
-    return mark === "," && ONE_GROUP_BY_POINT.test(body) ? undefined : body;
+    if (mark !== ",") return body;
+    if (ONE_GROUP_BY_POINT.test(body)) return undefined;
+    // Two points or more group thousands, where none of them is a decimal
+    // point: elsewhere `192.168.100` is no number.
+    return body.indexOf(".") !== point && GROUPS_BY_POINT.test(body)
+      ? body.replace(/\./g, "")
+      : body;
   }
   if (point !== -1) {
     const whole = body.slice(0, Math.max(comma, point));
@@ -170,7 +172,8 @@ function signedBody(raw: string): { sign: string; body: string } {
 /**
  * The exact decimal a text writes: its currency's mark goes, and its
  * separators are read. `1,234` alone reads two ways, and needs `mark` to say which.
- * Where the mark is a comma, `1.234` reads two ways too, and is refused.
+ * Where the mark is a comma, `1.234` reads two ways too, and is refused;
+ * `1.234.567` reads one, and is a number there alone.
  */
 export function readNumberText(
   raw: string,
