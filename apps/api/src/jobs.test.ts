@@ -8,6 +8,7 @@ import {
   jobCanRetry,
   jobError,
   jobMakesBase,
+  jobPause,
   publicJob,
   publishJob,
   type JobRow,
@@ -180,5 +181,24 @@ describe("job helpers", () => {
     });
     // The same code from beside the pool (a client's database) is not it.
     expect(jobError(ended)).toMatchObject({ code: "internal_error" });
+  });
+});
+
+describe("a wait in a job", () => {
+  const wait = () => Promise.resolve();
+
+  it("ends with the job, when it is cancelled or stops", async () => {
+    const stopped = new JobCancelled();
+    const logged = vi.fn();
+    const pause = jobPause(() => Promise.reject(stopped), logged, wait);
+    await expect(pause(15_000)).rejects.toBe(stopped);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("goes on when its progress could not be kept, and says so", async () => {
+    const lost = new Error("connect ECONNREFUSED");
+    const logged = vi.fn();
+    await jobPause(() => Promise.reject(lost), logged, wait)(15_000);
+    expect(logged).toHaveBeenCalledWith(lost, "job progress not kept");
   });
 });

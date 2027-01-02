@@ -670,6 +670,22 @@ the file stays in the table, or goes to the trash if you choose so. A cell chang
 takes the file's value again at the next reading. What follows is an automation
 of the table, where it is changed, paused, or deleted.
 
+**A base comes from Airtable** when you make a new one: under "Or import a base",
+"from Airtable" takes its address and a token you create there, which is forgotten
+once the import ends. Its tables, fields, links and rows come, up to 100,000 rows in
+all, and the files of its attachment fields with them. Many files take time: the
+import goes on in the tasks menu, and can be cancelled there. Wait for its end before
+you work in the base: a table stays empty until its files have come, and a cancel
+removes the base with whatever was added to it. The files count toward the storage
+quotas. Without "Copy the attached files", only their names come, as text.
+
+What did not come over as it was is listed with the import's result: the filters
+of the views and the calculations of rollups, which Airtable does not give, and
+the files left there, counted by field with the first ten names and the reason:
+too large, of a kind the instance refuses, past the twenty a cell holds, past a
+quota, or not to be read. Read it before you close the base in Airtable: those
+files are there alone.
+
 ## Go back to an earlier state
 
 A restore point keeps what a base holds: its rows with their dates and

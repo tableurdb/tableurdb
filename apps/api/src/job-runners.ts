@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   type Permission,
   airtableToSnapshot,
+  ceilingOf,
   AppError,
   type Binding,
   carriesGuard,
@@ -102,6 +103,7 @@ import { recordExport } from "./data/export-audit.js";
 import { EXPORT_MIME, exportTable } from "./data-transfer.js";
 import {
   type JobOutcome,
+  jobPause,
   type JobProgress,
   type JobRow,
   type JobRunner,
@@ -111,10 +113,12 @@ import {
 import { publishCatalog } from "./realtime/channels.js";
 import { type FileStore, readFile as readStoredFile } from "./files/index.js";
 import { localFolder } from "./files/local-folder.js";
+import type { downloadOutbound } from "./outbound/index.js";
 import { ZipReader } from "./data/zip.js";
 import { readImportFileIsolated } from "./import-isolated.js";
 import { RefusedLines } from "./data/refused-lines.js";
 import { exportKey } from "./storage.js";
+import { airtableFiles } from "./data/airtable-files.js";
 import { readAirtableBase } from "./data/airtable-import.js";
 import { decryptSecret } from "./auth/crypto.js";
 import { madeNamesFor, readGateSettings } from "./settings.js";
@@ -136,6 +140,8 @@ type RunnerDeps = {
   key?: KeyRing;
   /** How Airtable is reached: `fetch`, or a stand-in in tests. */
   airtableFetch?: typeof fetch;
+  /** How the files of an Airtable base are read, or a stand-in in tests. */
+  airtableDownload?: typeof downloadOutbound;
   /** The environment's attachment ceiling: it wins when set (ADR 0083). */
   envAttachmentMaxBytes?: number;
   /** The rows of a file the environment fixes: they win when set (ADR 0083). */
@@ -982,7 +988,8 @@ const runImportWorkbook =
 /**
  * An Airtable base as a new base: read through Airtable's Web API with
  * the token its author gave, converted to a snapshot, built by the
- * snapshot import. The report names what did not come over as it was.
+ * snapshot import, its files read as their table is filled (ADR 0312). The
+ * report names what did not come over as it was.
  * The token leaves the job's input when the job ends, however it ends.
  */
 const runImportAirtable =
@@ -1002,21 +1009,37 @@ const runImportAirtable =
       );
       // One scale for both phases, so the bar never steps back: reading
       // fills [0, 500], building [500, 1000], each by its own share done.
-      const share = (offset: number, done: number, total: number | null) =>
-        progress(
-          offset + Math.round(500 * Math.min(1, total ? done / total : 0)),
-          1_000,
-        );
+      let reached = 0;
+      const share = (offset: number, done: number, total: number | null) => {
+        reached =
+          offset + Math.round(500 * Math.min(1, total ? done / total : 0));
+        return progress(reached, 1_000);
+      };
       const airtable = await readAirtableBase(token, input.airtableBaseId, {
         onProgress: (done, total) => share(0, done, total),
         ...(deps.airtableFetch ? { fetcher: deps.airtableFetch } : {}),
       });
       const names = await madeNamesFor(deps.db);
-      const { snapshot, report } = airtableToSnapshot({
+      const { snapshot, report, files, left } = airtableToSnapshot({
         name: input.name ?? "Airtable",
         tables: airtable.tables,
         records: airtable.records,
         names,
+        withFiles: input.files,
+      });
+      const maxRows = await importCeiling(deps.db, deps.rowsFixed);
+      const maxFileBytes = await attachmentCeiling(deps);
+      const folder = await localFolder("import");
+      // A cancel is heard during a wait too.
+      const pause = jobPause(() => progress(reached, 1_000), deps.log);
+      const reading = airtableFiles({
+        files,
+        addresses: airtable.fileAddresses,
+        folder: folder.path,
+        onLeft: left.add,
+        onUnread: (error) => deps.log(error, "airtable file not read"),
+        pause,
+        ...(deps.airtableDownload ? { download: deps.airtableDownload } : {}),
       });
       const created = await importBaseSnapshot(
         deps.db,
@@ -1028,10 +1051,20 @@ const runImportAirtable =
           place: { workspaceId: input.workspaceId },
           onCreated: making("base"),
           onProgress: (done, total) => share(500, done, total),
-          maxRows: await importCeiling(deps.db, deps.rowsFixed),
+          maxRows,
+          readFile: reading.read,
+          onFileLeft: reading.refused,
+          pause,
+          filesAtOnce: ceilingOf("import.files_at_once"),
+          // A file is stored once for each table that names it.
+          fileCount: [...files.values()].reduce(
+            (sum, file) => sum + file.heldBy.size,
+            0,
+          ),
+          maxFileBytes,
           names,
         },
-      );
+      ).finally(folder.remove);
       await catalogChanged(deps, created.baseId);
       return {
         result: {
@@ -1041,7 +1074,9 @@ const runImportAirtable =
             (sum, table) => sum + (table.rows?.length ?? 0),
             0,
           ),
-          report: report.slice(0, 500),
+          files: created.report.files,
+          // The files left first: they are still in Airtable alone.
+          report: [...left.report(), ...report].slice(0, 500),
         },
       };
     } finally {

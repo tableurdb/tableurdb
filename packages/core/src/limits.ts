@@ -553,6 +553,8 @@ export const LIMITS = {
   "timeout.application_ms": fixed("milliseconds", 5_000, "request"),
   "timeout.import_call_ms": fixed("milliseconds", 30_000, "request"),
   "timeout.download_ms": fixed("milliseconds", 120_000, "request"),
+  // Beside that wait, for a file of an import from another product: a MiB a second.
+  "timeout.import_file_mib_ms": fixed("milliseconds", 1_000, "file"),
   "timeout.client_status_fence_ms": fixed("milliseconds", 300_000, "request"),
   "timeout.first_bytes_ms": fixed("milliseconds", 10_000, "request"),
   "timeout.refused_request_ms": fixed("milliseconds", 2000, "request"),
@@ -641,6 +643,8 @@ export const LIMITS = {
   "browser.keepalive_bytes": fixed("bytes", 65_536, "request", "protocol"),
   "import.call_answer_bytes": fixed("bytes", 16_777_216, "request"),
   "import.link_redirects": fixed("items", 3, "request"),
+  // Files of an import from another product read at the same time.
+  "import.files_at_once": fixed("items", 4, "base"),
   "release.answer_bytes": fixed("bytes", 1_048_576, "request"),
   "application.document_bytes": fixed("bytes", 16_384, "request"),
   "application.address_characters": fixed("characters", 500, "request"),

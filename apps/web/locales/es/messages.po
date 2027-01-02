@@ -841,9 +841,11 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Un rol solo en # tabla} other {Un rol solo en # tablas}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: files.more
 #. placeholder {0}: names.length - SHOWN
 #: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
+#: components/shell/airtable-report.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {y # más} other {y # más}}"
 
@@ -2667,6 +2669,10 @@ msgstr "Primero se envía el archivo. La respuesta da su clave, que una escritur
 #: components/record/row-history.tsx
 msgid "a file no longer kept"
 msgstr "un archivo que ya no se conserva"
+
+#: components/admin/limits-tab.tsx
+msgid "A file of an import from another product, for each MiB, beside the wait for a file read from a link"
+msgstr "Archivo de una importación desde otro producto, por cada MiB, además de la espera de un archivo leído desde un enlace"
 
 #: components/admin/limits-tab.tsx
 msgid "A file of people"
@@ -5465,6 +5471,10 @@ msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, pl
 msgstr "Base creada: {tables, plural, one {# tabla} other {# tablas}}, {rows, plural, one {# fila} other {# filas}}, {failed, plural, one {# omitida} other {# omitidas}}."
 
 #: components/shell/jobs-menu.tsx
+msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}, {files, plural, one {# file} other {# files}}."
+msgstr "Base creada: {tables, plural, one {# tabla} other {# tablas}}, {rows, plural, one {# fila} other {# filas}}, {files, plural, one {# archivo} other {# archivos}}."
+
+#: components/shell/jobs-menu.tsx
 msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}."
 msgstr "Base creada: {tables, plural, one {# tabla} other {# tablas}}, {rows, plural, one {# fila} other {# filas}}."
 
@@ -7092,6 +7102,10 @@ msgstr "Copiar la dirección"
 msgid "Copy the address of the API"
 msgstr "Copiar la dirección de la API"
 
+#: components/shell/new-base-page.tsx
+msgid "Copy the attached files"
+msgstr "Copiar los archivos adjuntos"
+
 #: components/admin/integrations-tab.tsx
 msgid "Copy the back-channel logout URL"
 msgstr "Copiar la URL de cierre de sesión back-channel"
@@ -7296,8 +7310,8 @@ msgid "Create field"
 msgstr "Crear el campo"
 
 #: components/shell/new-base-page.tsx
-msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. Attachments, view filters, and rollup calculations do not come over: the report will say so."
-msgstr "Créelo en Airtable con data.records:read y schema.bases:read en esta base. TableurDB lo usa, cifrado, solo para la importación y después lo olvida. Los adjuntos, los filtros de las vistas y los cálculos de las agregaciones no se importan: el informe lo indicará."
+msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. View filters and rollup calculations do not come over: the report will say so."
+msgstr "Créelo en Airtable con data.records:read y schema.bases:read en esta base. TableurDB lo usa, cifrado, solo para la importación y después lo olvida. Los filtros de las vistas y los cálculos de las agregaciones no se importan: el informe lo indicará."
 
 #: components/auth/confirm-signup-page.tsx
 msgid "Create my account"
@@ -9588,6 +9602,26 @@ msgstr "Archivos en un comentario"
 msgid "Files into a table, and a workbook as new tables."
 msgstr "Archivos en una tabla, y un libro como tablas nuevas."
 
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a cell holds 20 at most here"
+msgstr "archivos que quedan en Airtable: una celda admite aquí 20 como máximo"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a storage quota has no room for them"
+msgstr "archivos que quedan en Airtable: una cuota de almacenamiento no tiene sitio para ellos"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: larger than this instance takes"
+msgstr "archivos que quedan en Airtable: más grandes de lo que acepta esta instancia"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: of a kind this instance refuses"
+msgstr "archivos que quedan en Airtable: de un tipo que esta instancia rechaza"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: they could not be read"
+msgstr "archivos que quedan en Airtable: no se pudieron leer"
+
 #: components/shell/jobs-menu.tsx
 msgid "Files of {table}"
 msgstr "Archivos de {table}"
@@ -9599,6 +9633,10 @@ msgstr "Archivos de una instantánea"
 #: components/admin/limits-tab.tsx
 msgid "Files of an automation's mail, in all"
 msgstr "Archivos del correo de una automatización, en total"
+
+#: components/admin/limits-tab.tsx
+msgid "Files of an import from another product read at the same time"
+msgstr "Archivos de una importación desde otro producto leídos a la vez"
 
 #: components/admin/limits-tab.tsx
 msgid "Files read at once"
@@ -9987,8 +10025,8 @@ msgid "Formula"
 msgstr "Fórmula"
 
 #: components/shell/airtable-report.tsx
-msgid "formula carried over as values: it reads a field or a function TableurDB does not have"
-msgstr "fórmula importada como valores: lee un campo o una función que TableurDB no tiene"
+msgid "formula carried over as values: it reads a field or a function that does not work the same here"
+msgstr "fórmula importada como valores: lee un campo o una función que aquí no funciona igual"
 
 #: components/fields/cell-value.tsx
 msgid "Formula error"
@@ -19430,6 +19468,10 @@ msgstr "Algunas cifras no se han vuelto a leer desde el {moment}."
 msgid "Some figures have not been read again since {time}."
 msgstr "Algunas cifras no se han vuelto a leer desde las {time}."
 
+#: components/shell/new-base-page.tsx
+msgid "Some files stayed in Airtable: see why in Tasks"
+msgstr "Algunos archivos se quedaron en Airtable: el motivo está en Tareas"
+
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
 msgstr "Algunos vínculos se dejaron como estaban"
@@ -22308,6 +22350,10 @@ msgstr "Sus sesiones se cierran de inmediato y sus tokens de API dejan de funcio
 #: components/admin/account-actions.tsx
 msgid "They connect client databases, and bring their tables into the bases they own. They open no account, no setting, and no base they are not a member of."
 msgstr "Conecta bases de datos de clientes e incorpora sus tablas a las bases de las que es propietario. No abre ninguna cuenta, ningún ajuste ni ninguna base de la que no sea miembro."
+
+#: components/shell/new-base-page.tsx
+msgid "They count toward the storage quotas, and many of them take time. Without them, attachment fields come as text, with the files' names."
+msgstr "Cuentan en las cuotas de almacenamiento, y si son muchos llevan tiempo. Sin ellos, los campos de adjuntos se importan como texto, con los nombres de los archivos."
 
 #: components/admin/accounts-tab.tsx
 msgid "They get a link by email to choose their password, valid a week."
