@@ -62,6 +62,9 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
+/** A character as it is drawn: a flag, or an accent, is several code points. */
+const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /**
  * A person's initials, beside their name or on a button that says it: they
  * are drawn, and no text of the page, or the name would be read out, found
@@ -78,8 +81,10 @@ export function Avatar({
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    // By character: an emoji, or a rare ideograph, is two code units.
-    .map((part) => Array.from(part)[0]?.toUpperCase() ?? "")
+    .map((part) => {
+      const [first] = CHARACTERS.segment(part);
+      return first?.segment.toUpperCase() ?? "";
+    })
     .join("");
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

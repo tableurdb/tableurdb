@@ -14,7 +14,12 @@ describe("Avatar", () => {
     expect(initials(" ")).toBe("?");
   });
 
-  it("draws whole a character written on two code units", () => {
+  it("draws whole a character written on several code points", () => {
+    expect(initials("\u{1F1EB}\u{1F1F7} Marie")).toBe("\u{1F1EB}\u{1F1F7}M");
+    expect(initials("\u{1F469}\u{1F3FD}\u200D\u{1F692} Ana")).toBe(
+      "\u{1F469}\u{1F3FD}\u200D\u{1F692}A",
+    );
+    expect(initials("E\u0301lise")).toBe("E\u0301");
     expect(initials("Ana \u{1F600} Ruiz")).toBe("A\u{1F600}");
     expect(initials("Ana \u{20BB7}野")).toBe("A\u{20BB7}");
   });
