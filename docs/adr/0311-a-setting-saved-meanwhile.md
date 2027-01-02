@@ -80,11 +80,13 @@ ways hold each of those that could lose something.
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | The limits of the instance                                             | each limit; `null` puts the shipped value back                                                         |
 | The other settings of the instance                                     | each setting; each address, domain or application of a list, each text of the mail and of the identity |
-| A made role                                                            | its name, its description, each permission; the role they make together is checked whole               |
+| A made role                                                            | its name, each permission; the role they make together is checked whole                                |
 | The channels of one's own notices, and those a new account starts with | each channel of each kind                                                                              |
 | An account, a group                                                    | its name, its address; its name, its description                                                       |
 | A model of row                                                         | its name, each field; empty takes the field out                                                        |
 | What a client database's table lets be written                         | each of the three rights                                                                               |
+| A webhook                                                              | its name, its address, its events, its fields, its condition, its headers                              |
+| A client database's table, copied or watched                           | how often, in which mode, by which column, how many refreshes between two whole copies                 |
 
 **Saved whole, and named by what its editor was opened on,** since its parts only mean something
 together:
@@ -95,9 +97,19 @@ together:
 | The mail relay, each identity provider, each collector, a client database | when it was last saved: a secret kept goes with the address it was typed for, and with no other |
 | A channel of the instance's notices                                       | what the page was given of it: its deliveries touch it too                                      |
 
+In both, an editor is opened on what it showed when the first of it was typed: a list read again
+under it, which a colleague changed since, is not what its author had on screen.
+
+What holds a secret is not recognised by reading it, since the page is not given the secret: a
+colleague who changed that alone would be taken for oneself. A save whose answer was lost is sent
+again before the next one. It goes through where it is exactly what is kept, its secret included,
+and the next one replaces it; otherwise someone else saved since, and the author is asked. The
+question stands beside the button that was pressed.
+
 **Left as they are,** because there is nothing in them to lose:
 
 - One choice, made in one gesture, which the next one replaces: a role given and its last day, a
-  switch, a language, an attribute of a person, a schedule, the logo, the order of a list.
+  switch, a language, an attribute of a person, how often a base takes a restore point, the logo,
+  the order of a list.
 - What is taken away by its name, once confirmed: whatever it has become is taken away.
 - What its author alone sets: their own comment, their calendar's address, their pins.
