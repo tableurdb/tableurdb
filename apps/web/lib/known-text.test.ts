@@ -19,6 +19,12 @@ describe("knownText", () => {
     },
   );
 
+  it("says whom to ask for what a script said, where it is withheld", () => {
+    expect(known("Script reason withheld").message).toContain(
+      "ask an owner of the base",
+    );
+  });
+
   it("shows a value it does not know as it is", () => {
     expect(knownText("Made by someone")).toBeUndefined();
     expect(known("Made by someone")).toEqual({

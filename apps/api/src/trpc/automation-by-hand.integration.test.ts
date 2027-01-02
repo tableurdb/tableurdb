@@ -26,6 +26,8 @@ const PASSWORD = "correct horse battery staple";
 const DISCHARGE: AutomationAction[] = [
   { type: "update_record", values: { state: "discharged" } },
 ];
+/** What stands where a script's words were, for who may not read them. */
+const WITHHELD = "Script reason withheld";
 const NORTH = {
   conjunction: "and" as const,
   conditions: [{ column: "ward", op: "is" as const, value: "north" }],
@@ -323,8 +325,8 @@ describe("an automation started by hand", () => {
         expect.objectContaining({
           row: { id: north, title: "Hal" },
           status: "failed",
-          error: null,
-          steps: [{ type: "1.run_script", ok: false }],
+          error: WITHHELD,
+          steps: [{ type: "1.run_script", ok: false, error: WITHHELD }],
         }),
         expect.objectContaining({
           row: null,
@@ -352,7 +354,7 @@ describe("an automation started by hand", () => {
         steps: [{ log: ["Seen Hal"] }],
       });
       expect(others.map(({ error, steps }) => [error, steps])).toEqual([
-        [null, [{ type: "1.run_script", ok: false }]],
+        [WITHHELD, [{ type: "1.run_script", ok: false, error: WITHHELD }]],
         [null, [{ type: "1.run_script", ok: false }]],
       ]);
     });
@@ -401,10 +403,10 @@ describe("an automation started by hand", () => {
         expect.objectContaining({
           trigger: "schedule",
           status: "failed",
-          error: null,
+          error: WITHHELD,
           steps: [
             { type: "1.update_record", ok: true },
-            { type: "2.run_script", ok: false },
+            { type: "2.run_script", ok: false, error: WITHHELD },
           ],
         }),
       ]);
@@ -434,6 +436,7 @@ describe("an automation started by hand", () => {
       const buttonDoing = async (
         label: string,
         actions: AutomationAction[],
+        author = owner,
       ) => {
         const { name: column } = await owner.call().catalog.addColumn({
           tableId,
@@ -441,7 +444,7 @@ describe("an automation started by hand", () => {
           fieldType: "button",
           config: { button: { label, action: "run_automation" } },
         });
-        await owner.call().automations.create({
+        await author.call().automations.create({
           tableId,
           name: label,
           enabled: true,
@@ -450,12 +453,13 @@ describe("an automation started by hand", () => {
         });
         return column;
       };
-      const count = await buttonDoing("Count", [
+      const counting: AutomationAction[] = [
         {
           type: "run_script",
           code: "const found = await records.list(input.table.id, {}); throw new Error(found.records.map((row) => row.fields.title).join());",
         },
-      ]);
+      ];
+      const count = await buttonDoing("Count", counting);
       const write = await buttonDoing("Write", [
         { type: "send_email", to: "{{title}}", subject: "x", body: "" },
       ]);
@@ -476,7 +480,8 @@ describe("an automation started by hand", () => {
       const second = await patient("Pia", "north");
       const pressed = await press(aide, north, count);
       expect(JSON.stringify(pressed)).not.toContain("Ned");
-      expect(pressed).toEqual({ results: [{ status: "failed" }] });
+      const withheld = { status: "failed", error: WITHHELD };
+      expect(pressed).toEqual({ results: [withheld] });
       // The same, on several rows at once.
       expect(
         await aide.call().automations.pressButtonOnRows({
@@ -484,9 +489,22 @@ describe("an automation started by hand", () => {
           rowIds: [second],
           column: count,
         }),
-      ).toEqual({ rows: [{ rowId: second, status: "failed" }], paced: false });
+      ).toEqual({ rows: [{ rowId: second, ...withheld }], paced: false });
       const whole = await press(owner, await patient("Rex", "north"), count);
       expect(whole.results[0]?.error).toContain("Ned");
+      // Its author too: their script read what they do, and nothing else.
+      const theirs = await buttonDoing("Tally", counting, planner);
+      const own = await press(planner, await patient("Tia", "north"), theirs);
+      expect(own.results[0]?.error).toContain("Oda");
+      expect(own.results[0]?.error).not.toContain("Ned");
+      const other = await press(owner, await patient("Zoe", "north"), theirs);
+      expect(other.results[0]?.error).toContain("Oda");
+      expect(
+        await press(planner, await patient("Una", "north"), count),
+      ).toEqual({ results: [withheld] });
+      expect(await press(aide, await patient("Val", "north"), theirs)).toEqual({
+        results: [withheld],
+      });
       // Any other step says to whoever pressed why it failed.
       expect(await press(aide, await patient("Sam", "north"), write)).toEqual({
         results: [

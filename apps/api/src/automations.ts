@@ -1914,6 +1914,9 @@ export function stepsOutline(
   );
 }
 
+/** Said where a script's reason was: the app tells them whom to ask. */
+const REASON_WITHHELD = "Script reason withheld";
+
 /**
  * A run as told to someone who reads less of the base than its scripts may
  * have: a script reads as the run's author, and its words may quote any
@@ -1928,7 +1931,12 @@ export function withoutScriptWords<
     steps:
       run.steps?.map((step) =>
         isScript(step)
-          ? { type: step.type, ok: step.ok, ...(step.row && { row: step.row }) }
+          ? {
+              type: step.type,
+              ok: step.ok,
+              ...(step.row && { row: step.row }),
+              ...(!step.ok && { error: REASON_WITHHELD }),
+            }
           : step,
       ) ?? null,
     // A run repeats the error of the step it stopped at; one that was passed
@@ -1939,7 +1947,7 @@ export function withoutScriptWords<
         !step.ok &&
         (step.error === undefined || step.error === run.error),
     )
-      ? null
+      ? REASON_WITHHELD
       : run.error,
   };
 }
@@ -7352,7 +7360,7 @@ type ButtonPress = {
   rowId: string;
   column: string;
   timeZone?: string | undefined;
-  /** Whether they read all its scripts may have: told what these wrote. */
+  /** Whether they read all of the base: told what any script of it wrote. */
   readsWhole: boolean;
 };
 
@@ -7412,7 +7420,11 @@ export async function pressButton(
       }).then(
         (run) => {
           const told = { ...run, error: run.error ?? null };
-          return outcomeOf(press.readsWhole ? told : withoutScriptWords(told));
+          // Its scripts read as its author: they quote only what that one reads.
+          const theirs = automation.createdBy === press.userId;
+          return outcomeOf(
+            press.readsWhole || theirs ? told : withoutScriptWords(told),
+          );
         },
         (error: unknown) => {
           deps.log(error, "a button's automation failed");
