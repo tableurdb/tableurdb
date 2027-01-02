@@ -217,7 +217,7 @@ export function ChangesTrail({
             </option>
             {/* One of an address kept from before, which has no word here. */}
             {search.source &&
-            !CHANGE_SOURCES.some((value) => value === search.source) ? (
+            !(CHANGE_SOURCES as readonly string[]).includes(search.source) ? (
               <option value={search.source}>{search.source}</option>
             ) : null}
             {CHANGE_SOURCES.map((value) => (

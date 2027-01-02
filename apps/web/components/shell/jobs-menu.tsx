@@ -256,6 +256,7 @@ export function JobsMenu() {
           one: "# item deleted",
           other: "# items deleted",
         });
+      case "account_export":
       case "export_snapshot":
         return job.download
           ? t`File available until ${until}`
@@ -288,10 +289,6 @@ export function JobsMenu() {
           one: "Restore point made: # row",
           other: "Restore point made: # rows",
         });
-      case "account_export":
-        return job.download
-          ? t`File available until ${until}`
-          : t`File expired`;
       case "convert_column": {
         const lost = resultNumber(job, "lost");
         return plural(resultNumber(job, "converted"), {
