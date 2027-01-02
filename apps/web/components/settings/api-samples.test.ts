@@ -58,9 +58,11 @@ function named(name: string) {
 function given(sample: string, variables: Record<string, string> = {}) {
   const args = argumentsOf(sample, { TABLEURDB_TOKEN: TOKEN, ...variables });
   const body = args.indexOf("-d");
+  const ours = (arg: string) =>
+    URL.canParse(arg) && new URL(arg).origin === ORIGIN;
   return {
     args,
-    address: args.find((arg) => arg.startsWith(ORIGIN)) ?? "",
+    address: args.find(ours) ?? "",
     body: body < 0 ? undefined : (JSON.parse(args[body + 1] ?? "") as unknown),
   };
 }
