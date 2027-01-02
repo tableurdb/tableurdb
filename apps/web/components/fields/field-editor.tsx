@@ -260,9 +260,9 @@ export function FieldEditor({
   }
 
   /** Goes on from the field as it now is, with what was typed or without. */
-  function openOn(now: Opened, typed: FieldDraft = now.draft) {
+  function openOn(now: Opened, typed?: FieldDraft) {
     setOpened(now);
-    setDraft(typed);
+    setDraft(typed ?? now.draft);
     setConversion(null);
   }
 
