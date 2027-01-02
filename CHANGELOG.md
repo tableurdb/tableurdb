@@ -194,9 +194,9 @@ first.
   gallery, a timeline and a phone's cards, the row goes under its new header too, or away
   once the filter leaves it out; a card given several values waits for their list to close.
   A grid keeps it in sight until it is read again.
-- **A card says what another one has become:** in a gallery and on a phone, a total worked
-  out from rows of the same table, or the name of the row one is under, stayed as it was
-  until a reload once that other row had changed.
+- **A row says what another one has become, in every view:** a total worked out from rows of
+  the same table, or the name of the row one is under, stayed as it was until a reload
+  once that other row had changed, whoever changed it.
 - **What is saved stays on the screen:** a value could be drawn back as it was, for a moment,
   when the rows were being read again for a change someone else had made.
 - **A row opens from the public link of a grid, a gallery or a list,** and of a base: a long
@@ -329,6 +329,13 @@ first.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
+- **The wheel goes to the last card in Safari:** in a gallery, a list and a kanban's column
+  longer than the screen, it stopped on the way, at a card that took its own height.
+- **Home and End go to the first row and to the last in one press,** in the same views: they
+  stopped on the way, in every browser.
+- **A gallery opened by a row's address shows that row's card:** the panel takes some of the
+  width, and the card, gone to another line, was out of sight. The card one is on stays in
+  sight as the panel opens and closes.
 - **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
   a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
   the other rows until one left the view.
@@ -537,6 +544,12 @@ first.
   region a screen reader finds the notices in: both were in English.
 - **A list whose "Rows under" field is deleted nests by nothing,** and no longer by another
   link of the table, which nobody had chosen. The field restored, its rows nest as before.
+  Where nobody chose the field, it is the first link of the table, and stays that one once
+  deleted.
+- **The dialog "Have this row completed" says which fields of the table its links leave out**
+  because they were added since, and shows them when asked, as "Share" does on a form.
+- **Each mark of the people who have the table open is a target of 24 pixels:** once two were
+  there, one lay over the other.
 - **A row many levels down a list keeps its name on a phone:** each level took its share of
   the width, until none was left.
 - A double click on "Add a card" adds one card, as in a gallery, a list and a calendar. The

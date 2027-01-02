@@ -176,13 +176,21 @@ test("a row is completed by someone without an account, through a form that hold
     agreed: false,
   });
 
-  // Its owner sees it answered, and closes it.
+  // Its owner sees it answered, and closes it. A field the table gained since is
+  // on no link of a form that names its own.
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "since",
+    label: "Since",
+    fieldType: "text",
+  });
   await page.reload();
   await panel.getByRole("button", { name: "More actions" }).click();
   await page
     .getByRole("menuitem", { name: "Have it completed by a link…" })
     .click();
   await expect(dialog.getByText(/^Your details: answered on /)).toBeVisible();
+  await expect(dialog.getByText(/^Added to the table since/)).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Revoke the link created by Rosa Buyer" })
     .click();
@@ -291,4 +299,53 @@ test("an automation mails each row the link that completes it, and another start
   await expect(
     page.locator('[role="gridcell"][data-column="status"]').first(),
   ).toHaveText("Done", { timeout: 30_000 });
+});
+
+// A form that names no field asks them all: a field added later waits for
+// someone to have the link show it, from the row the link completes.
+test("a row's link says which field it leaves out, and shows it once asked", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Rosa Adder");
+  const [, , tableId = ""] =
+    /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  const { id: rowId } = await send(page, "rows.insert", {
+    tableId,
+    values: { name: "Acme" },
+  });
+  const { id: viewId } = await send(page, "catalog.createView", {
+    tableId,
+    name: "All of it",
+    viewType: "form",
+  });
+  const { token } = await send<{ token: string }>(
+    page,
+    "catalog.createRowShare",
+    { viewId, rowId },
+  );
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "margin",
+    label: "Margin",
+    fieldType: "text",
+  });
+  await page.goto(`${new URL(page.url()).pathname}?row=${rowId}`);
+  await page
+    .getByRole("complementary", { name: "Row details" })
+    .getByRole("button", { name: "More actions" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Have it completed by a link…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Have this row completed" });
+  const missing = dialog.getByText(
+    "Added to the table since, and not on this link: Margin",
+  );
+  await expect(missing).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: /^Show them/ }).click();
+  await expect(dialog.getByText("The link now shows them.")).toBeVisible();
+  await expect(missing).toHaveCount(0);
+  await page.goto(`/s/${token}`);
+  await expect(page.getByLabel("Margin")).toBeVisible();
 });

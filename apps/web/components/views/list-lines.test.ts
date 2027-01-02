@@ -4,25 +4,15 @@ import {
   LIST_CEILING,
   listLines,
   parentColumn,
-  parentColumns,
   placeInList,
   placeUnder,
   withAdded,
 } from "./list-lines";
 
-const TABLE = "11111111-1111-4111-8111-111111111111";
-const OTHER = "22222222-2222-4222-8222-222222222222";
-
-const link = (
-  name: string,
-  targetTableId: string,
-  direction: "forward" | "inverse" = "forward",
-  fieldType = "relation_one_to_many",
-) =>
+const link = (name: string) =>
   ({
     name,
-    fieldType,
-    relation: { targetTableId, direction },
+    fieldType: "relation_one_to_many",
   }) as unknown as CatalogColumn;
 
 /** A row, and the row its `parent` link names. */
@@ -38,32 +28,9 @@ const drawn = (lines: ReturnType<typeof listLines>) =>
       `${"  ".repeat(line.level - 1)}${line.row.id}${line.children > 0 ? (line.folded ? " +" : " -") : ""}`,
   );
 
-describe("parentColumns", () => {
-  const columns = [
-    {
-      name: "name",
-      fieldType: "text",
-      relation: null,
-    } as unknown as CatalogColumn,
-    link("parent", TABLE),
-    link("children", TABLE, "inverse"),
-    link("client", OTHER),
-    link("related", TABLE, "forward", "relation_many_to_many"),
-    link("manager", TABLE),
-  ];
-
-  it("keeps the links to one row of the same table that a row holds itself", () => {
-    expect(parentColumns(columns, TABLE).map((column) => column.name)).toEqual([
-      "parent",
-      "manager",
-    ]);
-    expect(parentColumns(columns, OTHER).map((column) => column.name)).toEqual([
-      "client",
-    ]);
-  });
-
+describe("parentColumn", () => {
   it("nests by the link the view chose, or by the first", () => {
-    const parents = parentColumns(columns, TABLE);
+    const parents = [link("parent"), link("manager")];
     expect(parentColumn({}, parents)).toBe("parent");
     expect(parentColumn({ parentColumn: "manager" }, parents)).toBe("manager");
     // A field that is no such link any more, or is there no more: by none.

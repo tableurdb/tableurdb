@@ -146,7 +146,7 @@ export function TableHeader({
       />
       <div
         role="group"
-        className="flex shrink-0 -space-x-1.5"
+        className="flex shrink-0 gap-1"
         aria-label={t`People here`}
       >
         {peopleOf(presence)
@@ -156,7 +156,7 @@ export function TableHeader({
               <button
                 type="button"
                 aria-label={peer.name}
-                className="rounded-full ring-2 ring-card focus-visible:outline-2 focus-visible:outline-ring"
+                className="rounded-full focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <Avatar name={peer.name} />
               </button>

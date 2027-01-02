@@ -43,7 +43,7 @@ import {
 } from "./schema-ops.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { removeBase, removeTable } from "./tables.js";
-import type { ViewRow } from "./views.js";
+import { keepLinkAbove, type ViewRow } from "./views.js";
 
 /* ------------------------------------------------------------------ */
 /* Moving to the trash                                                 */
@@ -149,7 +149,8 @@ export function goingWith(
 
 /**
  * Hides a field, and the other side of a two-way link with it. Refused
- * while a formula, lookup, or rollup still reads it, on either side.
+ * while a formula, lookup, or rollup still reads it, on either side. `views`:
+ * whether some of its table's were written again (`keepLinkAbove`).
  */
 export async function trashColumn(
   db: Database,
@@ -158,7 +159,7 @@ export async function trashColumn(
   name: string,
   /** Which fields may be named to them, in a refusal. */
   mayName: (field: { tableId: string; name: string }) => boolean = () => true,
-): Promise<{ affected: string[] }> {
+): Promise<{ affected: string[]; views: boolean }> {
   const rows = await loadBaseRows(db, table.baseId);
   const own = ownColumns(rows, table.id);
   const { column, inverse, blocking } = goingWith(rows, table.id, name);
@@ -179,10 +180,15 @@ export async function trashColumn(
   if (table.storage !== "external" || isHomeTable(table)) {
     assertRowsNamed(own, column);
   }
-  await withAudit(
+  const views = await withAudit(
     db,
     { userId, tableId: table.id, source: "web" },
     async (tx) => {
+      const kept = await keepLinkAbove(
+        tx,
+        assembleEngine(table.id, rows, () => true),
+        column.name,
+      );
       const now = new Date();
       await tx
         .updateTable("dataColumns")
@@ -207,9 +213,10 @@ export async function trashColumn(
             .execute();
         }
       }
+      return kept;
     },
   );
-  return { affected: inverse ? [inverse.tableId] : [] };
+  return { affected: inverse ? [inverse.tableId] : [], views };
 }
 
 /* ------------------------------------------------------------------ */

@@ -287,6 +287,8 @@ export function useKeptPlace(input: {
   const followed = useRef<PlaceOf | null>(null);
   /** Where one is there, is where the person went. */
   const byHand = useRef(false);
+  /** That has been noted, since they scrolled there. */
+  const noted = useRef(false);
   const isFollowed = () =>
     at !== undefined &&
     followed.current?.view === at.view &&
@@ -300,6 +302,7 @@ export function useKeptPlace(input: {
     const sameView = followed.current?.view === at.view;
     followed.current = at;
     byHand.current = !opensItself;
+    noted.current = false;
     if (!opened && !linesOnly && (place || !sameView)) {
       node.scrollTo({ left: place?.left ?? 0 });
     }
@@ -312,11 +315,15 @@ export function useKeptPlace(input: {
       if (isFollowed() && byHand.current) {
         const left = linesOnly ? 0 : node.scrollLeft;
         places.note(at, { line: topLine(), left }, opensItself);
+        noted.current = true;
       }
     };
     const moved = () => {
       byHand.current = true;
     };
+    // The rows drawn since it was scrolled take their height, and others come to
+    // its top: no scroll says so.
+    if (noted.current) note();
     // Before the lazy list's own listener: it draws the view again at once,
     // which puts this one away before its turn would come.
     const first = { capture: true, passive: true };
@@ -337,6 +344,7 @@ export function useKeptPlace(input: {
     },
     goesItself: () => {
       byHand.current = false;
+      noted.current = false;
     },
   };
 }

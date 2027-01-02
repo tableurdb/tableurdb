@@ -6,10 +6,9 @@ import {
   fieldStampOf,
   filterColumnNames,
   followsFields,
-  formulaChildren,
-  type FormulaExpr,
   formulaReferences,
   isRelationType,
+  readsLastChange,
 } from "@tableurdb/core";
 import { type CatalogRows, columnConfig, type ColumnRow } from "./engine.js";
 import { dependents } from "./schema-ops.js";
@@ -171,12 +170,9 @@ function otherSides(rows: CatalogRows, link: ColumnRow): ColumnRow[] {
 /** Whether a field says when, or by whom, its row last changed, whatever did. */
 function saysLastChange(field: ColumnRow): boolean {
   const { expr, watch = [] } = columnConfig(field);
-  const says = (part: FormulaExpr): boolean =>
-    (part.op === "call" && part.fn === "last_modified_time") ||
-    formulaChildren(part).some(says);
   return (
     (followsFields(field.fieldType) && watch.length === 0) ||
-    (expr !== undefined && says(expr))
+    (expr !== undefined && readsLastChange(expr))
   );
 }
 

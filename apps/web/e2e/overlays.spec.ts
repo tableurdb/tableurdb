@@ -719,7 +719,7 @@ test.describe("what the keyboard reaches in a dialog", () => {
       page.evaluate(
         () => (window as unknown as { policyFaults: string[] }).policyFaults,
       );
-    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.setViewportSize({ width: 1280, height: 1200 });
     await signUpWithTable(page, "Dialog User");
     await page.reload();
     await expect(page.getByRole("grid")).toBeVisible();

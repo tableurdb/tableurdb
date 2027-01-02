@@ -320,6 +320,14 @@ export function formulaReferences(expr: FormulaExpr): string[] {
   return [...seen];
 }
 
+/** Whether a formula says when its row last changed, whatever field did. */
+export function readsLastChange(expr: FormulaExpr): boolean {
+  return (
+    (expr.op === "call" && expr.fn === "last_modified_time") ||
+    formulaChildren(expr).some(readsLastChange)
+  );
+}
+
 /** The formula, reading the field `to` wherever it read `name`. */
 export function formulaReading(
   expr: FormulaExpr,

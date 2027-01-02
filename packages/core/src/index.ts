@@ -259,6 +259,7 @@ export {
   nextMainField,
   isRelationType,
   isSystemType,
+  SYSTEM_COLUMN,
   isWritableType,
   canBeRequired,
   canBeUnique,
@@ -335,6 +336,7 @@ export {
   canStackBy,
   linksOneRow,
   laneField,
+  linksAbove,
   stackField,
 } from "./field-roles";
 export { MCP_TOOLS } from "./mcp-tools";
@@ -353,6 +355,7 @@ export {
   formulaField,
   FORMULA_FNS,
   formulaChildren,
+  readsLastChange,
   type FormulaExpr,
   type FormulaFn,
   type FormulaRef,

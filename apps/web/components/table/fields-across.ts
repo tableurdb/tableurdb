@@ -2,6 +2,9 @@ import {
   fieldStampOf,
   filterColumnNames,
   formulaReferences,
+  isComputedType,
+  readsLastChange,
+  SYSTEM_COLUMN,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
 
@@ -44,6 +47,9 @@ export function fieldsWithin(
  * that come back to it: the name of the row one comes after, the hours of the
  * parts a whole adds up, those a project adds up for each of its tasks. A row
  * changed in one of them changes what other rows say.
+ *
+ * What is worked out is left out, for what it is worked out from: an age counted
+ * from now changes with nobody changing its row.
  */
 export function fieldsAcross(
   tables: readonly Table[],
@@ -63,23 +69,31 @@ export function fieldsAcross(
     const key = JSON.stringify([table?.id, name, elsewhere]);
     if (!table || !column || met.has(key)) continue;
     met.add(key);
-    if (elsewhere && table === home) across.add(name);
     const { config } = column;
-    for (const field of fieldsOf(column))
-      waiting.push({ table, name: field, elsewhere });
+    const from = fieldsOf(column);
+    for (const field of from) waiting.push({ table, name: field, elsewhere });
     const link = column.relation
       ? column
       : table.columns.find((item) => item.name === config.relation);
+    if (elsewhere && table === home) {
+      if (config.expr && readsLastChange(config.expr))
+        across.add(SYSTEM_COLUMN.last_modified_time);
+      if (from.length === 0 && !isComputedType(column.fieldType))
+        across.add(name);
+      // Which rows it reads is what the link says.
+      if (link) across.add(link.name);
+    }
     const linked = tables.find(
       ({ id }) => id === link?.relation?.targetTableId,
     );
     if (!link || !linked) continue;
-    const { inverseColumnId } = link.relation ?? {};
-    const read = linked.columns.filter(
-      (item) =>
-        // Which rows it leads to is said on their side as well.
-        item.id === inverseColumnId ||
-        (link === column ? item.isPrimary : item.name === config.target),
+    // Or what the link's other side does, on the rows it leads to.
+    if (linked === home) {
+      for (const item of linked.columns)
+        if (item.id === link.relation?.inverseColumnId) across.add(item.name);
+    }
+    const read = linked.columns.filter((item) =>
+      link === column ? item.isPrimary : item.name === config.target,
     );
     const names = [
       ...read.map((item) => item.name),

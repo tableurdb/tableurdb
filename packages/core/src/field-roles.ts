@@ -45,6 +45,22 @@ export function linksOneRow(column: RoleField): boolean {
   );
 }
 
+/**
+ * The fields a list can nest its rows by: a link to one row of the same
+ * table, which each row holds itself. The other side of such a link, the
+ * rows under a row, is the same nesting read backwards, and is left out.
+ */
+export function linksAbove<
+  Field extends RoleField & {
+    relation?: { targetTableId: string } | null | undefined;
+  },
+>(columns: readonly Field[], tableId: string): Field[] {
+  return columns.filter(
+    (column) =>
+      linksOneRow(column) && column.relation?.targetTableId === tableId,
+  );
+}
+
 /** A list of one option, or the row's state in its circuit (ADR 0133). */
 function isList(column: RoleField): boolean {
   return (

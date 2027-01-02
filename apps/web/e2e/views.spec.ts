@@ -905,8 +905,9 @@ test.describe("the place kept in a view", () => {
     await search.fill("");
     await expect(named(375)).toBeInViewport();
     await expect(named(375)).toHaveAttribute("aria-selected", "true");
-    await expect(named(374)).toBeInViewport();
-    await expect(named(376)).toBeInViewport();
+    // Two the search did not find: it is cleared once they are there.
+    await expect(named(369)).toBeInViewport();
+    await expect(named(380)).toBeInViewport();
     // The keyboard stays where the search was cleared.
     await expect(search).toBeFocused();
 
@@ -1034,6 +1035,83 @@ test.describe("the place kept in a view", () => {
     await isThere();
     await page.reload();
     await isThere();
+  });
+
+  // Cards take their own height as they are drawn, and are read on the way.
+  test("is the first row, or the last, at one press of Home or End", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "End Presser");
+    const tableId = tableIdOf(page);
+    const fields = ["points", "weight", "length", "width"];
+    for (const name of fields) {
+      await send(page, "catalog.addColumn", {
+        tableId,
+        name,
+        label: name,
+        fieldType: "number",
+      });
+    }
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 300 }, (_, at) => ({
+        name: `Row ${String(at + 1)}`,
+        status: "To do",
+        ...Object.fromEntries(
+          fields.slice(0, at % 2 ? 1 : 4).map((name) => [name, at]),
+        ),
+      })),
+    });
+    for (const [viewType, config] of [
+      ["gallery", {}],
+      ["list", { cardFields: fields }],
+      ["kanban", { stackColumn: "status", cardFields: fields }],
+      ["grid", {}],
+    ] as const) {
+      await send(page, "catalog.createView", {
+        tableId,
+        name: `By ${viewType}`,
+        viewType,
+        config,
+      });
+    }
+    await page.reload();
+    const main = page.getByRole("main");
+    const row = (number: number) =>
+      main.getByText(`Row ${String(number)}`, { exact: true });
+    // The last ones are drawn a few frames before they are read.
+    await page.route("**/trpc/*rows.read*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      await route.continue();
+    });
+    for (const [viewType, width] of [
+      ["gallery", 1280],
+      ["list", 1280],
+      ["kanban", 1280],
+      // Cards too on a phone.
+      ["grid", 390],
+    ] as const) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page
+        .getByRole("link", { name: `By ${viewType}`, exact: true })
+        .click();
+      await expect(row(1)).toBeVisible();
+      await page.setViewportSize({ width, height: 800 });
+      await expect(row(1)).toBeInViewport();
+      // On what scrolls the cards, as a click between two of them puts it.
+      await row(1).evaluate((name) => {
+        let over = name.parentElement;
+        while (over && !/auto/.test(getComputedStyle(over).overflowY)) {
+          over = over.parentElement;
+        }
+        if (over) over.tabIndex = -1;
+        over?.focus();
+      });
+      await page.keyboard.press("End");
+      await expect(row(300)).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Home");
+      await expect(row(1)).toBeInViewport({ ratio: 1 });
+    }
   });
 
   // A timeline and a calendar go by days: one comes back to those one had gone

@@ -536,6 +536,29 @@ describe("a link that completes a row", () => {
     ).toBe("invalid_attachment");
   });
 
+  it("is listed on its row with the others once its form is in the trash", async () => {
+    const { id: viewId } = await catalog().createView({
+      tableId,
+      name: "A passing form",
+      viewType: "form",
+    });
+    const made = [
+      await makeLink(),
+      await catalog().createRowShare({ viewId, rowId }),
+    ];
+    const ids = made.map(({ id }) => id);
+    await catalog().deleteView({ viewId });
+    const { shares } = await catalog().rowShares({ tableId, rowId });
+    const listed = shares.filter(({ id }) => ids.includes(id));
+    expect(listed.map(({ form }) => form).sort()).toEqual([
+      "A passing form",
+      "Your details",
+    ]);
+    // Nobody opens it: no field is said to wait for it.
+    expect(listed.find(({ id }) => id === made[1]?.id)?.waiting).toEqual([]);
+    await catalog().revokeShare({ shareId: ids[0] ?? "" });
+  });
+
   it("is listed on its row, with its last answer, and not on its form", async () => {
     const { id, token } = await makeLink();
     const listed = async () =>
@@ -781,10 +804,32 @@ describe("a link that completes a row", () => {
       );
     const values = async () =>
       (await visitor().open({ token: own.token })).row?.values;
+    // Each link of the row says what it leaves out, and who may show it.
+    const said = async (by: TestBrowser) => {
+      const { shares, mayShowFields } = await by
+        .call()
+        .catalog.rowShares({ tableId, rowId });
+      const link = shares.find(({ id }) => id === own.id);
+      return { waiting: link?.waiting.map(({ id }) => id), mayShowFields };
+    };
+    expect(await said(world.owner)).toEqual({
+      waiting: [fieldId],
+      mayShowFields: true,
+    });
+    expect(await said(keeper)).toMatchObject({ mayShowFields: false });
     expect(await show(keeper, own.id)).toBe("view_linked");
     expect(await values()).not.toHaveProperty("margin");
     expect(await show(keeper, blank.id)).toBe("ok");
     expect(await show(world.owner, own.id)).toBe("ok");
     expect(await values()).toMatchObject({ margin: "40%" });
+    expect(await said(world.owner)).toMatchObject({ waiting: [] });
+    // What no link of a row asks is not said to be missing from it.
+    await catalog().addColumn({
+      tableId,
+      name: "minder",
+      label: "Minder",
+      fieldType: "user",
+    });
+    expect(await said(world.owner)).toMatchObject({ waiting: [] });
   });
 });
