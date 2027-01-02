@@ -19,7 +19,7 @@ import {
   type FoundSession,
   SESSION_COOKIE,
   findSession,
-  pageOfAnother,
+  metByAnother,
   renewSession,
   sessionCookieOptions,
 } from "../auth/session.js";
@@ -85,11 +85,10 @@ export const baseProcedure = t.procedure.use(
       const caller = request
         ? (callerHeld(ctx) ?? (await callerOf(ctx)))
         : null;
-      if (
-        caller?.session &&
-        pageOfAnother(ctx.req.headers, caller.session.user)
-      ) {
-        ctx.res.header(PAGE_PERSON_HEADER, "another");
+      const met =
+        caller?.session && metByAnother(ctx.req.headers, caller.session.user);
+      if (met) {
+        ctx.res.header(PAGE_PERSON_HEADER, met);
         throw new TRPCError({ code: "UNAUTHORIZED" });
       }
       // A token's scope, asked per call: the calls of one request may

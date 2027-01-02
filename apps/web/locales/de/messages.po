@@ -14792,6 +14792,10 @@ msgstr "Nichts mehr zu prüfen."
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Keine Treffer. Jeder Schreibvorgang an einer Basis, ihren Feldern und ihren Rollen erscheint hier, ebenso jeder Export, jeweils mit der Person, die ihn ausgeführt hat."
 
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Auf dieser Seite kann nichts mehr gespeichert werden."
+
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
 msgstr "Nichts stummgeschaltet. In den Einstellungen einer Basis schalten Sie sie oder eine ihrer Tabellen stumm."
@@ -16730,6 +16734,7 @@ msgstr "Gelockerte Anforderungen"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Gelockert: aufgeführt bei den anderen gelockerten Anforderungen der Instanz, unter"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Seite neu laden"
@@ -25605,6 +25610,10 @@ msgstr "Sie lesen die Administration als Auditor: Jede Seite steht Ihnen offen, 
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "Sie melden sich damit an, und dorthin gehen die E-Mails der App."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "Sie handeln jetzt als eine andere Person oder nicht mehr. Kopieren Sie, was Sie hier geschrieben haben, und laden Sie dann die Seite neu."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

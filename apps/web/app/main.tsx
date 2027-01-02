@@ -1,7 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { openForNext } from "../components/shell/forget-page";
+import { openForNext, openForOneself } from "../components/shell/forget-page";
 import { activateLocale, initialLocale } from "../lib/i18n";
 import { endEditsOnBack } from "../lib/edit-ends-on-back";
 import { refuseStrayFiles } from "../lib/file-drop";
@@ -47,7 +47,7 @@ window.addEventListener("vite:preloadError", (event) => {
 // Somebody else may sign in from another tab: the page then opens for them.
 pagePerson.follow(
   () => queryClient.getQueryData(reads.session.current.queryKey()),
-  () => openForNext(queryClient),
+  (anew) => (anew.own ? openForOneself(anew) : openForNext(queryClient)),
 );
 
 const root = document.getElementById("root");

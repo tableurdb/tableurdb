@@ -1730,7 +1730,11 @@ export {
   type LimitValues,
   type SettableLimitId,
 } from "./limits";
-export { PAGE_PERSON_HEADER, personOfSession } from "./page-person";
+export {
+  PAGE_PERSON_HEADER,
+  personOfSession,
+  sameAccount,
+} from "./page-person";
 export { UNATTENDED_HEADER } from "./unattended";
 export { currentZone, formerZones } from "./time-zones";
 

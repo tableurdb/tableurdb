@@ -14792,6 +14792,10 @@ msgstr "Plus rien à revoir."
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Rien ne correspond. Chaque écriture dans une base, ses champs et ses rôles apparaît ici, ainsi que chaque export, avec son auteur."
 
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Plus rien ne peut être enregistré sur cette page."
+
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
 msgstr "Rien n’est coupé. Les réglages d’une base la coupent, elle ou l’une de ses tables."
@@ -16730,6 +16734,7 @@ msgstr "Exigences assouplies"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Assoupli : listé avec les autres exigences assouplies de l’instance, sous"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Recharger la page"
@@ -25605,6 +25610,10 @@ msgstr "Vous lisez l’Administration en tant qu’auditeur : toutes les pages 
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "Vous vous connectez avec cette adresse, qui reçoit les emails de l’application."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "Vous avez commencé ou cessé d’agir en tant que quelqu’un d’autre. Copiez ce que vous avez écrit ici, puis rechargez la page."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

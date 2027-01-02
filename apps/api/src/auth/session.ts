@@ -106,13 +106,17 @@ export type SessionUser = {
   } | null;
 };
 
-/** Whether a call comes from a page drawn for someone else than its session. */
-export function pageOfAnother(
+/**
+ * Whose session a call came with, when its page was drawn for someone else:
+ * what its refusal says, under the header the page named itself by.
+ */
+export function metByAnother(
   headers: Record<string, string | string[] | undefined>,
   user: SessionUser,
-): boolean {
+): string | undefined {
   const page = headers[PAGE_PERSON_HEADER];
-  return page !== undefined && page !== personOfSession(user);
+  const person = personOfSession(user);
+  return page === undefined || page === person ? undefined : person;
 }
 
 export function isSessionToken(token: string | undefined): token is string {

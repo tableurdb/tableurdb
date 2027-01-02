@@ -2,7 +2,7 @@ import { AppError, PAGE_PERSON_HEADER } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { FastifyInstance } from "fastify";
 import { sessionCalling } from "./auth/access.js";
-import { pageOfAnother, SESSION_COOKIE } from "./auth/session.js";
+import { metByAnother, SESSION_COOKIE } from "./auth/session.js";
 import { runActing } from "./data/acting-context.js";
 
 /**
@@ -26,8 +26,9 @@ export function registerActingRequests(
       request.cookies[SESSION_COOKIE],
     ).then(
       (user) => {
-        if (user && pageOfAnother(request.headers, user)) {
-          reply.header(PAGE_PERSON_HEADER, "another");
+        const met = user && metByAnother(request.headers, user);
+        if (met) {
+          reply.header(PAGE_PERSON_HEADER, met);
           done(new AppError("unauthenticated"));
           return;
         }

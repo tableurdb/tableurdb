@@ -14792,6 +14792,10 @@ msgstr "No queda nada por responder."
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Nada coincide. Aquí se muestra cada escritura en una base, sus campos y sus roles, y cada exportación, con su autor."
 
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Ya no se puede guardar nada en esta página."
+
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
 msgstr "Nada silenciado. En los ajustes de una base se puede silenciar esta, o una de sus tablas."
@@ -16730,6 +16734,7 @@ msgstr "Requisitos relajados"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Relajado: figura con los demás requisitos relajados de la instancia, en"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Recargar la página"
@@ -25605,6 +25610,10 @@ msgstr "Usted lee Administración como auditor: todas las páginas están a su d
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "Inicia sesión con ella, y recibe los correos de la aplicación."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "Ha empezado o dejado de actuar como otra persona. Copie lo que ha escrito aquí y, después, recargue la página."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

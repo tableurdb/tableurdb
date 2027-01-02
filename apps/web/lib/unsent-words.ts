@@ -80,6 +80,11 @@ export class UnsentWords {
         : others;
   }
 
+  /** Whether a comment is begun, on any row. */
+  holdsComments(): boolean {
+    return Object.keys(this.comments).length > 0;
+  }
+
   /** What an editor held when the session ended under it. */
   keepText(text: string): void {
     if (this.writer === null || !text.trim()) return;

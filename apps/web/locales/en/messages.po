@@ -14792,6 +14792,10 @@ msgstr "Nothing left to answer."
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Nothing more can be saved on this page."
+
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
 msgstr "Nothing muted. A base's settings mute it, or one of its tables."
@@ -16730,6 +16734,7 @@ msgstr "Relaxed requirements"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Relaxed: listed with the instance's other relaxed requirements, under"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Reload the page"
@@ -25605,6 +25610,10 @@ msgstr "You read Administration as an auditor: every page is open to you, and no
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "You sign in with it, and it receives what the app mails you."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "You started or stopped acting as someone. Copy what you typed here, then reload the page."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

@@ -40,12 +40,15 @@ describe("words not sent when a session ended", () => {
       other: { ...none, replyTo: "comment" },
       shown: { ...none, files: [file] },
     });
+    expect(words.holdsComments()).toBe(true);
     words.keepComment("row", none);
     words.keepComment("shown", none);
     expect(words.commentsOf("ada")).toEqual({
       other: { ...none, replyTo: "comment" },
     });
     expect(words.commentsOf(undefined)).toEqual({});
+    words.keepComment("other", none);
+    expect(words.holdsComments()).toBe(false);
   });
 
   it("keeps nothing once signed out, nor a blank", () => {

@@ -6,10 +6,18 @@
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import cookie from "@fastify/cookie";
-import { PAGE_PERSON_HEADER } from "@tableurdb/core";
+import { PAGE_PERSON_HEADER, personOfSession } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import Fastify from "fastify";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { SESSION_COOKIE, sessionIdentities } from "../auth/session.js";
 import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "./audit-context.js";
@@ -31,6 +39,7 @@ import {
   errorCode,
   signUpProved,
 } from "../trpc/caller.test-helpers.js";
+import { appRouter } from "../trpc/router.js";
 
 const suffix = randomBytes(4).toString("hex");
 const PASSWORD = "correct horse battery staple";
@@ -282,7 +291,12 @@ describe("acting as another person", () => {
     }
 
     it("answers nothing to a page drawn for someone else, and writes nothing it sends", async () => {
+      const acting = personOfSession({
+        id: adminId,
+        actingAs: { id: memberId },
+      });
       const ofAdmin = { [PAGE_PERSON_HEADER]: adminId };
+      const ofActing = { [PAGE_PERSON_HEADER]: acting };
       const ofMember = { [PAGE_PERSON_HEADER]: memberId };
       const ended = (run: Promise<unknown>) =>
         run.then(
@@ -293,7 +307,7 @@ describe("acting as another person", () => {
         ended(admin.call(page).rows.read({ tableId }));
       const held = async () =>
         (await admin.call().rows.read({ tableId })).rows.length;
-      expect([await read(ofAdmin), await read(ofMember)]).toEqual([
+      expect([await read(ofAdmin), await read(ofActing)]).toEqual([
         "answered",
         "UNAUTHORIZED",
       ]);
@@ -307,14 +321,22 @@ describe("acting as another person", () => {
         await ended(late.rows.insert({ tableId, values: { who: "mine" } })),
         await ended(late.session.current()),
         await ended(late.auth.logout()),
+        // Nor is the page the person left open in this browser.
         await read(ofMember),
+        await read(ofActing),
       ]).toEqual([
+        "UNAUTHORIZED",
         "UNAUTHORIZED",
         "UNAUTHORIZED",
         "UNAUTHORIZED",
         "UNAUTHORIZED",
         "answered",
       ]);
+      // Whose session it met: the page knows its own account by it.
+      const context = admin.context(ofAdmin);
+      const header = vi.spyOn(context.res, "header");
+      await ended(appRouter.createCaller(context).session.current());
+      expect(header).toHaveBeenCalledWith(PAGE_PERSON_HEADER, acting);
       const app = await httpRoutes();
       try {
         const asked = (headers: Record<string, string>) =>
@@ -326,9 +348,9 @@ describe("acting as another person", () => {
           });
         const refused = await asked(ofAdmin);
         expect(refused.statusCode).toBe(401);
-        expect(refused.headers[PAGE_PERSON_HEADER]).toBe("another");
+        expect(refused.headers[PAGE_PERSON_HEADER]).toBe(acting);
         expect(refused.body).not.toContain("mine");
-        const served = await asked(ofMember);
+        const served = await asked(ofActing);
         expect(served.statusCode).toBe(200);
         expect(served.headers[PAGE_PERSON_HEADER]).toBeUndefined();
       } finally {
