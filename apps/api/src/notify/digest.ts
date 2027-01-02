@@ -30,6 +30,7 @@ import { sendMail, smtpReady, type SmtpConfig } from "../mail.js";
 import { rowsRead } from "../notifications.js";
 import { readAccountVoices } from "../settings.js";
 import { displayNames } from "./deliver-person.js";
+import { eventsToldBy, readDefaultChannels } from "./person-preferences.js";
 import { unsubscribeUrl } from "./unsubscribe.js";
 
 /** The lines one digest lists; it counts the rest. */
@@ -262,6 +263,7 @@ export async function sendDigests(
   const settingsUrl = `${origin}/settings#notifications`;
   const channel = period === "daily" ? "email_daily" : "email_weekly";
   const daily = period === "daily";
+  const defaults = await readDefaultChannels(deps.db);
   let sent = 0;
   for (const user of users) {
     const voice = voiceOf(user.id);
@@ -282,10 +284,13 @@ export async function sendDigests(
       .where("userId", "=", user.id)
       .orderBy("createdAt", "asc")
       .execute();
+    // What waited for a digest stopped since, by its link or its page, goes
+    // with it: none leaves once someone was told that none will.
+    const events = await eventsToldBy(deps.db, user.id, channel, defaults);
     const { kept, unasked } = await stillReadable(
       deps.db,
       user.id,
-      queued,
+      queued.filter((item) => events.has(item.event)),
       deps.log,
     );
     const waiting = new Set([...kept, ...unasked]);

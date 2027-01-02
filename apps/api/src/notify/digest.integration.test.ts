@@ -18,6 +18,7 @@ import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import { sendDigests } from "./digest.js";
+import { savePreference } from "./person-preferences.js";
 
 const suffix = randomBytes(6).toString("hex");
 
@@ -56,6 +57,7 @@ describe("the digests of a period", () => {
         .values({ email: address(name), displayName: name })
         .returning("id")
         .executeTakeFirstOrThrow();
+      await savePreference(db, id, "mention", ["email_daily", "email_weekly"]);
       if (count > 0) {
         await db
           .insertInto("notificationDigestItems")
@@ -139,6 +141,7 @@ describe("the digests of a period", () => {
       .values({ email: `eve-${suffix}@example.org`, displayName: "Eve" })
       .returning(["id", "email"])
       .executeTakeFirstOrThrow();
+    await savePreference(db, person.id, "mention", ["email_daily"]);
     await db
       .insertInto("notificationDigestItems")
       .values({

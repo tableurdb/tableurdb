@@ -326,8 +326,17 @@ describe("a person's notices", () => {
     expect(smtp.received).toEqual([]);
   });
 
-  it("stops the whole digest from its link, without a session", async () => {
+  it("stops the whole digest from its link, without a session, what waited for it included", async () => {
     await savePreference(db, userId, "reply", ["in_app", "email_daily"]);
+    await deliverPersonNotices(deps, [
+      {
+        userId,
+        event: "reply",
+        bellKind: "reply",
+        data: { table: "Factures" },
+        link: `${env.PUBLIC_URL}/t/x`,
+      },
+    ]);
     const token = unsubscribeToken(env.AUTH_ENCRYPTION_KEY, {
       userId,
       event: null,
@@ -337,6 +346,42 @@ describe("a person's notices", () => {
     expect(answer.ok).toBe(true);
     expect(await channelsFor(db, userId, "mention")).toEqual(["in_app"]);
     expect(await channelsFor(db, userId, "reply")).toEqual(["in_app"]);
+    // The answer says none comes any more: what waited does not leave.
+    smtp.received.length = 0;
+    expect(await sendDigests({ db, env, log: () => undefined }, "daily")).toBe(
+      0,
+    );
+    expect(smtp.received).toEqual([]);
+    expect(
+      await db
+        .selectFrom("notificationDigestItems")
+        .select("id")
+        .where("userId", "=", userId)
+        .execute(),
+    ).toEqual([]);
+  });
+
+  it("leaves out of a digest a kind of notice no longer chosen for it, and sends the others", async () => {
+    await savePreference(db, userId, "reply", ["in_app", "email_daily"]);
+    await savePreference(db, userId, "mention", ["in_app", "email_daily"]);
+    await deliverPersonNotices(
+      deps,
+      (["reply", "mention"] as const).map((event) => ({
+        userId,
+        event,
+        bellKind: event,
+        data: { table: `Waits for a ${event}` },
+        link: `${env.PUBLIC_URL}/t/x`,
+      })),
+    );
+    await savePreference(db, userId, "reply", { email_daily: null });
+    expect(await sendDigests({ db, env, log: () => undefined }, "daily")).toBe(
+      1,
+    );
+    const text = mailText(await smtp.next(address));
+    expect(text).toContain("Waits for a mention");
+    expect(text).not.toContain("Waits for a reply");
+    await savePreference(db, userId, "mention", ["in_app"]);
   });
 
   it("offers no way out of a notice the person cannot turn off", async () => {
