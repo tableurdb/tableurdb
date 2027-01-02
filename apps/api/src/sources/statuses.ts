@@ -538,6 +538,8 @@ type StepInput = StatusInput & {
   transitionKey: string;
   reason?: string;
   meaning?: string;
+  /** The fields whoever takes the step may be told are empty; none unsaid. */
+  names?: (field: string) => boolean;
   /** What whoever takes the step was asked to prove; absent, nothing. */
   proved?: TransitionSignature;
 };
@@ -680,8 +682,13 @@ async function assertRowHolds(
   const names = fields.map((field) => field.name);
   const [row] = await readByIds(db, engine, [input.rowId], "UTC", names);
   if (!row) throw new AppError("source_row_missing");
-  const blank = fields.find((field) => isBlankCell(ownValue(row, field.name)));
-  if (blank) throw new AppError("value_required", blank.label);
+  const blank = fields.filter((field) =>
+    isBlankCell(ownValue(row, field.name)),
+  );
+  if (blank.length > 0) {
+    const told = blank.find(({ name }) => input.names?.(name));
+    throw new AppError("value_required", told?.label);
+  }
 }
 
 /** A step that asks two people refuses the one who took the step before. */

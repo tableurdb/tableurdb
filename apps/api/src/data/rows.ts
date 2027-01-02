@@ -1083,6 +1083,15 @@ export function assertFieldsWritable(
 }
 
 /**
+ * Whether a refusal may say of a field that a row holds nothing in it: to
+ * whom reads that field on every row.
+ */
+export function namesField(engine: EngineCatalog, name: string): boolean {
+  const { access, table } = engine;
+  return !(access?.hidden(table.id, name) || access?.shownOn?.(table.id, name));
+}
+
+/**
  * The engine whose table's rows are those its reader may act on (ADR
  * 0131): the attributions that give the act decide, as those that give
  * reading decide what is read.
@@ -3160,6 +3169,7 @@ export async function setRowStatus(
     status: "submitted" | "locked" | "draft";
     source?: string;
     depth?: number;
+    names?: (field: string) => boolean;
   },
 ): Promise<void> {
   await transitionRow(db, {
@@ -3170,6 +3180,7 @@ export async function setRowStatus(
     transitionKey: transitionKeyForStatus(input.status),
     source: input.source,
     depth: input.depth,
+    names: input.names,
   });
 }
 
@@ -3194,6 +3205,8 @@ export async function transitionRow(
     proved?: TransitionSignature;
     source?: string;
     depth?: number;
+    /** The fields whoever takes the step may be told are empty; none unsaid. */
+    names?: (field: string) => boolean;
   },
 ): Promise<{ from: string; to: string; transitionKey: string }> {
   let outcome = { from: "", to: "", transitionKey: input.transitionKey };
@@ -3244,10 +3257,13 @@ export async function transitionRow(
             .where("name", "in", blank)
             .where(liveColumn())
             .execute();
-          const first = blank.flatMap(
+          const waited = blank.flatMap(
             (field) => named.find((column) => column.name === field) ?? [],
-          )[0];
-          if (first) throw new AppError("value_required", first.label);
+          );
+          if (waited.length > 0) {
+            const told = waited.find(({ name }) => input.names?.(name));
+            throw new AppError("value_required", told?.label);
+          }
         }
       }
       if (transition.fourEyes) {

@@ -244,13 +244,18 @@ function kanbanOf(opened: OpenedView) {
   );
 }
 
+/** What an opened link's form asks; null for any other view. */
+function formOf(opened: OpenedView) {
+  return opened.view.viewType === "form" ? (opened.config.form ?? {}) : null;
+}
+
 /** The fields an opened link shows, as its page reads them. */
 function columnsOf(opened: OpenedView) {
   return boardColumns(
     opened.view.viewType,
     opened.config,
     publicColumns(opened.engine, opened.rows),
-    linkColumns(opened.engine, opened.rows, opened.fields),
+    linkColumns(opened.engine, opened.rows, opened.fields, formOf(opened)),
   );
 }
 
@@ -524,8 +529,7 @@ export const shareRouter = t.router({
         }
         // Whether a form takes answers now, by the server's clock.
         const window = opened.standing;
-        const form =
-          opened.view.viewType === "form" ? (opened.config.form ?? {}) : null;
+        const form = formOf(opened);
         return {
           locked: false as const,
           access: opened.access,

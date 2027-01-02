@@ -41,6 +41,7 @@ export function pressButtonOnRows(
     reached: ReadonlySet<string>;
     column: string;
     timeZone?: string | undefined;
+    readsWhole: boolean;
   },
 ): Promise<PressedRows> {
   const { rowIds, reached, ...press } = input;

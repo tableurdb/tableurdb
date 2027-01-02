@@ -491,7 +491,7 @@ describe("the links and feeds of a base", () => {
         await errorCode(
           world.viewer.call().catalog.calendarFeed({ viewId: mine.id }),
         ),
-      ).toBe("invalid_view");
+      ).toBe("unknown_view");
       expect(
         await errorCode(
           stranger.call().catalog.calendarFeed({ viewId: calendarId }),

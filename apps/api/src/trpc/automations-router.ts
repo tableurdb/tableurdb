@@ -119,7 +119,9 @@ async function guardPress(
     .where(liveColumn())
     .executeTakeFirst();
   if (column?.fieldType !== "button") throw new AppError("invalid_automation");
-  return { userId: user.id, table, engine };
+  const reader = { userId: user.id, bindings };
+  const readsWhole = await readsWholeBase(ctx.db, reader, table.baseId);
+  return { userId: user.id, table, engine, readsWhole };
 }
 
 export async function automationDeps(ctx: Context): Promise<AutomationDeps> {
@@ -629,11 +631,10 @@ export const automationsRouter = t.router({
     .input(pressInputSchema.extend({ rowId: rowIdSchema }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { userId, table, engine } = await guardPress(ctx, input);
+        const { engine, ...presser } = await guardPress(ctx, input);
         await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.write");
         const results = await pressButton(await automationDeps(ctx), {
-          userId,
-          table,
+          ...presser,
           rowId: input.rowId,
           column: input.column,
           timeZone: input.timeZone,
@@ -654,11 +655,10 @@ export const automationsRouter = t.router({
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { userId, table, engine } = await guardPress(ctx, input);
+        const { engine, ...presser } = await guardPress(ctx, input);
         const rowIds = [...new Set(input.rowIds)];
         return pressButtonOnRows(await automationDeps(ctx), {
-          userId,
-          table,
+          ...presser,
           rowIds,
           reached: new Set(
             await rowsInScope(ctx.db, engine, rowIds, "rows.write"),

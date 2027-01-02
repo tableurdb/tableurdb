@@ -475,6 +475,47 @@ describe("jobs", () => {
     expect(page.jobs).toHaveLength(1);
   });
 
+  it("says of a job what its page shows, and nothing of what it read, wrote or refused", async () => {
+    const secret = "someone@example.org";
+    const { id } = await db
+      .insertInto("jobs")
+      .values({
+        kind: "import",
+        userId: personId,
+        status: "failed",
+        progressDone: 1,
+        progressTotal: 2,
+        errorCode: "import_row",
+        errorDetail: "2",
+        error: "A row was refused",
+        input: { filter: secret, fileName: `${secret}.csv` },
+        result: {
+          inserted: 1,
+          failures: [{ key: secret, column: "Email", value: secret }],
+        },
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    try {
+      const { jobs } = await admin.call().admin.jobs({});
+      expect(jobs.find((item) => item.id === id)).toEqual({
+        id,
+        kind: "import",
+        status: "failed",
+        done: 1,
+        total: 2,
+        error: "A row was refused",
+        reason: { code: "import_row", detail: "2" },
+        tableName: null,
+        userName: "person",
+        createdAt: expect.any(String) as string,
+      });
+      expect(JSON.stringify(jobs)).not.toContain(secret);
+    } finally {
+      await db.deleteFrom("jobs").where("id", "=", id).execute();
+    }
+  });
+
   it("is refused to whoever does not operate the instance, the job left as it was", async () => {
     expect(await errorCode(manager.call().admin.jobs({}))).toBe(
       "access_denied",

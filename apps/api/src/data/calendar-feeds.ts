@@ -6,7 +6,7 @@
  * rules, and stops when they lose access, the view goes, or they revoke
  * or renew the address.
  */
-import { drawnColumns, settingsToRead } from "./views.js";
+import { drawnColumns, opensView, settingsToRead } from "./views.js";
 import { randomBytes } from "node:crypto";
 import { enrichAttachments } from "../attachments.js";
 import {
@@ -47,6 +47,7 @@ import {
   rowsAcross,
   startField,
   takingOut,
+  viewAllowance,
   ownValue,
 } from "@tableurdb/core";
 import { granted } from "../access/declaration.js";
@@ -95,18 +96,13 @@ async function feedView(db: Database, viewId: string, userId: string) {
     // A base in the trash leaves its tables their own mark.
     .where(liveBase("b"))
     .executeTakeFirst();
-  if (
-    !view ||
-    view.viewType !== "calendar" ||
-    (view.ownerId !== null && view.ownerId !== userId)
-  ) {
-    return undefined;
-  }
+  if (view?.viewType !== "calendar") return undefined;
   // A feed is read without its owner: their roles now, none if disabled.
   const { bindings } = await reachOf(db, { author: userId });
   const role = effectiveTableRole(bindings, view.tableId, view.baseId);
   if (!granted(role, "data.export")) return undefined;
-  return { ...view, bindings };
+  const allowed = viewAllowance(bindings, view.tableId, view.baseId);
+  return opensView(view, userId, allowed) ? { ...view, bindings } : undefined;
 }
 
 /** A view as a feed reads it: what its person may take out of its table. */

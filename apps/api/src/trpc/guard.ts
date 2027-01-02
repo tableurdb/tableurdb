@@ -8,7 +8,9 @@ import {
   roleFor,
   roleGrants,
   tokenMay,
+  viewAllowance,
 } from "@tableurdb/core";
+import type { ViewRow } from "@tableurdb/db";
 import {
   demand,
   demandAll,
@@ -24,6 +26,7 @@ import { readerEngine } from "../data/acl.js";
 import type { TableRow } from "../data/engine.js";
 import { liveBase } from "../data/live.js";
 import { rowTitles } from "../data/rows.js";
+import { loadView, opensView } from "../data/views.js";
 import type { Context } from "./context.js";
 import { callFactors, requireUser, sharedLookup } from "./init.js";
 import { mapProcedureError } from "./map-error.js";
@@ -245,6 +248,35 @@ export function tableAccess(
   absent?: ErrorCode,
 ): Promise<TableAccess> {
   return reachTable(ctx, actor, tableId, permission, { absent });
+}
+
+/**
+ * `tableAccess` for a procedure given the id of a view. A view they do not
+ * open answers as one that is not there, whatever it was asked for: someone
+ * else's own, or a shared one left out of the views they are kept to (ADR
+ * 0211), whose name and filter are not theirs to read by a copy or a link.
+ */
+export async function guardView(
+  ctx: Context,
+  viewId: string,
+  permission: Permission,
+  absent: ErrorCode = "unknown_view",
+): Promise<TableAccess & { view: ViewRow }> {
+  const actor = await authorize(ctx);
+  const view = await loadView(ctx.db, viewId);
+  const access = await tableAccess(
+    ctx,
+    actor,
+    view.tableId,
+    permission,
+    absent,
+  );
+  const { user, bindings, table } = access;
+  if (
+    !opensView(view, user.id, viewAllowance(bindings, table.id, table.baseId))
+  )
+    throw new AppError(absent);
+  return { ...access, view };
 }
 
 /**

@@ -673,66 +673,65 @@ async function payloadFor(
   let row: WebhookPayload["row"] = null;
   let changed = event.columns ? changedFor(hook, event, formulas) : null;
   let comment: WebhookPayload["comment"];
-  // What was said is read by its maker's rights, and by nobody else's.
-  if (event.comment && !hook.createdBy) return null;
-  if (hook.createdBy) {
-    // Deletes and imports carry no values, but the creator must still
-    // read the table, and the webhook's filter still read as written.
-    const engine = await creatorEngine(deps.db, hook.createdBy, event.tableId);
-    if (!engine) return null;
-    const filter = hookFilter(engine, hook);
-    // A deleted row is no longer there to be held to a rule of rows: it is
-    // told to nobody whose rule keeps some from them, as an automation of
-    // theirs does not run for it.
-    if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
-      return null;
+  // An account erased reads nothing any more, as one switched off: what is
+  // told is held to its maker's rights, and to conditions read by them.
+  if (!hook.createdBy) return null;
+  // Deletes and imports carry no values, but the creator must still
+  // read the table, and the webhook's filter still read as written.
+  const engine = await creatorEngine(deps.db, hook.createdBy, event.tableId);
+  if (!engine) return null;
+  const filter = hookFilter(engine, hook);
+  // A deleted row is no longer there to be held to a rule of rows: it is
+  // told to nobody whose rule keeps some from them, as an automation of
+  // theirs does not run for it.
+  if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
+    return null;
+  }
+  if (event.rowId !== undefined && ROW_EVENTS.has(event.event)) {
+    const page = await readPage(
+      deps.db,
+      engine,
+      {
+        rowIds: [event.rowId],
+        filter,
+        limit: 1,
+        timeZone: "UTC",
+        me: hook.createdBy,
+      },
+      { total: false },
+    );
+    const found = page.rows[0];
+    if (!found) return null;
+    // A change of nothing they see is not told, nor the name of a field
+    // kept from them, nor that it is one they watch.
+    const hidden = await hiddenInPast(deps.db, engine, event.rowId);
+    if (changed?.length) {
+      changed = changed.filter(toldTo(hidden, formulas));
+      if (changed.length === 0 || !awaits(hook, event, changed)) return null;
     }
-    if (event.rowId !== undefined && ROW_EVENTS.has(event.event)) {
-      const page = await readPage(
-        deps.db,
-        engine,
-        {
-          rowIds: [event.rowId],
-          filter,
-          limit: 1,
-          timeZone: "UTC",
-          me: hook.createdBy,
-        },
-        { total: false },
-      );
-      const found = page.rows[0];
-      if (!found) return null;
-      // A change of nothing they see is not told, nor the name of a field
-      // kept from them, nor that it is one they watch.
-      const hidden = await hiddenInPast(deps.db, engine, event.rowId);
-      if (changed?.length) {
-        changed = changed.filter(toldTo(hidden, formulas));
-        if (changed.length === 0 || !awaits(hook, event, changed)) return null;
-      }
-      if (hook.includeValues) row = payloadRow(found, hidden);
-      if (event.comment) {
-        const told = await commentTold(deps.db, engine, {
-          ...event,
-          rowId: event.rowId,
-        });
-        if (!told) return null;
-        comment = {
-          id: told.id,
-          replyTo: told.replyTo,
-          field: told.field?.name ?? null,
-          ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
-          ...(hook.includeValues && told.files.length > 0
-            ? {
-                files: told.files.map(({ key, filename, mime, size }) => ({
-                  key,
-                  filename,
-                  mime,
-                  size,
-                })),
-              }
-            : {}),
-        };
-      }
+    if (hook.includeValues) row = payloadRow(found, hidden);
+    if (event.comment) {
+      const told = await commentTold(deps.db, engine, {
+        ...event,
+        rowId: event.rowId,
+      });
+      if (!told) return null;
+      comment = {
+        id: told.id,
+        replyTo: told.replyTo,
+        field: told.field?.name ?? null,
+        ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
+        ...(hook.includeValues && told.files.length > 0
+          ? {
+              files: told.files.map(({ key, filename, mime, size }) => ({
+                key,
+                filename,
+                mime,
+                size,
+              })),
+            }
+          : {}),
+      };
     }
   }
   return {
@@ -781,10 +780,7 @@ async function stillTold(
   built: WebhookPayload,
 ): Promise<WebhookPayload | null> {
   const kept = hook.includeValues ? built : withoutValues(built);
-  if (!hook.createdBy) {
-    if (kept.comment || !(await findLiveTable(db, hook.tableId))) return null;
-    return { ...kept, row: null };
-  }
+  if (!hook.createdBy) return null;
   const engine = await creatorEngine(db, hook.createdBy, hook.tableId);
   if (!engine) return null;
   const ruled = Boolean(engine.access?.rowFilter(hook.tableId));

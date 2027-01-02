@@ -111,6 +111,28 @@ async function loadCircuitById(
   };
 }
 
+/** A circuit as it is told to who does not see some fields of its table. */
+export function withoutFields(
+  circuit: StatusCircuit,
+  hidden: ReadonlySet<string>,
+): StatusCircuit {
+  if (hidden.size === 0) return circuit;
+  const shown = (fields: readonly string[]) =>
+    fields.filter((name) => !hidden.has(name));
+  return {
+    ...circuit,
+    states: circuit.states.map((state) => ({
+      ...state,
+      // None is not any: null leaves them all open.
+      writableFields: state.writableFields && shown(state.writableFields),
+    })),
+    transitions: circuit.transitions.map((step) => ({
+      ...step,
+      requireFields: shown(step.requireFields),
+    })),
+  };
+}
+
 /** The circuit owned by a table, or a shipped template when `tableId` is null. */
 export async function loadTableCircuit(
   db: Db,
