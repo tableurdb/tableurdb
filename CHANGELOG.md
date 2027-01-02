@@ -665,8 +665,41 @@ first.
   drawn after a second and the page froze for as long; it is now a tenth of one. A change
   that moves no card reads its row, and no longer every card read until then.
 - **Rows whose answer was lost are added once.** A connection that goes while a row is being
-  saved gives its title back to be added again, though the row may be there: asked for
-  again from the same page, it is the one already made, whether typed, pasted or drawn.
+  saved gives its title back to be added again, though the row may be there: asked for again
+  with "Try again", or from the title given back, it is the one already made, whether typed,
+  pasted or drawn.
+- **An undo leaves the row someone else has worked on:** undoing an addition, a paste or a
+  copy deleted its rows with what a colleague had written in them since, and redoing a
+  deletion did too. Those that someone else has filled in, commented, or linked, from their
+  own row too, now stay. The page names the first of them and counts the others; the rest go,
+  those whose options were only renamed since, or whose field was converted, included.
+- **An undo puts a link, a card or a row back only where you left it:** a link to one row that
+  a colleague had set since, and a card or a row they had carried on or moved by hand, went
+  back to what they were before you, without a word. They now stay as your colleague put
+  them, and you are told.
+- **Undoing a deletion brings back what it can:** when someone had already put one of the
+  rows back, the undo was refused whole, and the others stayed in the trash. They now come
+  back; a row that someone else has deleted again since stays deleted, and the page says so.
+- **The API's undo leaves a row that another has linked since:** undoing a creation deleted
+  the row, and the link with it, when the link was made from a field that the row's own table
+  does not show. It is refused, `revert_stale`, as for a row written since.
+- **A change sent again with "Try again" is undone to what it replaced:** when the first
+  sending had gone through and its answer alone was lost, Undo put back the new value.
+- **A second row asked for after one whose answer was lost is a second row:** the first was
+  given back in its place, and nothing was added. Every row whose answer was lost, pasted and
+  copied ones included, now offers "Try again", which adds it once.
+- **"Put the row back" does all of it or nothing:** when one of the links it gave back was
+  refused, its values had been written all the same.
+- **A new row that holds links is told once, as added:** webhooks were called a second time
+  for a change, and automations on a changed row ran on it.
+- **A row opened by its address is shown where it is, whatever you folded:** its group, its
+  column, its lane or the row it is under unfolds for that visit, where the panel opened
+  alone. What you folded is found folded the next time, and "Collapse all" keeps as many
+  groups folded as a view has: past a thousand, the first ones were open again.
+- **A database busy with another change says so:** a change that waited too long for it
+  ended in "Internal error". The page asks to try again in a moment, the API answers 503
+  `database_busy` with `Retry-After` where it answered 500 `internal_error`, and an
+  automation that stops on it names it in its history, where it said "Network error".
 - **Enter picks the first match of a list that is searched,** though what is typed leaves the
   list as it was: the only person of a base, or options that all match, had to be reached
   with an arrow first.
