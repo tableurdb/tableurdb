@@ -48,6 +48,7 @@ import {
   overTheirs,
   removeState,
   setStateRules,
+  statesHeld,
   statesToMove,
 } from "./circuit-draft";
 import { useTableFrame } from "./table-page";
@@ -221,8 +222,9 @@ function CircuitForm(props: {
   // What the page holds that was not saved: leaving it asks first.
   const leave = useLeaveGuard(!sameDocument(now, asOpened(opened)));
   const navigate = useNavigate();
-  const toMove = statesToMove(opened.states, draft, props.counts);
-  const sent = movesSent(opened.states, draft, moves);
+  const held = statesHeld(opened.states, props.counts, props.saved.states);
+  const toMove = statesToMove(held, draft, props.counts);
+  const sent = movesSent(held, draft, moves);
   const fields = table.table.columns.filter((column) =>
     isWritableType(column.fieldType),
   );
@@ -314,12 +316,15 @@ function CircuitForm(props: {
    */
   async function send(over = false) {
     let going = now;
+    let { counts } = props;
     if (over) {
       const pressed = document.activeElement;
       const theirs = await readNow();
+      counts = theirs.counts;
       // With what was typed while it was read.
       const mine = latest.current;
-      const { states, steps } = definitionOf(theirs.circuit);
+      const { steps } = definitionOf(theirs.circuit);
+      const states = statesHeld(theirs.circuit.states, counts);
       going = {
         ...mine,
         ...overTheirs(mine, definitionOf(mine.opened), { states, steps }),
@@ -330,7 +335,7 @@ function CircuitForm(props: {
       if (!named(going.draft)) return;
       // Rows may be in a state of theirs, which goes: where to is asked.
       const to = movesSent(states, going.draft, going.moves);
-      const rows = statesToMove(states, going.draft, theirs.counts);
+      const rows = statesToMove(states, going.draft, counts);
       if (rows.some((state) => !ownValue(to, state.key))) {
         // Whoever went on typing keeps the keyboard.
         const held = document.activeElement;
@@ -341,12 +346,20 @@ function CircuitForm(props: {
     const circuit = await wholes.save(props.tableId, {
       opened: going.opened,
       sent: going.draft,
-      read: async () => (await readNow()).circuit,
+      read: async () => {
+        const read = await readNow();
+        counts = read.counts;
+        return read.circuit;
+      },
       write: (on) =>
         trpc.catalog.saveCircuit.mutate({
           tableId: props.tableId,
           circuit: going.draft,
-          remap: movesSent(on.states, going.draft, going.moves),
+          remap: movesSent(
+            statesHeld(on.states, counts),
+            going.draft,
+            going.moves,
+          ),
           opened: definitionOf(on),
         }),
     });
@@ -515,14 +528,7 @@ function CircuitForm(props: {
           variant="outline"
           className="self-start"
           disabled={draft.states.length >= 30}
-          onClick={() =>
-            setDraft(
-              addState(draft, t`New state`, [
-                ...opened.states.map((state) => state.key),
-                ...Object.keys(props.counts),
-              ]),
-            )
-          }
+          onClick={() => setDraft(addState(draft, t`New state`, held))}
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`Add a state`}
@@ -554,7 +560,14 @@ function CircuitForm(props: {
                 className="h-8 w-40"
                 value={step.from}
                 onChange={(event) =>
-                  setDraft(leaveFrom(draft, index, event.target.value))
+                  setDraft(
+                    leaveFrom(
+                      draft,
+                      index,
+                      event.target.value,
+                      definitionOf(opened),
+                    ),
+                  )
                 }
               >
                 {draft.states.map((state) => (

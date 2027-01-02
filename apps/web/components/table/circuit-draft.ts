@@ -31,18 +31,37 @@ export function keyFrom(
 }
 
 /**
- * A new state, writable and deletable, after the others. `rows` are the keys
- * that rows may hold, those of the circuit in place: a state given one that
- * the draft removed would take its rows without a question.
+ * The states rows may be in: those of the circuit `opened`, and any that the
+ * one in place has no longer, where an earlier version left rows. One that
+ * someone added since is neither: it is theirs, until theirs is read.
+ */
+export function statesHeld<S extends { key: string }>(
+  opened: readonly S[],
+  counts: Readonly<Record<string, number>>,
+  inPlace: ReadonlyArray<{ key: string }> = opened,
+): Array<S | { key: string }> {
+  const known = new Set([...opened, ...inPlace].map(({ key }) => key));
+  return [
+    ...opened,
+    ...Object.keys(counts)
+      .filter((key) => !known.has(key))
+      .map((key) => ({ key })),
+  ];
+}
+
+/**
+ * A new state, writable and deletable, after the others. It takes the key of
+ * none that rows may be in (`statesHeld`): given one that the draft removed,
+ * it would take its rows without a question.
  */
 export function addState(
   draft: CircuitDefinition,
   label: string,
-  rows: Iterable<string> = [],
+  held: ReadonlyArray<{ key: string }> = [],
 ): CircuitDefinition {
   const key = keyFrom(
     label,
-    new Set([...draft.states.map((state) => state.key), ...rows]),
+    new Set([...draft.states, ...held].map((state) => state.key)),
     "state",
   );
   return {
@@ -150,12 +169,13 @@ export function addStep(
 
 /**
  * The step leaves another state. Two steps of one key may not leave the same:
- * the one moved there takes a key of its own.
+ * the one moved there takes a key of its own, as a new one does (`addStep`).
  */
 export function leaveFrom(
   draft: CircuitDefinition,
   index: number,
   from: string,
+  saved?: Pick<CircuitDefinition, "steps">,
 ): CircuitDefinition {
   const moved = draft.steps[index];
   if (!moved) return draft;
@@ -163,9 +183,8 @@ export function leaveFrom(
   const met = others.some(
     (step) => step.from === from && step.key === moved.key,
   );
-  const key = met
-    ? keyFrom(moved.key, new Set(others.map((step) => step.key)), "step")
-    : moved.key;
+  const taken = [...others, ...(saved?.steps ?? [])].map((step) => step.key);
+  const key = met ? keyFrom(moved.key, new Set(taken), "step") : moved.key;
   return {
     ...draft,
     steps: draft.steps.map((step, at) =>
@@ -174,37 +193,30 @@ export function leaveFrom(
   };
 }
 
-/**
- * The states rows are in that the draft does not have, with their count:
- * those it removes, and any the circuit in place has no longer.
- */
+/** Of the states `held`, those rows are in and the draft lacks, counted. */
 export function statesToMove<S extends { key: string }>(
-  saved: readonly S[],
+  held: readonly S[],
   draft: CircuitDefinition,
   counts: Readonly<Record<string, number>>,
-): Array<(S | { key: string }) & { rows: number }> {
+): Array<S & { rows: number }> {
   const kept = new Set(draft.states.map((state) => state.key));
-  const known = new Set(saved.map((state) => state.key));
-  const gone = Object.keys(counts)
-    .filter((key) => !known.has(key))
-    .map((key) => ({ key }));
-  return [...saved, ...gone]
+  return held
     .map((state) => ({ ...state, rows: ownValue(counts, state.key) ?? 0 }))
     .filter((state) => !kept.has(state.key) && state.rows > 0);
 }
 
 /**
- * Where the rows of each state that goes are moved, as it was chosen: to a
- * state the draft still has.
+ * Where the rows of each state `held` that goes are moved, as it was chosen:
+ * to a state the draft still has.
  */
 export function movesSent(
-  saved: ReadonlyArray<{ key: string }>,
+  held: ReadonlyArray<{ key: string }>,
   draft: CircuitDefinition,
   moves: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const kept = new Set(draft.states.map((state) => state.key));
   return Object.fromEntries(
-    saved.flatMap(({ key }) => {
+    held.flatMap(({ key }) => {
       const to = ownValue(moves, key);
       return !kept.has(key) && to && kept.has(to) ? [[key, to]] : [];
     }),
@@ -219,14 +231,14 @@ export function movesSent(
 function keyedApart<Item extends { key: string; label: string }>(
   items: readonly Item[],
   opened: ReadonlyArray<{ key: string }>,
-  theirs: ReadonlyArray<{ key: string; label: string }>,
+  theirs: ReadonlyArray<{ key: string; label?: string }>,
   fallback: string,
 ): Item[] {
   const before = new Set(opened.map(({ key }) => key));
   const taken = new Set([...items, ...opened, ...theirs].map(({ key }) => key));
   return items.map((item) => {
     const met = theirs.filter(({ key }) => key === item.key);
-    const same = met.some(({ label }) => label.trim() === item.label.trim());
+    const same = met.some(({ label }) => label?.trim() === item.label.trim());
     if (before.has(item.key) || met.length === 0 || same) return item;
     const key = keyFrom(item.label, taken, fallback);
     taken.add(key);
@@ -239,12 +251,16 @@ type Parts = Pick<CircuitDefinition, "states" | "steps">;
 
 /**
  * What was changed on the circuit `opened`, to save over the one someone else
- * saved since: rows are in their states, and a rule may follow their steps.
+ * saved since: rows are in `theirs`, its states and any it has no longer
+ * (`statesHeld`), and a rule may follow their steps.
  */
 export function overTheirs(
   { draft, moves }: Changed,
   opened: Parts,
-  theirs: Parts,
+  theirs: {
+    states: ReadonlyArray<{ key: string; label?: string }>;
+    steps: Parts["steps"];
+  },
 ): Changed {
   const states = keyedApart(
     draft.states,

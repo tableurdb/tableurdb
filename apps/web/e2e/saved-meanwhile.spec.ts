@@ -1,3 +1,5 @@
+import pg from "pg";
+import { journeysDatabaseUrl } from "./database-url";
 import { expect, test, type Locator, type Page } from "./journey";
 import {
   fitsAPhone,
@@ -1243,6 +1245,59 @@ test("a state and a step that two people add at once stay two, and what is typed
     { tableId },
   );
   expect(rows.rows.map((row) => row.tableurdb_status)).toEqual(["new"]);
+});
+
+test("rows left in a state the circuit has no longer are moved from its page", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Left Behind");
+  const { baseId, tableId } = placeOf(page);
+  const { main, state, save, draw, stored } = circuitOf(page, tableId);
+  await draw([
+    ["new", "New"],
+    ["done", "Done"],
+  ]);
+  await makingAs(page)("rows.insert", { tableId, values: { name: "Bolts" } });
+  // As a version of before could leave them: no change does so now.
+  const control = new pg.Client({ connectionString: journeysDatabaseUrl() });
+  await control.connect();
+  const found = await control.query<{ name: string }>(
+    "select quote_ident(physical_name) as name from data_tables where id = $1",
+    [tableId],
+  );
+  const name = found.rows[0]?.name ?? "";
+  await control.query(`
+    begin;
+    alter table ${name} disable trigger user;
+    update ${name} set tableurdb_status = 'new_state';
+    alter table ${name} enable trigger user;
+    commit;
+  `);
+  await control.end();
+
+  await page.goto(`/b/${baseId}/t/${tableId}/circuit`);
+  const moved = main.getByLabel("Rows in “new_state” (1) move to");
+  await expect(moved).toBeVisible();
+  await expect(save).toBeDisabled();
+  // A state added meanwhile does not take them without a word.
+  await main.getByRole("button", { name: "Add a state" }).click();
+  await state(3).fill("Later");
+  await expect(moved).toBeVisible();
+  await moved.selectOption("Done");
+  await save.click();
+  await expect(main.getByText(/^Saved at /)).toBeVisible();
+  await expect(moved).toHaveCount(0);
+  expect((await stored()).states).toMatchObject([
+    { key: "new", label: "New" },
+    { key: "done", label: "Done" },
+    { key: "new_state_2", label: "Later" },
+  ]);
+  const { rows } = await read<{ rows: Array<{ tableurdb_status: string }> }>(
+    page,
+    "rows.read",
+    { tableId },
+  );
+  expect(rows.map((row) => row.tableurdb_status)).toEqual(["done"]);
 });
 
 test("what is typed while a colleague's circuit is read is saved with the rest", async ({

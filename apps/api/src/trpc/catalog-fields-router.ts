@@ -44,7 +44,6 @@ import {
   assertRulesHold,
 } from "../data/rule-reads.js";
 import { fieldUses } from "../data/field-uses.js";
-import { overOthers } from "../data/over-others.js";
 import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
@@ -118,55 +117,49 @@ export const catalogFieldProcedures = {
   updateColumn: asking({ asks: ["schema.manage"] })
     .input(updateColumnInputSchema.extend(reorderOptionsSchema.shape))
     .mutation(({ ctx, input: { opened, ...input } }) =>
-      handle(ctx, () =>
-        overOthers(async () => {
-          const { user, bindings, table } = await guardTable(
-            ctx,
-            input.tableId,
-            "schema.manage",
-          );
-          const reader = { userId: user.id, bindings };
-          await assertFieldAsOpened(ctx.db, reader, table, input, opened);
-          await assertRulesHold(
-            ctx.db,
-            await standing(ctx, user),
-            table,
-            input,
-          );
-          const change = {
-            ...input,
-            readsWhole: readsField(ctx, bindings, table, input.name),
-            writesWhole: writesWhole(bindings, table, input.name),
+      handle(ctx, async () => {
+        const { user, bindings, table } = await guardTable(
+          ctx,
+          input.tableId,
+          "schema.manage",
+        );
+        const reader = { userId: user.id, bindings };
+        const person = await standing(ctx, user);
+        const change = {
+          ...input,
+          readsWhole: readsField(ctx, bindings, table, input.name),
+          writesWhole: writesWhole(bindings, table, input.name),
+        };
+        // Asked of the field as the change before this one leaves it.
+        const allowed = async (db: Context["db"]) => {
+          await assertFieldAsOpened(db, reader, table, input, opened);
+          await assertRulesHold(db, person, table, input);
+          return {
             conditionUntold:
               input.config?.button !== undefined &&
-              (await conditionUntold(ctx.db, reader, table, input.name)),
+              (await conditionUntold(db, reader, table, input.name)),
           };
-          // A long conversion goes to the background: its job says when it ends.
-          const long = await planLongConversion(ctx.db, table, change);
-          if (long) {
-            const job = await enqueueJob(queueDeps(ctx), {
-              kind: "convert_column",
-              userId: user.id,
-              baseId: table.baseId,
-              tableId: table.id,
-              input: { ...input, tableId: table.id },
-            });
-            return { ok: true as const, jobId: job.id };
-          }
-          await updateColumn(ctx.db, user.id, table, change);
-          await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
-          // Its views' filters followed: a page that is open reads them again.
-          if (input.optionRenames?.length) {
-            await publishViews(
-              ctx.bus,
-              table.baseId,
-              table.id,
-              logPublish(ctx),
-            );
-          }
-          return { ok: true as const, jobId: null };
-        }),
-      ),
+        };
+        // A long conversion goes to the background: its job says when it ends.
+        const long = await planLongConversion(ctx.db, table, change, allowed);
+        if (long) {
+          const job = await enqueueJob(queueDeps(ctx), {
+            kind: "convert_column",
+            userId: user.id,
+            baseId: table.baseId,
+            tableId: table.id,
+            input: { ...input, tableId: table.id, opened },
+          });
+          return { ok: true as const, jobId: job.id };
+        }
+        await updateColumn(ctx.db, user.id, table, change, "web", allowed);
+        await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        // Its views' filters followed: a page that is open reads them again.
+        if (input.optionRenames?.length) {
+          await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
+        }
+        return { ok: true as const, jobId: null };
+      }),
     ),
   /** A list's new options alone, from a cell or a paste. */
   addOptions: asking({ asks: ["schema.manage"] })

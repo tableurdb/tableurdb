@@ -330,12 +330,14 @@ export async function saveTableCircuit(
     db,
     { userId: input.userId, tableId: input.tableId, source: CIRCUIT_SOURCE },
     async (tx) => {
-      // One save at a time: the next one reads what this one leaves.
+      // One save at a time: the next one reads what this one leaves. A step
+      // under way, which this one is about to wait for, may still name the
+      // table in what it writes.
       await tx
         .selectFrom("dataTables")
         .select("id")
         .where("id", "=", input.tableId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .execute();
       const current = await loadTableCircuit(tx, input.tableId);
       assertAsOpened(

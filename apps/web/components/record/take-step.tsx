@@ -32,6 +32,7 @@ import {
   Refusal,
   useRefusal,
 } from "../shell/dialogs";
+import { rowStateWord } from "../fields/use-row-states";
 import { useTable } from "../table/table-context";
 import { blankFields } from "./blank-fields";
 import { circuitWord } from "./circuit-labels";
@@ -213,14 +214,14 @@ export function useTakeStep(shown?: RowItem): {
   // what was typed stays, and the dialog says where the row now is.
   const now =
     step && (shown?.id === step.row.id ? shown : rowsById.get(step.row.id));
+  const state = now ? now.tableurdb_status : undefined;
   const moved =
-    now && !busy && now.tableurdb_status !== step.row.tableurdb_status
-      ? step.circuit.states.find(({ key }) => key === now.tableurdb_status)
-      : undefined;
+    !busy && state !== step?.row.tableurdb_status && typeof state === "string";
   const movedOn = (
     <p role="status" className="text-sm text-warning empty:hidden">
       {moved
-        ? t`Someone moved this row on meanwhile: it is now “${{ state: circuitWord(i18n, "state", moved) }}”.`
+        ? // By the circuit as it now is: one saved since may have moved the row.
+          t`Someone moved this row on meanwhile: it is now “${{ state: rowStateWord(table.states, state, i18n) }}”.`
         : null}
     </p>
   );

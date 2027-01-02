@@ -7,10 +7,11 @@ import {
   definitionOf,
   parseColumnConfig,
 } from "@tableurdb/core";
-import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type AuditTx, withAudit } from "../data/audit-context.js";
+import { lockColumnPositions } from "../data/column-lock.js";
 import { createMadeRole } from "../data/made-roles.js";
+import { openStep, settledOrWaiting } from "../data/races.test-helpers.js";
 import {
   type BaseWorld,
   baseWorld,
@@ -39,37 +40,15 @@ async function askedDuring<Answer>(
   waiting: number,
   ask: () => Promise<Answer>,
 ): Promise<Answer> {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let begun: () => void = () => undefined;
-  const started = new Promise<void>((resolve) => {
-    begun = resolve;
-  });
-  const changing = withAudit(
+  const under = await openStep(
     world.db,
     { userId: world.ownerId, tableId, source: "web" },
-    async (tx) => {
-      await change(tx);
-      begun();
-      await held;
-    },
+    change,
   );
-  await started;
   const asked = ask();
-  await vi.waitFor(
-    async () => {
-      const { rows } = await sql<{ n: number }>`
-        select count(*)::int as n from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock'
-      `.execute(world.db);
-      expect(rows[0]?.n).toBeGreaterThanOrEqual(waiting);
-    },
-    { timeout: 10_000, interval: 50 },
-  );
-  release();
-  await changing;
+  await settledOrWaiting(world.db, asked, waiting);
+  under.release();
+  await under.done;
   return asked;
 }
 
@@ -345,8 +324,9 @@ describe("the settings of a field", () => {
     // A cell adds one, and has not ended yet.
     const said = await askedDuring(
       tableId,
-      (tx) =>
-        tx
+      async (tx) => {
+        await lockColumnPositions(tx, tableId);
+        await tx
           .updateTable("dataColumns")
           .set({
             config: parseColumnConfig(
@@ -355,7 +335,8 @@ describe("the settings of a field", () => {
             ) as Config,
           })
           .where("id", "=", column.id)
-          .execute(),
+          .execute();
+      },
       1,
       () => save({ name: "state", description: "Where it stands" }),
     );
@@ -363,6 +344,24 @@ describe("the settings of a field", () => {
     const now = await shown("state");
     expect(now.description).toBe("Where it stands");
     expect(now.options).toEqual(["Open", "Shut", "Waiting"]);
+  });
+
+  it("are saved by one of two who ask at once", async () => {
+    const opened = await openedOn("state");
+    const mine = (name: string) =>
+      save({ name: "state", config: list("Open", "Shut", name), opened });
+    const sent = await askedDuring(
+      tableId,
+      (tx) => lockColumnPositions(tx, tableId),
+      2,
+      () => Promise.all([mine("One"), mine("Two")]),
+    );
+    expect([...sent].sort()).toEqual(["ok", "saved_meanwhile"]);
+    expect(await optionsOf("state")).toEqual([
+      "Open",
+      "Shut",
+      sent[0] === "ok" ? "One" : "Two",
+    ]);
   });
 
   it("compares what whoever saves is shown, and tells nothing of the rest", async () => {

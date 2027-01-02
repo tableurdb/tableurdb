@@ -107,6 +107,10 @@ The options of a list are the exception to choosing: saved over a colleague's, t
 colleague added and the names they gave, since an option taken out takes its values out of every
 row. The options an import finds join those the field holds by then.
 
+What a field was opened on is compared in the line its table's changes wait in, with what the
+change before left. A conversion made in the background keeps it, and asks again as it begins,
+tried again included.
+
 A circuit goes over the one its editor has just read, and over no other. Two people who each add a
 state give it the same key, since a key is made before the name is typed: under another name, the
 colleague's is another state. It goes, and its editor is asked where the rows in it go, as for any

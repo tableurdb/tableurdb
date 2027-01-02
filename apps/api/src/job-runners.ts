@@ -45,6 +45,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { z } from "zod";
 import type { AuditTx } from "./data/audit-context.js";
+import { assertFieldAsOpened } from "./trpc/catalog-shared.js";
 import type { Bus } from "./realtime/bus.js";
 import { filenameOf } from "./attachments.js";
 import { findLiveTable } from "./services/rows.js";
@@ -1319,6 +1320,12 @@ const runConvertColumn =
       job,
       progress,
       writesWhole: writesWhole(bindings, table, input.name),
+      // What somebody saved since it was asked, or since it failed, stays.
+      allowed: async (db) => {
+        const reader = { userId, bindings };
+        await assertFieldAsOpened(db, reader, table, input, input.opened);
+        return {};
+      },
     });
     await catalogChanged(deps, table.baseId);
     return { result: { tableId: table.id, converted, lost } };

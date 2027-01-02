@@ -4049,7 +4049,27 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(reason).toHaveValue("Read twice");
-  await review("In review");
+  // The circuit in place names the state its save moved the row to.
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      ...circuit,
+      states: [circuit.states[0], state("aside", "Set aside", false)],
+      steps: [step("return", "Return", "aside", "draft")],
+    },
+    remap: { review: "aside" },
+  });
+  await expect(
+    dialog.getByText(
+      "Someone moved this row on meanwhile: it is now “Set aside”.",
+    ),
+  ).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit,
+    remap: { aside: "review" },
+  });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(status).toContainText("In review");

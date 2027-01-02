@@ -1968,6 +1968,11 @@ export type ColumnUpdate = {
   conditionUntold?: boolean;
 };
 
+/** What is asked of a field before it is changed, of the field as it is then. */
+export type Allowed = (
+  db: Database,
+) => Promise<Pick<ColumnUpdate, "conditionUntold">>;
+
 /** Past this many rows a conversion runs in the background, by batches. */
 const CONVERSION_JOB_ROWS = 20_000;
 /** The most values a preview reads: past them, it says what it saw. */
@@ -2110,6 +2115,7 @@ export async function planLongConversion(
   db: Database,
   table: TableRow,
   input: ColumnUpdate,
+  allowed: Allowed,
 ): Promise<ColumnUpdate | undefined> {
   if (input.fieldType === undefined || table.storage === "external") {
     return undefined;
@@ -2128,7 +2134,7 @@ export async function planLongConversion(
   ) {
     return undefined;
   }
-  await planColumnUpdate(db, table, input);
+  await planColumnUpdate(db, table, { ...input, ...(await allowed(db)) });
   return input;
 }
 
@@ -2419,24 +2425,6 @@ export async function planColumnUpdate(
 }
 
 /**
- * Holds a field until the end, its settings still those the change was worked
- * out from, or refuses (`ReadMoved`): an option added meanwhile would be lost.
- */
-async function holdColumn(tx: AuditTx, read: ColumnRow): Promise<void> {
-  const now = await tx
-    .selectFrom("dataColumns")
-    .select(["fieldType", "config", "isUnique", "required"])
-    .where("id", "=", read.id)
-    .where(liveColumn())
-    .forUpdate()
-    .executeTakeFirst();
-  const { fieldType, config, isUnique, required } = read;
-  if (!isDeepStrictEqual(now, { fieldType, config, isUnique, required })) {
-    throw new ReadMoved();
-  }
-}
-
-/**
  * Plans a change with the table's line held, and writes it. `filled`: a job
  * has already written the converted values beside the field, and this is its
  * switch.
@@ -2470,7 +2458,6 @@ export async function applyColumnUpdate(
       // The switch waits briefly for the table, and is tried again: a long
       // wait here would hold every reader behind it.
       if (filled) await sqlTag`set local lock_timeout = '3s'`.execute(tx);
-      await holdColumn(tx, column);
       const rewrites =
         converting &&
         hasPhysicalColumn(column.fieldType) &&
@@ -2649,8 +2636,9 @@ export async function applyColumnUpdate(
 }
 
 /**
- * Changes a field from what it is now, and refuses where somebody else changed
- * it in between (`overOthers`).
+ * Changes a field from what it is once the table's line is held: nobody else
+ * changes it from there to the end. `allowed` refuses what may not be asked of
+ * the field as it then is, and says what else is known of whoever asks.
  */
 export async function updateColumn(
   db: Database,
@@ -2658,9 +2646,11 @@ export async function updateColumn(
   table: TableRow,
   input: ColumnUpdate,
   source = "web",
+  allowed: Allowed = () => Promise.resolve({}),
 ): Promise<void> {
   try {
-    const plan = (tx: AuditTx) => planColumnUpdate(tx, table, input);
+    const plan = async (tx: AuditTx) =>
+      planColumnUpdate(tx, table, { ...input, ...(await allowed(tx)) });
     await applyColumnUpdate(db, userId, table, input, plan, source);
   } catch (error) {
     // Past the pool's limit for a statement: the table is left as it was.
