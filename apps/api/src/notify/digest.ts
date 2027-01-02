@@ -6,6 +6,7 @@ import {
   ceilingOf,
   effectiveTableRole,
   nextScheduleRun,
+  type PersonChannel,
   roleGrants,
   tableRules,
   trimEndRun,
@@ -30,7 +31,7 @@ import { sendMail, smtpReady, type SmtpConfig } from "../mail.js";
 import { rowsRead } from "../notifications.js";
 import { readAccountVoices } from "../settings.js";
 import { displayNames } from "./deliver-person.js";
-import { eventsToldBy, readDefaultChannels } from "./person-preferences.js";
+import { channelsByEvent, readDefaultChannels } from "./person-preferences.js";
 import { unsubscribeUrl } from "./unsubscribe.js";
 
 /** The lines one digest lists; it counts the rest. */
@@ -56,6 +57,27 @@ type DigestItem = {
 /** What a notice waited with: written from its data, text by text. */
 function heldBy(item: { payload: unknown }): NoticeData {
   return (item.payload ?? {}) as NoticeData;
+}
+
+/** The channel each digest is chosen by. */
+const CHANNEL = { daily: "email_daily", weekly: "email_weekly" } as const;
+
+/**
+ * The mail a waiting notice leaves by, as its reader chooses now: the digest
+ * it waits for; where they left it, another they chose in its place. None
+ * where they stopped it, or keep a mail that tells them of it already.
+ */
+function leavesBy(
+  item: { period: string; payload: unknown },
+  chosen: readonly PersonChannel[],
+): PersonChannel | undefined {
+  const own = CHANNEL[item.period as keyof typeof CHANNEL];
+  if (chosen.includes(own)) return own;
+  const told = heldBy(item).mails?.split(" ") ?? [];
+  if (chosen.some((by) => told.includes(by))) return undefined;
+  return (["email_daily", "email_weekly", "email_immediate"] as const).find(
+    (by) => chosen.includes(by),
+  );
 }
 
 /**
@@ -244,13 +266,12 @@ export async function sendDigests(
     .execute();
   const { config: smtp } = await resolveSmtp(deps.db, deps.env);
   if (!smtpReady(smtp)) return 0;
-  // Who is owed one, then each one's notices in turn: read at once, every
-  // person's notices of the period were held together until the last mail.
+  // Who has notices waiting, then each one's in turn: read at once, every
+  // person's were held together until the last mail.
   const users = await deps.db
     .selectFrom("notificationDigestItems as i")
     .innerJoin("users as u", "u.id", "i.userId")
     .select(["u.id", "u.email"])
-    .where("i.period", "=", period)
     .where("u.disabledAt", "is", null)
     .distinct()
     .execute();
@@ -261,11 +282,17 @@ export async function sendDigests(
   );
   const origin = trimEndRun(deps.env.PUBLIC_URL, "/");
   const settingsUrl = `${origin}/settings#notifications`;
-  const channel = period === "daily" ? "email_daily" : "email_weekly";
   const daily = period === "daily";
+  const channel = CHANNEL[period];
+  const other = CHANNEL[daily ? "weekly" : "daily"];
   const defaults = await readDefaultChannels(deps.db);
   let sent = 0;
   for (const user of users) {
+    const chosen = await channelsByEvent(deps.db, user.id, defaults);
+    // What waits for the other digest is read where this one took its place.
+    const both = [...chosen.values()].some(
+      (by) => by.includes(channel) && !by.includes(other),
+    );
     const voice = voiceOf(user.id);
     const subject = `${voice.name}${subjectSeparator(voice.locale)}${phrase(
       voice.locale,
@@ -279,22 +306,38 @@ export async function sendDigests(
     )}`;
     const queued = await deps.db
       .selectFrom("notificationDigestItems")
-      .select(["id", "event", "payload", "createdAt", "tableId", "rowId"])
-      .where("period", "=", period)
+      .select([
+        "id",
+        "event",
+        "period",
+        "payload",
+        "createdAt",
+        "tableId",
+        "rowId",
+      ])
       .where("userId", "=", user.id)
+      .where("period", "in", both ? ["daily", "weekly"] : [period])
       .orderBy("createdAt", "asc")
       .execute();
     // What waited for a digest stopped since, by its link or its page, goes
-    // with it: none leaves once someone was told that none will.
-    const events = await eventsToldBy(deps.db, user.id, channel, defaults);
+    // with it: none leaves once someone was told that none will. What they
+    // are told of at once from now on leaves in the last of its digest.
+    const due: typeof queued = [];
+    const stopped: typeof queued = [];
+    for (const item of queued) {
+      const own = item.period === period;
+      const by = leavesBy(item, chosen.get(item.event) ?? []);
+      if (by === channel || (own && by === "email_immediate")) due.push(item);
+      else if (own && !by) stopped.push(item);
+    }
     const { kept, unasked } = await stillReadable(
       deps.db,
       user.id,
-      queued.filter((item) => events.has(item.event)),
+      due,
       deps.log,
     );
     const waiting = new Set([...kept, ...unasked]);
-    const dropped = queued.filter((item) => !waiting.has(item));
+    const dropped = [...stopped, ...due.filter((item) => !waiting.has(item))];
     if (dropped.length > 0) {
       await deps.db
         .deleteFrom("notificationDigestItems")

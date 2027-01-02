@@ -47,7 +47,7 @@ describe("the digests of a period", () => {
   });
 
   it("reads each person's notices for them alone, and mails each their own", async () => {
-    // Dan has only a notice for the weekly digest: the daily one asks
+    // Dan has only a notice for the weekly digest: the daily one reads
     // nothing of his.
     const waiting = { ada: 2, bob: 3, cleo: 4, dan: 0 };
     const address = (name: string) => `${name}-${suffix}@example.org`;
@@ -111,7 +111,7 @@ describe("the digests of a period", () => {
       ),
     ).toBe(3);
     // Before, one read held all nine.
-    expect(reads.sort()).toEqual([2, 3, 4]);
+    expect(reads.sort()).toEqual([0, 2, 3, 4]);
     for (const [name, count] of Object.entries(waiting)) {
       if (count === 0) continue;
       const text = mailText(await smtp.next(address(name)));
