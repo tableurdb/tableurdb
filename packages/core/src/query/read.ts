@@ -778,7 +778,13 @@ function rulePredicate(
       ),
     ];
     const fields = select.join(", ");
-    return `${idSql(table, alias, params)} in (select q."id" from (select ${fields} from ${readTableSql(table, { alias: "r", sql: fields })} r) q where ${where})`;
+    const id = idSql(table, alias, params);
+    const rows = `(select ${fields} from ${readTableSql(table, { alias: "r", sql: fields })} r) q`;
+    // Oracle answers yes on every row to this IN where a formula reads the
+    // value in a row made of it.
+    return ctx.d.name === "oracle"
+      ? `exists (select 1 from ${rows} where q."id" = ${id} and ${where})`
+      : `${id} in (select q."id" from ${rows} where ${where})`;
   };
   // A dry run on throwaway parameters: a rule that fails must not leave
   // half its bound values (or the time zone) in the statement.

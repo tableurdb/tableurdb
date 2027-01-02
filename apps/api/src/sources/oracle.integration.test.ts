@@ -19,7 +19,12 @@ import {
   setDefaultCACertificates,
   type Server,
 } from "node:tls";
-import { AppError, buildReadRows, type FilterGroup } from "@tableurdb/core";
+import {
+  AppError,
+  buildReadRows,
+  type EngineAccess,
+  type FilterGroup,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import oracledb from "oracledb";
 import {
@@ -31,7 +36,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import { loadEngine } from "../data/engine.js";
 import { readPage } from "../data/rows.js";
-import { insertBase } from "../data/schema-ops.js";
+import { addColumn, insertBase } from "../data/schema-ops.js";
 import { deleteRows, loadRowScope, updateRows } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { issueAuthority, issueServer } from "../tls/certificate.js";
@@ -588,6 +593,89 @@ describe("Oracle sources", () => {
       ["1", "Ada", "120.5", true],
       ["2", "Bob", "10", false],
     ]);
+  }, 180_000);
+
+  // Oracle found every row in the rule's own, once a formula read the value in
+  // a row made of it.
+  it("shows no formula what a rule hides of its field", async () => {
+    const deps = { db, key, settings };
+    const source = await createSource(deps, admin, {
+      name: "Rules",
+      ...connection(),
+      connectionLimit: 3,
+      timeZone: "UTC",
+    });
+    const base = await insertBase(db, admin, { name: "Rules" });
+    const {
+      tableIds: [tableId = ""],
+    } = await exposeTables(deps, admin, {
+      sourceId: source.id,
+      baseId: base.id,
+      tables: [{ schema: "SALES", name: "CUSTOMERS" }],
+    });
+    const made: Record<string, string> = {
+      again: "{NAME}",
+      split: 'ARRAY_JOIN(TEXT_SPLIT({NAME}, ","), ";")',
+      unique: 'ARRAY_JOIN(ARRAY_UNIQUE(TEXT_SPLIT({NAME}, ",")), ";")',
+      document: `JSON_EXTRACT(CONCAT('{"a":"', {NAME}, '"}'), "$.a")`,
+    };
+    const named = new Map<string, string>();
+    for (const [label, formulaSource] of Object.entries(made)) {
+      const { name } = await addColumn(db, admin, tableId, {
+        label,
+        fieldType: "formula",
+        formulaSource,
+      });
+      named.set(label, name);
+    }
+    const { engine } = await loadEngine(db, tableId, () => true);
+    const physical = (name: string) =>
+      engine.table.columns.find((column) => column.physical?.name === name)
+        ?.name ?? "";
+    const [name, amount] = [physical("NAME"), physical("AMOUNT")];
+    const read = (access: Partial<EngineAccess>, filter?: FilterGroup) =>
+      readPage(
+        db,
+        {
+          ...engine,
+          access: {
+            hidden: () => false,
+            readOnly: () => false,
+            rowFilter: () => undefined,
+            ...access,
+          },
+        },
+        {
+          sort: [{ column: physical("ID"), direction: "asc" }],
+          limit: 10,
+          timeZone: "UTC",
+          ...(filter ? { filter } : {}),
+        },
+        { total: true },
+      );
+    const told = ({ rows }: Awaited<ReturnType<typeof read>>) =>
+      rows.map((row) =>
+        [name, ...named.values()].map((column) => row[column] ?? null),
+      );
+    const all = (value: string | null) =>
+      Array.from({ length: 1 + named.size }, () => value);
+    expect(told(await read({}))).toEqual([all("Ada"), all("Bob")]);
+    const shownOn: EngineAccess["shownOn"] = (_, column) =>
+      column === name
+        ? {
+            conjunction: "and",
+            conditions: [{ column: amount, op: "gt", value: "50" }],
+          }
+        : undefined;
+    expect(told(await read({ shownOn }))).toEqual([all("Ada"), all(null)]);
+    for (const column of named.values()) {
+      const bob: FilterGroup = {
+        conjunction: "and",
+        conditions: [{ column, op: "is", value: "Bob" }],
+      };
+      expect((await read({}, bob)).total).toBe(1);
+      expect((await read({ shownOn }, bob)).total).toBe(0);
+    }
   }, 180_000);
 
   it("says a write undone that the database refused as it committed", async () => {
