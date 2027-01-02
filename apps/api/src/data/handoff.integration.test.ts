@@ -17,6 +17,12 @@ import {
 } from "../trpc/caller.test-helpers.js";
 import { withAudit } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
+import {
+  addLocalGroupMember,
+  createLocalGroup,
+  setGroupRole,
+} from "../scim/groups.js";
+import { ownerIds } from "./base-owners.js";
 import { setMemberRole } from "./members.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -322,6 +328,82 @@ describe("handing a leaving person's work over", () => {
       automations: [],
       webhooks: [],
       tokens: 0,
+    });
+  });
+
+  describe("when a group alone made them an owner", () => {
+    /** A base whose owner is a group, and the people in it. */
+    const stewarded = async (name: string, ...members: string[]) => {
+      const { baseId } = await baseWithTable(otto, name);
+      const { id: groupId } = await createLocalGroup(db, adminId, {
+        displayName: `${name} ${suffix}`,
+        description: null,
+      });
+      for (const userId of members) {
+        await addLocalGroupMember(db, adminId, { groupId, userId });
+      }
+      await setGroupRole(db, ottoId, { baseId, groupId, role: "owner" });
+      await setMemberRole(db, ottoId, {
+        baseId,
+        userId: ottoId,
+        role: "viewer",
+      });
+      return baseId;
+    };
+    const member = async (name: string) => {
+      const page = browser();
+      const id = await signUpProved(page, db, {
+        email: at(name),
+        displayName: name,
+        password: PASSWORD,
+      });
+      return { id, page };
+    };
+
+    it("finds the base as one they own themselves, and hands it over", async () => {
+      const { id } = await member("gia");
+      const baseId = await stewarded("Harbour", id);
+      const harbour = [{ id: baseId, name: "Harbour" }];
+      const { admin: asked } = admin.call();
+      expect(await asked.eraseInfo({ userId: id })).toMatchObject({
+        soleOwnerBases: harbour,
+      });
+      expect(await asked.handoffInfo({ userId: id })).toMatchObject({
+        bases: harbour,
+      });
+      expect(
+        await asked.handOver({ fromUserId: id, toUserId: samId }),
+      ).toMatchObject({ bases: 1 });
+      expect(await ownerIds(db, baseId)).toEqual([id, samId].sort());
+      expect(await asked.eraseInfo({ userId: id })).toMatchObject({
+        soleOwnerBases: [],
+      });
+    });
+
+    it("asks who takes it before the account goes, by another's hand or their own", async () => {
+      const { id, page } = await member("hal");
+      const baseId = await stewarded("Quay", id);
+      expect(await code(page.call().auth.erase({ password: PASSWORD }))).toBe(
+        "invalid_owner",
+      );
+      const erase = (successorEmail?: string) =>
+        admin.call().admin.erase({
+          userId: id,
+          email: at("hal"),
+          ...(successorEmail ? { successorEmail } : {}),
+        });
+      expect(await code(erase())).toBe("invalid_owner");
+      await erase(at("sam"));
+      expect(await ownerIds(db, baseId)).toEqual([samId]);
+    });
+
+    it("finds nothing where someone else of the group stays", async () => {
+      const { id } = await member("ivy");
+      const other = await member("jon");
+      await stewarded("Pier", id, other.id);
+      expect(await admin.call().admin.eraseInfo({ userId: id })).toMatchObject({
+        soleOwnerBases: [],
+      });
     });
   });
 
