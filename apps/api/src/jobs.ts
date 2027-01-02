@@ -888,6 +888,13 @@ function fileInDate(job: JobRow): boolean {
   );
 }
 
+/** Why a job failed, for the app to translate; null for one from before codes, or none. */
+function jobReason(job: Pick<JobRow, "errorCode" | "errorDetail">) {
+  return job.errorCode
+    ? { code: job.errorCode, detail: job.errorDetail ?? undefined }
+    : null;
+}
+
 /**
  * A job as its author reads it. `fileReadable` is whether they may still
  * have the file today (the same check as `GET /api/jobs/:id/file`): a
@@ -906,10 +913,7 @@ export function publicJob(
     done: job.progressDone,
     total: job.progressTotal,
     error: job.error,
-    // What the app translates; null for a job from before codes, or none.
-    reason: job.errorCode
-      ? { code: job.errorCode, detail: job.errorDetail ?? undefined }
-      : null,
+    reason: jobReason(job),
     result: shownResult(job.result),
     baseId: job.baseId,
     tableId: job.tableId,
@@ -1198,6 +1202,24 @@ async function cancelJobWhere(
   if (!running) throw new AppError("unknown_job");
 }
 
+/**
+ * A job as who operates the instance follows it: whose it is, what it does and
+ * how far it got. What it read, wrote or refused is its base's, and is not
+ * read here: a column of `jobs` is given by its name or not at all.
+ */
+type OperatedJob = {
+  id: string;
+  kind: JobRow["kind"];
+  status: JobRow["status"];
+  done: number;
+  total: number | null;
+  error: string | null;
+  reason: ReturnType<typeof jobReason>;
+  tableName: string | null;
+  userName: string | null;
+  createdAt: string;
+};
+
 /** Every person's jobs, newest first, for the administration. */
 export async function listAllJobs(
   db: Database,
@@ -1208,7 +1230,7 @@ export async function listAllJobs(
     sort?: AdminListSort<"jobs"> | undefined;
   },
 ): Promise<{
-  jobs: Array<PublicJob & { userName: string | null }>;
+  jobs: OperatedJob[];
   total: number;
 }> {
   const { offset = 0, sort } = input;
@@ -1220,9 +1242,23 @@ export async function listAllJobs(
     )
     .executeTakeFirst();
   const total = Number(counted?.value ?? 0);
-  const rows = await jobsWithTable(db)
+  const rows = await db
+    .selectFrom("jobs")
+    .leftJoin("dataTables", "dataTables.id", "jobs.tableId")
     .leftJoin("users", "users.id", "jobs.userId")
-    .select("users.displayName as userName")
+    .select([
+      "jobs.id",
+      "jobs.kind",
+      "jobs.status",
+      "jobs.progressDone as done",
+      "jobs.progressTotal as total",
+      "jobs.error",
+      "jobs.errorCode",
+      "jobs.errorDetail",
+      "dataTables.name as tableName",
+      "users.displayName as userName",
+      "jobs.createdAt",
+    ])
     .$if(input.status !== undefined, (query) =>
       query.where("jobs.status", "=", input.status ?? "queued"),
     )
@@ -1244,6 +1280,10 @@ export async function listAllJobs(
     .execute();
   return {
     total,
-    jobs: rows.map((row) => ({ ...publicJob(row), userName: row.userName })),
+    jobs: rows.map(({ errorCode, errorDetail, createdAt, ...job }) => ({
+      ...job,
+      reason: jobReason({ errorCode, errorDetail }),
+      createdAt: createdAt.toISOString(),
+    })),
   };
 }
