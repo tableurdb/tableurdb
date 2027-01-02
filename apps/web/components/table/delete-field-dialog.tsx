@@ -9,6 +9,7 @@ import { type RouterOutputs, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
 import { nextMain } from "../fields/field-draft";
 import { isLinkField } from "../fields/field-meta";
+import { circuitWord } from "../record/circuit-labels";
 import { ConfirmDialog } from "../shell/dialogs";
 
 type Uses = RouterOutputs["catalog"]["fieldUses"];
@@ -133,10 +134,14 @@ function Blocking({
 
 /** What stops or changes once it is gone, and comes back with it. */
 function Affected({ uses }: { uses: Uses }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const names = useNames();
   const named = (list: ReadonlyArray<{ name: string }>) =>
     names(list.map((item) => item.name));
+  const labels = (list: ReadonlyArray<{ label: string }>) =>
+    names(list.map((item) => item.label));
+  const words = (kind: "state" | "transition", list: Uses["steps"]) =>
+    names(list.map((item) => circuitWord(i18n, kind, item)));
   const lines = [
     uses.views.length > 0
       ? t`Views and forms that use it: ${{ names: named(uses.views) }}`
@@ -148,10 +153,22 @@ function Affected({ uses }: { uses: Uses }) {
       ? t`Dashboards that show it: ${{ names: named(uses.dashboards) }}`
       : null,
     uses.choosing.length > 0
-      ? t`Fields that choose linked rows by it: ${{ names: names(uses.choosing.map((field) => field.label)) }}`
+      ? t`Fields that choose linked rows by it: ${{ names: labels(uses.choosing) }}`
       : null,
     uses.buttons.length > 0
-      ? t`Buttons whose condition names it, which will act on no row: ${{ names: names(uses.buttons.map((field) => field.label)) }}`
+      ? t`Buttons whose condition names it, which will act on no row: ${{ names: labels(uses.buttons) }}`
+      : null,
+    uses.addresses.length > 0
+      ? t`Buttons whose address it fills in, which will open without it: ${{ names: labels(uses.addresses) }}`
+      : null,
+    uses.steps.length > 0
+      ? t`Steps that ask for its value, and will go without: ${{ names: words("transition", uses.steps) }}`
+      : null,
+    uses.states.length > 0
+      ? t`States in which it can still be changed: ${{ names: words("state", uses.states) }}`
+      : null,
+    uses.templates.length > 0
+      ? t`Row templates that fill it in: ${{ names: named(uses.templates) }}`
       : null,
     uses.webhooks > 0
       ? plural(uses.webhooks, {

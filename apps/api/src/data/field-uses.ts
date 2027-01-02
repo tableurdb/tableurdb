@@ -4,23 +4,27 @@ import {
   forgetFieldInAutomation,
   forgetFieldInDashboard,
   forgetFieldInWidget,
+  forgetInText,
   roleFor,
   roleGrants,
   viewAllowance,
   viewConfigColumns,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { sql } from "kysely";
 import { readsWhole, type SavedParts } from "../automations.js";
 import { fieldsNamedTo, type Reader } from "./acl.js";
 import type { AuditTx } from "./audit-context.js";
 import { dashboardsReadable } from "./dashboards.js";
-import type { ColumnRow, TableRow } from "./engine.js";
+import { columnConfig, type ColumnRow, type TableRow } from "./engine.js";
 import { liveDashboard } from "./live.js";
 import { loadBaseRows, rewriteSettings } from "./schema-ops.js";
 import { goingWith } from "./trash.js";
 
 type Named = { id: string; name: string };
 type NamedField = { tableId: string; name: string; label: string };
+/** A state or a step of a circuit, whose shipped names are translated. */
+type Word = { key: string; label: string };
 
 /** What uses a field, as far as whoever deletes it may be told. */
 export type FieldUses = {
@@ -38,11 +42,19 @@ export type FieldUses = {
   choosing: NamedField[];
   /** The buttons whose condition names it: they act on no row without it. */
   buttons: NamedField[];
+  /** The buttons whose address it fills. */
+  addresses: NamedField[];
+  /** The steps of the circuit that ask for its value: they go without. */
+  steps: Word[];
+  /** The states in which it may be changed though the row is closed. */
+  states: Word[];
+  /** The row templates that fill it in. */
+  templates: Named[];
   /** The webhooks that choose or watch by it. */
   webhooks: number;
   /** The access rules that keep rows by it: those they limit read none without it. */
   rules: number;
-  /** Views, automations, dashboards, choosing fields and buttons they are not told the name of. */
+  /** Those of them, webhooks and rules aside, they are not told the name of. */
   elsewhere: number;
 };
 
@@ -68,6 +80,20 @@ export async function fieldUses(
     const allowed = viewAllowance(bindings, view.tableId, table.baseId);
     return view.own || allowed === null || allowed.includes(view.id);
   };
+  // A circuit is read with its table's rows; templates, by whoever is not
+  // limited to some of its views (`catalog.getCircuit`, `.rowTemplates`).
+  const reads = (tableId: string) => {
+    const { bindings } = reader;
+    const role = effectiveTableRole(bindings, tableId, table.baseId);
+    const rows = roleGrants(role, "rows.read");
+    const whole = viewAllowance(bindings, tableId, table.baseId) === null;
+    return { rows, templates: rows && whole };
+  };
+  const steps: Word[] = [];
+  const states: Word[] = [];
+  const templates: Named[] = [];
+  const addressed = new Set<ColumnRow>();
+  let untold = 0;
   const views = new Map<string, Named & { told: boolean }>();
   const automations = new Map<string, Named & { parts: SavedParts }>();
   const dashboards = new Map<string, Named>();
@@ -111,6 +137,20 @@ export async function fieldUses(
         for (const board of await drawing(tx, table.baseId, gone)) {
           dashboards.set(board.id, board);
         }
+        for (const item of rows.columns) {
+          const url =
+            item.tableId === gone.tableId && columnConfig(item).button?.url;
+          if (url && forgetInText(url, gone.name) !== url) addressed.add(item);
+        }
+        const may = reads(gone.tableId);
+        const circuit = await naming(tx, gone);
+        const filled = await filling(tx, gone);
+        if (may.rows) {
+          steps.push(...circuit.steps);
+          states.push(...circuit.states);
+        } else untold += circuit.steps.length + circuit.states.length;
+        if (may.templates) templates.push(...filled);
+        else untold += filled.length;
       }
     });
 
@@ -136,11 +176,12 @@ export async function fieldUses(
   const keeping = rows.columns.filter((item) => kept.field.has(item.id));
   const acting = keeping.filter((item) => item.fieldType === "button");
   const choosing = keeping.filter((item) => item.fieldType !== "button");
+  const using = [...new Set([...keeping, ...addressed])];
   const named = await fieldsNamedTo(
     db,
     reader,
     table.baseId,
-    [...blocking, ...keeping].map((item) => item.tableId),
+    [...blocking, ...using].map((item) => item.tableId),
   );
   const told = (columns: readonly ColumnRow[]): NamedField[] =>
     columns.filter(named).map(({ tableId, name: field, label }) => ({
@@ -152,6 +193,7 @@ export async function fieldUses(
     blocking: told(blocking),
     choosing: told(choosing),
     buttons: told(acting),
+    addresses: told([...addressed]),
   };
   const opening = [...views.values()].filter((view) => view.told);
   return {
@@ -160,11 +202,14 @@ export async function fieldUses(
     views: opening.map(({ id, name: called }) => ({ id, name: called })),
     automations: manages.map(({ id, name: called }) => ({ id, name: called })),
     dashboards: opened,
+    steps,
+    states,
+    templates,
     webhooks: kept.webhook.size,
     rules: kept.rule.size,
     elsewhere:
-      keeping.length -
-      (fields.choosing.length + fields.buttons.length) +
+      untold +
+      using.filter((item) => !named(item)).length +
       (views.size - opening.length) +
       (listed.length - manages.length) +
       (dashboards.size - opened.length),
@@ -185,6 +230,50 @@ async function watching(
   return hooks
     .filter((hook) => hook.watchColumns?.includes(field.name))
     .map((hook) => hook.id);
+}
+
+/** The steps of the table's circuit that ask for the field, the states that keep it open. */
+async function naming(
+  tx: AuditTx,
+  field: { tableId: string; name: string },
+): Promise<{ steps: Word[]; states: Word[] }> {
+  const steps = await tx
+    .selectFrom("statusTransitions as s")
+    .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
+    .select(["s.key", "s.label", "s.requireFields"])
+    .where("c.tableId", "=", field.tableId)
+    .orderBy("s.position", "asc")
+    .execute();
+  const states = await tx
+    .selectFrom("statusStates as s")
+    .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
+    .select(["s.key", "s.label", "s.writableFields"])
+    .where("c.tableId", "=", field.tableId)
+    .orderBy("s.position", "asc")
+    .execute();
+  const word = ({ key, label }: Word): Word => ({ key, label });
+  return {
+    steps: steps
+      .filter((step) => step.requireFields.includes(field.name))
+      .map(word),
+    states: states
+      .filter((state) => state.writableFields?.includes(field.name))
+      .map(word),
+  };
+}
+
+/** The table's row templates that fill the field in, by name. */
+function filling(
+  tx: AuditTx,
+  field: { tableId: string; name: string },
+): Promise<Named[]> {
+  return tx
+    .selectFrom("rowTemplates")
+    .select(["id", "name"])
+    .where("tableId", "=", field.tableId)
+    .where(sql<boolean>`field_values ? ${field.name}`)
+    .orderBy("name")
+    .execute();
 }
 
 /** The base's dashboards one of whose widgets or filters names the field. */

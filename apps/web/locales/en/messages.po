@@ -5784,6 +5784,10 @@ msgid "Button text"
 msgstr "Button text"
 
 #: components/table/delete-field-dialog.tsx
+msgid "Buttons whose address it fills in, which will open without it: {names}"
+msgstr "Buttons whose address it fills in, which will open without it: {names}"
+
+#: components/table/delete-field-dialog.tsx
 msgid "Buttons whose condition names it, which will act on no row: {names}"
 msgstr "Buttons whose condition names it, which will act on no row: {names}"
 
@@ -17830,6 +17834,10 @@ msgstr "Row templates"
 msgid "Row templates of a table"
 msgstr "Row templates of a table"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Row templates that fill it in: {names}"
+msgstr "Row templates that fill it in: {names}"
+
 #: components/table/row-template-menu.tsx
 msgid "Row templates…"
 msgstr "Row templates…"
@@ -19924,6 +19932,10 @@ msgstr "State"
 msgid "States"
 msgstr "States"
 
+#: components/table/delete-field-dialog.tsx
+msgid "States in which it can still be changed: {names}"
+msgstr "States in which it can still be changed: {names}"
+
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
 #: components/admin/people-file-dialog.tsx
@@ -20000,6 +20012,10 @@ msgstr "Steps of the trial"
 #: components/table/automation-runs.tsx
 msgid "Steps of this run"
 msgstr "Steps of this run"
+
+#: components/table/delete-field-dialog.tsx
+msgid "Steps that ask for its value, and will go without: {names}"
+msgstr "Steps that ask for its value, and will go without: {names}"
 
 #: components/admin/limits-tab.tsx
 msgid "Steps the trial of an automation tells"
