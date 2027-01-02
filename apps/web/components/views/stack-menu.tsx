@@ -5,11 +5,12 @@ import {
   DropdownMenuTrigger,
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { Columns3, EyeOff, MoreHorizontal } from "lucide-react";
+import { Columns3, EyeOff, MoreHorizontal, Rows3 } from "lucide-react";
 
-/** What chooses the columns a board shows, from the head of one of them. */
+/** What chooses the columns a board shows, or its lanes, from the head of one. */
 export function StackMenu(props: {
-  /** The column's name; none for the rows that hold nothing. */
+  of: "column" | "lane";
+  /** Its name; none for the rows that hold nothing. */
   label: string;
   /** Unset where the filter may not leave its rows out. */
   onHide: (() => void) | undefined;
@@ -17,10 +18,23 @@ export function StackMenu(props: {
 }) {
   const { t } = useLingui();
   const name = props.label || t`No value`;
+  const words =
+    props.of === "lane"
+      ? {
+          actions: t`Actions for the lane ${{ name: name }}`,
+          hide: t`Hide this lane`,
+          only: t`Show only this lane`,
+        }
+      : {
+          actions: t`Actions for the column ${{ name: name }}`,
+          hide: t`Hide this column`,
+          only: t`Show only this column`,
+        };
+  const Only = props.of === "lane" ? Rows3 : Columns3;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t`Actions for the column ${{ name: name }}`}
+        aria-label={words.actions}
         className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground"
       >
         <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
@@ -29,12 +43,12 @@ export function StackMenu(props: {
         {props.onHide ? (
           <DropdownMenuItem onSelect={props.onHide}>
             <EyeOff className="h-4 w-4" aria-hidden />
-            {t`Hide this column`}
+            {words.hide}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={props.onOnly}>
-          <Columns3 className="h-4 w-4" aria-hidden />
-          {t`Show only this column`}
+          <Only className="h-4 w-4" aria-hidden />
+          {words.only}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

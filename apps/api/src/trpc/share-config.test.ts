@@ -7,12 +7,12 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   boardColumns,
+  boardCounts,
   linkDates,
   linkGroups,
   linkKanban,
+  placeRows,
   publicConfig,
-  stackCounts,
-  stackRows,
 } from "./share-config.js";
 
 describe("a view's settings on a public link", () => {
@@ -327,11 +327,13 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "size",
       byLinkedRow: false,
       hideEmpty: false,
+      lane: null,
     });
     expect(linkKanban("kanban", {}, columns, every)).toEqual({
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      lane: null,
     });
   });
 
@@ -342,6 +344,7 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: true,
+      lane: null,
     });
   });
 
@@ -422,6 +425,7 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "client",
       byLinkedRow: true,
       hideEmpty: false,
+      lane: null,
     });
     expect(board("title")?.stack).toBe("title");
     for (const name of ["owner", "parts", "tags", "sent"]) {
@@ -431,6 +435,44 @@ describe("the field a link's board stacks its cards by", () => {
     expect(linkKanban("kanban", {}, more, all)).toBeNull();
   });
 
+  it("has the lanes of its maker's board, while the link shows their field", () => {
+    const more = [
+      ...columns,
+      {
+        name: "owner",
+        fieldType: "user",
+        kind: "users",
+        holds: "people" as const,
+      },
+      {
+        name: "client",
+        fieldType: "relation_one_to_many",
+        kind: "links",
+        relation: { kind: "one_to_many", direction: "forward" },
+      },
+    ];
+    const all = more.map((column) => column.name);
+    const laneOf = (laneColumn: string, fields = all) => {
+      const board = linkKanban(
+        "kanban",
+        { stackColumn: "stage", laneColumn },
+        more,
+        fields,
+      );
+      // Lanes that are not told leave the board its stacks.
+      expect(board?.stack).toBe("stage");
+      return board?.lane;
+    };
+    expect(laneOf("size")).toEqual({ column: "size", byLinkedRow: false });
+    expect(laneOf("client")).toEqual({ column: "client", byLinkedRow: true });
+    expect(laneOf("size", ["title", "stage"])).toBeNull();
+    // A link names no one, nor the steps of a circuit; one field does not go
+    // both ways.
+    for (const name of ["owner", "state", "stage", "tags", "gone"]) {
+      expect(laneOf(name)).toBeNull();
+    }
+  });
+
   it("takes no list kept beside a client's rows, as the app's board takes none", () => {
     expect(
       linkKanban("kanban", { stackColumn: "kept" }, columns, every),
@@ -438,6 +480,7 @@ describe("the field a link's board stacks its cards by", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      lane: null,
     });
   });
 });
@@ -507,6 +550,24 @@ describe("the fields a board's link shows", () => {
     ).toEqual(["open"]);
   });
 
+  it("leave out those of its lanes too, a lane hidden from its head", () => {
+    const filter = {
+      conjunction: "and" as const,
+      conditions: [
+        ...keeps("stage", "is_none_of", "Done").conditions,
+        ...keeps("size", "is_none_of", "Small").conditions,
+      ],
+    };
+    const config = { stackColumn: "stage", laneColumn: "size", filter };
+    expect(told("size", config)).toEqual(["Done"]);
+    expect(told("stage", config)).toEqual(["To do"]);
+    // Without lanes, its field says what it always does.
+    expect(told("size", { ...config, laneColumn: undefined })).toEqual([
+      "Done",
+      "Small",
+    ]);
+  });
+
   it("keep them all on a board that hides none, and on another kind of view", () => {
     const all = ["To do", "Done"];
     const filter = keeps("stage", "is_none_of", "Done");
@@ -574,71 +635,125 @@ describe("the fields a link's rows are grouped by", () => {
   });
 });
 
+/** A board's groups as a read counts them, each by its values. */
+const counted = (...groups: [count: number, ...keys: unknown[]][]) =>
+  groups.map(([count, ...keys]) => ({ keys, depth: keys.length, count }));
+
 describe("a link's board counted", () => {
+  const stacks = (...groups: Parameters<typeof counted>) =>
+    boardCounts(counted(...groups), false).stacks;
+
   it("gives each stack's rows by its value, in the order read", () => {
-    expect(
-      stackCounts([
-        { keys: ["Doing"], count: 2 },
-        { keys: ["Done"], count: 1 },
-      ]),
-    ).toEqual([
+    expect(stacks([2, "Doing"], [1, "Done"])).toEqual([
       { value: "Doing", label: "Doing", count: 2 },
       { value: "Done", label: "Done", count: 1 },
     ]);
-    expect(stackCounts([])).toEqual([]);
+    expect(boardCounts([], false)).toEqual({
+      stacks: [],
+      lanes: [],
+      places: [],
+      untold: false,
+    });
   });
 
   it("counts as one stack the rows whose field holds nothing, however it is kept", () => {
-    expect(
-      stackCounts([
-        { keys: [null], count: 3 },
-        { keys: [""], count: 2 },
-        { keys: ["Done"], count: 1 },
-      ]),
-    ).toEqual([
+    expect(stacks([3, null], [2, ""], [1, "Done"])).toEqual([
       { value: "", label: "", count: 5 },
       { value: "Done", label: "Done", count: 1 },
     ]);
   });
 });
 
-describe("a link's board stacked by a linked row", () => {
-  it("counts by the row, not by its name, and reads back by it", () => {
-    const north = [{ id: "a1", label: "Martin" }];
-    const south = [{ id: "a2", label: "Martin" }];
-    expect(
-      stackCounts([
-        { keys: [north], count: 2 },
-        { keys: [south], count: 1 },
-        { keys: [[]], count: 3 },
-      ]),
-    ).toEqual([
-      { value: "a1", label: "Martin", count: 2 },
-      { value: "a2", label: "Martin", count: 1 },
-      { value: "", label: "", count: 3 },
-    ]);
-    const kanban = { stack: "client", byLinkedRow: true };
-    expect(stackRows(kanban, "a2").conditions).toEqual([
-      { column: "client", op: "has_any_of", value: ["a2"] },
-    ]);
-    expect(stackRows(kanban, "").conditions).toEqual([
-      { column: "client", op: "is_empty" },
-    ]);
+describe("a link's board counted in lanes", () => {
+  const north = [{ id: "a1", label: "Martin" }];
+  const south = [{ id: "a2", label: "Martin" }];
+  const groups = counted(
+    [3, north],
+    [2, north, "Doing"],
+    [1, north, null],
+    [4, south],
+    [4, south, "Doing"],
+    [5, []],
+    [5, [], ""],
+  );
+  const all = {
+    stacks: [
+      { value: "Doing", label: "Doing", count: 6 },
+      { value: "", label: "", count: 6 },
+    ],
+    lanes: [
+      { value: "a1", label: "Martin", count: 3 },
+      { value: "a2", label: "Martin", count: 4 },
+      { value: "", label: "", count: 5 },
+    ],
+    places: [
+      { lane: "a1", stack: "Doing", count: 2 },
+      { lane: "a1", stack: "", count: 1 },
+      { lane: "a2", stack: "Doing", count: 4 },
+      { lane: "", stack: "", count: 5 },
+    ],
+  };
+
+  it("gives each lane's rows, each stack's in it, and each stack's in all", () => {
+    expect(boardCounts(groups, true)).toEqual({ ...all, untold: false });
+  });
+
+  it("leaves out the lane where the read stopped, and says that some are missing", () => {
+    expect(boardCounts(groups.slice(0, 5), true, 5)).toEqual({
+      stacks: [
+        { value: "Doing", label: "Doing", count: 2 },
+        { value: "", label: "", count: 1 },
+      ],
+      lanes: all.lanes.slice(0, 1),
+      places: all.places.slice(0, 2),
+      untold: true,
+    });
+    // The only one is kept, as far as it was told.
+    expect(boardCounts(groups.slice(0, 2), true, 2)).toMatchObject({
+      lanes: all.lanes.slice(0, 1),
+      places: all.places.slice(0, 1),
+      untold: true,
+    });
   });
 });
 
 describe("the rows of one stack of a link's board", () => {
-  it("are those that hold the stack's value", () => {
-    expect(stackRows({ stack: "stage", byLinkedRow: false }, "Doing")).toEqual({
-      conjunction: "and",
-      conditions: [{ column: "stage", op: "is", value: "Doing" }],
-    });
+  const stage = { stack: "stage", byLinkedRow: false, lane: null };
+  const client = { column: "client", byLinkedRow: true };
+  const conditions = (...asked: Parameters<typeof placeRows>) => {
+    const { conjunction, conditions } = placeRows(...asked);
+    expect(conjunction).toBe("and");
+    return conditions;
+  };
+
+  it("are those that hold the stack's value, or nothing for the stack of none", () => {
+    expect(conditions(stage, { stack: "Doing" })).toEqual([
+      { column: "stage", op: "is", value: "Doing" },
+    ]);
+    expect(conditions(stage, { stack: "" })).toEqual([
+      { column: "stage", op: "is_empty" },
+    ]);
   });
 
-  it("are those whose field holds nothing, for the stack of no value", () => {
-    expect(stackRows({ stack: "stage", byLinkedRow: false }, "")).toEqual({
-      conjunction: "and",
-      conditions: [{ column: "stage", op: "is_empty" }],
-    });
+  it("are those linked to the stack's row, told by its key and not its name", () => {
+    const board = { stack: "client", byLinkedRow: true, lane: null };
+    expect(conditions(board, { stack: "a2" })).toEqual([
+      { column: "client", op: "has_any_of", value: ["a2"] },
+    ]);
+    expect(conditions(board, { stack: "" })).toEqual([
+      { column: "client", op: "is_empty" },
+    ]);
+  });
+
+  it("are those of one lane alone where the board has some", () => {
+    const laned = { ...stage, lane: client };
+    expect(conditions(laned, { stack: "Doing", lane: "a1" })).toEqual([
+      { column: "stage", op: "is", value: "Doing" },
+      { column: "client", op: "has_any_of", value: ["a1"] },
+    ]);
+    expect(conditions(laned, { stack: "", lane: "" })).toEqual([
+      { column: "stage", op: "is_empty" },
+      { column: "client", op: "is_empty" },
+    ]);
   });
 });

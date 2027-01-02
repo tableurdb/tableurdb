@@ -5,7 +5,7 @@ import { RowsFound } from "../table/rows-found";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
@@ -13,8 +13,23 @@ import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { LoadFailed } from "../shell/load-failed";
 import { CardOpener } from "../views/card-opener";
-import { FoldedStack, OpenStack, StacksLeftOut } from "../views/kanban-parts";
-import { boardCardFields, boardStacks } from "./link-board";
+import { lanesWidth } from "../views/kanban-lanes";
+import {
+  FoldedStack,
+  LANE_HEAD,
+  LaneFrame,
+  LaneName,
+  LANES,
+  LanesLeftOut,
+  OpenStack,
+  StacksLeftOut,
+} from "../views/kanban-parts";
+import {
+  boardCardFields,
+  type BoardStack,
+  boardStacks,
+  countsIn,
+} from "./link-board";
 import {
   copyGuard,
   OpenedRow,
@@ -40,6 +55,13 @@ type BoardLink = {
   search: string;
 };
 
+/** Folds one more of a board's stacks or lanes, or opens it again. */
+function toggled(folded: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(folded);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
 /**
  * One stack of a link's board: its cards, read by the value they share,
  * some at first and more when asked. Folded, or holding no row, it reads
@@ -48,6 +70,7 @@ type BoardLink = {
 function LinkStack({
   link,
   id,
+  lane,
   label,
   color,
   count,
@@ -58,6 +81,8 @@ function LinkStack({
   link: BoardLink;
   /** The value its rows hold in the stack's field; empty for none. */
   id: string;
+  /** The lane it is in: the value its rows hold there, and its name. */
+  lane?: { id: string; name: string } | undefined;
   label: string;
   color?: string | undefined;
   count: number;
@@ -80,12 +105,13 @@ function LinkStack({
       search: link.search || undefined,
       timeZone: TIME_ZONE,
       stack: id,
+      lane: lane?.id,
     }),
     enabled: reads,
     placeholderData: keepPreviousData,
   });
   useLinkAskedAgain(link.token, read.error, "invalid_group");
-  const stack = { label, color, count, onToggle };
+  const stack = { label, lane: lane?.name, color, count, onToggle };
   if (folded) return <FoldedStack {...stack} />;
   // A stack that holds no row shows none, whatever it read before.
   const rows = reads ? (read.data?.rows ?? []) : [];
@@ -141,8 +167,9 @@ function LinkStack({
 /**
  * A kanban's link, drawn as the board its maker sees: a stack for each
  * option of the field it stacks by, in their order, each card in the stack
- * of its value. Nothing is carried or added from here; a card opens on the
- * fields the link shows of its row.
+ * of its value, and in its lane where the link shows the field of the board's.
+ * Nothing is carried or added from here; a card opens on the fields the link
+ * shows of its row.
  */
 export function PublicKanban({
   token,
@@ -156,8 +183,12 @@ export function PublicKanban({
   token: string;
   access: string | undefined;
   columns: readonly CatalogColumn[];
-  /** The field the server stacks the rows by, and counts them of. */
-  kanban: { stack: string; hideEmpty: boolean };
+  /** The fields the server lays the rows out by, and counts them of. */
+  kanban: {
+    stack: string;
+    hideEmpty: boolean;
+    lane: { column: string } | null;
+  };
   titleColumn?: string | undefined;
   /** The fields its view names for a card, among those the link shows. */
   cardFields?: readonly string[] | undefined;
@@ -170,6 +201,10 @@ export function PublicKanban({
   const narrow = useNarrowScreen();
   const search = useSearch();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [foldedLanes, setFoldedLanes] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const scroller = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<LinkRow | null>(null);
   // How many rows each stack holds: the board is laid out from them, and
   // keeps its stacks while what a search finds is counted.
@@ -185,30 +220,103 @@ export function PublicKanban({
     }),
     placeholderData: keepPreviousData,
   });
-  // Stacks refused: the link is no longer a board's that shows the field
-  // it stacks by.
+  // Stacks refused: the link is no longer a board's that shows the fields
+  // it is laid out by.
   useLinkAskedAgain(token, counted.error, "invalid_group");
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
-  const stackColumn = columns.find((column) => column.name === kanban.stack);
-  const { stacks: visible, cut } = boardStacks(
-    stackColumn ? optionsOf(stackColumn) : [],
+  const laidOut = (name: string, rows: Parameters<typeof boardStacks>[1]) => {
+    const by = columns.find((column) => column.name === name);
+    return boardStacks(by ? optionsOf(by) : [], rows, kanban.hideEmpty, locale);
+  };
+  const { lane } = kanban;
+  const { stacks: visible, cut } = laidOut(
+    kanban.stack,
     counted.data?.stacks ?? [],
-    kanban.hideEmpty,
-    locale,
   );
+  const { stacks: lanes, cut: lanesCut } = lane
+    ? laidOut(lane.column, counted.data?.lanes ?? [])
+    : { stacks: [], cut: false };
   const fields = boardCardFields(columns, {
     title: titleField,
-    stack: kanban.stack,
+    said: lane ? [kanban.stack, lane.column] : [kanban.stack],
     named: cardFields,
   });
+  // What folds them all folds the lanes of a board that has some.
+  const folding = lane
+    ? { all: lanes, folded: foldedLanes, set: setFoldedLanes }
+    : { all: visible, folded, set: setFolded };
   const allFolded =
-    visible.length > 0 && visible.every((item) => folded.has(item.id));
-  const toggle = (id: string) =>
-    setFolded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    folding.all.length > 0 &&
+    folding.all.every((item) => folding.folded.has(item.id));
+  /** The stacks drawn, in one lane where the board has some. */
+  const row = (
+    counts?: ReadonlyMap<string, number>,
+    inLane?: { id: string; name: string },
+  ) =>
+    visible.map((item) => (
+      <LinkStack
+        key={item.id || "__empty"}
+        link={{ token, access, search: search.asked }}
+        id={item.id}
+        lane={inLane}
+        label={item.label}
+        color={item.color}
+        count={counts ? (counts.get(item.id) ?? 0) : item.count}
+        folded={folded.has(item.id)}
+        onToggle={() => setFolded((current) => toggled(current, item.id))}
+      >
+        {(card) => (
+          <>
+            <CardOpener
+              name={title(card)}
+              onOpen={() => setOpened(card)}
+              className={titleFormat(card)}
+              twoLines={narrow}
+            />
+            {/* A link among the fields stands above the button that
+                covers the card, tall enough to be pointed at. */}
+            <div className="[&_a]:relative [&_a]:py-1">
+              <RowFields row={card} columns={fields} />
+            </div>
+          </>
+        )}
+      </LinkStack>
+    ));
+  const laneOf = (item: BoardStack) => {
+    const name = item.label || t`No value`;
+    const counts = countsIn(counted.data?.places ?? [], item.id);
+    const closed = foldedLanes.has(item.id);
+    return (
+      <LaneFrame
+        key={item.id || "__empty"}
+        id={item.id}
+        name={name}
+        tallest={Math.max(
+          0,
+          ...visible.map(({ id }) =>
+            folded.has(id) ? 0 : (counts.get(id) ?? 0),
+          ),
+        )}
+        folded={closed}
+        head={() => (
+          <div className={LANE_HEAD}>
+            <LaneName
+              name={name}
+              color={item.color}
+              count={item.count}
+              folded={closed}
+              onToggle={() =>
+                setFoldedLanes((current) => toggled(current, item.id))
+              }
+            />
+          </div>
+        )}
+        board={scroller}
+      >
+        {() => row(counts, { id: item.id, name })}
+      </LaneFrame>
+    );
+  };
   const guard = copyGuard(allowCopy);
   return (
     <div
@@ -223,14 +331,14 @@ export function PublicKanban({
           searched={search.asked !== ""}
           className="text-muted-foreground"
         />
-        {visible.length > 1 ? (
-          // Every stack folded to its name and count, or opened again.
+        {folding.all.length > 1 ? (
+          // Every one folded to its name and count, or opened again.
           <button
             type="button"
             className="ml-auto inline-flex min-h-6 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             onClick={() =>
-              setFolded(
-                allFolded ? new Set() : new Set(visible.map((item) => item.id)),
+              folding.set(
+                new Set(allFolded ? [] : folding.all.map((item) => item.id)),
               )
             }
           >
@@ -259,36 +367,29 @@ export function PublicKanban({
       {/* Laid out once its columns are counted: before that it would
           show every one of them empty. */}
       {counted.data ? (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
-          {visible.map((item) => (
-            <LinkStack
-              key={item.id || "__empty"}
-              link={{ token, access, search: search.asked }}
-              id={item.id}
-              label={item.label}
-              color={item.color}
-              count={item.count}
-              folded={folded.has(item.id)}
-              onToggle={() => toggle(item.id)}
+        <div
+          ref={scroller}
+          className={cn(
+            "min-h-0 flex-1",
+            lane ? LANES : "flex gap-3 overflow-x-auto p-4",
+          )}
+        >
+          {lane ? (
+            <div
+              style={{
+                // Folded all, they have nothing across to go to.
+                minWidth: allFolded
+                  ? undefined
+                  : `max(100%, ${String(lanesWidth(visible.map(({ id }) => folded.has(id))))}rem)`,
+              }}
             >
-              {(row) => (
-                <>
-                  <CardOpener
-                    name={title(row)}
-                    onOpen={() => setOpened(row)}
-                    className={titleFormat(row)}
-                    twoLines={narrow}
-                  />
-                  {/* A link among the fields stands above the button that
-                      covers the card, tall enough to be pointed at. */}
-                  <div className="[&_a]:relative [&_a]:py-1">
-                    <RowFields row={row} columns={fields} />
-                  </div>
-                </>
-              )}
-            </LinkStack>
-          ))}
+              {lanes.map(laneOf)}
+            </div>
+          ) : (
+            row()
+          )}
           {cut ? <StacksLeftOut searched /> : null}
+          {lanesCut || counted.data.untold ? <LanesLeftOut searched /> : null}
         </div>
       ) : null}
       {opened ? (

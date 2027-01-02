@@ -5,9 +5,9 @@ import { useKeyboardLeft } from "./keyboard-left";
 const GIVE_UP_MS = 10_000;
 
 /**
- * The stacks the keyboard goes to once its board is drawn again, to the first
- * of them there. Kept outside the board, which leaves the page while the rows
- * of another filter are read.
+ * The stacks, or the lanes, the keyboard goes to once its board is drawn again,
+ * to the first of them there. Kept outside the board, which leaves the page
+ * while the rows of another filter are read.
  */
 let awaited: { stacks: readonly string[]; until: number } | undefined;
 
@@ -20,16 +20,15 @@ export function awaitedStacks(): readonly string[] {
   return awaited?.stacks ?? [];
 }
 
-/** The first of some stacks that is drawn on a board. */
+/** The first of some stacks, or lanes by their names, drawn on a board. */
 export function firstDrawn(
   board: HTMLElement,
   stacks: readonly string[],
 ): HTMLElement | undefined {
   const drawn = new Map(
-    [...board.querySelectorAll<HTMLElement>("[data-stack]")].map((section) => [
-      section.dataset.stack,
-      section,
-    ]),
+    [
+      ...board.querySelectorAll<HTMLElement>("[data-stack], [data-lane-name]"),
+    ].map((one) => [one.dataset.stack ?? one.dataset.laneName, one]),
   );
   return stacks.flatMap((id) => drawn.get(id) ?? []).at(0);
 }

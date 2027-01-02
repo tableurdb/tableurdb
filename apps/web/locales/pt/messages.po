@@ -3840,6 +3840,10 @@ msgstr "Ações para {widget}"
 msgid "Actions for the column {name}"
 msgstr "Ações da coluna {name}"
 
+#: components/views/stack-menu.tsx
+msgid "Actions for the lane {name}"
+msgstr "Ações da faixa {name}"
+
 #: components/admin/limits-tab.tsx
 msgid "Actions in an automation"
 msgstr "Ações de uma automatização"
@@ -10884,6 +10888,10 @@ msgstr "Ocultar as dicas"
 msgid "Hide this column"
 msgstr "Ocultar esta coluna"
 
+#: components/views/stack-menu.tsx
+msgid "Hide this lane"
+msgstr "Ocultar esta faixa"
+
 #: components/table/view-tools.tsx
 msgid "Hide those found"
 msgstr "Ocultar os encontrados"
@@ -14515,6 +14523,7 @@ msgstr "Nenhuma notificação por ler"
 #: components/dashboards/key-label.ts
 #: components/grid/group-words.ts
 #: components/grid/replace-dialog.tsx
+#: components/public/public-kanban.tsx
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
 #: components/views/card-menu.tsx
@@ -19139,6 +19148,10 @@ msgstr "Mostrar uma só linha"
 msgid "Show only this column"
 msgstr "Mostrar apenas esta coluna"
 
+#: components/views/stack-menu.tsx
+msgid "Show only this lane"
+msgstr "Mostrar apenas esta faixa"
+
 #: components/table/view-toolbar.tsx
 msgid "Show or hide fields"
 msgstr "Mostrar ou ocultar campos"
@@ -19174,6 +19187,10 @@ msgstr "Mostrar os encontrados"
 #: components/views/stack-figures.tsx
 msgid "Shown at the head of each column"
 msgstr "Mostrados no topo de cada coluna"
+
+#: components/views/stack-figures.tsx
+msgid "Shown at the head of each column and each lane"
+msgstr "Mostrados no topo de cada coluna e de cada faixa"
 
 #: components/admin/settings-tab.tsx
 msgid "Shown at the top of the app to everyone signed in"
@@ -22817,6 +22834,10 @@ msgstr "Esta base já conserva todos os pontos de restauro que pode ter: elimine
 #: components/views/kanban-parts.tsx
 msgid "This board has more lanes than are drawn: filter the view to see the others."
 msgstr "Este quadro tem mais faixas do que as apresentadas: filtre a vista para ver as outras."
+
+#: components/views/kanban-parts.tsx
+msgid "This board has more lanes than are drawn: search to see the others."
+msgstr "Este quadro tem mais faixas do que as apresentadas: pesquise para ver as outras."
 
 #: components/fields/field-settings.tsx
 #: lib/errors.ts

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardCardFields, boardStacks } from "./link-board";
+import { boardCardFields, boardStacks, countsIn } from "./link-board";
 
 const options = [
   { name: "Idea", color: "blue" },
@@ -94,6 +94,22 @@ describe("the stacks a link's board shows", () => {
   });
 });
 
+describe("the lanes of a link's board", () => {
+  it("count each of their stacks apart", () => {
+    const places = [
+      { lane: "Red", stack: "Idea", count: 2 },
+      { lane: "", stack: "Idea", count: 1 },
+      { lane: "Red", stack: "", count: 3 },
+    ];
+    expect([...countsIn(places, "Red")]).toEqual([
+      ["Idea", 2],
+      ["", 3],
+    ]);
+    expect([...countsIn(places, "")]).toEqual([["Idea", 1]]);
+    expect([...countsIn(places, "Blue")]).toEqual([]);
+  });
+});
+
 describe("the fields a card of a link's board shows", () => {
   const title = { name: "title" };
   const stage = { name: "stage" };
@@ -109,13 +125,15 @@ describe("the fields a card of a link's board shows", () => {
 
   it("are the first the link shows, without the name's and the stack's", () => {
     expect(
-      boardCardFields(columns, { title, stack: "stage", named: undefined }).map(
-        (column) => column.name,
-      ),
+      boardCardFields(columns, {
+        title,
+        said: ["stage"],
+        named: undefined,
+      }).map((column) => column.name),
     ).toEqual(["owner", "due", "size", "notes"]);
     // A view that names none says the same as one that says nothing.
     expect(
-      boardCardFields(columns, { title, stack: "stage", named: [] }),
+      boardCardFields(columns, { title, said: ["stage"], named: [] }),
     ).toHaveLength(4);
   });
 
@@ -123,24 +141,36 @@ describe("the fields a card of a link's board shows", () => {
     expect(
       boardCardFields(columns, {
         title,
-        stack: "stage",
+        said: ["stage"],
         named: ["site", "stage", "owner"],
       }).map((column) => column.name),
     ).toEqual(["site", "stage", "owner"]);
+  });
+
+  it("say neither the field of its lane, unless the view names it", () => {
+    const said = ["stage", "owner"];
+    expect(
+      boardCardFields(columns, { title, said, named: undefined }).map(
+        (column) => column.name,
+      ),
+    ).toEqual(["due", "size", "notes", "site"]);
+    expect(boardCardFields(columns, { title, said, named: ["owner"] })).toEqual(
+      [{ name: "owner" }],
+    );
   });
 
   it("never the name's own field, nor a field the link does not show", () => {
     expect(
       boardCardFields(columns, {
         title,
-        stack: "stage",
+        said: ["stage"],
         named: ["title", "salary", "due"],
       }).map((column) => column.name),
     ).toEqual(["due"]);
     expect(
       boardCardFields(columns, {
         title: undefined,
-        stack: "stage",
+        said: ["stage"],
         named: undefined,
       })[0],
     ).toBe(title);

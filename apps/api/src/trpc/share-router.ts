@@ -6,8 +6,8 @@ import {
   linkGroups,
   linkKanban,
   publicConfig,
-  stackCounts,
-  stackRows,
+  boardCounts,
+  placeRows,
   ROWS_OFFERED,
 } from "./share-config.js";
 import { paintedShareRows } from "./share-format.js";
@@ -234,7 +234,7 @@ async function countedByDay(
   }
 }
 
-/** The field an opened link's board stacks its cards by, or none. */
+/** The fields an opened link's board is laid out by, or none. */
 function kanbanOf(opened: OpenedView) {
   return linkKanban(
     opened.view.viewType,
@@ -547,7 +547,8 @@ export const shareRouter = t.router({
             timeline:
               opened.view.viewType === "timeline" ? datesOf(opened) : null,
             // The field a kanban's link stacks its cards by, when it
-            // shows it: its page is then a board.
+            // shows it: its page is then a board, in lanes where it shows
+            // the field of its view's.
             kanban: kanbanOf(opened),
           },
           table: form ? null : { name: opened.table.name },
@@ -597,10 +598,12 @@ export const shareRouter = t.router({
         // A kanban's link reads its board in two ways. `stacks` asks how
         // many rows each stack holds, by its field's value; `stack` asks
         // the rows of one, by that value: the empty one names the rows
-        // whose field holds nothing. A list option's name is far shorter
-        // than what is taken here; a client's own text may not be.
+        // whose field holds nothing; `lane`, beside it, those of one lane
+        // alone. A list option's name is far shorter than what is taken
+        // here; a client's own text may not be.
         stacks: z.literal(true).optional(),
         stack: z.string().max(1_000).optional(),
+        lane: z.string().max(1_000).optional(),
       }),
     )
     .query(({ ctx, input }) =>
@@ -626,6 +629,13 @@ export const shareRouter = t.router({
         // and of no other link: they would count rows, or choose them, by
         // a field it keeps to itself.
         if (stacked && !kanban) throw new AppError("invalid_group");
+        // Nor is a lane asked of a board that shows none, or for no stack.
+        if (
+          input.lane !== undefined &&
+          (input.stack === undefined || !kanban?.lane)
+        ) {
+          throw new AppError("invalid_group");
+        }
         const groupBy = shareGroups(groupsOf(opened), input.sort);
         const grouped = new Set(groupBy.map((group) => group.column));
         const asked = {
@@ -654,15 +664,19 @@ export const shareRouter = t.router({
               ? {
                   filter: andFilters(
                     scope.filter,
-                    stackRows(kanban, input.stack),
+                    placeRows(kanban, {
+                      stack: input.stack,
+                      lane: input.lane,
+                    }),
                   ),
                 }
               : {}),
             ...(kanban && input.stacks
               ? {
                   groupBy: [
-                    { column: kanban.stack, direction: "asc" as const },
-                  ],
+                    ...(kanban.lane ? [kanban.lane.column] : []),
+                    kanban.stack,
+                  ].map((column) => ({ column, direction: "asc" as const })),
                 }
               : {}),
             sort: shareSort(
@@ -674,11 +688,14 @@ export const shareRouter = t.router({
           {
             total: true,
             groupsInTime: groupBy.length > 0,
-            groups: input.stacks
-              ? "counts"
-              : groupBy.length > 0
-                ? "starts"
-                : "none",
+            // Lane after lane, for what a board of many stops at: see
+            // `boardCounts`.
+            groups:
+              input.stacks && !kanban?.lane
+                ? "counts"
+                : input.stacks || groupBy.length > 0
+                  ? "starts"
+                  : "none",
             budget: ctx.readBudget,
           },
         );
@@ -697,9 +714,13 @@ export const shareRouter = t.router({
             fieldsHolding(opened.engine, "files"),
           ),
           total: page.total ?? 0,
-          // How many rows each stack holds, by its field's value: asked
-          // with `stacks`, a board is laid out from them.
-          stacks: input.stacks ? stackCounts(page.groups) : [],
+          // How many rows each stack holds, by its field's value, each lane
+          // and each stack in it: asked with `stacks`, a board is laid out
+          // from them.
+          ...boardCounts(
+            input.stacks ? page.groups : [],
+            Boolean(kanban?.lane),
+          ),
           // The fields a grid's or a gallery's rows are grouped by, as they
           // were read, and each group's rows: how many, and from which on.
           // Neither where counting them took too long: the rows come alone.

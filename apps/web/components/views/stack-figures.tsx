@@ -8,6 +8,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
   Button,
+  cn,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -23,14 +24,17 @@ import type { CatalogColumn } from "../../lib/types";
 /** The figure each field shows, by its name. */
 type Asked = ReadonlyMap<string, AggregateFn>;
 
-/** Chooses, field by field, the figure at the head of each stack. */
+/** Chooses, field by field, the figure at the head of each stack and lane. */
 export function FiguresPicker({
   columns,
   asked,
+  laned,
   onChange,
 }: {
   columns: readonly CatalogColumn[];
   asked: Asked;
+  /** Whether the board has lanes, which tell their figures too. */
+  laned: boolean;
   onChange: (column: string, fn: AggregateFn | null) => void;
 }) {
   const { t } = useLingui();
@@ -49,7 +53,9 @@ export function FiguresPicker({
       </PopoverTrigger>
       <PopoverContent className="w-72">
         <p className="mb-2 text-xs font-medium">
-          {t`Shown at the head of each column`}
+          {laned
+            ? t`Shown at the head of each column and each lane`
+            : t`Shown at the head of each column`}
         </p>
         <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
           {columns.map((column) => (
@@ -95,41 +101,59 @@ export function FiguresPicker({
   );
 }
 
-/** The figures of one stack, or of one group, over all its rows, read or not. */
+/**
+ * The figures of one stack, lane or group, over all its rows, read or not: one
+ * under the other, or side by side where there is room for them (`across`).
+ */
 export function StackFigures({
   columns,
   asked,
   values,
   read,
   failed,
+  across,
 }: {
   columns: readonly CatalogColumn[];
   asked: Asked;
-  /** The stack's own; none for one that holds no row. */
+  /** Its own; none for one that holds no row. */
   values: ReadonlyMap<string, unknown> | undefined;
   /** Whether the figures of the stacks have come. */
   read: boolean;
   failed: boolean;
+  across?: boolean;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   if (asked.size === 0) return null;
   if (failed) {
     return (
-      <p className="mb-2 px-1 text-xs text-danger">
+      <p className={cn("px-1 text-xs text-danger", !across && "mb-2")}>
         {t`The figures could not be read.`}
       </p>
     );
   }
   return (
-    <dl className="mb-2 flex flex-col gap-0.5 px-1 text-xs">
+    <dl
+      className={cn(
+        "flex px-1 text-xs",
+        across ? "flex-wrap gap-x-4 gap-y-0.5" : "mb-2 flex-col gap-0.5",
+      )}
+    >
       {columns.flatMap((column) => {
         const fn = asked.get(column.name);
         if (!fn) return [];
         const value = values ? values.get(column.name) : aggregateOfNothing(fn);
         return [
-          <div key={column.name} className="flex items-baseline gap-2">
-            <dt className="min-w-0 flex-1 truncate text-muted-foreground">
+          <div
+            key={column.name}
+            className={cn("flex items-baseline gap-2", across && "max-w-full")}
+          >
+            <dt
+              className={cn(
+                "min-w-0 truncate text-muted-foreground",
+                !across && "flex-1",
+              )}
+            >
               {column.label} · {t(AGGREGATE_LABELS[fn] ?? raw(fn))}
             </dt>
             <dd className="font-medium tabular-nums">

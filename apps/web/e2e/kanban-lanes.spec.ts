@@ -183,14 +183,15 @@ test("a kanban puts its cards in lanes, and a card goes to another by the pointe
   await page.keyboard.press("Escape");
 
   // Folded, a lane keeps its name and its count, for whoever folded it.
-  await head("Red").getByRole("button").click();
+  await head("Red")
+    .getByRole("button", { name: /^(?!Actions)/ })
+    .click();
   await expect(lane("To do, Red")).toHaveCount(0);
   await page.reload();
   await expect.poll(() => cards("To do", "Blue")).toEqual(["Birch"]);
-  await expect(head("Red").getByRole("button")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  await expect(
+    head("Red").getByRole("button", { name: /^(?!Actions)/ }),
+  ).toHaveAttribute("aria-expanded", "false");
   const main = page.getByRole("main");
   await main.getByRole("button", { name: "Collapse all" }).click();
   await expect(card("Birch")).toHaveCount(0);
@@ -214,6 +215,165 @@ test("a kanban puts its cards in lanes, and a card goes to another by the pointe
 
 // While a card is held, someone else puts its row elsewhere: dropped, it does
 // not take their change back.
+test("a lane tells its figures, folded or not, and is hidden or shown alone from its head", async ({
+  page,
+}) => {
+  const { tableId, lane, head, lanes, cards, lanesBy } = await openTeams(
+    page,
+    "Lane Counter",
+    [
+      { name: "Ash", status: "To do", team: "Red", points: 3 },
+      { name: "Birch", status: "Done", team: "Red", points: 5 },
+      { name: "Cedar", status: "To do", team: "Blue", points: 2 },
+      { name: "Daisy", status: "To do" },
+    ],
+    (id) =>
+      send(page, "catalog.addColumn", {
+        tableId: id,
+        name: "points",
+        label: "Points",
+        fieldType: "number",
+      }),
+  );
+  await lanesBy.selectOption({ label: "Team" });
+  await expect.poll(lanes).toEqual(["No value", "Red", "Blue"]);
+
+  // The figure chosen for the columns is told of each lane too.
+  await page.getByRole("button", { name: "Figures", exact: true }).click();
+  await expect(
+    page.getByText("Shown at the head of each column and each lane"),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Points" }).selectOption("sum");
+  await page.keyboard.press("Escape");
+  /** The figures a lane tells under its name, its columns' left out. */
+  const told = (name: string) =>
+    lane(name).locator("dl").first().locator("dd").textContent();
+  await expect.poll(() => told("Red")).toBe("8");
+  await expect.poll(() => told("Blue")).toBe("2");
+  await expect.poll(() => told("No value")).toBe("—");
+  await expect(lane("To do, Red").locator("dd").first()).toHaveText("3");
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Folded, it keeps them, and they follow what someone else adds.
+  await head("Red").getByRole("button", { name: /^Red/ }).click();
+  await expect(lane("To do, Red")).toHaveCount(0);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Elder", status: "Done", team: "Red", points: 4 }],
+  });
+  await expect.poll(() => told("Red")).toBe("12");
+  await expect(lane("Red").locator("dd")).toHaveCount(1);
+
+  // Hidden, its rows leave the board, and the keyboard goes to the lane after
+  // it, folded or not; to the one before it from the last.
+  const act = async (name: string, action: string) => {
+    await head(name)
+      .getByRole("button", { name: `Actions for the lane ${name}` })
+      .press("Enter");
+    await page.getByRole("menuitem", { name: action }).press("Enter");
+  };
+  await act("No value", "Hide this lane");
+  await expect.poll(lanes).toEqual(["Red", "Blue"]);
+  await expect(head("Red")).toBeFocused();
+  await act("Blue", "Hide this lane");
+  await expect.poll(lanes).toEqual(["Red"]);
+  await expect(head("Red")).toBeFocused();
+  // Nothing is left to hide, but for its columns.
+  await expect(
+    page.getByRole("button", { name: /^Actions for the lane/ }),
+  ).toHaveCount(0);
+
+  // The filter says it, and taken away brings every lane back.
+  const clear = page.getByRole("button", { name: "Remove filter" });
+  await clear.first().click();
+  await clear.first().click();
+  await expect.poll(lanes).toEqual(["No value", "Red", "Blue"]);
+
+  // A column hidden beside a lane shown alone: the one leaves the other.
+  await act("Blue", "Show only this lane");
+  await expect.poll(lanes).toEqual(["Blue"]);
+  await expect(head("Blue")).toBeFocused();
+  await lane("Done, Blue")
+    .getByRole("button", { name: "Actions for the column Done" })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Hide this column" }).press("Enter");
+  await expect(lane("Done, Blue")).toHaveCount(0);
+  await expect.poll(lanes).toEqual(["Blue"]);
+  expect(await cards("To do", "Blue")).toEqual(["Cedar"]);
+});
+
+test("the link of a board in lanes draws them, and folds them for its visitor", async ({
+  page,
+  browser,
+}) => {
+  const { lanesBy, lanes } = await openTeams(page, "Lane Lender", [
+    { name: "Ash", status: "To do", team: "Red" },
+    { name: "Birch", status: "Done", team: "Red" },
+    { name: "Cedar", status: "To do", team: "Blue" },
+  ]);
+  await lanesBy.selectOption({ label: "Team" });
+  await expect.poll(lanes).toEqual(["No value", "Red", "Blue"]);
+  await allSent(page);
+  const viewId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const { token } = await send<{ token: string }>(page, "catalog.createShare", {
+    viewId,
+  });
+
+  const visitor = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.61" },
+  });
+  const reader = await visitor.newPage();
+  await reader.goto(`/s/${token}`);
+  const region = (name: string) =>
+    reader.getByRole("region", { name, exact: true });
+  const drawn = () =>
+    reader
+      .locator("[data-lane]")
+      .evaluateAll((all) =>
+        all.map((one) => one.getAttribute("aria-label") ?? ""),
+      );
+  // The lane of no value holds no row: nothing is carried there from a link.
+  await expect.poll(drawn).toEqual(["Red", "Blue"]);
+  const card = (stack: string, name: string) =>
+    region(stack).getByRole("button", { name, exact: true });
+  await expect(card("To do, Red", "Ash")).toBeVisible();
+  await expect(card("Done, Red", "Birch")).toBeVisible();
+  await expect(card("To do, Blue", "Cedar")).toBeVisible();
+  await expect(
+    region("To do, Blue").getByText("1", { exact: true }),
+  ).toBeVisible();
+  expect(await accessibilityViolations(reader)).toEqual([]);
+
+  // Folded by its name, then all of them at once, and opened again.
+  const fold = (name: string) =>
+    region(name).getByRole("button", { name: new RegExp(`^${name}`) });
+  await fold("Red").first().click();
+  await expect(region("To do, Red")).toHaveCount(0);
+  await expect(card("To do, Blue", "Cedar")).toBeVisible();
+  await reader.getByRole("button", { name: "Collapse all" }).click();
+  await expect(region("To do, Blue")).toHaveCount(0);
+  await reader.getByRole("button", { name: "Expand all" }).click();
+  await expect(card("To do, Red", "Ash")).toBeVisible();
+
+  // A search is counted in each lane; a card opens on its row.
+  await reader.getByRole("textbox", { name: "Search" }).fill("Cedar");
+  await expect(card("To do, Red", "Ash")).toHaveCount(0);
+  await card("To do, Blue", "Cedar").click();
+  await expect(reader.getByRole("dialog")).toContainText("Cedar");
+  await reader.keyboard.press("Escape");
+
+  // Its field hidden in the view, the lanes go, and the columns stay.
+  await send(page, "catalog.updateView", {
+    viewId,
+    patch: { hiddenFields: ["team"] },
+  });
+  await reader.reload();
+  await expect(card("To do", "Ash")).toBeVisible();
+  await expect.poll(drawn).toEqual([]);
+  await visitor.close();
+});
+
 test("a card that someone else moves while it is carried stays where they put it", async ({
   page,
 }) => {
@@ -957,7 +1117,7 @@ async function openPhases(page: Page, person: string) {
     head: (name: string) =>
       main
         .getByRole("group", { name: `Lane ${name}`, exact: true })
-        .getByRole("button"),
+        .getByRole("button", { name: /^(?!Actions)/ }),
   };
 }
 
