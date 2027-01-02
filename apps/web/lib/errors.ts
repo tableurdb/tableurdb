@@ -655,6 +655,14 @@ export function refusedAs(
   return reason !== undefined && codes.includes(reason.code);
 }
 
+/**
+ * Whether a code is refused because one was sent: it may be in hand still,
+ * and a page loaded again since (a phone, back from the mail) takes it.
+ */
+export function codeSentBefore(cause: unknown): boolean {
+  return refusedAs(cause, "email_otp_rate_limited", "email_otp_hour_limit");
+}
+
 function givenReason(cause: unknown): Reason | undefined {
   if (!cause || typeof cause !== "object") return;
   if ("data" in cause && cause.data && typeof cause.data === "object") {
