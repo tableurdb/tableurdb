@@ -248,7 +248,8 @@ const importLinesSchema = z.object({
 
 /**
  * Where an import stands (ADR 0149): whether it can be taken up again,
- * the columns it made, and the lines done of one that only adds rows.
+ * the columns it made, and the lines done of one that only adds rows, or
+ * the rows one by key has written, all its runs together.
  * Into a client's table (ADR 0236), `writing` is the transaction about to
  * commit there: where the import stands once it has, and the writes whose
  * trail tells whether it did.
@@ -257,6 +258,9 @@ const importCheckpointSchema = z.object({
   resumable: z.boolean(),
   created: z.array(z.string()).optional(),
   lines: importLinesSchema.optional(),
+  written: z
+    .object({ inserted: z.int().min(0), updated: z.int().min(0) })
+    .optional(),
   writing: z
     .object({
       from: z.int().min(0),
@@ -360,11 +364,15 @@ const runImport =
     const refusedPath = join(folder.path, "refused");
     const refused = new RefusedLines(refusedPath, staged.shape.headers);
     let read = 0;
-    // Taken up after its lines, it already kept these.
-    let written = {
-      inserted: byLine ? (checkpoint.lines?.inserted ?? 0) : 0,
-      updated: 0,
-    };
+    // Taken up again, it already kept these.
+    const before = checkpoint.written ?? { inserted: 0, updated: 0 };
+    let written = byLine
+      ? { inserted: checkpoint.lines?.inserted ?? 0, updated: 0 }
+      : before;
+    const withBefore = (now: { inserted: number; updated?: number }) => ({
+      inserted: before.inserted + now.inserted,
+      updated: before.updated + (now.updated ?? 0),
+    });
     try {
       // The file is read from local disk as rows are written (ADR 0064).
       const path = join(folder.path, "upload");
@@ -404,10 +412,15 @@ const runImport =
             ),
           onUnkeyed: () => note({ ...checkpoint, resumable: false }, deps.db),
           ...(byLine && checkpoint.lines ? { resume: checkpoint.lines } : {}),
-          // One by key notes no line: it only makes sure that this run
-          // still has the job.
+          // One by key notes no line, which it does not go on from: the
+          // rows it wrote, for who is told that it stopped.
           checkpoint: (tx, lines: ImportCheckpoint) =>
-            note(byLine ? settledAt(checkpoint, lines) : checkpoint, tx),
+            note(
+              byLine
+                ? settledAt(checkpoint, lines)
+                : { ...checkpoint, written: withBefore(lines) },
+              tx,
+            ),
           ...(byLine && table.storage === "external"
             ? {
                 committing: ({ from, lines, writes }) =>
@@ -429,7 +442,7 @@ const runImport =
             await progress(done, total);
           },
           onWritten: (counts) => {
-            written = counts;
+            written = byLine ? counts : withBefore(counts);
           },
           onRefused: (lines) => refused.add(lines),
           ...(input.stripTextGuard ? { stripTextGuard: true } : {}),

@@ -1254,6 +1254,10 @@ msgstr "{count, plural, one {Substituir em # célula} other {Substituir em # cé
 msgid "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
 msgstr "{count, plural, one {Enviar de novo a falhada} other {Enviar de novo as # falhadas}}"
 
+#: lib/jobs.tsx
+msgid "{cut, plural, one {# text was cut at 32,767 characters, the most a workbook's cell holds} other {# texts were cut at 32,767 characters, the most a workbook's cell holds}}"
+msgstr "{cut, plural, one {# texto foi cortado aos 32 767 caracteres, o máximo de uma célula de um livro} other {# textos foram cortados aos 32 767 caracteres, o máximo de uma célula de um livro}}"
+
 #: components/shell/new-base-page.tsx
 msgid "{dashboards, plural, one {# dashboard} other {# dashboards}}"
 msgstr "{dashboards, plural, one {# painel} other {# painéis}}"

@@ -37,6 +37,8 @@ const byLine = (a: ImportError, b: ImportError) => a.line - b.line;
 export type ImportCheckpoint = {
   line: number;
   inserted: number;
+  /** Rows an import by key changed, when it has some. */
+  updated?: number;
   failed: number;
   emptyFormulas: number;
   errors: ImportError[];
@@ -168,10 +170,15 @@ export class ImportReport {
   }
 
   /** Where the import stands once the lines up to `line` are done. */
-  stateAt(line: number, inserted: number): ImportCheckpoint {
+  stateAt(
+    line: number,
+    inserted: number,
+    updated = this.updated,
+  ): ImportCheckpoint {
     return {
       line,
       inserted,
+      ...(updated > 0 ? { updated } : {}),
       ...this.countsTo(line),
       errors: this.errors.filter((error) => error.line <= line).sort(byLine),
     };

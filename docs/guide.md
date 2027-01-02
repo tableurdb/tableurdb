@@ -650,13 +650,18 @@ A cell of a workbook brings what it shows: a time alone, `8:30` or `26:15`,
 is a duration; `20%` is 20, as when it is typed; a code keeps its zeros,
 `01000`; a formula brings the result the file holds. An exported workbook
 shows durations, percentages and amounts as the grid does, in cells that
-still add up. CSV and JSON carry the stored value, a duration in seconds.
+still add up. CSV and JSON carry the stored value, a duration in seconds. A
+workbook's cell holds 32,767 characters: the export says how many texts were cut
+there, and CSV and JSON keep them whole.
 
 A calendar gives one row per date: a meeting held every week is a row for
 each of its weeks, up to a year ahead. The tasks the file may also hold are
 left out. Its columns are always the same, the last one an identifier. Import
 the calendar again with that field as the key, and the rows already there are
 updated instead of added twice.
+
+When two imports update the same table by a key, the second starts once the
+first has ended. An import that only adds rows does not wait.
 
 A row with a value its field cannot take is rejected, and the others are
 written. **Download the rejected rows** gives them back as a CSV, with the

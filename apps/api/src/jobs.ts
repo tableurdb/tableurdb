@@ -739,6 +739,18 @@ export async function runJob(
 const LEFTOVERS_AT_ONCE = 20;
 
 /**
+ * What an import had written, as its note says it: its process is no longer
+ * there to. One by key counts its rows, another the lines it did.
+ */
+const WRITTEN = sqlTag<Record<string, unknown> | null>`
+  case
+    when kind <> 'import' then null
+    when checkpoint -> 'lines' is not null then
+      jsonb_build_object('inserted', checkpoint -> 'lines' -> 'inserted')
+    else checkpoint -> 'written'
+  end`;
+
+/**
  * Takes up the running jobs whose worker stopped renewing their lease: those
  * that go on by themselves are put back on the queue, the others fail, and
  * what they were making goes away, with what earlier ones left: something
@@ -765,6 +777,7 @@ export async function recoverJobs(deps: RunDeps): Promise<number> {
       status: "failed",
       error: INTERRUPTED.message,
       errorCode: INTERRUPTED.code,
+      result: WRITTEN,
       finishedAt: new Date(),
       leaseUntil: null,
       input: sqlTag`input - 'token'`,

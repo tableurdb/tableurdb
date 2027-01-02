@@ -150,7 +150,7 @@ describe("exportWriter", () => {
     const path = join(await folder, `${String(Math.random())}.${format}`);
     const writer = exportWriter(format, path, "Clients", columns, people);
     for (const page of pages) await writer.add(page);
-    const size = await writer.finish();
+    const { size } = await writer.finish();
     const bytes = await readFile(path);
     expect(bytes.length).toBe(size);
     return bytes;
@@ -274,6 +274,22 @@ describe("exportWriter", () => {
         [value],
       ]);
     }
+  });
+
+  it("counts the texts longer than a workbook's cell, which it cuts", async () => {
+    const tags = column("tags", "Tags", "multi_select");
+    const cut = async (format: ExportFormat) => {
+      const path = join(await folder, `cut.${format}`);
+      const writer = exportWriter(format, path, "Long", [name, tags], people);
+      const long = "x".repeat(20_000);
+      await writer.add([
+        { id: "1", nom: `${long}${long}`, tags: [long, long] },
+        { id: "2", nom: "x".repeat(32_767), tags: [long] },
+      ]);
+      return (await writer.finish()).cut;
+    };
+    expect(await cut("xlsx")).toBe(2);
+    expect(await cut("csv")).toBe(0);
   });
 
   it("still writes a date-time of whole milliseconds as a date", async () => {

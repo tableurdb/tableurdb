@@ -218,6 +218,7 @@ describe("an export job", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
+  let baseId = "";
   let tableId = "";
   let files: DiskStore;
 
@@ -232,7 +233,7 @@ describe("an export job", () => {
         .returning("id")
         .executeTakeFirstOrThrow()
     ).id;
-    const baseId = (await insertBase(db, owner, { name: "Ventes" })).id;
+    baseId = (await insertBase(db, owner, { name: "Ventes" })).id;
     const table = await insertTable(db, owner, {
       baseId,
       name: "Clients",
@@ -270,11 +271,11 @@ describe("an export job", () => {
     await close?.();
   });
 
-  const exportJob = (format: string): JobRow =>
+  const exportJob = (format: string, of = tableId): JobRow =>
     ({
       id: "00000000-0000-4000-8000-000000000002",
       userId: owner,
-      input: { tableId, format },
+      input: { tableId: of, format },
     }) as never;
 
   it("writes every row to its file, page after page, then stores it", async () => {
@@ -312,6 +313,60 @@ describe("an export job", () => {
       tableId,
       newValue: { kind: "view", format: "csv", rows: 2_500 },
     });
+  });
+
+  it("says how many texts a workbook's cells had no room for", async () => {
+    const { id } = await insertTable(db, owner, {
+      baseId,
+      name: "Long",
+      columns: [
+        { name: "word", label: "Word", fieldType: "text" },
+        {
+          name: "many",
+          label: "Many",
+          fieldType: "formula",
+          formulaSource: Array.from(
+            { length: 4 },
+            () => "REPT({Word}, 2000)",
+          ).join(" & "),
+        },
+      ],
+    });
+    const { engine } = await loadEngine(db, id, () => true);
+    const { physicalName } = await db
+      .selectFrom("dataTables")
+      .select("physicalName")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    await insertNativeBatch(
+      db,
+      engine,
+      {
+        userId: owner,
+        tableId: id,
+        physicalName,
+        baseId,
+        reason: null,
+        source: "web",
+      },
+      [{ word: "x" }, { word: "xxxxx" }],
+    );
+    const runners = jobRunners({
+      db,
+      bus: { publish: async () => undefined } as never,
+      files,
+      log: () => undefined,
+    });
+    const exported = async (format: string) =>
+      (
+        await runners.export({
+          job: exportJob(format, id),
+          making: unnoted,
+          progress: async () => undefined,
+        })
+      ).result;
+    expect(await exported("xlsx")).toMatchObject({ rows: 2, cut: 1 });
+    expect(await exported("csv")).not.toHaveProperty("cut");
   });
 
   it("refuses a view past the instance's ceiling before writing anything", async () => {

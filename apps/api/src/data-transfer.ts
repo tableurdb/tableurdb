@@ -254,10 +254,14 @@ function excelEscaped(text: string): string {
   });
 }
 
-/** A text as a cell holds it, cut at the cell's limit, never inside an escape. */
-function excelString(text: string): string {
+/**
+ * A text as a cell holds it, cut at the cell's limit, never inside an escape:
+ * `onCut` is then called.
+ */
+function excelString(text: string, onCut: () => void): string {
   const escaped = excelEscaped(text);
   if (escaped.length <= EXCEL_CELL) return escaped;
+  onCut();
   const cut = cutTo(escaped, EXCEL_CELL);
   const open = cut.lastIndexOf("_x");
   return open > EXCEL_CELL - 7 ? cut.slice(0, open) : cut;
@@ -326,11 +330,12 @@ function excelValue(
   value: ReturnType<typeof exportValue>,
   timeZone: string | undefined,
   numbers: WrittenNumbers | undefined,
+  onCut: () => void,
 ): string | number | boolean | Date | null {
   if (value === null) return null;
   if (Array.isArray(value)) {
     const item = numbers?.item;
-    return excelString(listText(item ? value.map(item) : value));
+    return excelString(listText(item ? value.map(item) : value), onCut);
   }
   if (typeof value === "string") {
     if (isDayColumn(column) && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -360,7 +365,7 @@ function excelValue(
   }
   const number = heldNumber(column, value);
   if (number !== undefined) return numbers ? numbers.cell(number) : number;
-  return typeof value === "string" ? excelString(value) : value;
+  return typeof value === "string" ? excelString(value, onCut) : value;
 }
 
 /**
@@ -381,8 +386,8 @@ export function sheetName(name: string): string {
 type ExportWriter = {
   /** Writes the next rows, in order. */
   add(rows: readonly RowRecord[]): Promise<void>;
-  /** Ends the file and says its size in bytes. */
-  finish(): Promise<number>;
+  /** Ends the file, and says its size in bytes and the texts it cut. */
+  finish(): Promise<{ size: number; cut: number }>;
   /** Stops writing after a failure; the caller removes the file. */
   abandon(): void;
 };
@@ -430,6 +435,10 @@ export function exportWriter(
       style: numFmts[at] ? { numFmt: numFmts[at] } : {},
     }));
     sheet.getRow(1).font = { bold: true };
+    let cut = 0;
+    const onCut = () => {
+      cut += 1;
+    };
     return {
       async add(rows) {
         // A file that failed since the last page fails this one.
@@ -438,7 +447,13 @@ export function exportWriter(
           const cells = valuesOf(row);
           const line = sheet.addRow(
             columns.map((column, at) =>
-              excelValue(column, cells[at] ?? null, timeZone, numbers[at]),
+              excelValue(
+                column,
+                cells[at] ?? null,
+                timeZone,
+                numbers[at],
+                onCut,
+              ),
             ),
           );
           for (const [at, cell] of cells.entries()) {
@@ -455,7 +470,7 @@ export function exportWriter(
         sheet.commit();
         // The workbook waits for a file that ends; one that failed never does.
         await file.within(workbook.commit());
-        return (await stat(path)).size;
+        return { size: (await stat(path)).size, cut };
       },
       abandon() {
         file.destroy();
@@ -524,7 +539,7 @@ export function exportWriter(
       await opening;
       if (format === "json") await file.write(written === 0 ? "]" : "\n]");
       await file.end();
-      return (await stat(path)).size;
+      return { size: (await stat(path)).size, cut: 0 };
     },
     abandon() {
       file.destroy();
@@ -584,7 +599,12 @@ export async function exportTable(
     maxRows: number;
     onProgress?: (done: number, total: number | null) => Promise<void>;
   },
-): Promise<{ rows: number; size: number }> {
+): Promise<{
+  rows: number;
+  size: number;
+  /** Texts longer than a workbook's cell, when there are some. */
+  cut?: number;
+}> {
   const reader = {
     userId: actor.userId,
     bindings: takingOut(actor.bindings),
@@ -649,7 +669,8 @@ export async function exportTable(
       ceiling.max,
       ceiling.over,
     );
-    return { rows, size: await writer.finish() };
+    const { size, cut } = await writer.finish();
+    return { rows, size, ...(cut > 0 ? { cut } : {}) };
   } catch (error) {
     writer.abandon();
     throw error;
