@@ -156,12 +156,21 @@ function CircuitForm(props: {
       ),
     });
 
+  /**
+   * A draft whose states or steps are no longer at the same places. A name
+   * found missing is marked by its place: another would take its mark.
+   */
+  function reshape(next: CircuitDefinition) {
+    setDraft(next);
+    needs.clear();
+  }
+
   function startFrom(key: string) {
     const template = templates.data?.find((item) => item.key === key);
     if (template) {
-      setDraft(definitionOf(template, circuitWord(i18n, "template", template)));
+      reshape(definitionOf(template, circuitWord(i18n, "template", template)));
     } else if (key === "") {
-      setDraft(
+      reshape(
         definitionOf(props.saved, circuitWord(i18n, "template", props.saved)),
       );
     }
@@ -347,7 +356,7 @@ function CircuitForm(props: {
               className="ml-auto"
               aria-label={t`Remove the state ${{ state: stateName(state.key) }}`}
               disabled={draft.states.length === 1}
-              onClick={() => setDraft(removeState(draft, state.key))}
+              onClick={() => reshape(removeState(draft, state.key))}
             >
               <Trash2 className="h-4 w-4" aria-hidden />
             </Button>
@@ -429,7 +438,7 @@ function CircuitForm(props: {
                 className="ml-auto"
                 aria-label={t`Remove the step ${{ step: circuitWord(i18n, "transition", step) }}`}
                 onClick={() =>
-                  setDraft({
+                  reshape({
                     ...draft,
                     steps: draft.steps.filter((_, at) => at !== index),
                   })

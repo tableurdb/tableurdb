@@ -3615,6 +3615,40 @@ test("a table takes another status circuit, and a row moves along it", async ({
     await expect(box).toHaveAttribute("aria-invalid", "true");
     await box.fill(word);
   }
+  // One found without a name and then removed takes what was said with it:
+  // the one that has its place now bears a name.
+  const refused = async (name: string) => {
+    await editor.getByLabel(name).fill("");
+    await save.click();
+    await expect(editor.getByLabel(name)).toHaveAttribute("aria-invalid");
+  };
+  const nothingSaid = async () => {
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+    await expect(editor.locator("[aria-invalid]")).toHaveCount(0);
+  };
+  await refused("Name of step 1");
+  await editor
+    .getByRole("button", { name: /^Remove the step/ })
+    .first()
+    .click();
+  await expect(editor.getByLabel("Name of step 1")).not.toHaveValue("");
+  await nothingSaid();
+  await refused("Name of state 2");
+  await editor
+    .getByRole("button", { name: /^Remove the state/ })
+    .nth(1)
+    .click();
+  await expect(editor.getByLabel("Name of state 2")).toHaveValue("Approved");
+  await nothingSaid();
+  await refused("Name of state 1");
+  const start = editor.getByLabel("Start from");
+  await start.selectOption({ label: "The circuit in place" });
+  await nothingSaid();
+  await start.selectOption("simple_review");
+  await expect(editor.getByLabel("Name of state 2")).toHaveValue("In review");
+  await editor
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Reviews");
   await save.click();
   await expect(savedHere(editor)).toBeVisible();
 
