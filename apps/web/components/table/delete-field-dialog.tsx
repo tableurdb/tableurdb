@@ -85,11 +85,11 @@ export function DeleteFieldDialog({
   );
 }
 
-/** Names in one sentence, as the reader's language joins them. */
+/** Names in one sentence, each once, as the reader's language joins them. */
 function useNames(): (names: readonly string[]) => string {
   const { locale } = useLocale();
   const list = new Intl.ListFormat(intlLocale(locale));
-  return (names) => list.format(names);
+  return (names) => list.format(new Set(names));
 }
 
 /** The fields that read it, which must let go of it first. */

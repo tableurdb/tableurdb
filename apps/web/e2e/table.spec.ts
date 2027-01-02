@@ -811,30 +811,34 @@ test("a field says what goes without it before it is deleted", async ({
     key,
     label,
     initial: key === "draft",
-    writable: key === "draft",
-    writableFields: key === "draft" ? null : ["notes"],
+    writable: key !== "held",
+    writableFields: key === "held" ? ["notes"] : null,
     delete: true,
     seal: false,
+  });
+  // One step out of two states, as is usual: its name is said once.
+  const hold = (from: string) => ({
+    key: "hold",
+    label: "Hold",
+    from,
+    to: "held",
+    reason: false,
+    fields: ["notes"],
+    signature: "none",
+    fourEyes: false,
+    roles: ["owner"],
+    madeRoles: [],
   });
   await send(page, "catalog.saveCircuit", {
     tableId,
     circuit: {
       name: "Visits",
-      states: [state("draft", "Draft"), state("held", "Held")],
-      steps: [
-        {
-          key: "hold",
-          label: "Hold",
-          from: "draft",
-          to: "held",
-          reason: false,
-          fields: ["notes"],
-          signature: "none",
-          fourEyes: false,
-          roles: ["owner"],
-          madeRoles: [],
-        },
+      states: [
+        state("draft", "Draft"),
+        state("seen", "Seen"),
+        state("held", "Held"),
       ],
+      steps: [hold("draft"), hold("seen")],
     },
   });
   await page.reload();
