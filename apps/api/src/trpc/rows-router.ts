@@ -133,7 +133,11 @@ import { recordExport } from "../data/export-audit.js";
 import { historyTitles } from "../data/history-links.js";
 import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
-import { keptReading } from "../data/view-read.js";
+import {
+  type HiddenReading,
+  keptReading,
+  readsHidden,
+} from "../data/view-read.js";
 import { onceByKey } from "../public-api/creation-key.js";
 import { publishCatalog } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
@@ -319,10 +323,11 @@ async function readSpec(
     ignoreViewFilter?: boolean;
   } & RowsKept,
   engine: EngineCatalog,
-): Promise<ReadSpec> {
+): Promise<{ spec: ReadSpec; hiddenReading: HiddenReading }> {
   let config = normalizeViewConfig({});
   const me = rulesOwner(access.user.id);
   let kept: ViewScope = {};
+  let hiddenReading: HiddenReading;
   if (input.viewId) {
     const view = await readableView(
       ctx.db,
@@ -347,6 +352,11 @@ async function readSpec(
         ? viewScope(engine, { id: view.id, config }, me)
         : { filter: viewFilter(config) };
     }
+    hiddenReading = readsHidden(
+      engine,
+      { id: view.id, viewType: view.viewType, config },
+      input.ignoreViewFilter === true,
+    );
   }
   const groupBy =
     typeof input.groupBy === "string"
@@ -371,10 +381,11 @@ async function readSpec(
     timeZone: safeTimeZone(input.timeZone),
     me,
   };
-  return keptReading(ctx.db, engine, spec, input, {
-    userId: access.user.id,
-    bindings: access.bindings,
-  });
+  const reader = { userId: access.user.id, bindings: access.bindings };
+  return {
+    spec: await keptReading(ctx.db, engine, spec, input, reader),
+    hiddenReading,
+  };
 }
 
 /**
@@ -424,8 +435,14 @@ export const rowsRouter = t.router({
         const access = await guardTableRows(ctx, input.tableId);
         const { engine } = await engineFor(ctx, access);
         let spec: ReadSpec;
+        let hiddenReading: HiddenReading;
         try {
-          spec = await readSpec(ctx, access, input, engine);
+          ({ spec, hiddenReading } = await readSpec(
+            ctx,
+            access,
+            input,
+            engine,
+          ));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           // The page opens with no rows and says why (`FilterFault`).
@@ -437,6 +454,7 @@ export const rowsRouter = t.router({
             named: [] as PersonNamed[],
             offset: input.offset,
             viewFilterBroken: error.fault as FilterFault | undefined,
+            hiddenReading: undefined as HiddenReading,
           };
         }
         const page = await readPage(ctx.db, engine, spec, {
@@ -457,6 +475,7 @@ export const rowsRouter = t.router({
           }),
           offset: spec.offset ?? 0,
           viewFilterBroken: undefined as FilterFault | undefined,
+          hiddenReading,
         };
       }),
     ),
@@ -522,7 +541,12 @@ export const rowsRouter = t.router({
         }
         let spec: ReadSpec;
         try {
-          spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
+          ({ spec } = await readSpec(
+            ctx,
+            access,
+            { ...input, limit: 1 },
+            engine,
+          ));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           return { before: null, known: false };
@@ -540,7 +564,7 @@ export const rowsRouter = t.router({
         const asked = { ...input, limit: 1 };
         let spec: ReadSpec;
         try {
-          spec = await readSpec(ctx, access, asked, engine);
+          ({ spec } = await readSpec(ctx, access, asked, engine));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           return { values: input.items.map(() => null), groups: [] };
@@ -890,7 +914,13 @@ export const rowsRouter = t.router({
           input.recordId,
           hidden,
           ctx.readBudget,
-          { cursor: input.cursor, field: input.field },
+          {
+            cursor: input.cursor,
+            field: input.field,
+            documents: engine.table.columns
+              .filter((column) => column.fieldType === "json")
+              .map((column) => column.name),
+          },
         );
         // A file by its name, as the row itself says it.
         await enrichAttachments(

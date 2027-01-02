@@ -14,6 +14,7 @@ import {
   assertCellValue,
   assertRequiredValues,
   eachRecord,
+  ofField,
   ofRecord,
   instantDigitsOf,
   type AuditRole,
@@ -24,6 +25,7 @@ import {
   type EngineColumn,
   type EngineTable,
   MAX_READ_LIMIT,
+  namingRecords,
   type Permission,
   placeTarget,
   resolveChangeReason,
@@ -64,6 +66,7 @@ import {
   assertFieldsInScope,
   assertFieldsWritable,
   assertKeysHeld,
+  assertRecordsInScope,
   assertRowsInScope,
   bornValues,
   deleteRows as deleteRowRecords,
@@ -99,7 +102,11 @@ import {
   updateExternalRows,
   type ExternalWriteContext,
 } from "../sources/writes.js";
-import { assertLinksInSelection, OtherSides } from "../data/link-selection.js";
+import {
+  assertLinksInSelection,
+  OtherSides,
+  outsideSelection,
+} from "../data/link-selection.js";
 
 export type RowServiceDeps = AnnounceDeps & {
   db: Database;
@@ -554,25 +561,27 @@ async function writeLinks(
   for (const link of links) {
     const column = checked.get(link.column);
     if (!column?.relation) throw new AppError("invalid_relation");
-    const result = await setLinks(
-      deps.db,
-      scope.engine,
-      {
-        userId: scope.actorId,
-        tableId: scope.table.id,
-        physicalName: scope.table.physicalName,
-        column,
-        rowId,
-        ...("targetIds" in link
-          ? { targetIds: link.targetIds }
-          : { change: { add: link.add, remove: link.remove } }),
-        reason,
-        source: meta.source,
-        depth: meta.depth ?? 0,
-        deferRule,
-        sides: held?.sides ?? new OtherSides(),
-      },
-      held,
+    const result = await ofField(column.name, () =>
+      setLinks(
+        deps.db,
+        scope.engine,
+        {
+          userId: scope.actorId,
+          tableId: scope.table.id,
+          physicalName: scope.table.physicalName,
+          column,
+          rowId,
+          ...("targetIds" in link
+            ? { targetIds: link.targetIds }
+            : { change: { add: link.add, remove: link.remove } }),
+          reason,
+          source: meta.source,
+          depth: meta.depth ?? 0,
+          deferRule,
+          sides: held?.sides ?? new OtherSides(),
+        },
+        held,
+      ),
     );
     touched.push(column.relation.targetTableId, ...result.touchedTables);
   }
@@ -679,7 +688,9 @@ async function prepare<Row extends RowInput>(
     }
   });
   for (const [column, keys] of keysGiven) {
-    await assertLinkAllowed(deps, scope, { column, targetIds: [...keys] });
+    await ofField(column, () =>
+      assertLinkAllowed(deps, scope, { column, targetIds: [...keys] }),
+    );
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
   assertRequiredValues(
@@ -688,7 +699,7 @@ async function prepare<Row extends RowInput>(
     existing.length > 0 ? "update" : "insert",
   );
   if (existing.length > 0) {
-    await assertRowsInScope(deps.db, scope.engine, existing, "rows.write");
+    await assertRecordsInScope(deps.db, scope.engine, existing, "rows.write");
     await assertFieldsInScope(
       deps.db,
       scope.engine,
@@ -701,7 +712,9 @@ async function prepare<Row extends RowInput>(
     for (const link of row.links ?? []) {
       checked.set(
         link.column,
-        await ofRecord(place, () => assertLinkAllowed(deps, scope, link)),
+        await ofRecord(place, () =>
+          ofField(link.column, () => assertLinkAllowed(deps, scope, link)),
+        ),
       );
     }
   }
@@ -872,8 +885,10 @@ async function assertKeysWritable(
     );
     if (written.length === 0) continue;
     const engine = { ...scope.engine, table: target };
-    await assertRowsInScope(deps.db, engine, written, "rows.write");
-    await assertFieldsInScope(deps.db, engine, written, [field]);
+    await ofField(name, async () => {
+      await assertRowsInScope(deps.db, engine, written, "rows.write");
+      await assertFieldsInScope(deps.db, engine, written, [field]);
+    });
   }
 }
 
@@ -895,7 +910,7 @@ async function assertSelections(
     (column) => column.config.selectFrom !== undefined,
   );
   for (const column of limited) {
-    const added = rows.flatMap((row, index) => {
+    const added = rows.map((row, index) => {
       const link = row.links?.find((item) => item.column === column.name);
       const key = Object.hasOwn(row.values, column.name)
         ? oneLink(ownValue(row.values, column.name) ?? null)
@@ -915,13 +930,20 @@ async function assertSelections(
       );
       return asked.filter((target) => !had.has(target));
     });
-    await assertLinksInSelection(
-      deps.db,
-      scope.engine,
-      column,
-      added,
-      choosing(scope),
-    );
+    await ofField(column.name, async () => {
+      const outside = await outsideSelection(
+        deps.db,
+        scope.engine,
+        column,
+        added.flat(),
+        choosing(scope),
+      );
+      eachRecord(added, (targets) => {
+        if (targets.some((target) => outside.has(target))) {
+          throw new AppError("link_outside_selection", column.label);
+        }
+      });
+    });
   }
 }
 
@@ -1782,14 +1804,15 @@ async function assertMayDelete(
   // Whoever acts holds the right on the table: a role that may write and
   // not delete deletes nothing, by hand or through an automation it made.
   demandOnTable(scope, "rows.delete");
-  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.delete");
+  await assertRecordsInScope(deps.db, scope.engine, rowIds, "rows.delete");
 }
 
 /**
  * Changes some rows of a table of TableurDB's own and deletes others in one
  * transaction, the deletions first: a value one of them held can then go
  * back to the row that had it. Nothing is written unless the linked rows of
- * `held` are where it says.
+ * `held` are where it says. A refusal names its row by its id: the caller
+ * asked to take a change back, and sent no list.
  */
 export async function updateAndDeleteRows(
   deps: RowServiceDeps,
@@ -1802,29 +1825,36 @@ export async function updateAndDeleteRows(
   meta: WriteMeta,
 ): Promise<void> {
   const { updates, deletes } = given;
+  const updated = updates.map((update) => update.rowId);
   const assertHeld = async (tx: AuditTx) => {
     for (const held of given.held) await assertKeysHeld(tx, scope.engine, held);
   };
   if (deletes.length === 0) {
     if (updates.length > 0) {
-      await updateRows(deps, scope, updates, meta, assertHeld);
+      await namingRecords(updated, () =>
+        updateRows(deps, scope, updates, meta, assertHeld),
+      );
     }
     return;
   }
   if (updates.length === 0) {
-    await deleteRows(deps, scope, deletes, meta);
+    await namingRecords(deletes, () => deleteRows(deps, scope, deletes, meta));
     return;
   }
   if (isExternal(scope)) throw new AppError("revert_unavailable");
-  await assertMayDelete(deps, scope, deletes);
+  await namingRecords(deletes, () => assertMayDelete(deps, scope, deletes));
   const context = writeContext(scope, resolveReason(scope, "all", meta), meta);
   const map = await linkMapOf(deps.db, scope.table.id);
   let touched: string[] = [];
-  await updateRows(deps, scope, updates, meta, async (tx) => {
-    await assertHeld(tx);
-    // The transaction may run again: what it touched is told once.
-    touched = await deleteRowsIn(tx, context, map, deletes);
-  });
+  await namingRecords(updated, () =>
+    updateRows(deps, scope, updates, meta, async (tx) => {
+      await assertHeld(tx);
+      // The transaction may run again: what it touched is told once.
+      touched = await namingRecords(deletes, () =>
+        deleteRowsIn(tx, context, map, deletes),
+      );
+    }),
+  );
   await announceRows(deps, scope.table.id, "delete", deletes, touched);
 }
 

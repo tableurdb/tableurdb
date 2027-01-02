@@ -597,6 +597,34 @@ describe("a row rule on what is written", () => {
       await expect(edit(region, "theirs", { region: "EU" })).rejects.toThrow(
         expect.objectContaining({ code: "access_denied" }),
       );
+      // Sent with others, it is named by its place, changed or deleted.
+      const { rows } = await readPage(
+        db,
+        (await scopeOf(region, owner)).engine,
+        { limit: 10 },
+        { total: false },
+      );
+      const both = ["mine", "theirs"].map(
+        (title) => rows.find((row) => row.title === title)?.id ?? "",
+      );
+      const scope = await scopeOf(region, reader);
+      for (const sent of [both, [...both].reverse()]) {
+        const named = {
+          code: "access_denied",
+          record: sent.indexOf(both[1] ?? ""),
+        };
+        await expect(
+          updateRows(
+            deps(),
+            scope,
+            sent.map((rowId) => ({ rowId, values: { note: "x" } })),
+            META,
+          ),
+        ).rejects.toMatchObject(named);
+        await expect(
+          deleteRows(deps(), scope, sent, META),
+        ).rejects.toMatchObject(named);
+      }
       const result = await importByTitle(
         region,
         ["title", "region", "note"],

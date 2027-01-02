@@ -6,8 +6,9 @@ import {
   labelSchema,
   madeNames,
 } from "@tableurdb/core";
-import type { Database } from "@tableurdb/db";
+import type { Database, Tx } from "@tableurdb/db";
 import { signupDecision } from "../admin.js";
+import { isUniqueViolation } from "../data/schema-ops.js";
 import { factorState } from "./access.js";
 import { readGateSettings } from "../settings.js";
 
@@ -119,7 +120,7 @@ export async function userForIdentity(
   options: BindingOptions,
 ): Promise<SignOnAccount> {
   const { provider, issuer, subject } = identity;
-  const found = await db.transaction().execute(async (tx) => {
+  const find = async (tx: Tx) => {
     if (subject) {
       const bound = await tx
         .updateTable("ssoIdentities")
@@ -202,6 +203,13 @@ export async function userForIdentity(
         .execute();
     }
     return { userId, proofFirst: false, binding: null, boundExisting };
+  };
+  const attempt = () => db.transaction().execute(find);
+  // The first sign-in of one person may come back in two tabs at once: the
+  // second finds the account the first has just made.
+  const found = await attempt().catch((error: unknown) => {
+    if (isUniqueViolation(error)) return attempt();
+    throw error;
   });
   const { boundExisting, ...account } = found;
   if (boundExisting) options.onBound?.(account.userId);

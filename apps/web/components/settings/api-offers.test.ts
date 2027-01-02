@@ -74,6 +74,15 @@ describe("apiOffers", () => {
     ]);
   });
 
+  it("offers a comment to who may write one, whatever else they do", () => {
+    const comments = (role: Parameters<typeof apiOffers>[1]) =>
+      apiOffers(table([NAME]), role).comments;
+    expect(comments("editor")).toBe(true);
+    expect(comments("commenter")).toBe(true);
+    expect(comments("viewer")).toBe(false);
+    expect(comments(null)).toBe(false);
+  });
+
   it("says which fields a write takes: not one a rule keeps, nor a computed one", () => {
     const offers = apiOffers(table([NAME, SEEN, TOTAL]), "owner");
     expect([NAME, SEEN, TOTAL].map(offers.writing)).toEqual([

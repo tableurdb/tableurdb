@@ -10,6 +10,7 @@ rest GET /bases gives.bases[].permissions[]: string
 rest GET /bases answers 401
 rest GET /bases answers 429
 rest GET /bases answers 431
+rest GET /bases answers 503
 rest GET /bases/{base}/tables answers 200
 rest GET /bases/{base}/tables gives: object
 rest GET /bases/{base}/tables gives.tables: array
@@ -38,12 +39,14 @@ rest GET /bases/{base}/tables answers 401
 rest GET /bases/{base}/tables answers 404
 rest GET /bases/{base}/tables answers 429
 rest GET /bases/{base}/tables answers 431
+rest GET /bases/{base}/tables answers 503
 rest GET /bases/{base}/openapi.json answers 200
 rest GET /bases/{base}/openapi.json gives: object
 rest GET /bases/{base}/openapi.json answers 401
 rest GET /bases/{base}/openapi.json answers 404
 rest GET /bases/{base}/openapi.json answers 429
 rest GET /bases/{base}/openapi.json answers 431
+rest GET /bases/{base}/openapi.json answers 503
 rest GET /tables/{table}/records query limit?: integer
 rest GET /tables/{table}/records query after?: string
 rest GET /tables/{table}/records query offset?: integer
@@ -90,6 +93,7 @@ rest GET /tables/{table}/records answers 404
 rest GET /tables/{table}/records answers 409
 rest GET /tables/{table}/records answers 429
 rest GET /tables/{table}/records answers 431
+rest GET /tables/{table}/records answers 503
 rest POST /tables/{table}/records header X-Reason?: string
 rest POST /tables/{table}/records header Idempotency-Key?: string
 rest POST /tables/{table}/records takes: object
@@ -117,6 +121,7 @@ rest POST /tables/{table}/records answers 409
 rest POST /tables/{table}/records answers 422
 rest POST /tables/{table}/records answers 429
 rest POST /tables/{table}/records answers 431
+rest POST /tables/{table}/records answers 503
 rest PATCH /tables/{table}/records header X-Reason?: string
 rest PATCH /tables/{table}/records takes: object
 rest PATCH /tables/{table}/records takes.records: array
@@ -147,6 +152,7 @@ rest PATCH /tables/{table}/records answers 404
 rest PATCH /tables/{table}/records answers 409
 rest PATCH /tables/{table}/records answers 429
 rest PATCH /tables/{table}/records answers 431
+rest PATCH /tables/{table}/records answers 503
 rest DELETE /tables/{table}/records query records: string
 rest DELETE /tables/{table}/records header X-Reason?: string
 rest DELETE /tables/{table}/records answers 200
@@ -163,6 +169,7 @@ rest DELETE /tables/{table}/records answers 404
 rest DELETE /tables/{table}/records answers 409
 rest DELETE /tables/{table}/records answers 429
 rest DELETE /tables/{table}/records answers 431
+rest DELETE /tables/{table}/records answers 503
 rest POST /tables/{table}/records/matching/update header X-Reason?: string
 rest POST /tables/{table}/records/matching/update takes: object
 rest POST /tables/{table}/records/matching/update takes.view?: string uuid
@@ -191,6 +198,7 @@ rest POST /tables/{table}/records/matching/update answers 404
 rest POST /tables/{table}/records/matching/update answers 409
 rest POST /tables/{table}/records/matching/update answers 429
 rest POST /tables/{table}/records/matching/update answers 431
+rest POST /tables/{table}/records/matching/update answers 503
 rest POST /tables/{table}/records/matching/delete header X-Reason?: string
 rest POST /tables/{table}/records/matching/delete takes: object
 rest POST /tables/{table}/records/matching/delete takes.view?: string uuid
@@ -212,6 +220,7 @@ rest POST /tables/{table}/records/matching/delete answers 404
 rest POST /tables/{table}/records/matching/delete answers 409
 rest POST /tables/{table}/records/matching/delete answers 429
 rest POST /tables/{table}/records/matching/delete answers 431
+rest POST /tables/{table}/records/matching/delete answers 503
 rest POST /tables/{table}/records/by-key header X-Reason?: string
 rest POST /tables/{table}/records/by-key takes: object
 rest POST /tables/{table}/records/by-key takes.key: string
@@ -239,6 +248,7 @@ rest POST /tables/{table}/records/by-key answers 404
 rest POST /tables/{table}/records/by-key answers 409
 rest POST /tables/{table}/records/by-key answers 429
 rest POST /tables/{table}/records/by-key answers 431
+rest POST /tables/{table}/records/by-key answers 503
 rest POST /tables/{table}/records/query takes: object
 rest POST /tables/{table}/records/query takes.limit?: integer
 rest POST /tables/{table}/records/query takes.after?: string
@@ -286,6 +296,7 @@ rest POST /tables/{table}/records/query answers 404
 rest POST /tables/{table}/records/query answers 409
 rest POST /tables/{table}/records/query answers 429
 rest POST /tables/{table}/records/query answers 431
+rest POST /tables/{table}/records/query answers 503
 rest GET /tables/{table}/summary query groupBy?: string
 rest GET /tables/{table}/summary query measures?: string
 rest GET /tables/{table}/summary query sort?: string
@@ -312,6 +323,7 @@ rest GET /tables/{table}/summary answers 404
 rest GET /tables/{table}/summary answers 409
 rest GET /tables/{table}/summary answers 429
 rest GET /tables/{table}/summary answers 431
+rest GET /tables/{table}/summary answers 503
 rest POST /tables/{table}/summary/query takes: object
 rest POST /tables/{table}/summary/query takes.groupBy?: string
 rest POST /tables/{table}/summary/query takes.measures?: string
@@ -339,6 +351,7 @@ rest POST /tables/{table}/summary/query answers 404
 rest POST /tables/{table}/summary/query answers 409
 rest POST /tables/{table}/summary/query answers 429
 rest POST /tables/{table}/summary/query answers 431
+rest POST /tables/{table}/summary/query answers 503
 rest GET /tables/{table}/changes query since?: string
 rest GET /tables/{table}/changes query limit?: integer
 rest GET /tables/{table}/changes query fieldKey?: string
@@ -376,6 +389,7 @@ rest GET /tables/{table}/changes answers 409
 rest GET /tables/{table}/changes answers 410
 rest GET /tables/{table}/changes answers 429
 rest GET /tables/{table}/changes answers 431
+rest GET /tables/{table}/changes answers 503
 rest POST /tables/{table}/changes/{change}/undo path change: string
 rest POST /tables/{table}/changes/{change}/undo header X-Reason?: string
 rest POST /tables/{table}/changes/{change}/undo answers 200
@@ -396,6 +410,7 @@ rest POST /tables/{table}/changes/{change}/undo answers 404
 rest POST /tables/{table}/changes/{change}/undo answers 409
 rest POST /tables/{table}/changes/{change}/undo answers 429
 rest POST /tables/{table}/changes/{change}/undo answers 431
+rest POST /tables/{table}/changes/{change}/undo answers 503
 rest GET /tables/{table}/records/{recordId} path recordId: string uuid
 rest GET /tables/{table}/records/{recordId} query fieldKey?: string
 rest GET /tables/{table}/records/{recordId} query fieldKey? = name
@@ -425,6 +440,7 @@ rest GET /tables/{table}/records/{recordId} answers 404
 rest GET /tables/{table}/records/{recordId} answers 409
 rest GET /tables/{table}/records/{recordId} answers 429
 rest GET /tables/{table}/records/{recordId} answers 431
+rest GET /tables/{table}/records/{recordId} answers 503
 rest GET /tables/{table}/records/{recordId}/comments path recordId: string uuid
 rest GET /tables/{table}/records/{recordId}/comments answers 200
 rest GET /tables/{table}/records/{recordId}/comments gives: object
@@ -453,6 +469,7 @@ rest GET /tables/{table}/records/{recordId}/comments answers 404
 rest GET /tables/{table}/records/{recordId}/comments answers 409
 rest GET /tables/{table}/records/{recordId}/comments answers 429
 rest GET /tables/{table}/records/{recordId}/comments answers 431
+rest GET /tables/{table}/records/{recordId}/comments answers 503
 rest POST /tables/{table}/records/{recordId}/comments path recordId: string uuid
 rest POST /tables/{table}/records/{recordId}/comments header Idempotency-Key?: string
 rest POST /tables/{table}/records/{recordId}/comments takes: object
@@ -472,6 +489,7 @@ rest POST /tables/{table}/records/{recordId}/comments answers 409
 rest POST /tables/{table}/records/{recordId}/comments answers 422
 rest POST /tables/{table}/records/{recordId}/comments answers 429
 rest POST /tables/{table}/records/{recordId}/comments answers 431
+rest POST /tables/{table}/records/{recordId}/comments answers 503
 rest POST /tables/{table}/comments/{commentId}/resolve path commentId: string uuid
 rest POST /tables/{table}/comments/{commentId}/resolve takes: object
 rest POST /tables/{table}/comments/{commentId}/resolve takes.resolved?: boolean
@@ -486,6 +504,7 @@ rest POST /tables/{table}/comments/{commentId}/resolve answers 404
 rest POST /tables/{table}/comments/{commentId}/resolve answers 409
 rest POST /tables/{table}/comments/{commentId}/resolve answers 429
 rest POST /tables/{table}/comments/{commentId}/resolve answers 431
+rest POST /tables/{table}/comments/{commentId}/resolve answers 503
 rest POST /tables/{table}/records/{recordId}/transition path recordId: string uuid
 rest POST /tables/{table}/records/{recordId}/transition takes: object
 rest POST /tables/{table}/records/{recordId}/transition takes.transition: string
@@ -507,6 +526,7 @@ rest POST /tables/{table}/records/{recordId}/transition answers 404
 rest POST /tables/{table}/records/{recordId}/transition answers 409
 rest POST /tables/{table}/records/{recordId}/transition answers 429
 rest POST /tables/{table}/records/{recordId}/transition answers 431
+rest POST /tables/{table}/records/{recordId}/transition answers 503
 rest POST /api/attachments query field?: string
 rest POST /api/attachments query for?: string
 rest POST /api/attachments query for? = comment
@@ -536,6 +556,7 @@ rest GET /api/attachments/{key} answers 401
 rest GET /api/attachments/{key} answers 404
 rest GET /api/attachments/{key} answers 429
 rest GET /api/attachments/{key} answers 431
+rest GET /api/attachments/{key} answers 503
 administration GET /accounts query search?: string
 administration GET /accounts query status?: string
 administration GET /accounts query status? = active
@@ -593,6 +614,7 @@ administration GET /accounts answers 401
 administration GET /accounts answers 403
 administration GET /accounts answers 429
 administration GET /accounts answers 431
+administration GET /accounts answers 503
 administration POST /accounts takes: object
 administration POST /accounts takes.email: string email
 administration POST /accounts takes.displayName: string
@@ -614,6 +636,7 @@ administration POST /accounts answers 403
 administration POST /accounts answers 409
 administration POST /accounts answers 429
 administration POST /accounts answers 431
+administration POST /accounts answers 503
 administration GET /invitations answers 200
 administration GET /invitations gives: object
 administration GET /invitations gives.invitations: array
@@ -632,6 +655,7 @@ administration GET /invitations answers 401
 administration GET /invitations answers 403
 administration GET /invitations answers 429
 administration GET /invitations answers 431
+administration GET /invitations answers 503
 administration GET /settings answers 200
 administration GET /settings gives: object
 administration GET /settings gives.maintenance: boolean
@@ -651,6 +675,7 @@ administration GET /settings answers 401
 administration GET /settings answers 403
 administration GET /settings answers 429
 administration GET /settings answers 431
+administration GET /settings answers 503
 administration PATCH /settings takes: object
 administration PATCH /settings takes.maintenance?: boolean
 administration PATCH /settings takes.banner?: string|null
@@ -692,6 +717,7 @@ administration PATCH /settings answers 403
 administration PATCH /settings answers 409
 administration PATCH /settings answers 429
 administration PATCH /settings answers 431
+administration PATCH /settings answers 503
 value text reads: string
 value text writes: string
 value long_text reads: string

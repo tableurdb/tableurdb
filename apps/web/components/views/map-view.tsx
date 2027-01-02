@@ -1,4 +1,4 @@
-import { decimalToNumber, parsePlace } from "@tableurdb/core";
+import { decimalToNumber, parsePlace, placeFields } from "@tableurdb/core";
 
 import { Button, cn, textLink, Tooltip } from "@tableurdb/ui";
 import {
@@ -23,7 +23,7 @@ import {
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
-import { MAP_CEILING, mapNotice, placeColumns } from "./map-places";
+import { MAP_CEILING, mapNotice } from "./map-places";
 import {
   mapTiles,
   mapViewport,
@@ -93,7 +93,7 @@ export function MapView(props: ViewProps) {
   const titleColumn = props.config.titleColumn;
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
-  const found = placeColumns(props.config, props.allColumns);
+  const found = placeFields(props.config, props.allColumns);
   const { places, numbers, place, latitude: lat, longitude: lon } = found;
   const notice = mapNotice(found);
   // The view reads only the rows that have a place, page after page, up

@@ -351,6 +351,42 @@ test("a cell's history holds what changed it alone, and puts a value back", asyn
   await expect(history).toContainText("Alpha 1");
 });
 
+// An identifier of twenty digits inside a document: the page's own numbers
+// would round it, and two that differ by their last digit would read the same.
+test("a row's history shows a document's numbers digit for digit, and names the field", async ({
+  page,
+}) => {
+  const { tableId, rowId } = await open(page, "Json Past");
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "document",
+    label: "Document",
+    fieldType: "json",
+  });
+  const one = '{"id": 12345678901234567890}';
+  const other = '{"id": 12345678901234567891}';
+  for (const document of [one, other]) {
+    await send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId, values: { document } }],
+    });
+  }
+  await page.reload();
+  const cell = cellOf(page, "Alpha 1", "document");
+  await expect(cell).toHaveText(other);
+  await cell.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "History of this cell" }).click();
+  const history = panelOf(page).getByRole("tabpanel", { name: "History" });
+  await expect(history).toContainText(one);
+  await expect(history).toContainText(other);
+  await expect(history).not.toContainText("12345678901234567000");
+  await history
+    .getByRole("button", { name: "Put this value back" })
+    .first()
+    .click();
+  await expect(cell).toHaveText(one);
+});
+
 test("a phone's row says what is said of each field", async ({ page }) => {
   const { tableId, rowId } = await open(page, "Cell Phone");
   await send(page, "rows.addComment", {

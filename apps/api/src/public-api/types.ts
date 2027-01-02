@@ -4,6 +4,7 @@ import {
   ceilingOf,
   filterNote,
   invalidInputFromZod,
+  listItems,
   MAX_SUMMARY_FIGURES,
 } from "@tableurdb/core";
 import type { Binding, FilterKind } from "@tableurdb/core";
@@ -41,6 +42,29 @@ const yesOrNo = z.preprocess(
   (value) => (value === "true" ? true : value === "false" ? false : value),
   z.boolean().default(false),
 );
+
+const COMMA_IN_A_LABEL =
+  "In a comma list, a label that holds a comma is written between double quotes with the signs that go with it, a quote in it doubled,";
+
+/** The terms of a comma list of fields, as `COMMA_IN_A_LABEL` says. */
+export function fieldTerms(raw: string | undefined): string[] {
+  return listItems(raw ?? "", /,/);
+}
+
+/**
+ * What a term of a sort names, and the way it orders: `-` before it for
+ * descending, unless the sign is the label's own and no other field goes by
+ * the rest.
+ */
+export function sortTerm(
+  term: string,
+  known: (key: string) => boolean,
+): { key: string; direction: "asc" | "desc" } {
+  const key = term.replace(/^[-+]/, "");
+  return known(term) && !known(key)
+    ? { key: term, direction: "asc" }
+    : { key, direction: term.startsWith("-") ? "desc" : "asc" };
+}
 
 /**
  * What a list of records takes in its query. The document's parameters are
@@ -111,7 +135,7 @@ export const listQuerySchema = z.object({
     .enum(["name", "label"])
     .default("name")
     .describe(
-      "Whether `sort`, `fields`, `groupBy` and the records answered key a field by its name or by its label; a filter takes names",
+      `Whether \`sort\`, \`fields\`, \`groupBy\` and the records answered key a field by its name or by its label; a filter takes names. ${COMMA_IN_A_LABEL} such as \`"-Amount, net",Title\``,
     ),
   timeZone: z
     .string()
@@ -188,7 +212,7 @@ export const summaryQuerySchema = z.object({
     .enum(["name", "label"])
     .default("name")
     .describe(
-      "Whether `groupBy`, `measures`, `sort` and the answer key a field by its name or by its label; a filter takes names",
+      `Whether \`groupBy\`, \`measures\`, \`sort\` and the answer key a field by its name or by its label; a filter takes names. ${COMMA_IN_A_LABEL} such as \`count_all,"sum:Amount, net"\``,
     ),
   timeZone: z
     .string()
@@ -278,18 +302,25 @@ export function readQuery<Schema extends z.ZodObject>(
   throw invalidInputFromZod(parsed.error, "invalid_query");
 }
 
+/** The filter in its place: a refusal says that it is the one at fault. */
+const filterBodySchema = z.object({ filter: filterArgument });
+
 /**
  * A body that asks what a query does, as that query: the filter in the text
  * a query carries, so that both are bounded, read and refused by one schema.
  */
-export function queryOfBody(body: unknown): unknown {
+export function queryOfBody(
+  body: unknown,
+  /** What a part of it wrong is refused as: a query's, or a write's body. */
+  code: "invalid_query" | "invalid_body" = "invalid_query",
+): unknown {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new AppError("invalid_body");
   }
   if (!("filter" in body)) return body;
-  const filter = filterArgument.safeParse(body.filter);
-  if (!filter.success) throw invalidInputFromZod(filter.error, "invalid_query");
-  return { ...body, filter: filterText(filter.data) };
+  const read = filterBodySchema.safeParse(body);
+  if (!read.success) throw invalidInputFromZod(read.error, code);
+  return { ...body, filter: filterText(read.data.filter) };
 }
 
 export type PublicApiDeps = {

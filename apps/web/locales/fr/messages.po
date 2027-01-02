@@ -14881,6 +14881,10 @@ msgstr "Plus rien à revoir."
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Rien ne correspond. Chaque écriture dans une base, ses champs et ses rôles apparaît ici, ainsi que chaque export, avec son auteur."
 
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Plus rien ne peut être enregistré sur cette page."
+
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
 msgstr "Rien n’est coupé. Les réglages d’une base la coupent, elle ou l’une de ses tables."
@@ -16823,6 +16827,7 @@ msgstr "Exigences assouplies"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Assoupli : listé avec les autres exigences assouplies de l’instance, sous"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Recharger la page"
@@ -23533,6 +23538,10 @@ msgstr "Cette valeur ne convient pas à la colonne de la base du client"
 msgid "This value holds more digits than a field can be given back: it was left as it is"
 msgstr "Cette valeur a plus de chiffres qu’un champ ne peut en reprendre : elle est restée telle quelle"
 
+#: components/table/hidden-reading.tsx
+msgid "This view filters on a field hidden from you, which reads as empty: the rows here may not be those others see."
+msgstr "Cette vue filtre sur un champ qui vous est masqué, lu comme vide : les lignes affichées ici ne sont peut-être pas celles que voient les autres."
+
 #: components/table/table-workspace.tsx
 msgid "This view filters on a field that was deleted: it shows no rows until its filter is saved without it."
 msgstr "Cette vue filtre sur un champ supprimé : elle n’affiche aucune ligne tant que son filtre n’est pas enregistré sans lui."
@@ -23556,6 +23565,14 @@ msgstr "Cette vue n’est pas de celles que vous pouvez ouvrir, ou n’est plus 
 #: components/table/view-actions.tsx
 msgid "This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table."
 msgstr "Vous ne pouvez pas modifier cette vue : le tri, les filtres et les champs que vous choisissez ici ne s’affichent que pour vous, jusqu’à ce que vous quittiez la table."
+
+#: components/table/hidden-reading.tsx
+msgid "This view places its rows by a field hidden from you: they may not be where others see them."
+msgstr "Cette vue place ses lignes selon un champ qui vous est masqué : elles ne sont peut-être pas là où les autres les voient."
+
+#: components/table/hidden-reading.tsx
+msgid "This view sorts or groups by a field hidden from you, which reads as empty: the order here may not be the one others see."
+msgstr "Cette vue trie ou regroupe selon un champ qui vous est masqué, lu comme vide : l’ordre affiché ici n’est peut-être pas celui que voient les autres."
 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
@@ -24928,6 +24945,10 @@ msgid "What is read of the answer to an automation's call"
 msgstr "Ce qui est lu de la réponse à l’appel d’une automatisation"
 
 #: components/settings/api-docs.tsx
+msgid "What is said of a row, 500 comments at most."
+msgstr "Ce qui est dit d’une ligne, 500 commentaires au plus."
+
+#: components/settings/api-docs.tsx
 msgid "What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread."
 msgstr "Ce qui est dit d’une ligne, 500 commentaires au plus. Un nouveau est à votre nom : replyTo répond à un fil, field parle d’un seul champ, et @[Ada](identifiant du compte) dans son texte prévient cette personne. POST vers comments/<id>/resolve résout un fil."
 
@@ -25733,6 +25754,10 @@ msgstr "Vous lisez l’Administration en tant qu’auditeur : toutes les pages 
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "Vous vous connectez avec cette adresse, qui reçoit les emails de l’application."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "Vous avez commencé ou cessé d’agir en tant que quelqu’un d’autre. Copiez ce que vous avez écrit ici, puis rechargez la page."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

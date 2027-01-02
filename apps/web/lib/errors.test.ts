@@ -8,6 +8,7 @@ import { msg } from "@lingui/core/macro";
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, it } from "vitest";
 import {
+  codeSentBefore,
   errorSaid,
   hasReason,
   passes,
@@ -74,6 +75,21 @@ describe("refusedAs", () => {
       refusedAs({ data: { httpStatus: 502 }, message: "x" }, "unknown_share"),
     ).toBe(false);
     expect(refusedAs(undefined, "unknown_share")).toBe(false);
+  });
+});
+
+describe("codeSentBefore", () => {
+  const refused = (code: string) => ({ data: { reason: { code } } });
+
+  it("knows a code is refused because one was sent", () => {
+    expect(codeSentBefore(refused("email_otp_rate_limited"))).toBe(true);
+    expect(codeSentBefore(refused("email_otp_hour_limit"))).toBe(true);
+  });
+
+  it("knows a refusal after which there is no code to type", () => {
+    expect(codeSentBefore(refused("email_otp_not_sent"))).toBe(false);
+    expect(codeSentBefore(refused("internal_error"))).toBe(false);
+    expect(codeSentBefore(new TypeError("Failed to fetch"))).toBe(false);
   });
 });
 

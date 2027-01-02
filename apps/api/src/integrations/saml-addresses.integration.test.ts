@@ -4,7 +4,8 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { userForIdentity } from "../auth/sso.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -122,6 +123,37 @@ describe("a SAML provider's addresses", () => {
         )
       ).userId,
     ).toBe(person.id);
+  });
+
+  it("opens both tabs of one first sign-in, on one account", async () => {
+    const email = `tabs-${suffix}@example.org`;
+    const who = identity(`tabs-${suffix}`);
+    const settled: string[] = [];
+    // The first tab has made the account, and not yet kept it.
+    const { first, second } = await db.transaction().execute(async (tx) => {
+      const { id } = await tx
+        .insertInto("users")
+        .values({ email, displayName: "Tabs" })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await tx
+        .insertInto("ssoIdentities")
+        .values({ ...who, subject: who.subject ?? "", userId: id })
+        .execute();
+      const second = userForIdentity(db, who, email, "Tabs", undefined, {
+        proved: true,
+      }).finally(() => settled.push("second"));
+      await vi.waitFor(async () => {
+        const { rows } = await sql<{ n: number }>`
+          select count(*)::int as n from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(db);
+        expect(rows[0]?.n).toBe(1);
+      });
+      expect(settled).toEqual([]);
+      return { first: id, second };
+    });
+    expect((await second).userId).toBe(first);
   });
 
   it("makes no account for a new address it does not verify, and one once trusted", async () => {

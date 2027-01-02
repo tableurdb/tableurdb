@@ -6,10 +6,14 @@ export { isMask, maskExample, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
 export {
   AppError,
   aboutField,
+  ofField,
   eachRecord,
+  namingRecords,
+  refusedAt,
   ofRecord,
   ERROR_CODES,
   ERRORS,
+  invalidInputAt,
   invalidInputFromZod,
   isErrorCode,
   namedRefusal,
@@ -26,6 +30,7 @@ export {
   cutBetween,
   cutTo,
   holdsUnwritableText,
+  unwritableTextAt,
   trimEndRun,
   writableText,
 } from "./plain-text";
@@ -341,6 +346,12 @@ export {
   linksAbove,
   stackField,
 } from "./field-roles";
+export {
+  parentField,
+  placeFields,
+  placingFields,
+  type MapPlaces,
+} from "./placing-fields";
 export { MCP_TOOLS } from "./mcp-tools";
 
 export {
@@ -1128,6 +1139,7 @@ export {
   fieldsSeenWhole,
   fieldsKept,
   fieldsShown,
+  readsAll,
 } from "./query/seen-whole";
 
 export {
@@ -1738,6 +1750,11 @@ export {
   type LimitValues,
   type SettableLimitId,
 } from "./limits";
+export {
+  PAGE_PERSON_HEADER,
+  personOfSession,
+  sameAccount,
+} from "./page-person";
 export { UNATTENDED_HEADER } from "./unattended";
 export { currentZone, formerZones } from "./time-zones";
 

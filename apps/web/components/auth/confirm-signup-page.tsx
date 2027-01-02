@@ -15,6 +15,7 @@ import { refusedAs, useErrorText } from "../../lib/errors";
 import { newPasswordNeeds, useNeeds } from "../../lib/form-needs";
 import { usePageTab } from "../../lib/page-tab";
 import { trpc, useTRPC } from "../../lib/trpc";
+import { forgetPage } from "../shell/forget-page";
 import { LoadFailed } from "../shell/load-failed";
 import { offersSignup } from "./auth-page";
 import { AuthFrame } from "./auth-frame";
@@ -150,7 +151,8 @@ export function ConfirmSignupPage({ token }: { token: string }) {
                   : { token, password },
               )
               .then(async () => {
-                await queryClient.invalidateQueries();
+                // The link may be opened where somebody else was signed in.
+                forgetPage(queryClient);
                 await navigate({ to: "/welcome", replace: true });
               })
               .catch((cause: unknown) => {

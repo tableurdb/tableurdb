@@ -21,6 +21,7 @@ import {
   reserveKeepalive,
   releaseKeepalive,
 } from "./keepalive-budget";
+import { pagePerson } from "./page-person";
 import { namesLink } from "./people";
 import { proofLink } from "./proof";
 import { hearRefusals } from "./reach";
@@ -144,7 +145,7 @@ export function awaitedFetch(
 
 export function createClient() {
   const send = hearRefusals(
-    tellingAnswers((url, init) => window.fetch(url, init)),
+    tellingAnswers(pagePerson.asking((url, init) => window.fetch(url, init))),
   );
   return createTRPCClient({
     router: routerType<AppRouter>(),

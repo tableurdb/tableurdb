@@ -32,6 +32,7 @@ import { adminCell, AdminTableHead } from "./admin-list";
 import { type ListDraft, typedOn } from "./settings-changed";
 import { CopyField } from "../shell/copy-field";
 import { SavedHere, useSaving } from "../shell/save-state";
+import { ShownOnce } from "../shell/shown-once";
 import { sayAndReport } from "../../lib/act";
 
 /**
@@ -177,37 +178,6 @@ export function OauthClientsTab() {
         title={t`Applications`}
         description={t`An application asks a person for access to bases they choose, then calls the API and MCP with a token. Register it here with the addresses it may send the person back to.`}
       >
-        {fresh ? (
-          <div className="flex flex-col gap-2 rounded border border-rule bg-muted/30 p-3">
-            <p className="font-medium">
-              {t`Copy the client id and secret now. The secret is shown once.`}
-            </p>
-            <CopyField
-              id="oauth-fresh-id"
-              label={t`Client id`}
-              value={fresh.clientId}
-              copyLabel={t`Copy the client id`}
-              copied={t`Client id copied`}
-            />
-            <CopyField
-              id="oauth-fresh-secret"
-              label={t`Client secret`}
-              value={fresh.clientSecret}
-              copyLabel={t`Copy the client secret`}
-              copied={t`Client secret copied`}
-            />
-            <Button
-              reads
-              size="sm"
-              variant="outline"
-              className="self-start"
-              onClick={() => setFresh(null)}
-            >
-              {t`Done`}
-            </Button>
-          </div>
-        ) : null}
-
         {live.length === 0 ? (
           <p className="text-muted-foreground">
             {t`No application yet. Register one below, or allow the host of one that introduces itself.`}
@@ -229,7 +199,13 @@ export function OauthClientsTab() {
               <tbody>
                 {live.map((client) => (
                   <tr key={client.id} className="border-t border-border">
-                    <td className={adminCell("font-medium")}>{client.name}</td>
+                    <td
+                      className={adminCell(
+                        "min-w-40 font-medium wrap-anywhere",
+                      )}
+                    >
+                      {client.name}
+                    </td>
                     <td className={adminCell("font-mono text-micro break-all")}>
                       {client.clientId}
                     </td>
@@ -261,6 +237,37 @@ export function OauthClientsTab() {
             </table>
           </TableScroll>
         )}
+
+        {fresh ? (
+          <ShownOnce
+            key={fresh.clientId}
+            say={t`Copy the client id and secret now. The secret is shown once.`}
+          >
+            <CopyField
+              id="oauth-fresh-id"
+              label={t`Client id`}
+              value={fresh.clientId}
+              copyLabel={t`Copy the client id`}
+              copied={t`Client id copied`}
+            />
+            <CopyField
+              id="oauth-fresh-secret"
+              label={t`Client secret`}
+              value={fresh.clientSecret}
+              copyLabel={t`Copy the client secret`}
+              copied={t`Client secret copied`}
+            />
+            <Button
+              reads
+              size="sm"
+              variant="outline"
+              className="self-start"
+              onClick={() => setFresh(null)}
+            >
+              {t`Done`}
+            </Button>
+          </ShownOnce>
+        ) : null}
 
         <form
           className="flex flex-col gap-2"
@@ -351,7 +358,7 @@ export function OauthClientsTab() {
                 key={client.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5"
               >
-                <span className="font-medium text-foreground">
+                <span className="font-medium wrap-anywhere text-foreground">
                   {client.name}
                 </span>
                 <span className="font-mono break-all">{client.clientId}</span>

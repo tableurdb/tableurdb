@@ -1,28 +1,36 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { copyBuffer } from "../components/grid/copy-buffer";
+import { forgetDoings } from "../components/shell/forget-page";
+import { leaveGuards } from "../components/shell/leave-guard-model";
+import { pagePerson } from "./page-person";
 import { sessionRead } from "./session";
 import { useTRPC } from "./trpc";
 
 /**
- * What follows a session that changes whose eyes it has: an administrator
- * starts acting as someone, or stops. The home page opens, who asks is read
- * again, and everything read until then is forgotten: the bases of one
- * person were listed to the other. The page goes first: one of
- * administration would say that it is closed, for a moment, on its way out.
+ * Gives the session other eyes: an administrator starts acting as someone, or
+ * stops. Everything read until then is forgotten: the bases of one person were
+ * listed to the other. Who asks goes first, so that no call says it comes from
+ * the page of the one before, and nothing is drawn until the home page opens
+ * and reads it all again: what the page holds unsaved is asked about before,
+ * while it is there to ask, and nothing changes unless it may go.
  */
-export function useChangedIdentity(): () => Promise<void> {
+export function useChangeIdentity(): (
+  change: () => Promise<unknown>,
+) => Promise<void> {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  return async () => {
-    const session = sessionRead(api);
-    copyBuffer.clear();
-    await navigate({ to: "/" });
-    await queryClient.refetchQueries({ queryKey: session.queryKey });
-    const kept = JSON.stringify(session.queryKey);
-    await queryClient.resetQueries({
-      predicate: (query) => JSON.stringify(query.queryKey) !== kept,
+  return async (change) => {
+    if (!(await leaveGuards.letGo())) return;
+    await pagePerson.change(async () => {
+      await change();
+      const { queryKey } = sessionRead(api);
+      queryClient.getQueryCache().find({ queryKey })?.reset();
     });
+    forgetDoings();
+    await navigate({ to: "/", ignoreBlocker: true });
+    // What stays on the screen is asked again with the rest: cleared, a list
+    // drawn on the home page already would keep what it showed.
+    await queryClient.resetQueries();
   };
 }

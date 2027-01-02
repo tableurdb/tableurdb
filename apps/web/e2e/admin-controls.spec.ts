@@ -1,5 +1,12 @@
 import { journeysDatabaseUrl } from "./database-url";
-import { expect, test, type Download, type Page } from "./journey";
+import {
+  expect,
+  test,
+  type Browser,
+  type Download,
+  type Locator,
+  type Page,
+} from "./journey";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import {
@@ -10,6 +17,7 @@ import {
   failReads,
   findAccount,
   fitsAPhone,
+  holdReplies,
   loseReplies,
   loseWrites,
   mailedLink,
@@ -2451,6 +2459,179 @@ async function makeAdministrator(email: string): Promise<void> {
   await control.query(MAKE_ADMINISTRATOR, [email]).finally(() => control.end());
 }
 
+/** An administrator with a base of their own, and how they act as someone. */
+async function actingAdministrator(page: Page, browser: Browser) {
+  const stamp = uniqueStamp();
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  const { email } = await signUpWithTable(page, "Acting Admin", {
+    base: `Own ${stamp}`,
+  });
+  await control.query(MAKE_ADMINISTRATOR, [email]);
+  const other = await browser.newContext(from("198.51.100.36"));
+  const person = `e2e-acted-${stamp}@example.com`;
+  await signUp(await other.newPage(), {
+    email: person,
+    name: `Bob ${stamp}`,
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  await other.close();
+  const { rows } = await control.query<{ id: string }>(
+    "select id from users where email = $1",
+    [person],
+  );
+  const id = rows[0]?.id ?? "";
+  const banner = (on: Page) => on.getByText(`You are acting as Bob ${stamp}`);
+  return {
+    banner,
+    /** What the administrator alone is listed. */
+    own: (on: Page) =>
+      on
+        .getByRole("navigation", { name: "Bases" })
+        .getByRole("link", { name: `Own ${stamp}` }),
+    act: async () => {
+      await page.goto(`/admin/people/accounts/${id}`);
+      await page.getByRole("button", { name: "Act as this person" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Reason").fill("They cannot find their base");
+      await dialog.getByRole("button", { name: "Act as this person" }).click();
+      const proof = page.getByRole("dialog", { name: "Confirm it is you" });
+      await expect(proof.or(banner(page))).toBeVisible();
+      if (await proof.isVisible()) await proveItIsYou(page);
+      await expect(banner(page)).toBeVisible();
+    },
+    /** The time it lasts is over. */
+    timeIsOver: () =>
+      control.query(
+        "update sessions set impersonate_until = now() - interval '1 second' where impersonated_user_id = $1",
+        [id],
+      ),
+    close: () => control.end(),
+  };
+}
+
+/** A new base's name, half written: a page that asks before it is left. */
+async function halfWritten(page: Page, name: string): Promise<Locator> {
+  const main = page.getByRole("main");
+  await page.getByRole("button", { name: "New base" }).first().click();
+  await main.getByRole("button", { name: "Next", exact: true }).click();
+  const field = main.getByLabel("Base name");
+  await field.fill(name);
+  return field;
+}
+
+// Who asks changes under the page that holds what was typed: it is asked about
+// first, while there is a page to ask, and nothing has changed yet.
+test("an administrator who stops acting as someone is asked of what they typed", async ({
+  page,
+  browser,
+}) => {
+  const acting = await actingAdministrator(page, browser);
+  try {
+    await acting.act();
+    const field = await halfWritten(page, "Half written");
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const asked = page.getByRole("dialog", { name: "Leave without saving?" });
+    await stop.click();
+    await asked.getByRole("button", { name: "Cancel" }).click();
+    await expect(asked).toBeHidden();
+    await expect(acting.banner(page)).toBeVisible();
+    await expect(field).toHaveValue("Half written");
+    await stop.click();
+    await asked.getByRole("button", { name: "Leave" }).click();
+    await expect(acting.own(page)).toBeVisible();
+    await expect(acting.banner(page)).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+  } finally {
+    await acting.close();
+  }
+});
+
+// The computer slept, and the page with it: its banner is still there when
+// the time it names is over.
+test("an administrator who stops once the time is over is themselves again", async ({
+  page,
+  browser,
+}) => {
+  const acting = await actingAdministrator(page, browser);
+  try {
+    await acting.act();
+    // Once all is read: a read refused would open the page anew by itself.
+    await expect(page.getByText("No bases yet.")).toBeVisible();
+    await acting.timeIsOver();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(acting.own(page)).toBeVisible();
+    await expect(acting.banner(page)).toHaveCount(0);
+  } finally {
+    await acting.close();
+  }
+});
+
+// The same person is at the screen, whoever they act as: what they typed is
+// not thrown away under their hand, where nobody could save it any more.
+test("what an administrator typed stays to be copied once they act as another, or no longer do", async ({
+  page,
+  browser,
+}) => {
+  const acting = await actingAdministrator(page, browser);
+  const ended = (on: Page) =>
+    expect(
+      on.getByText("Nothing more can be saved on this page."),
+    ).toBeVisible();
+  const create = (on: Page) =>
+    on
+      .getByRole("main")
+      .getByRole("button", { name: "Create", exact: true })
+      .click();
+  const reload = (on: Page) =>
+    on.getByRole("button", { name: "Reload the page" }).click();
+  try {
+    await makingAs(page)("rows.insertMany", {
+      tableId: /\/t\/([^/?]+)/.exec(page.url())?.[1],
+      rows: [{ name: "As it was" }],
+    });
+    const grid = await page.context().newPage();
+    const left = await page.context().newPage();
+    const idle = await page.context().newPage();
+    await Promise.all([grid.goto(page.url()), left.goto("/"), idle.goto("/")]);
+    const theirs = await halfWritten(left, "Typed as oneself");
+    await grid.getByRole("gridcell", { name: "As it was" }).dblclick();
+    await grid.keyboard.press("ControlOrMeta+a");
+    await grid.keyboard.type("Written too late");
+    await expect(acting.own(idle)).toBeVisible();
+    await acting.act();
+    await create(left);
+    await ended(left);
+    await expect(theirs).toHaveValue("Typed as oneself");
+    await reload(left);
+    await expect(acting.banner(left)).toBeVisible();
+    // Nor is a cell: refused, it stays as written, whatever is read after it.
+    await grid.keyboard.press("Enter");
+    await ended(grid);
+    await grid.getByRole("button", { name: "Notifications" }).click();
+    await grid.keyboard.press("Escape");
+    await expect(
+      grid.getByRole("gridcell", { name: "Written too late" }),
+    ).toBeVisible();
+    // A page that holds nothing opens by itself for whom they act as.
+    await acting.own(idle).click();
+    await expect(acting.banner(idle)).toBeVisible();
+    await expect(acting.own(idle)).toHaveCount(0);
+
+    const field = await halfWritten(page, "Typed as Bob");
+    await acting.timeIsOver();
+    await create(page);
+    await ended(page);
+    await expect(field).toHaveValue("Typed as Bob");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await reload(page);
+    await expect(acting.own(page)).toBeVisible();
+    await expect(acting.banner(page)).toHaveCount(0);
+  } finally {
+    await acting.close();
+  }
+});
+
 // What is typed on a page of Administration, or in a webhook's form, is
 // asked about before the page is left; a page with nothing typed is not.
 test("a page that holds something typed asks before it is left", async ({
@@ -2503,6 +2684,20 @@ test("a page that holds something typed asks before it is left", async ({
     .click();
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(target).toHaveValue("https://hooks.example.org/in");
+
+  // Signing out as well, while they are still signed in to save it.
+  const signOut = async () => {
+    await page.getByRole("button", { name: /^Half Typed/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+  };
+  await signOut();
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(target).toHaveValue("https://hooks.example.org/in");
+  const session = await page.request.get("/trpc/session.current");
+  expect(await session.text()).toContain(email);
+  await signOut();
+  await leave();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("an administrator makes a role, and whoever holds it does what it gives", async ({
@@ -2923,6 +3118,66 @@ const listsCut = (page: Page) =>
       return whole > drawn ? [`#${list.id} ${drawn} of ${whole}`] : [];
     }),
   );
+
+// The secret of an application is shown once: who registers it sees it where
+// they pressed, however many applications stand above the form.
+test("an administrator registers an application, and its secret is in sight", async ({
+  page,
+}) => {
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    const { email } = await signUpWithTable(page, "Application Admin");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+    await page.goto("/admin/connections/applications");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const told = page.getByRole("group", {
+      name: "Copy the client id and secret now. The secret is shown once.",
+    });
+    const stamp = uniqueStamp();
+    const first = `Ledger ${stamp}`;
+    const long = stamp.padEnd(100, "x");
+    for (const name of [first, `Accounts ${stamp}`, long]) {
+      await page.getByLabel("Name", { exact: true }).fill(name);
+      await page
+        .getByLabel("Redirect URIs")
+        .fill("https://app.example.org/callback");
+      const readAgain = await holdReplies(page, /^admin\.oauthClients\.list$/);
+      await page.getByRole("button", { name: "Register", exact: true }).click();
+      if (name === first) await proveItIsYou(page);
+      await expect(told).toBeFocused();
+      const secret = told.getByRole("textbox", { name: "Client secret" });
+      await expect(secret).toBeInViewport();
+      // At the top of a page, no browser holds what is looked at where it is:
+      // here the window ends under the secret.
+      const ends = await told.evaluate((group) => {
+        document.querySelector("#page > div")?.scrollTo({ top: 0 });
+        return Math.ceil(group.getBoundingClientRect().bottom);
+      });
+      await page.setViewportSize({ width: 390, height: ends });
+      // The list above takes the line of the new one: the secret stays.
+      await readAgain();
+      await expect(page.getByRole("row", { name })).toHaveCount(1);
+      await expect(secret).toBeInViewport();
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await accessibilityViolations(page)).toEqual([]);
+      await page.bringToFront();
+      await told.getByRole("button", { name: "Done" }).click();
+      await expect(told).toHaveCount(0);
+      await expect(page.getByRole("row", { name })).toBeVisible();
+    }
+    // The longest name goes to the next line, and pushes nothing away.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const list = page
+      .getByRole("row", { name: first })
+      .locator("xpath=ancestor::table/..");
+    expect(
+      await list.evaluate((frame) => frame.scrollWidth - frame.clientWidth),
+    ).toBe(0);
+  } finally {
+    await control.end();
+  }
+});
 
 // Administration scrolls in a frame of its own: the document is never wider
 // than the window, whatever a page holds.

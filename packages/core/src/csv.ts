@@ -334,18 +334,18 @@ export function listText(items: readonly string[]): string {
  * double quotes is read whole, two quotes in it standing for one; a quote
  * that does not close before the next separator is the item's own text.
  */
-export function listItems(text: string): string[] {
+export function listItems(text: string, separator = LIST_SEPARATOR): string[] {
   const items: string[] = [];
   let at = 0;
   while (at <= text.length) {
-    const quoted = quotedItem(text, at);
+    const quoted = quotedItem(text, at, separator);
     if (quoted) {
       if (quoted.item !== "") items.push(quoted.item);
       at = quoted.next;
       continue;
     }
     const rest = text.slice(at);
-    const end = rest.search(LIST_SEPARATOR);
+    const end = rest.search(separator);
     const item = (end < 0 ? rest : rest.slice(0, end)).trim();
     if (item !== "") items.push(item);
     at = end < 0 ? text.length + 1 : at + end + 1;
@@ -357,6 +357,7 @@ export function listItems(text: string): string[] {
 function quotedItem(
   text: string,
   at: number,
+  separator: RegExp,
 ): { item: string; next: number } | null {
   let index = at;
   while (index < text.length && isListSpace(text.charAt(index))) index += 1;
@@ -375,7 +376,7 @@ function quotedItem(
     index = quote + 2;
   }
   while (index < text.length && isListSpace(text.charAt(index))) index += 1;
-  if (index < text.length && !LIST_SEPARATOR.test(text.charAt(index))) {
+  if (index < text.length && !separator.test(text.charAt(index))) {
     return null;
   }
   return { item, next: index + 1 };

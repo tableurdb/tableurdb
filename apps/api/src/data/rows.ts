@@ -41,6 +41,7 @@ import {
   type CellValue,
   compareCodeUnits,
   eachRecord,
+  ofRecord,
   type EngineCatalog,
   type EngineColumn,
   hasLiveDefault,
@@ -1282,6 +1283,29 @@ export async function rowsInScope(
   if (!scoped.access?.rowFilter(scoped.table.id)) return rowIds;
   const rows = await readByIds(db, scoped, [...new Set(rowIds)], "UTC", []);
   return rows.map((row) => row.id);
+}
+
+/**
+ * `assertRowsInScope` for the records a batch names: the refusal says which
+ * one is out of their reach, and only then are they read one by one.
+ */
+export async function assertRecordsInScope(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+  act: Permission,
+): Promise<void> {
+  try {
+    await assertRowsInScope(db, engine, rowIds, act);
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    const reached = new Set(await rowsInScope(db, engine, rowIds, act));
+    const place = rowIds.findIndex(
+      (id) => !reached.has(id) && !reached.has(id.toLowerCase()),
+    );
+    if (place >= 0) error.record = place;
+    throw error;
+  }
 }
 
 /**
@@ -2660,16 +2684,19 @@ export async function deleteRowsIn(
   const closed = await closedStates(tx, context.tableId, { delete: true });
   // A row that many of these list loses them in one event.
   const lists = new LinkLists();
-  for (const rowId of rowIds) {
-    assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
-    const detached = await detachLinks(tx, context, map, rowId, lists);
+  for (const [place, rowId] of rowIds.entries()) {
+    const detached = await ofRecord(place, async () => {
+      assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
+      const links = await detachLinks(tx, context, map, rowId, lists);
+      readId(
+        await runRows(
+          tx,
+          buildDelete({ table: context.physicalName, id: rowId }),
+        ),
+      );
+      return links;
+    });
     for (const id of detached.touched) touched.add(id);
-    readId(
-      await runRows(
-        tx,
-        buildDelete({ table: context.physicalName, id: rowId }),
-      ),
-    );
     // In the same transaction, so the event shares the delete's timestamp.
     if (hasLinks(detached.kept)) {
       await tx
@@ -3261,6 +3288,21 @@ export function trailNumbers(payload: RawBuilder<unknown>) {
 }
 
 /**
+ * The documents a trail payload holds in these JSON fields, each as the text
+ * the database writes, which is what their cells read. Parsed, a document
+ * would lose the digits of its long numbers.
+ */
+function trailDocuments(
+  payload: RawBuilder<unknown>,
+  fields: readonly string[],
+) {
+  return sql<Record<
+    string,
+    string
+  > | null>`(case when jsonb_typeof(${payload}) = 'object' then (select jsonb_object_agg(f.name, (${payload} -> f.name)::text) from unnest(${[...fields]}::text[]) f(name) where jsonb_typeof(${payload} -> f.name) in ('object', 'array')) end)`;
+}
+
+/**
  * The events of a row's history before the place a page ended (a cursor
  * as `auditReadInputSchema` takes it), in the list's own order: the
  * trail's write order, then, for the events from before that order was
@@ -3303,6 +3345,7 @@ function historyRows(
   cursor: string | undefined,
   limit: number,
   field: string | undefined,
+  documents: readonly string[],
 ) {
   return db
     .selectFrom(
@@ -3350,6 +3393,8 @@ function historyRows(
     .select([
       trailNumbers(sql.ref("e.old_value")).as("oldNumbers"),
       trailNumbers(sql.ref("e.new_value")).as("newNumbers"),
+      trailDocuments(sql.ref("e.old_value"), documents).as("oldDocuments"),
+      trailDocuments(sql.ref("e.new_value"), documents).as("newDocuments"),
     ])
     .orderBy("e.writeOrder", (order) => order.desc().nullsLast())
     .orderBy("e.occurredAt", "desc")
@@ -3383,6 +3428,8 @@ export async function readAudit(
     size?: number;
     /** Only the events that changed this field. */
     field?: string | undefined;
+    /** The table's JSON fields, whose documents come as their text. */
+    documents?: readonly string[];
   } = {},
 ) {
   const size = page.size ?? HISTORY_PAGE;
@@ -3392,7 +3439,15 @@ export async function readAudit(
   let from = page.cursor;
   for (;;) {
     const read = await rowsWithin(
-      historyRows(db, tableId, recordId, from, wanted, page.field),
+      historyRows(
+        db,
+        tableId,
+        recordId,
+        from,
+        wanted,
+        page.field,
+        page.documents ?? [],
+      ),
       budget,
     );
     // The event that keeps a deleted row's links is the trash's own. Left
@@ -3406,12 +3461,19 @@ export async function readAudit(
   }
   const rows = kept.slice(0, size);
   const last = rows.at(-1);
-  const visible = (value: unknown): unknown => {
+  const visible = (
+    payload: unknown,
+    numbers: unknown,
+    documents: Record<string, string> | null,
+  ): unknown => {
+    const value = withExactNumbers(payload, numbers);
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       return value ?? null;
     }
     return Object.fromEntries(
-      Object.entries(value).filter(([name]) => !hidden(name)),
+      Object.entries({ ...value, ...documents }).filter(
+        ([name]) => !hidden(name),
+      ),
     );
   };
   return {
@@ -3422,8 +3484,8 @@ export async function readAudit(
       displayName: row.displayName,
       actingName: row.actingName,
       action: row.action,
-      oldValue: visible(withExactNumbers(row.oldValue, row.oldNumbers)),
-      newValue: visible(withExactNumbers(row.newValue, row.newNumbers)),
+      oldValue: visible(row.oldValue, row.oldNumbers, row.oldDocuments),
+      newValue: visible(row.newValue, row.newNumbers, row.newDocuments),
       reason: row.reason,
       source: row.source,
     })),

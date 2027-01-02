@@ -64,6 +64,7 @@ export function browserFactory(deps: {
         setCookie: (name: string, value: string) => {
           jar[name] = value;
         },
+        header: () => res,
       } as unknown as FastifyReply;
       return {
         db: deps.db(),

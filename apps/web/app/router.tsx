@@ -751,10 +751,12 @@ const adminRoutes = [
 const accountRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/settings",
+  validateSearch: nextSearch,
   component: drawing([AccountSettings], function Account() {
+    const { next } = accountRoute.useSearch();
     return (
       <div className="flex-1 overflow-y-auto">
-        <AccountSettings />
+        <AccountSettings next={next} />
       </div>
     );
   }),

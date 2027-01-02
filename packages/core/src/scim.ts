@@ -141,7 +141,10 @@ export function parseScimFilter(
   return { attribute, value };
 }
 
-/** A page: SCIM counts from 1; `count` 0 asks for the total only. */
+/**
+ * A page: SCIM counts from 1; `count` 0 asks for the total only. A start
+ * past what a number holds exactly is no row's place.
+ */
 export function scimPage(query: { startIndex?: unknown; count?: unknown }): {
   offset: number;
   limit: number;
@@ -152,6 +155,7 @@ export function scimPage(query: { startIndex?: unknown; count?: unknown }): {
     return Number.isInteger(parsed) ? parsed : fallback;
   };
   const startIndex = Math.max(1, number(query.startIndex, 1));
+  if (!Number.isSafeInteger(startIndex)) throw invalid("Invalid startIndex");
   const limit = Math.min(SCIM_MAX_PAGE, Math.max(0, number(query.count, 100)));
   return { offset: startIndex - 1, limit, startIndex };
 }

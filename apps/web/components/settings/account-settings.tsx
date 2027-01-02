@@ -1,3 +1,4 @@
+import { safeNext } from "@tableurdb/core";
 import { Button, Input, Loading, notice, SkeletonRows } from "@tableurdb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Trash2 } from "lucide-react";
@@ -23,7 +24,12 @@ import { refusedAs } from "../../lib/errors";
 import { type Need, useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
 
-export function AccountSettings() {
+export function AccountSettings({
+  next,
+}: {
+  /** The page asked for, when the policy sent here for a second factor. */
+  next?: string | undefined;
+}) {
   const { t } = useLingui();
   const navigate = useNavigate();
   const api = useTRPC();
@@ -130,7 +136,12 @@ export function AccountSettings() {
             />
             {user.mfaEnrolled ? t`Second factor enabled` : t`No second factor`}
           </p>
-          <SecondFactorSetup />
+          <SecondFactorSetup
+            onDone={() => {
+              if (next === undefined) return;
+              void navigate({ href: safeNext(next), replace: true });
+            }}
+          />
         </RuledSection>
         <Arrival id="api-tokens">
           <RuledSection

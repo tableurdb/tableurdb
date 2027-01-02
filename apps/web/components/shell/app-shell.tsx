@@ -75,7 +75,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [session.isSuccess, session.data, navigate, here, page, queryClient]);
   // The policy asks this account for a second factor before anything else
-  // (ADR 0043): the account page is where it is set up.
+  // (ADR 0043): the account page is where it is set up, and leads from there
+  // to the page asked for.
   const mustEnroll = Boolean(session.data) && !mayRead(session.data);
   const onSetup = useLocation({
     select: (location) =>
@@ -83,9 +84,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (mustEnroll && !onSetup) {
-      void navigate({ to: "/settings", replace: true });
+      void navigate({ to: "/settings", search: { next: here }, replace: true });
     }
-  }, [mustEnroll, onSetup, navigate]);
+  }, [mustEnroll, onSetup, here, navigate]);
   if (!session.data) {
     if (session.isError) {
       return <LoadFailed fullScreen error={session.error} />;

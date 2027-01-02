@@ -3,6 +3,8 @@ import { journeysDatabaseUrl } from "./database-url";
 import { expect, test } from "./journey";
 import {
   accessibilityViolations,
+  makingAs,
+  signUp,
   signUpWithTable,
   uniqueStamp,
   watchPolicy,
@@ -334,8 +336,76 @@ test("an application's consent says what its token reaches in each base", async 
       [userId],
     );
     expect(given.rows).toEqual([{ read_only: false, allow_delete: false }]);
+
+    // A name in one long word is read whole on a phone; and an application
+    // revoked while its page is open is said so, once Allow is pressed.
+    const name = `Bridge${"o".repeat(90)}`;
+    const named = "select set_config('tableurdb.user_id', $1, false)";
+    await control.query(named, [userId]);
+    await control.query(
+      "update oauth_clients set name = $1 where client_id = $2",
+      [name, clientId],
+    );
+    await page.goto(`/oauth/authorize?${search.toString()}`);
+    await lab.check();
+    const asks = page.getByText(`${name} asks to reach bases you choose`);
+    await page.setViewportSize({ width: 390, height: 800 });
+    const box = await asks.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+    expect(
+      await asks.evaluate((line) => line.scrollWidth - line.clientWidth),
+    ).toBe(0);
+    await control.query(
+      "update oauth_clients set revoked_at = now() where client_id = $1",
+      [clientId],
+    );
+    await page.getByRole("button", { name: "Allow" }).click();
+    await expect(
+      page.getByText("This application is unknown or no longer allowed."),
+    ).toBeVisible();
+    await expect(page.getByText("Invalid input")).toHaveCount(0);
+    expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
   } finally {
     await control.end();
   }
+});
+
+// Who only reads a table is shown how to read its comments, and no sample of
+// a call the API would refuse them.
+test("the API page offers a comment to who may write one, and to no reader", async ({
+  page,
+  browser,
+}) => {
+  const theirs = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.195" },
+  });
+  const reader = await theirs.newPage();
+  const email = `e2e-docs-${uniqueStamp()}@example.com`;
+  await signUp(reader, {
+    email,
+    name: "Rita Reader",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  await signUpWithTable(page, "Docs Owner");
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  const invited = await makingAs(page)("catalog.invite", {
+    baseId,
+    email,
+    role: "viewer",
+  });
+  await makingAs(reader)("auth.acceptInvitation", { token: invited.token });
+  const written = (who: typeof page) =>
+    who.getByText("A new one is in your name", { exact: false });
+  for (const who of [page, reader]) {
+    await who.goto(`/b/${baseId}/api`);
+    await expect(
+      who.getByRole("heading", { name: "Comments", exact: true }),
+    ).toBeVisible();
+  }
+  await expect(written(page)).toBeVisible();
+  await expect(written(reader)).toHaveCount(0);
+  await expect(reader.getByText("for=comment")).toHaveCount(0);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await theirs.close();
 });

@@ -17,6 +17,7 @@ import { setRowStatus } from "../data/rows.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import {
   createRecords,
+  deleteRecords,
   listRecords,
   saveRecords,
   updateRecords,
@@ -524,6 +525,17 @@ describe("records written by a key field", () => {
         ]),
       ),
     ).toEqual(["row_locked", undefined, 2]);
+    // A deletion names it too, and one that is there no more.
+    const gone = (await save([{ code: "G" }])).records[0]?.id ?? "";
+    await deleteRecords(deps, owner, stock, [gone]);
+    for (const [last, code] of [
+      [id, "row_locked"],
+      [gone, "no_row"],
+    ] as const) {
+      expect(
+        await refused(deleteRecords(deps, owner, stock, [String(other), last])),
+      ).toEqual([code, undefined, 1]);
+    }
     // Found, and nothing to write of it: it is left as it is.
     expect((await save([{ code: "A" }])).records).toEqual([
       { id, created: false },

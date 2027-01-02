@@ -95,9 +95,11 @@ import {
 import {
   type Actor,
   changesQuerySchema,
+  fieldTerms,
   listQuerySchema,
   readQuery,
   MAX_RECORDS,
+  sortTerm,
   summaryQuerySchema,
   type PublicApiDeps,
 } from "./types.js";
@@ -345,21 +347,25 @@ function parseSort(
   fromKey: Map<string, string>,
 ): RowSort[] | undefined {
   if (!raw) return undefined;
-  const parts = raw
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
+  const parts = fieldTerms(raw);
   // Never cut: rows in another order than the one asked would not say so.
   if (parts.length > MAX_VIEW_SORTS)
     throw new AppError("invalid_query", "sort");
-  return parts.map((part) => {
-    const direction: "asc" | "desc" = part.startsWith("-") ? "desc" : "asc";
-    const term = part.replace(/^[-+]/, "");
-    // A label may hold a colon of its own: the whole term first.
+  // A label may hold a colon of its own: the whole term first.
+  const placed = (term: string) => {
     const emptyFirst = !fromKey.has(term) && term.endsWith(EMPTY_FIRST);
-    const key = emptyFirst ? term.slice(0, -EMPTY_FIRST.length) : term;
-    const column = fromKey.get(key);
-    if (!column) throw new AppError("unknown_column", key);
+    return {
+      emptyFirst,
+      field: emptyFirst ? term.slice(0, -EMPTY_FIRST.length) : term,
+    };
+  };
+  return parts.map((part) => {
+    const { key, direction } = sortTerm(part, (term) =>
+      fromKey.has(placed(term).field),
+    );
+    const { emptyFirst, field } = placed(key);
+    const column = fromKey.get(field);
+    if (!column) throw new AppError("unknown_column", field);
     return { column, direction, ...(emptyFirst ? { emptyFirst } : {}) };
   });
 }
@@ -824,15 +830,12 @@ export async function listRecords(
     table,
     query,
   );
-  const fields = query.fields
-    ?.split(",")
-    .map((key) => key.trim())
-    .filter(Boolean)
-    .map((key) => {
-      const name = fromKey.get(key);
-      if (!name) throw new AppError("unknown_column", key);
-      return name;
-    });
+  const named = fieldTerms(query.fields).map((key) => {
+    const name = fromKey.get(key);
+    if (!name) throw new AppError("unknown_column", key);
+    return name;
+  });
+  const fields = query.fields === undefined ? undefined : named;
   const sort = parseSort(query.sort, fromKey) ?? viewSort;
   const firsts = readFirstOfGroups(engine, fromKey, query);
   const grouped = firsts.groupBy !== undefined;

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import { useWhen } from "../../lib/i18n";
-import { useChangedIdentity } from "../../lib/identity";
+import { useChangeIdentity } from "../../lib/identity";
 import { useConnectionDown, useReconnect } from "../../lib/realtime";
 import { useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
@@ -49,7 +49,7 @@ function readDismissed(): string | null {
 export function Notices() {
   const { t } = useLingui();
   const session = useSession();
-  const changedIdentity = useChangedIdentity();
+  const changeIdentity = useChangeIdentity();
   const api = useTRPC();
   const instance = useQuery({
     ...api.auth.instance.queryOptions(),
@@ -88,10 +88,9 @@ export function Notices() {
           disabled={stopping}
           onClick={() => {
             setStopping(true);
-            void trpc.admin.stopActing
-              .mutate()
-              .then(changedIdentity)
-              .finally(() => setStopping(false));
+            void changeIdentity(() => trpc.admin.stopActing.mutate()).finally(
+              () => setStopping(false),
+            );
           }}
         >
           {t`Stop`}

@@ -1,22 +1,10 @@
 import { isLinkArray } from "../../lib/format";
 import type { Folded } from "../../lib/kept-folds";
-import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
+import type { RowItem } from "../../lib/types";
 import { ceilingOf } from "@tableurdb/core";
 
 /** A list nests the rows it has read, this many at most, and says so past it. */
 export const LIST_CEILING = ceilingOf("display.list_rows");
-
-/**
- * The link a list nests by: the one its view chose, or the table's first
- * where it never chose. Empty, or gone since, it nests by none.
- */
-export function parentColumn(
-  config: Pick<ViewConfig, "parentColumn">,
-  parents: readonly CatalogColumn[],
-): string | undefined {
-  const chosen = config.parentColumn ?? parents[0]?.name;
-  return parents.find((column) => column.name === chosen)?.name;
-}
 
 /** A row as a list draws it: how deep, and what it has under it. */
 export type ListLine = {

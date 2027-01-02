@@ -108,6 +108,22 @@ describe("scimPage", () => {
       startIndex: 1,
     });
   });
+
+  it("refuses a start past what a number holds", () => {
+    const last = String(Number.MAX_SAFE_INTEGER);
+    expect(scimPage({ startIndex: last }).startIndex).toBe(Number(last));
+    for (const startIndex of ["9223372036854775900", "1e300"]) {
+      expect(() => scimPage({ startIndex })).toThrow(
+        expect.objectContaining({ status: 400, scimType: "invalidValue" }),
+      );
+    }
+    // A page is short however many are asked for, and nothing reads as 1.
+    expect(scimPage({ count: "1e300", startIndex: "ten" })).toEqual({
+      offset: 0,
+      limit: 200,
+      startIndex: 1,
+    });
+  });
 });
 
 describe("parseScimUser", () => {

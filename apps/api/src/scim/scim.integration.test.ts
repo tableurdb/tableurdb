@@ -189,6 +189,31 @@ describe("SCIM 2.0", () => {
       ...error(401, "Invalid token"),
       challenge: 'Bearer realm="scim"',
     });
+    const listed = async (path: string) => {
+      const answer = await app.inject({
+        method: "GET",
+        url: `/scim/v2/${path}`,
+        headers: signed,
+      });
+      return [
+        answer.statusCode,
+        (JSON.parse(answer.body) as Json)["detail"] as string | undefined,
+      ];
+    };
+    for (const list of ["Users", "Groups"]) {
+      expect(await listed(`${list}?startIndex=9223372036854775900`)).toEqual([
+        400,
+        "Invalid startIndex",
+      ]);
+      expect(await listed(`${list}?attributes=id&attributes=members`)).toEqual([
+        400,
+        "attributes is given twice",
+      ]);
+      expect(await listed(`${list}?startIndex=999999999999`)).toEqual([
+        200,
+        undefined,
+      ]);
+    }
   });
 
   let ada = "";

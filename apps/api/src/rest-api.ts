@@ -49,7 +49,7 @@ import {
   updateRecords,
 } from "./public-api/index.js";
 import { publicFailure } from "./data/pg-error.js";
-import { logFault } from "./http.js";
+import { errorBody, isFault, logFault } from "./http.js";
 
 type Deps = {
   db: Database;
@@ -86,16 +86,6 @@ const recordParams = z.object({ recordId: rowIdSchema });
 const deleteQuery = z.object({ records: z.unknown() });
 /** What says it all in its path and its body. */
 const noQuery = z.object({});
-
-function errorBody(body: PublicError) {
-  return {
-    error: body.message,
-    code: body.code,
-    ...(body.detail === undefined ? {} : { detail: body.detail }),
-    ...(body.record === undefined ? {} : { record: body.record }),
-    ...(body.field === undefined ? {} : { field: body.field }),
-  };
-}
 
 function apiDeps(deps: Deps, log: PublicApiDeps["log"]): CommentApiDeps {
   return {
@@ -134,7 +124,9 @@ async function run(
     result = await (reads ? readBudget.during(work) : work());
   } catch (error) {
     const { status, body: failed } = failure(error);
-    if (status >= 500) logFault(request, error, "api request failed");
+    if (isFault(status, failed.code)) {
+      logFault(request, error, "api request failed");
+    }
     return reply.code(status).send(errorBody(failed));
   }
   return reply.send(result);
@@ -349,7 +341,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           shared,
           actor,
           tableId,
-          queryOfBody(request.body),
+          queryOfBody(request.body, "invalid_body"),
           reasonOf(request),
         );
       }),
@@ -366,7 +358,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           shared,
           actor,
           tableId,
-          queryOfBody(request.body),
+          queryOfBody(request.body, "invalid_body"),
           reasonOf(request),
         );
       }),

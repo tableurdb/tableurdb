@@ -4,7 +4,7 @@ import { Button, Input, Label } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { refusedAs } from "../../lib/errors";
+import { codeSentBefore, refusedAs } from "../../lib/errors";
 import { looksLikeAddress, useNeeds } from "../../lib/form-needs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useRefusal } from "../shell/dialogs";
@@ -15,7 +15,10 @@ import { StepForm } from "./step-form";
 export const OWN_ADDRESS_HINT = "profile-email-hint";
 
 /** The step a move to another address is at: what it asks, then its code. */
-type Step = { at: "ask" } | { at: "code"; to: string };
+type Step =
+  | { at: "ask" }
+  /** `to` is unknown when the code was sent before the page was loaded. */
+  | { at: "code"; to: string | null };
 
 /**
  * The address of one's own account, and how it moves (ADR 0270): the new
@@ -96,6 +99,7 @@ export function OwnAddress(props: {
               : null;
       if (said) refusal.show(said);
       else refusal.say(cause);
+      if (codeSentBefore(cause)) setStep({ at: "code", to: null });
       // The button was off while it was sent: the keyboard goes back to
       // the field to correct.
       const wrongProof = refusedAs(cause, "invalid_credentials");
@@ -280,9 +284,11 @@ export function OwnAddress(props: {
             </Button>
           }
         >
-          <p role="status" className="text-sm text-muted-foreground">
-            {t`A mail was sent to ${{ address: step.to }}. Its code works once, for ten minutes.`}
-          </p>
+          {step.to === null ? null : (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t`A mail was sent to ${{ address: step.to }}. Its code works once, for ten minutes.`}
+            </p>
+          )}
           <div className="flex flex-col gap-1">
             <Label htmlFor="address-code">{t`Code received by email`}</Label>
             <Input

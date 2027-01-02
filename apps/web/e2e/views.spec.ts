@@ -11,6 +11,7 @@ import {
 import {
   accessibilityViolations,
   allSent,
+  fitsAPhone,
   holdReplies,
   readIn,
   refuseUntilPressed,
@@ -2872,6 +2873,142 @@ test("a row whose start is kept from its reader stays on its day", async ({
   await expect(row(26, "Parcel")).toBeVisible();
   await expect(row(20, "Order")).toBeVisible();
   await own.close();
+});
+
+// A field hidden from someone reads as empty wherever a view reads it: the
+// rows, or their order, are then not those its maker sees, and the page says
+// so, without naming the field.
+test("a view that reads a field hidden from its reader says so", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Hilda Hides");
+  const tableId = tableIdOf(page);
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "region",
+    label: "Region",
+    fieldType: "text",
+  });
+  await made("catalog.addColumn", {
+    tableId,
+    name: "stage",
+    label: "Stage",
+    fieldType: "single_select",
+    config: { options: [{ name: "Draft", color: "blue" }] },
+  });
+  await made("rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Alpha", region: "North", stage: "Draft" },
+      { name: "Beta", region: "South" },
+    ],
+  });
+  const kept = (op: string) => ({
+    filter: {
+      conjunction: "and",
+      conditions: [{ column: "region", op, value: "North" }],
+    },
+  });
+  const views = [
+    { name: "North", config: kept("is") },
+    { name: "Not South", config: kept("is_not") },
+    {
+      name: "By region",
+      config: { sort: [{ column: "region", direction: "desc" }] },
+    },
+    {
+      name: "By name",
+      config: { sort: [{ column: "name", direction: "asc" }] },
+    },
+  ];
+  for (const view of views) {
+    await made("catalog.createView", { tableId, viewType: "grid", ...view });
+  }
+  await made("catalog.createView", {
+    tableId,
+    name: "By stage",
+    viewType: "kanban",
+    config: { stackColumn: "stage" },
+  });
+  const theirs = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.196" },
+  });
+  const reader = await theirs.newPage();
+  const email = `e2e-hidden-${uniqueStamp()}@example.com`;
+  await signUp(reader, {
+    email,
+    name: "Rita Reader",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  const { token } = await made("catalog.invite", {
+    baseId,
+    email,
+    role: "editor",
+  });
+  await makingAs(reader)("auth.acceptInvitation", { token });
+  const session = await reader.request.get("/trpc/session.current");
+  const userId = (
+    (await session.json()) as { result: { data: { id: string } } }
+  ).result.data.id;
+  await send(page, "catalog.splitBaseRole", { baseId, userId });
+  await send(page, "catalog.setTableAcl", {
+    tableId,
+    userId,
+    rowFilter: null,
+    columns: ["name", "status"].map((column) => ({ column, access: "write" })),
+  });
+
+  const filters = reader.getByText(
+    "This view filters on a field hidden from you",
+  );
+  const orders = reader.getByText(
+    "This view sorts or groups by a field hidden from you",
+  );
+  await reader.goto(page.url());
+  const open = async (view: string) => {
+    await reader.getByRole("link", { name: view, exact: true }).click();
+    await expect(
+      reader.getByRole("link", { name: view, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  };
+  const row = (name: string) => reader.getByRole("gridcell", { name });
+  await open("North");
+  await expect(filters).toBeVisible();
+  await expect(
+    reader.getByText("No row matches this view's filters or search."),
+  ).toBeVisible();
+  await expect(reader.getByText("No rows yet.")).toHaveCount(0);
+  await expect(reader.getByText("Region", { exact: true })).toHaveCount(0);
+  await fitsAPhone(reader);
+  await open("Not South");
+  await expect(row("Beta")).toBeVisible();
+  await expect(filters).toBeVisible();
+  await open("By region");
+  await expect(row("Beta")).toBeVisible();
+  await expect(orders).toBeVisible();
+  // Their board is drawn by another field, which looked like the view's own.
+  const places = reader.getByText(
+    "This view places its rows by a field hidden from you",
+  );
+  await open("By stage");
+  await expect(reader.getByText("Alpha")).toBeVisible();
+  await expect(places).toBeVisible();
+  // A view that reads only what they see says nothing, nor does any to its
+  // maker.
+  await open("By name");
+  await expect(row("Beta")).toBeVisible();
+  await expect(filters.or(orders).or(places)).toHaveCount(0);
+  await page.goto(page.url());
+  await page.getByRole("link", { name: "North", exact: true }).click();
+  await expect(page.getByRole("gridcell", { name: "Alpha" })).toBeVisible();
+  await expect(page.getByText("hidden from you")).toHaveCount(0);
+  await page.getByRole("link", { name: "By stage", exact: true }).click();
+  await expect(page.getByText("Draft")).toBeVisible();
+  await expect(page.getByText("hidden from you")).toHaveCount(0);
+  await theirs.close();
 });
 
 // A row without a date is on no day: a calendar and a timeline say how many

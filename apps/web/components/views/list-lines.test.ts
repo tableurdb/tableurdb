@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { RowItem } from "../../lib/types";
 import {
   LIST_CEILING,
   listLines,
-  parentColumn,
   placeInList,
   placeUnder,
   withAdded,
 } from "./list-lines";
-
-const link = (name: string) =>
-  ({
-    name,
-    fieldType: "relation_one_to_many",
-  }) as unknown as CatalogColumn;
 
 /** A row, and the row its `parent` link names. */
 const row = (id: string, parent?: string) =>
@@ -27,18 +20,6 @@ const drawn = (lines: ReturnType<typeof listLines>) =>
     (line) =>
       `${"  ".repeat(line.level - 1)}${line.row.id}${line.children > 0 ? (line.folded ? " +" : " -") : ""}`,
   );
-
-describe("parentColumn", () => {
-  it("nests by the link the view chose, or by the first", () => {
-    const parents = [link("parent"), link("manager")];
-    expect(parentColumn({}, parents)).toBe("parent");
-    expect(parentColumn({ parentColumn: "manager" }, parents)).toBe("manager");
-    // A field that is no such link any more, or is there no more: by none.
-    expect(parentColumn({ parentColumn: "client" }, parents)).toBeUndefined();
-    expect(parentColumn({ parentColumn: "" }, parents)).toBeUndefined();
-    expect(parentColumn({}, [])).toBeUndefined();
-  });
-});
 
 describe("listLines", () => {
   const rows = [

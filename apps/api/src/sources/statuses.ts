@@ -39,6 +39,7 @@ import {
   shownSealValue,
   ceilingOf,
   ownValue,
+  refusedAt,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
@@ -150,6 +151,8 @@ export async function assertWritable(
   tableId: string,
   rowIds: readonly string[],
   act: { delete: true } | { fields: readonly string[] },
+  /** Where the batch names each row, for the refusal to say which one. */
+  places?: ReadonlyMap<string, number>,
 ): Promise<void> {
   const states = await statesOf(db, tableId);
   const refused = states
@@ -167,12 +170,15 @@ export async function assertWritable(
         .where("rowId", "in", chunk)
         .execute();
       for (const row of found) {
-        if (refused.includes(row.status)) throw new AppError("row_locked");
+        if (refused.includes(row.status)) {
+          throw refusedAt("row_locked", places?.get(row.rowId));
+        }
         entered.add(row.rowId);
       }
     }
-    if (rowIds.some((id) => !entered.has(id))) {
-      throw new AppError("row_locked");
+    const unmoved = rowIds.find((id) => !entered.has(id));
+    if (unmoved !== undefined) {
+      throw refusedAt("row_locked", places?.get(unmoved));
     }
     return;
   }
@@ -184,7 +190,7 @@ export async function assertWritable(
       .where("rowId", "in", chunk)
       .where("status", "in", refused)
       .executeTakeFirst();
-    if (held) throw new AppError("row_locked");
+    if (held) throw refusedAt("row_locked", places?.get(held.rowId));
   }
 }
 
