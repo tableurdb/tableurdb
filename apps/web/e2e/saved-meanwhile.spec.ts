@@ -915,3 +915,117 @@ test("a webhook opened to be changed keeps what a colleague sets of it meanwhile
   await expect(form).toHaveCount(0);
   expect(await stored()).toMatchObject({ name: "Front desk", ...theirs });
 });
+
+test("the settings of a field are not saved over a colleague's", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Field Pair");
+  const { tableId } = placeOf(page);
+  const made = makingAs(page);
+  type Field = {
+    name: string;
+    label: string;
+    description: string | null;
+    config: { options: Array<{ name: string; color: string }> };
+  };
+  const stored = async () => {
+    const bases = await read<
+      Array<{ tables: Array<{ id: string; columns: Field[] }> }>
+    >(page, "catalog.list", {});
+    const held = bases.flatMap(({ tables }) => tables);
+    const field = held
+      .find(({ id }) => id === tableId)
+      ?.columns.find(({ name }) => name === "status");
+    if (!field) throw new Error("No such field");
+    return field;
+  };
+  const names = async () =>
+    (await stored()).config.options.map(({ name }) => name);
+  /** A colleague's list of options, one of them renamed or none. */
+  const theirs = (list: string[], renamed?: { from: string; to: string }) =>
+    made("catalog.updateColumn", {
+      tableId,
+      name: "status",
+      config: { options: list.map((name) => ({ name, color: "gray" })) },
+      ...(renamed ? { optionRenames: [renamed] } : {}),
+    });
+  await made("rows.insert", {
+    tableId,
+    values: { name: "Bolts", status: "Done" },
+  });
+  const dialog = page.getByRole("dialog", { name: "Edit field" });
+  const open = async () => {
+    await page.getByRole("button", { name: "Status field menu" }).click();
+    await page.getByRole("menuitem", { name: "Edit field" }).click();
+    await expect(dialog.getByLabel("Field name")).toHaveValue("Status");
+  };
+  const option = dialog.getByLabel("Option name");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+
+  // What was not touched is not sent: nobody is refused, nothing is lost.
+  await open();
+  await dialog.getByLabel("Description").fill("Where it stands");
+  await theirs(["To do", "In progress", "Blocked", "Done"]);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await names()).toEqual(["To do", "In progress", "Blocked", "Done"]);
+  expect((await stored()).description).toBe("Where it stands");
+
+  // The options are one list: what was typed stays, and the keyboard.
+  await open();
+  await option.first().fill("Waiting");
+  await theirs(["To do", "In progress", "Blocked", "Finished"], {
+    from: "Done",
+    to: "Finished",
+  });
+  await slowly(page, "catalog.updateColumn");
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveText(SAVED);
+  await expect(save).toBeFocused();
+  await expect(option.first()).toHaveValue("Waiting");
+  expect(await names()).toContain("Finished");
+  await fitsAPhone(page);
+
+  // Mine, over theirs: what they renamed, which a row holds, is not lost.
+  await dialog.getByRole("button", { name: "Save mine over it" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await names()).toEqual([
+    "Waiting",
+    "In progress",
+    "Blocked",
+    "Finished",
+  ]);
+  await expect(
+    page.locator('[role="gridcell"][data-column="status"]'),
+  ).toContainText("Finished");
+
+  // Theirs, in place of mine.
+  await open();
+  await option.first().fill("Idle");
+  await theirs(["Waiting", "Finished"]);
+  await save.click();
+  await dialog
+    .getByRole("button", { name: "Drop mine and read theirs" })
+    .press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(option).toHaveCount(2);
+  await expect(option.first()).toHaveValue("Waiting");
+  await expect
+    .poll(() =>
+      dialog.evaluate((node) => node.contains(document.activeElement)),
+    )
+    .toBe(true);
+
+  // Saved without its answer, it is one's own: the next goes over it.
+  const back = await loseReplies(page, /^catalog\.updateColumn$/);
+  await option.first().fill("Later");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText(LOST);
+  await back();
+  expect(await names()).toEqual(["Later", "Finished"]);
+  await option.first().fill("Much later");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await names()).toEqual(["Much later", "Finished"]);
+});

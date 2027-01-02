@@ -44,6 +44,7 @@ import {
   assertRulesHold,
 } from "../data/rule-reads.js";
 import { fieldUses } from "../data/field-uses.js";
+import { overOthers } from "../data/over-others.js";
 import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
@@ -52,7 +53,7 @@ import { fieldsNamedTo, readableTables } from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
-import { logPublish, standing } from "./catalog-shared.js";
+import { assertFieldAsOpened, logPublish, standing } from "./catalog-shared.js";
 
 /** The base of each table in one base: what a link inside it may reach. */
 async function tablesOfBase(
@@ -116,47 +117,56 @@ export const catalogFieldProcedures = {
     ),
   updateColumn: asking({ asks: ["schema.manage"] })
     .input(updateColumnInputSchema.extend(reorderOptionsSchema.shape))
-    .mutation(({ ctx, input }) =>
-      handle(ctx, async () => {
-        const { user, bindings, table } = await guardTable(
-          ctx,
-          input.tableId,
-          "schema.manage",
-        );
-        await assertRulesHold(ctx.db, await standing(ctx, user), table, input);
-        const change = {
-          ...input,
-          readsWhole: readsField(ctx, bindings, table, input.name),
-          writesWhole: writesWhole(bindings, table, input.name),
-          conditionUntold:
-            input.config?.button !== undefined &&
-            (await conditionUntold(
-              ctx.db,
-              { userId: user.id, bindings },
-              table,
-              input.name,
-            )),
-        };
-        // A long conversion goes to the background: its job says when it ends.
-        const long = await planLongConversion(ctx.db, table, change);
-        if (long) {
-          const job = await enqueueJob(queueDeps(ctx), {
-            kind: "convert_column",
-            userId: user.id,
-            baseId: table.baseId,
-            tableId: table.id,
-            input: { ...input, tableId: table.id },
-          });
-          return { ok: true as const, jobId: job.id };
-        }
-        await updateColumn(ctx.db, user.id, table, change);
-        await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
-        // Its views' filters followed: a page that is open reads them again.
-        if (input.optionRenames?.length) {
-          await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
-        }
-        return { ok: true as const, jobId: null };
-      }),
+    .mutation(({ ctx, input: { opened, ...input } }) =>
+      handle(ctx, () =>
+        overOthers(async () => {
+          const { user, bindings, table } = await guardTable(
+            ctx,
+            input.tableId,
+            "schema.manage",
+          );
+          const reader = { userId: user.id, bindings };
+          await assertFieldAsOpened(ctx.db, reader, table, input, opened);
+          await assertRulesHold(
+            ctx.db,
+            await standing(ctx, user),
+            table,
+            input,
+          );
+          const change = {
+            ...input,
+            readsWhole: readsField(ctx, bindings, table, input.name),
+            writesWhole: writesWhole(bindings, table, input.name),
+            conditionUntold:
+              input.config?.button !== undefined &&
+              (await conditionUntold(ctx.db, reader, table, input.name)),
+          };
+          // A long conversion goes to the background: its job says when it ends.
+          const long = await planLongConversion(ctx.db, table, change);
+          if (long) {
+            const job = await enqueueJob(queueDeps(ctx), {
+              kind: "convert_column",
+              userId: user.id,
+              baseId: table.baseId,
+              tableId: table.id,
+              input: { ...input, tableId: table.id },
+            });
+            return { ok: true as const, jobId: job.id };
+          }
+          await updateColumn(ctx.db, user.id, table, change);
+          await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+          // Its views' filters followed: a page that is open reads them again.
+          if (input.optionRenames?.length) {
+            await publishViews(
+              ctx.bus,
+              table.baseId,
+              table.id,
+              logPublish(ctx),
+            );
+          }
+          return { ok: true as const, jobId: null };
+        }),
+      ),
     ),
   /** A list's new options alone, from a cell or a paste. */
   addOptions: asking({ asks: ["schema.manage"] })

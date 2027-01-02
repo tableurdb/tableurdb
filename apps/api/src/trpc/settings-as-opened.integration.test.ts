@@ -2,7 +2,11 @@
  * A setting saved from a page opened earlier (ADR 0311), through the real
  * router on a migrated database: it never undoes what someone else set since.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseColumnConfig } from "@tableurdb/core";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { withAudit } from "../data/audit-context.js";
+import { createMadeRole } from "../data/made-roles.js";
 import {
   type BaseWorld,
   baseWorld,
@@ -133,6 +137,294 @@ describe("the rules of a table", () => {
       column: sent[0] === "ok" ? "pay" : "note",
       access: "hide",
     });
+  });
+});
+
+describe("the settings of a field", () => {
+  let tableId = "";
+  type Config = Record<string, unknown>;
+  const list = (...names: string[]): Config => ({
+    options: names.map((name) => ({ name, color: "gray" })),
+  });
+  /** A field as a page is given it. */
+  const shown = async (name: string) => {
+    const bases = await call().catalog.list();
+    const field = bases
+      .flatMap((base) => base.tables)
+      .find((table) => table.id === tableId)
+      ?.columns.find((column) => column.name === name);
+    if (!field) throw new Error(`No field ${name}`);
+    return field;
+  };
+  const openedOn = async (name: string) => {
+    const { fieldType, config } = await shown(name);
+    return { fieldType, config: config as Config };
+  };
+  const save = (change: object) =>
+    errorCode(call().catalog.updateColumn({ tableId, ...change } as never));
+  const optionsOf = async (name: string) => (await shown(name)).options;
+
+  beforeAll(async () => {
+    tableId = (
+      await call().catalog.createTable({
+        baseId: world.baseId,
+        name: "Files",
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          {
+            name: "state",
+            label: "State",
+            fieldType: "single_select",
+            config: list("Open", "Shut"),
+          },
+          { name: "amount", label: "Amount", fieldType: "number" },
+          { name: "due", label: "Due", fieldType: "date" },
+          {
+            name: "go",
+            label: "Go",
+            fieldType: "button",
+            config: {
+              button: {
+                label: "Go",
+                action: "open_url",
+                url: "https://example.org/{{ref}}",
+                when: {
+                  conjunction: "and",
+                  conditions: [{ column: "ref", op: "is_not_empty" }],
+                },
+              },
+            },
+          },
+          { name: "seen", label: "Seen", fieldType: "last_modified_time" },
+        ],
+      } as never)
+    ).id;
+    await call().catalog.addColumn({
+      tableId,
+      column: {
+        label: "Twice",
+        fieldType: "formula",
+        formulaSource: "{Amount} * 2",
+      },
+    } as never);
+  });
+
+  it("refuses those worked out from others than it has, and keeps its own", async () => {
+    const opened = await openedOn("state");
+    await call().rows.insert({
+      tableId,
+      values: { ref: "A-1", state: "Open" },
+    });
+    // A colleague renames one and adds another, which the rows follow.
+    expect(
+      await save({
+        name: "state",
+        config: list("To do", "Shut", "Waiting"),
+        optionRenames: [{ from: "Open", to: "To do" }],
+        opened,
+      }),
+    ).toBe("ok");
+    const mine = { name: "state", config: list("Open", "Shut", "Late") };
+    expect(await save({ ...mine, opened })).toBe("saved_meanwhile");
+    expect(await optionsOf("state")).toEqual(["To do", "Shut", "Waiting"]);
+    // Its type is one of them: of a date, nothing is kept of a number's.
+    const amount = await openedOn("amount");
+    expect(await save({ name: "amount", fieldType: "text" })).toBe("ok");
+    expect(
+      await save({
+        name: "amount",
+        config: { number: { style: "percent" } },
+        opened: amount,
+      }),
+    ).toBe("saved_meanwhile");
+    expect(await save({ name: "amount", fieldType: "number" })).toBe("ok");
+  });
+
+  it("takes again what it has already, and a caller that names nothing", async () => {
+    const opened = await openedOn("state");
+    const next = {
+      name: "state",
+      config: list("Doing", "Shut"),
+      optionRenames: [{ from: "To do", to: "Doing" }],
+      opened,
+    };
+    expect(await save(next)).toBe("ok");
+    // Its answer lost, the same is sent again from the same page.
+    expect(await save(next)).toBe("ok");
+    expect(await optionsOf("state")).toEqual(["Doing", "Shut"]);
+    expect(await save({ name: "state", config: list("Open", "Shut") })).toBe(
+      "ok",
+    );
+    // A formula is named by what it works out.
+    const twice = await openedOn("twice");
+    const formula = { name: "twice", formulaSource: "{Amount} * 3" };
+    expect(await save({ ...formula, opened: twice })).toBe("ok");
+    expect(await save({ ...formula, opened: twice })).toBe("ok");
+    expect(
+      await save({
+        name: "twice",
+        formulaSource: "{Amount} * 4",
+        opened: twice,
+      }),
+    ).toBe("saved_meanwhile");
+    expect((await shown("twice")).formulaSource).toBe("{Amount} * 3");
+  });
+
+  it("is not refused from the page that was just given it, whatever its type", async () => {
+    for (const name of [
+      "ref",
+      "state",
+      "amount",
+      "due",
+      "go",
+      "seen",
+      "twice",
+    ]) {
+      const opened = await openedOn(name);
+      const config =
+        name === "twice" ? undefined : { config: { ...opened.config } };
+      expect(await save({ name, label: name, ...config, opened })).toBe("ok");
+    }
+  });
+
+  it("keeps an option added as its name or its description is saved", async () => {
+    const column = await world.db
+      .selectFrom("dataColumns")
+      .select(["id", "config"])
+      .where("tableId", "=", tableId)
+      .where("name", "=", "state")
+      .executeTakeFirstOrThrow();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let begun: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    // A cell adds one, and has not ended yet.
+    const adding = withAudit(
+      world.db,
+      { userId: world.ownerId, tableId, source: "web" },
+      async (tx) => {
+        await tx
+          .updateTable("dataColumns")
+          .set({
+            config: parseColumnConfig(
+              "single_select",
+              list("Open", "Shut", "Waiting"),
+            ) as Config,
+          })
+          .where("id", "=", column.id)
+          .execute();
+        begun();
+        await held;
+      },
+    );
+    await started;
+    const said = save({ name: "state", description: "Where it stands" });
+    await vi.waitFor(
+      async () => {
+        const { rows } = await sql<{ n: number }>`
+          select count(*)::int as n from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(world.db);
+        expect(rows[0]?.n).toBeGreaterThan(0);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    release();
+    await adding;
+    expect(await said).toBe("ok");
+    const now = await shown("state");
+    expect(now.description).toBe("Where it stands");
+    expect(now.options).toEqual(["Open", "Shut", "Waiting"]);
+  });
+
+  it("compares what whoever saves is shown, and tells nothing of the rest", async () => {
+    const { db, ownerId, viewerId } = world;
+    const sites = (
+      await call().catalog.createTable({
+        baseId: world.baseId,
+        name: "Sites",
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "secret", label: "Secret", fieldType: "text" },
+        ],
+      })
+    ).id;
+    const { name: link } = await call().catalog.addRelation({
+      tableId,
+      label: "Site",
+      kind: "many_to_many",
+      targetTableId: sites,
+      twoWay: false,
+    });
+    const keep = (value: string) =>
+      save({
+        name: link,
+        config: {
+          selectFrom: {
+            filter: {
+              conjunction: "and",
+              conditions: [{ column: "secret", op: "is", value }],
+            },
+          },
+        },
+      });
+    expect(await keep("north")).toBe("ok");
+    // Vera manages the fields of this table alone, and a rule keeps the
+    // secret of the other one from her.
+    const role = await createMadeRole(db, ownerId, {
+      name: "Keeper",
+      permissions: ["rows.read", "schema.manage"],
+    });
+    await withAudit(db, { userId: ownerId, source: "web" }, async (tx) => {
+      await tx
+        .insertInto("attributions")
+        .values({
+          scope: "table",
+          scopeId: tableId,
+          userId: viewerId,
+          madeRoleId: role.id,
+        })
+        .execute();
+      await tx
+        .insertInto("attributions")
+        .values({
+          scope: "table",
+          scopeId: sites,
+          userId: viewerId,
+          role: "viewer",
+        })
+        .execute();
+    });
+    await call().catalog.setTableAcl({
+      tableId: sites,
+      userId: viewerId,
+      rowFilter: null,
+      columns: [
+        { column: "name", access: "read" },
+        { column: "secret", access: "hide" },
+      ],
+    });
+    const hers = async () => {
+      const field = (await world.viewer.call().catalog.list())
+        .flatMap((base) => base.tables)
+        .find((table) => table.id === tableId)
+        ?.columns.find((column) => column.name === link);
+      return { fieldType: field?.fieldType, config: field?.config as Config };
+    };
+    const opened = await hers();
+    expect(JSON.stringify(opened)).not.toContain("secret");
+    expect(await keep("south")).toBe("ok");
+    expect(await hers()).toEqual(opened);
+    const change = { tableId, name: link, label: "Place", opened };
+    expect(
+      await errorCode(
+        world.viewer.call().catalog.updateColumn(change as never),
+      ),
+    ).toBe("ok");
   });
 });
 

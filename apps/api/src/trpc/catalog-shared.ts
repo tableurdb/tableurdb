@@ -5,29 +5,41 @@
  */
 import {
   AppError,
+  type ColumnConfig,
   isComputedType,
   describeColumns,
   type EngineCatalog,
   fieldsSeenWhole,
+  type FieldType,
   formatFormula,
   formFields,
   heldIn,
   instantDigitsOf,
   linkColumnConfig,
   readerColumnConfig,
+  sameDocument,
   selectOptionNames,
   statesIn,
   isListType,
   type ViewConfig,
   isRowKey,
 } from "@tableurdb/core";
+import type { Database } from "@tableurdb/db";
+import { type Reader, readerEngine } from "../data/acl.js";
 import {
   columnConfig,
+  type ColumnRow,
   lookupCatalog,
   sortColumns,
   type CatalogLookup,
   type CatalogRows,
 } from "../data/engine.js";
+import { assertAsOpened } from "../data/over-others.js";
+import {
+  columnAsAsked,
+  type ColumnUpdate,
+  ownColumns,
+} from "../data/schema-ops.js";
 import type { Context } from "./context.js";
 import { loadBindings } from "../auth/access.js";
 import { logFault } from "../http.js";
@@ -57,6 +69,66 @@ function describedFields(
   }
 }
 
+/**
+ * A field's settings as the reader of its table's engine is told them: the
+ * rules of its table and those of the one it reads through a link decide what
+ * they may say.
+ */
+function settingsTold(engine: EngineCatalog) {
+  const byId = new Map(engine.table.columns.map((c) => [c.id, c]));
+  const byName = new Map(engine.table.columns.map((c) => [c.name, c]));
+  const access = engine.access;
+  return (id: string, stored: ColumnConfig): ColumnConfig => {
+    const linked =
+      byId.get(id)?.relation?.targetTableId ??
+      (stored.relation === undefined
+        ? undefined
+        : byName.get(stored.relation)?.relation?.targetTableId);
+    return readerColumnConfig(stored, {
+      hidden: (name) => access?.hidden(engine.table.id, name) ?? false,
+      linkedHidden: (name) =>
+        linked !== undefined &&
+        (!engine.readable(linked) || (access?.hidden(linked, name) ?? false)),
+      seenWhole: (names) => fieldsSeenWhole(engine, names),
+    });
+  };
+}
+
+/**
+ * Refuses settings worked out from others than those the field has (ADR
+ * 0311), both as whoever saves them is told them: what is kept from them is
+ * not said to have changed.
+ */
+export async function assertFieldAsOpened(
+  db: Database,
+  reader: Reader,
+  table: { id: string },
+  change: ColumnUpdate,
+  opened: { fieldType: FieldType; config: Record<string, unknown> } | undefined,
+): Promise<void> {
+  if (!opened) return;
+  const { engine, rows } = await readerEngine(db, table.id, reader);
+  const own = ownColumns(rows, table.id);
+  const column = own.find((item) => item.name === change.name);
+  // A name the table does not have is said by the change itself.
+  if (!column) return;
+  const told = settingsTold(engine);
+  const settings = (item: ColumnRow) => ({
+    fieldType: item.fieldType,
+    config: told(item.id, columnConfig(item)),
+  });
+  const now = settings(column);
+  if (sameDocument(now, opened)) return;
+  let asked: unknown;
+  try {
+    asked = settings(columnAsAsked(own, column, change));
+  } catch (error) {
+    // What the field as it now is cannot take is not what it has.
+    if (!(error instanceof AppError)) throw error;
+  }
+  assertAsOpened(now, opened, asked);
+}
+
 /** Public shape of a table's columns, with the kind each one reads as. */
 export function publicColumns(
   engine: EngineCatalog,
@@ -75,6 +147,7 @@ export function publicColumns(
   );
   const engineById = new Map(engine.table.columns.map((c) => [c.id, c]));
   const engineByName = new Map(engine.table.columns.map((c) => [c.name, c]));
+  const told = settingsTold(engine);
   const refs = own.map((column) => ({
     name: column.name,
     label: column.label,
@@ -114,20 +187,7 @@ export function publicColumns(
     const described = kinds.get(column.name);
     const relation = lookup.relations.get(column.id);
     const engineColumn = engineById.get(column.id);
-    // The table a link or a lookup reads: its rules decide what its
-    // settings may say.
-    const linked =
-      engineColumn?.relation?.targetTableId ??
-      (stored.relation === undefined
-        ? undefined
-        : engineByName.get(stored.relation)?.relation?.targetTableId);
-    const config = readerColumnConfig(stored, {
-      hidden: (name) => access?.hidden(engine.table.id, name) ?? false,
-      linkedHidden: (name) =>
-        linked !== undefined &&
-        (!engine.readable(linked) || (access?.hidden(linked, name) ?? false)),
-      seenWhole: (names) => fieldsSeenWhole(engine, names),
-    });
+    const config = told(column.id, stored);
     return {
       id: column.id,
       name: column.name,

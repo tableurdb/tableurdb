@@ -305,6 +305,16 @@ export const updateColumnInputSchema = z.object({
   reason: reasonSchema.optional(),
   /** Where a day and an instant meet, for a conversion between them. */
   timeZone: timeZoneInputSchema.optional(),
+  /**
+   * The settings as whoever saves others in their place was given them:
+   * refused when the field has others (ADR 0311).
+   */
+  opened: z
+    .object({
+      fieldType: fieldTypeSchema,
+      config: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
 });
 
 /** Options a list does not have yet, by the names someone typed or pasted. */

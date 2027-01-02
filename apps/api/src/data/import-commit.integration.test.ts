@@ -25,6 +25,7 @@ import { onDisk } from "../import-file.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 import { withAudit } from "./audit-context.js";
 import type { TableRow } from "./engine.js";
+import { addOptions } from "./field-options.js";
 import { importIntoTable } from "./import-commit.js";
 import { newTableColumns } from "./import-options.js";
 import { rowsSource, type ImportSource } from "./import-request.js";
@@ -325,6 +326,53 @@ describe("an import read as it is written", () => {
       "stage",
       ["Open", "Closed"],
     ]);
+  });
+
+  it("keeps the option somebody added while its file was read", async () => {
+    const target = await table("Shared list");
+    const source = rowsSource(
+      ["Code", "Stage"],
+      [
+        ["A", "Open"],
+        ["B", "Closed"],
+      ],
+    );
+    let read = 0;
+    await importIntoTable(db, {
+      userId: owner,
+      table: target,
+      source: {
+        ...source,
+        batches: async function* () {
+          read += 1;
+          if (read === 1) {
+            await addOptions(db, owner, target, {
+              name: "stage",
+              options: ["Waiting"],
+            });
+          }
+          yield* source.batches();
+        },
+      },
+      mapping: [
+        { source: 0, column: "code" },
+        { source: 1, column: "stage" },
+      ],
+      addOptions: true,
+      canManage: true,
+      eventKey: `import:shared-${suffix}`,
+    });
+    const { config } = await db
+      .selectFrom("dataColumns")
+      .select("config")
+      .where("tableId", "=", target.id)
+      .where("name", "=", "stage")
+      .executeTakeFirstOrThrow();
+    expect(
+      (config as { options: Array<{ name: string }> }).options.map(
+        (option) => option.name,
+      ),
+    ).toEqual(["Open", "Waiting", "Closed"]);
   });
 
   it("makes a select from the file's values, in a table that exists and in one made for the file", async () => {
