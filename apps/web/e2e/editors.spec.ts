@@ -1739,3 +1739,62 @@ test.describe("a touch screen", () => {
     expect(blocked).toEqual([]);
   });
 });
+
+// A notice pressed takes the keyboard. It gives it back as it goes away, unless
+// one has gone on to something else: what one types then goes there.
+test("the keyboard stays in the cell one goes to from a notice", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Notice Reader");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 6 }, (_, index) => ({
+      name: `Row ${String(index + 1)}`,
+    })),
+  });
+  const names = page.locator('[role="gridcell"][data-column="name"]');
+  const search = page.getByLabel("Search this view");
+  const notices = page.locator("[data-sonner-toast]");
+  const deleteLast = async (left: number) => {
+    await names.last().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete row" }).click();
+    await expect(names).toHaveCount(left);
+  };
+  await expect(names).toHaveCount(6);
+
+  // One closed and another still there: a cell is being written in as the last
+  // of them goes.
+  await deleteLast(5);
+  await deleteLast(4);
+  await expect(notices).toHaveCount(2);
+  await search.click();
+  await notices
+    .first()
+    .getByRole("button", { name: "Close the notice" })
+    .click();
+  await names.first().click();
+  await page.keyboard.type("Ty");
+  await expect(notices).toHaveCount(0);
+  await page.keyboard.type("ped");
+  await page.keyboard.press("Enter");
+  await expect(names.first()).toHaveText("Typed");
+
+  // Gone on to from the notice itself, before it goes.
+  await deleteLast(3);
+  await search.click();
+  await notices.getByText("1 row deleted").click();
+  await names.first().click();
+  await page.keyboard.type("Again");
+  await page.keyboard.press("Enter");
+  await expect(names.first()).toHaveText("Again");
+  await expect(search).toHaveValue("");
+
+  // Nowhere else to be, one is where one was.
+  await expect(notices).toHaveCount(0);
+  await deleteLast(2);
+  await search.click();
+  await notices.getByRole("button", { name: "Close the notice" }).click();
+  await expect(notices).toHaveCount(0);
+  await expect(search).toBeFocused();
+});

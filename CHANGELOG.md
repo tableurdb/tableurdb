@@ -284,6 +284,9 @@ first.
   lost, the row is made once.
 - **Everyone on a table is counted:** past the sixth, its header left the others out. It now
   says "+2", and who they are when it is pointed at or reached from the keyboard.
+- **What one types after pressing a notice goes to the cell one clicked:** the keyboard went back
+  to where it was before the notice, a search or a link, at once or as the last notice left,
+  even out of a cell being written in.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.

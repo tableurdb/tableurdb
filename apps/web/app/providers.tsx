@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AriaLocaleProvider, UiTextProvider } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { toast, Toaster } from "sonner";
@@ -12,6 +12,7 @@ import { I18nProvider, useLocale } from "../lib/i18n";
 import { ThemeProvider, useTheme } from "../lib/theme";
 import { createClient, queryClient, TRPCProvider, useTRPC } from "../lib/trpc";
 import { intlLocale } from "../lib/format";
+import { keepNoticeFocus } from "../lib/notice-focus";
 import { languageToTell, useKeepLanguage, useSession } from "../lib/session";
 import { sayUncaughtRefusals } from "../lib/uncaught-refusals";
 import { useWeekStart } from "../lib/week";
@@ -111,8 +112,14 @@ function UncaughtRefusals() {
 function ThemedToaster() {
   const { theme } = useTheme();
   const { t } = useLingui();
+  const notices = useRef<HTMLElement>(null);
+  useEffect(
+    () => (notices.current ? keepNoticeFocus(notices.current) : undefined),
+    [],
+  );
   return (
     <Toaster
+      ref={notices}
       richColors
       closeButton
       position="bottom-right"
