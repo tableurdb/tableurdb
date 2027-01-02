@@ -13422,7 +13422,7 @@ msgstr "a fait passer la ligne de {from} à {to}"
 
 #: components/record/row-history.tsx
 msgid "moved the row from {from} to {to}: {step}"
-msgstr "a fait passer la ligne de {from} à {to} : {step}"
+msgstr "a fait passer la ligne de {from} à {to} : {step}"
 
 #: components/record/row-history.tsx
 msgid "moved the row to another state"
@@ -13434,7 +13434,7 @@ msgstr "a changé l’état de la ligne en modifiant le circuit d’état de la 
 
 #: components/record/row-history.tsx
 msgid "moved the row to another state: {step}"
-msgstr "a changé l’état de la ligne : {step}"
+msgstr "a changé l’état de la ligne : {step}"
 
 #: components/views/use-card-moves.ts
 msgid "Moved to {name}"
