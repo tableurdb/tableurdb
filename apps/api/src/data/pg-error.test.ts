@@ -211,6 +211,11 @@ describe("a database that gives no connection", () => {
       expect(failure?.status, code).toBe(503);
       expect(failure?.cause, code).toBe(held);
     }
+    // What ran too long by itself was held up by nobody.
+    const long = Object.assign(new Error("statement timeout"), {
+      code: "57014",
+    });
+    expect(databaseFailure(long)).toBeNull();
   });
 
   it("is what a statement meets when its connection ends under it", async () => {

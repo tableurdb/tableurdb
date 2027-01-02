@@ -7,7 +7,7 @@ import {
   definitionOf,
   parseColumnConfig,
 } from "@tableurdb/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type AuditTx, withAudit } from "../data/audit-context.js";
 import { lockColumnPositions } from "../data/column-lock.js";
 import { createMadeRole } from "../data/made-roles.js";
@@ -362,6 +362,142 @@ describe("the settings of a field", () => {
       "Shut",
       sent[0] === "ok" ? "One" : "Two",
     ]);
+  });
+
+  describe("put back as they were", () => {
+    /** Puts back what its last change replaced, from the page as it is now. */
+    const puttingBack = async (name: string, field = "config") => {
+      const { id, label, config } = await shown(name);
+      const { events } = await call().catalog.earlier({ kind: "column", id });
+      const last = events.find(
+        ({ verb, changes }) =>
+          verb === "edited" && changes.some((change) => change.field === field),
+      );
+      return () =>
+        errorCode(
+          call().catalog.revert({
+            kind: "column",
+            id,
+            eventId: last?.id ?? "",
+            field,
+            seen: { label, config },
+          }),
+        );
+    };
+    /** Both ask while the table's fields are held, `first` before `second`. */
+    const inTurn = (
+      first: () => Promise<string>,
+      second: () => Promise<string>,
+    ) =>
+      askedDuring(
+        tableId,
+        (tx) => lockColumnPositions(tx, tableId),
+        2,
+        async () => {
+          const one = first();
+          await settledOrWaiting(world.db, one);
+          return Promise.all([one, second()]);
+        },
+      );
+    const colleague = (change: object) => () =>
+      save({ name: "state", ...change });
+
+    beforeEach(async () => {
+      expect(await save({ name: "state", config: list("Open") })).toBe("ok");
+      expect(await save({ name: "state", config: list("Open", "Shut") })).toBe(
+        "ok",
+      );
+    });
+
+    it.each([
+      {
+        what: "renames one",
+        theirs: {
+          config: list("Begun", "Shut"),
+          optionRenames: [{ from: "Open", to: "Begun" }],
+        },
+        kept: ["Begun", "Shut"],
+      },
+      {
+        what: "adds one",
+        theirs: { config: list("Open", "Shut", "Theirs") },
+        kept: ["Open", "Shut", "Theirs"],
+      },
+    ])(
+      "goes over nothing a colleague saves just ahead, who $what",
+      async ({ theirs, kept }) => {
+        const mine = await puttingBack("state");
+        expect(await inTurn(colleague(theirs), mine)).toEqual([
+          "ok",
+          "revert_stale",
+        ]);
+        expect(await optionsOf("state")).toEqual(kept);
+      },
+    );
+
+    it("is refused once the field was converted, or deleted, just ahead", async () => {
+      expect(await save({ name: "amount", label: "Sum" })).toBe("ok");
+      const label = await puttingBack("amount", "label");
+      const convert = (fieldType: string) => () =>
+        save({ name: "amount", fieldType });
+      expect(await inTurn(convert("text"), label)).toEqual([
+        "ok",
+        "revert_unavailable",
+      ]);
+      expect((await shown("amount")).label).toBe("Sum");
+      expect(await convert("number")()).toBe("ok");
+      const mine = await puttingBack("state");
+      const gone = () =>
+        errorCode(call().catalog.deleteColumn({ tableId, name: "state" }));
+      expect(await inTurn(gone, mine)).toEqual(["ok", "unknown_column"]);
+      const { id } = await world.db
+        .selectFrom("dataColumns")
+        .select("id")
+        .where("tableId", "=", tableId)
+        .where("name", "=", "state")
+        .executeTakeFirstOrThrow();
+      await call().catalog.restore({ kind: "column", id });
+    });
+
+    it("goes through where what was saved just ahead is not what it replaces", async () => {
+      const mine = await puttingBack("state");
+      const described = colleague({ description: "Theirs" });
+      expect(await inTurn(described, mine)).toEqual(["ok", "ok"]);
+      expect(await shown("state")).toMatchObject({
+        description: "Theirs",
+        options: ["Open"],
+      });
+    });
+
+    it("is refused where another field's option, which they name, is renamed just ahead", async () => {
+      const waits = (option: string) => ({
+        name: "go",
+        config: {
+          button: {
+            label: "Go",
+            action: "open_url",
+            url: "https://example.org/{{ref}}",
+            when: {
+              conjunction: "and",
+              conditions: [{ column: "state", op: "is", value: option }],
+            },
+          },
+        },
+      });
+      expect(await save(waits("Open"))).toBe("ok");
+      expect(await save(waits("Shut"))).toBe("ok");
+      const mine = await puttingBack("go");
+      const renames = colleague({
+        config: list("Begun", "Shut"),
+        optionRenames: [{ from: "Open", to: "Begun" }],
+      });
+      expect(await inTurn(renames, mine)).toEqual(["ok", "revert_stale"]);
+      // Asked again, it follows the name the option has now.
+      expect(await (await puttingBack("go"))()).toBe("ok");
+      expect((await openedOn("go")).config).toMatchObject(
+        waits("Begun").config,
+      );
+    });
   });
 
   it("compares what whoever saves is shown, and tells nothing of the rest", async () => {

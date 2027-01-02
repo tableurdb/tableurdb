@@ -383,7 +383,10 @@ export function FieldEditor({
     else onOpenChange(false);
   }
 
-  /** An earlier version was put back from here: what was typed goes on it. */
+  /**
+   * An earlier version was put back from here, or was not as the field had
+   * changed: what was typed goes on what it now is.
+   */
   async function readPutBack() {
     const now = await readNow();
     if (now) openOn(now, draftOver(latest.current, opened.draft, now.draft));
@@ -757,6 +760,7 @@ export function FieldEditor({
                 isUnique: editing.isUnique,
               })}
               onReverted={() => ask(readPutBack)}
+              onStale={() => ask(readPutBack)}
             />
           ) : null}
         </div>

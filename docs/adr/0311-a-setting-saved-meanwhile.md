@@ -109,7 +109,9 @@ row. The options an import finds join those the field holds by then.
 
 What a field was opened on is compared in the line its table's changes wait in, with what the
 change before left. A conversion made in the background keeps it, and asks again as it begins,
-tried again included.
+tried again included. So does an earlier version put back, with what may refuse it: the rules that
+read the field, and the names its options have by then. The list of a table made for an import takes
+the file's options there too, and goes without the one it started from only where nobody used it.
 
 A circuit goes over the one its editor has just read, and over no other. Two people who each add a
 state give it the same key, since a key is made before the name is typed: under another name, the

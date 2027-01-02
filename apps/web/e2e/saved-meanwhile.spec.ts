@@ -1049,6 +1049,85 @@ test("the settings of a field are not saved over a colleague's", async ({
   expect(await names()).toEqual(["Much later", "Finished"]);
 });
 
+/** The changes of a table's fields wait, in the order asked, until released. */
+async function holdFields(tableId: string) {
+  const control = new pg.Client({ connectionString: journeysDatabaseUrl() });
+  await control.connect();
+  const line = `columns:${tableId}`;
+  await control.query("begin");
+  await control.query("select pg_advisory_xact_lock(hashtext($1))", [line]);
+  const waiting = async () => {
+    const { rows } = await control.query<{ n: number }>(
+      `select count(*)::int as n from pg_locks
+        where locktype = 'advisory' and not granted
+          and objid = (hashtext($1)::bigint & 4294967295)::oid`,
+      [line],
+    );
+    return rows[0]?.n;
+  };
+  return {
+    queued: (n: number) => expect.poll(waiting).toBe(n),
+    release: async () => {
+      await control.query("commit");
+      await control.end();
+    },
+  };
+}
+
+test("an earlier list is not put back over what a colleague saves at that moment", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Past Pair");
+  const { tableId } = placeOf(page);
+  const made = makingAs(page);
+  const theirs = (list: string[], renamed?: { from: string; to: string }) =>
+    made("catalog.updateColumn", {
+      tableId,
+      name: "status",
+      config: { options: list.map((name) => ({ name, color: "gray" })) },
+      ...(renamed ? { optionRenames: [renamed] } : {}),
+    });
+  await theirs(["To do", "Done"]);
+  await made("rows.insert", {
+    tableId,
+    values: { name: "Bolts", status: "Done" },
+  });
+  await page.reload();
+  const dialog = page.getByRole("dialog", { name: "Edit field" });
+  const option = dialog.getByLabel("Option name");
+  const description = dialog.getByLabel("Description");
+  const putBack = dialog.getByRole("button", { name: "Put this value back" });
+  await page.getByRole("button", { name: "Status field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(option).toHaveCount(2);
+  await expect(putBack).toHaveCount(1);
+  await description.fill("Where it stands");
+
+  // Both wait, the colleague first: what they save is not what is replaced.
+  const fields = await holdFields(tableId);
+  const saved = theirs(["To do", "Finished"], { from: "Done", to: "Finished" });
+  await fields.queued(1);
+  await putBack.click();
+  await fields.queued(2);
+  await fields.release();
+  await saved;
+  await expect(
+    page.getByText(
+      "This changed since you opened it. The history has been read again.",
+    ),
+  ).toBeVisible();
+  const cell = page.locator('[role="gridcell"][data-column="status"]');
+  await expect(cell).toContainText("Finished");
+  await expect(option.last()).toHaveValue("Finished");
+  await expect(description).toHaveValue("Where it stands");
+
+  // Seen now, theirs can be taken back: the row follows.
+  await expect(putBack).toHaveCount(2);
+  await putBack.first().click();
+  await expect(option.last()).toHaveValue("Done");
+  await expect(cell).toContainText("Done");
+});
+
 /** A table's circuit: its page's controls, what is stored, and a save of it. */
 function circuitOf(page: Page, tableId: string) {
   const main = page.getByRole("main");

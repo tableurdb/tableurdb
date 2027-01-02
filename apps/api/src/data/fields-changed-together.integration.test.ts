@@ -18,6 +18,7 @@ import { lockColumnPositions } from "./column-lock.js";
 import { insertComputed } from "./computed.js";
 import { runConversion } from "./conversion-job.js";
 import { addOptions } from "./field-options.js";
+import { publicFailure } from "./pg-error.js";
 import { openStep, settledOrWaiting } from "./races.test-helpers.js";
 import { addRelation } from "./relations.js";
 import {
@@ -552,6 +553,33 @@ describe("two changes of a table's fields at once", () => {
     await db.deleteFrom("jobs").where("tableId", "=", table.id).execute();
     await convert(table, { name: "price", label: "Cost", fieldType: "text" });
     expect((await fieldsOf(table))[1]).toMatchObject({ label: "Cost" });
+  });
+
+  it("says that another change holds it up, to who waits for it too long", async () => {
+    const table = await newTable(text("Name"));
+    const under = await openStep(
+      db,
+      { userId: owner, tableId: table.id },
+      (tx) => lockColumnPositions(tx, table.id),
+    );
+    const label = { name: "name", label: "Title" };
+    // One connection of the pool, which waits less than it does.
+    const failure = await db.connection().execute(async (one) => {
+      await sql`set lock_timeout = '200ms'`.execute(one);
+      try {
+        return await updateColumn(one, owner, table, label).catch(
+          (error: unknown) => publicFailure(error),
+        );
+      } finally {
+        await sql`set lock_timeout = '15s'`.execute(one);
+      }
+    });
+    expect(failure).toMatchObject({ code: "database_busy", status: 503 });
+    under.release();
+    await under.done;
+    expect((await fieldsOf(table))[0]).toMatchObject({ label: "Name" });
+    expect(await change(table, label)).toBe("ok");
+    expect((await fieldsOf(table))[0]).toMatchObject({ label: "Title" });
   });
 
   it("leaves a field its type under a rule of rows made meanwhile that reads it", async () => {

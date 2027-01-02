@@ -70,7 +70,8 @@ export type RevertChecks = {
     tableId: string,
     input: { filter?: FilterGroup; watchColumns?: string[] },
   ) => Promise<void>;
-  column: (table: TableRow, input: ColumnUpdate) => Promise<void>;
+  /** Asked in the change's own transaction, of the field as it then is. */
+  column: (db: Database, table: TableRow, input: ColumnUpdate) => Promise<void>;
 };
 
 export type EarlierEvent = {
@@ -439,26 +440,7 @@ export async function revertCatalog(
     .executeTakeFirst();
   const oldId = event ? payloadObjectId(event.oldValue, event.newValue) : null;
   if (!event || oldId !== input.id) throw new AppError("revert_unavailable");
-  const gates = eventGates(input.kind, event.oldValue, loaded.current);
-  const listed = earlierChanges({
-    kind: input.kind,
-    oldValue: event.oldValue,
-    newValue: event.newValue,
-    blocked: gates.blocked,
-    closed: gates.closed,
-  });
-  const fields = fieldsToWrite(input.kind, input.field, listed);
-  for (const field of fields) {
-    if (!Object.hasOwn(input.seen, field)) throw new AppError("revert_stale");
-    if (
-      !sameDocument(
-        ownValue(loaded.current, field),
-        ownValue(input.seen, field),
-      )
-    ) {
-      throw new AppError("revert_stale");
-    }
-  }
+  const fields = fieldsAsSeen(input, event, loaded.current);
   const old = asPayload(event.oldValue);
   if (!old) throw new AppError("revert_unavailable");
   try {
@@ -468,7 +450,11 @@ export async function revertCatalog(
       input.kind,
       input.id,
       loaded,
-      { id: event.id, old },
+      {
+        id: event.id,
+        old,
+        assertAsSeen: (current) => fieldsAsSeen(input, event, current),
+      },
       fields,
       key,
       checks,
@@ -480,6 +466,33 @@ export async function revertCatalog(
     }
     throw error;
   }
+}
+
+/**
+ * What is put back, and nothing of it where the event may not be taken back
+ * from what is stored, or that is not what whoever asks was shown.
+ */
+function fieldsAsSeen(
+  input: { kind: RevertKind; field?: string; seen: Seen },
+  event: { oldValue: unknown; newValue: unknown },
+  current: Seen,
+): string[] {
+  const gates = eventGates(input.kind, event.oldValue, current);
+  const listed = earlierChanges({
+    kind: input.kind,
+    oldValue: event.oldValue,
+    newValue: event.newValue,
+    blocked: gates.blocked,
+    closed: gates.closed,
+  });
+  const fields = fieldsToWrite(input.kind, input.field, listed);
+  for (const field of fields) {
+    if (!Object.hasOwn(input.seen, field)) throw new AppError("revert_stale");
+    if (!sameDocument(ownValue(current, field), ownValue(input.seen, field))) {
+      throw new AppError("revert_stale");
+    }
+  }
+  return fields;
 }
 
 /**
@@ -546,14 +559,19 @@ async function applyRevert(
   kind: RevertKind,
   id: string,
   loaded: LoadedRevert,
-  event: { id: string; old: Record<string, unknown> },
+  event: {
+    id: string;
+    old: Record<string, unknown>;
+    assertAsSeen: (current: Seen) => void;
+  },
   fields: readonly string[],
   key: KeyRing,
   checks: RevertChecks,
 ): Promise<void> {
   const { old } = event;
   const value = (field: string) => auditValue(old, field);
-  const settings = () => EarlierSettings.at(db, loaded.baseId, event.id);
+  const settings = (from = db) =>
+    EarlierSettings.at(from, loaded.baseId, event.id);
   switch (kind) {
     case "base":
       await updateBase(
@@ -588,11 +606,10 @@ async function applyRevert(
       );
       return;
     case "column": {
-      const table = loaded.table;
-      const column = loaded.column;
+      const { table, column } = loaded;
       if (!table || !column) throw new AppError("unknown_column");
-      const change = {
-        name: column.name,
+      const earlier = async (from: Database, now: ColumnRow) => ({
+        name: now.name,
         ...(fields.includes("label")
           ? { label: requiredText(value("label")) }
           : {}),
@@ -601,10 +618,10 @@ async function applyRevert(
           : {}),
         ...(fields.includes("config")
           ? await earlierConfig(
-              db,
-              await settings(),
+              from,
+              await settings(from),
               event.id,
-              column,
+              now,
               record(value("config")),
             )
           : {}),
@@ -617,9 +634,21 @@ async function applyRevert(
         ...(fields.includes("isUnique")
           ? { unique: flag(value("isUnique")) }
           : {}),
-      };
-      await checks.column(table, change);
-      await updateColumn(db, actorId, table, change, SOURCE);
+      });
+      const change = await earlier(db, column);
+      // Asked again once the change before this one has ended, of what it left.
+      await updateColumn(db, actorId, table, change, SOURCE, async (tx) => {
+        const now = await locateRevert(tx, kind, id);
+        event.assertAsSeen(now.current);
+        if (
+          !now.column ||
+          !sameDocument(await earlier(tx, now.column), change)
+        ) {
+          throw new AppError("revert_stale");
+        }
+        await checks.column(tx, table, change);
+        return {};
+      });
       return;
     }
     case "view": {
