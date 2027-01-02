@@ -1072,6 +1072,12 @@ export interface OauthStates {
   verifierNonce: Buffer;
 }
 
+export interface OptionRenames {
+  columnId: string;
+  renames: Json;
+  writeOrder: Generated<Int8>;
+}
+
 export interface PasswordHashes {
   hash: string;
   updatedAt: Generated<Timestamp>;
@@ -1086,12 +1092,6 @@ export interface PasswordResets {
   tokenHash: string;
   usedAt: Timestamp | null;
   userId: string;
-}
-
-export interface OptionRenames {
-  columnId: string;
-  renames: Json;
-  writeOrder: Generated<Int8>;
 }
 
 export interface PersonAttributes {
@@ -1592,9 +1592,9 @@ export interface DB {
   oauthClients: OauthClients;
   oauthRefreshTokens: OauthRefreshTokens;
   oauthStates: OauthStates;
+  optionRenames: OptionRenames;
   passwordHashes: PasswordHashes;
   passwordResets: PasswordResets;
-  optionRenames: OptionRenames;
   personAttributes: PersonAttributes;
   pins: Pins;
   rateWindows: RateWindows;
