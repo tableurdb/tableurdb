@@ -717,6 +717,27 @@ describe("rows store", () => {
       },
     );
 
+    it("reads the first again where one was heard of as the next ones were read", async () => {
+      const { store, write } = await opened({ count: 700, of: 650 });
+      store.ensure(0, 699);
+      await vi.advanceTimersByTimeAsync(2_000);
+      const answer = get.getMockImplementation() as (asked: {
+        rowIds: string[];
+      }) => Promise<unknown>;
+      get.mockImplementationOnce((asked: { rowIds: string[] }) => {
+        const first = answer(asked);
+        write(5);
+        store.refetchIdsSoon(["r650"]);
+        return first;
+      });
+      store.refetchIdsSoon(["elsewhere"]);
+      await heard();
+      await heard();
+      expect(store.rowAt(650)).toMatchObject({ score: 5 });
+      expect(store.rowAt(0)).toMatchObject({ total: 5 });
+      store.close();
+    });
+
     it("reads again a page that comes after, asked for before", async () => {
       const { store, write } = await opened({ count: 4, pageSize: 2 });
       const slow = pendingRead();

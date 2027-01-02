@@ -348,8 +348,13 @@ export class RowPages {
   /** `fresh`, from a read begun `at`, unless the row is known from later. */
   private settled(fresh: RowItem, at: number): RowItem {
     const known = this.known.get(fresh.id);
-    if (known?.row && (known.at > at || this.saving.has(fresh.id)))
+    if (known?.row && this.saving.has(fresh.id)) {
+      // Set aside, it is what the rows read with it were worked out from.
+      if (this.moved(fresh, known.row)) this.adrift.add(fresh.id);
+      if (this.tells(fresh, known.row)) this.told.add(fresh.id);
       return known.row;
+    }
+    if (known?.row && known.at > at) return known.row;
     this.known.set(fresh.id, { at, row: fresh });
     return fresh;
   }
@@ -872,6 +877,8 @@ export class RowPages {
       this.refreshSoon();
       return;
     }
+    // Asked now: a page that has just come no longer has once they are read.
+    this.askOthers(rowIds);
     for (const id of rowIds) this.changedRows.add(id);
     if (this.inflight.size > 0) for (const id of rowIds) this.late.add(id);
     if (this.changedRows.size > MAX_ROWS_PER_READ) {
@@ -893,16 +900,22 @@ export class RowPages {
     rowIds: string[],
     since?: ReadonlyMap<string, RowItem>,
   ) {
-    const { by = [], how, across = [] } = this.standing ?? {};
+    const { by = [], how } = this.standing ?? {};
     const comes = by.length > 0 && (how === "goes" || how === "placed");
     // One the view has not read may have come among its days, or its places.
     if (comes && this.unknown(rowIds)) this.refreshSoon();
     else {
-      // What changed in it is not always known: the others may say it.
-      if (across.length > 0 && this.unknown(rowIds)) this.fallBehind();
+      // The pages read since may be without one they held then.
+      this.askOthers(rowIds);
       if (await this.readRows(rowIds, since)) this.placeSoon();
       if (this.foundChanged) this.fallBehind();
     }
+  }
+
+  /** What changed in a row is not always known: the others may say it. */
+  private askOthers(rowIds: readonly string[]) {
+    const { across = [] } = this.standing ?? {};
+    if (across.length > 0 && this.unknown(rowIds)) this.fallBehind();
   }
 
   /** A row has changed, and what the others say of it with it. */
@@ -1046,7 +1059,9 @@ export class RowPages {
     const stays = (this.standing?.how ?? "stays") === "stays";
     if (held.length === 0 && !apart())
       return !stays && asked.some((id) => since?.has(id));
-    for (const id of asked) this.changedRows.delete(id);
+    // Heard of and met among the others, one is still to be looked at: that is
+    // when the rows read before it are told of.
+    if (!catchingUp) for (const id of asked) this.changedRows.delete(id);
     const at = this.tick();
     let result;
     try {
@@ -1082,7 +1097,7 @@ export class RowPages {
         // Another page has brought it meanwhile, from where it stands now.
         else if (next && was && this.moved(next, was)) moved = true;
       } else if (!read || !was || this.moved(read, was)) moved = true;
-      if (next === read && read && was && this.tells(read, was)) {
+      if (next && was && this.tells(next, was)) {
         if (catchingUp) this.foundChanged = true;
         else this.fallBehind();
       }

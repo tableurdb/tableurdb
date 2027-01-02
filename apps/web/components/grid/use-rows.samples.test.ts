@@ -52,9 +52,13 @@ const SEQUENCES = 250;
 /**
  * Further on, those that see what the first do not: a row others moved as it is
  * saved, a link saved in a row that has left the pages meanwhile, one read with
- * its page just after it changed, or brought by another page where it has moved.
+ * its page just after it changed, or brought by another page where it has moved,
+ * one changed and put back before it is read, which another has read between, or
+ * while it is being saved, and one that two pages hold.
  */
-const SEEN = [303, 369, 834, 1102, 1167, 1914, 3491];
+const SEEN = [
+  303, 369, 834, 1102, 1167, 1914, 2082, 3491, 6941, 7195, 8135, 8183,
+];
 
 const later = (ms: number) =>
   new Promise<void>((done) => {
