@@ -1,4 +1,5 @@
 import pg from "pg";
+import { archiveOf } from "../../api/src/archive-of.test-helpers.ts";
 import { journeysDatabaseUrl } from "./database-url";
 import {
   expect,
@@ -901,6 +902,10 @@ test.describe("a number field that refuses negatives, then empties", () => {
   });
 });
 
+// A file is read in a process of its own, which a machine under load takes long
+// to start.
+const PREVIEW = { timeout: 60_000 };
+
 // A file of more rows than one batch of the import (ADR 0064): read from
 // disk as its rows are written, every line arrives, and a key that comes
 // back in a later batch updates the row an earlier one added.
@@ -944,7 +949,7 @@ test.describe("a file of more rows than one batch", () => {
     await dialog.locator('input[type="file"]').setInputFiles(items);
     await expect(
       dialog.getByText(/items\.csv: 1,?201 rows found\./),
-    ).toBeVisible();
+    ).toBeVisible(PREVIEW);
     page.off("request", report);
     expect(reported).toEqual([]);
     await dialog.getByRole("button", { name: "See the preview" }).click();
@@ -1003,7 +1008,9 @@ test.describe("a file of more rows than one batch", () => {
     await page.goto(page.url().replace(/\/t\/.*$/, "/import"));
     const main = page.getByRole("main");
     await main.locator('input[type="file"]').setInputFiles(calendar(weekly));
-    await expect(main.getByText("team.ics: 6 rows found.")).toBeVisible();
+    await expect(main.getByText("team.ics: 6 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await expect(
       main.getByText(
         /^Events that repeat are read up to \d\d\/\d\d\/\d{4}\. The file also holds 1 task: /,
@@ -1083,7 +1090,9 @@ test.describe("a file of more rows than one batch", () => {
       .getByLabel("Or import from a link")
       .fill("https://203.0.113.10/stock.csv");
     await main.getByLabel("Or import from a link").press("Enter");
-    await expect(main.getByText("stock.csv: 2 rows found.")).toBeVisible();
+    await expect(main.getByText("stock.csv: 2 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await main.getByRole("button", { name: "See the preview" }).click();
     await main.getByRole("button", { name: /^Import 2 rows/ }).click();
     const follow = main.getByRole("region", {
@@ -1162,7 +1171,7 @@ test.describe("a file of more rows than one batch", () => {
       .getByLabel("Or paste rows copied from a spreadsheet")
       .fill("Name\nDupont, Jean");
     await dialog.getByRole("button", { name: "Use the pasted data" }).click();
-    await expect(dialog.getByText(/1 row found\./)).toBeVisible();
+    await expect(dialog.getByText(/1 row found\./)).toBeVisible(PREVIEW);
     await dialog
       .getByLabel("Destination of Name")
       .selectOption({ label: "Skip" });
@@ -1212,10 +1221,23 @@ test.describe("a file of more rows than one batch", () => {
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "elsewhere.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from("Name\n'-kept\n=1+1\n"),
+      buffer: Buffer.from("Name,Notes\n'-kept,\n=1+1,\n"),
     });
     await preview(dialog);
     await expect(strip).not.toBeChecked();
+    // The column rows were to be found by is skipped: they are all added.
+    const existing = dialog.getByLabel("Existing rows");
+    await existing.selectOption({ label: "Update when “Notes” matches" });
+    await dialog.getByRole("button", { name: "Back to the fields" }).click();
+    await dialog
+      .getByLabel("Destination of Notes")
+      .selectOption({ label: "Skip" });
+    await preview(dialog);
+    await expect(existing).toHaveValue("");
+    await dialog.getByRole("button", { name: "Import 2 rows" }).click();
+    await expect(
+      dialog.getByText("2 rows added, 0 updated, 0 rejected."),
+    ).toBeVisible({ timeout: 30_000 });
   });
 
   test("gives back the rows it rejected, to correct and import again", async ({
@@ -1382,8 +1404,14 @@ test.describe("a file of more rows than one batch", () => {
     expect(rows.find((row) => row.name === "comma")?.qty).toBe("1.234");
     expect(rows.some((row) => row.name === "point")).toBe(false);
 
-    // The table's own export comes back: what it calculates is left out,
-    // and says why, instead of refusing the whole file.
+    // The table's own export comes back: what it calculates, and its files,
+    // are left out, and say why, instead of refusing the whole file.
+    await call(page, "catalog.addColumn", {
+      tableId,
+      name: "papers",
+      label: "Papers",
+      fieldType: "attachment",
+    });
     await call(page, "catalog.addColumn", {
       tableId,
       name: "twice",
@@ -1406,6 +1434,10 @@ test.describe("a file of more rows than one batch", () => {
     });
     await expect(main.getByLabel("Destination of Twice")).toHaveValue("");
     await expect(main.getByText("Calculated: not imported")).toBeVisible();
+    const papers = main.getByLabel("Destination of Papers");
+    await expect(papers).toHaveValue("");
+    await expect(main.getByText("Files: not imported")).toBeVisible();
+    await expect(papers.getByRole("option", { name: "Papers" })).toHaveCount(0);
     // Kept as a field of its own, it needs a name the table does not have.
     const preview = main.getByRole("button", { name: "See the preview" });
     await main
@@ -1575,7 +1607,7 @@ test.describe("a base kept for later", () => {
     page,
   }, testInfo) => {
     const blocked = watchPolicy(page);
-    await signUpWithTable(page, "Fiona Filer");
+    await signUpWithTable(page, "Fiona Filer", { base: "Склад" });
     const base = /\/b\/[^/]+/.exec(page.url())?.[0] ?? "";
     await page.getByRole("button", { name: "Add a row", exact: true }).click();
     await typeName(page, "Kept");
@@ -1589,6 +1621,8 @@ test.describe("a base kept for later", () => {
       timeout: 60_000,
     });
     const file = testInfo.outputPath("lab.tableurdb.zip");
+    // Named after its base, whatever the script.
+    expect((await download).suggestedFilename()).toBe("Склад.tableurdb.zip");
     await (await download).saveAs(file);
 
     await page.goto("/");
@@ -1625,6 +1659,35 @@ test.describe("a base kept for later", () => {
     expect(blocked).toEqual([]);
   });
 });
+
+/** A workbook of these tabs, each of its lines, the last one stored first. */
+function workbookOf(tabs: Record<string, readonly string[]>): Buffer {
+  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const office =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const relations =
+    "http://schemas.openxmlformats.org/package/2006/relationships";
+  const names = Object.keys(tabs);
+  const each = (part: (name: string, n: string) => string) =>
+    names.map((name, at) => part(name, String(at + 1))).join("");
+  return archiveOf([
+    [
+      "xl/_rels/workbook.xml.rels",
+      `<Relationships xmlns="${relations}">${each((_, n) => `<Relationship Id="rId${n}" Type="${office}/worksheet" Target="worksheets/sheet${n}.xml"/>`)}</Relationships>`,
+    ],
+    [
+      "xl/workbook.xml",
+      `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${each((name, n) => `<sheet name="${name}" sheetId="${n}" r:id="rId${n}"/>`)}</sheets></workbook>`,
+    ],
+    ["xl/sharedStrings.xml", `<sst xmlns="${main}"></sst>`],
+    ...names
+      .map((name, at): [string, string] => [
+        `xl/worksheets/sheet${String(at + 1)}.xml`,
+        `<worksheet xmlns="${main}"><sheetData>${(tabs[name] ?? []).map((text, line) => `<row r="${String(line + 1)}"><c r="A${String(line + 1)}" t="inlineStr"><is><t>${text}</t></is></c></row>`).join("")}</sheetData></worksheet>`,
+      ])
+      .reverse(),
+  ]);
+}
 
 // A workbook made a base (ADR 0078): a table exported as .xlsx comes back
 // as a new base, its sheet a table with the same rows.
@@ -1699,6 +1762,45 @@ test.describe("a workbook", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("offers its sheets as its tabs order them, and names one that is empty", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Tara Tabs");
+    const file = {
+      name: "Months.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: workbookOf({
+        January: ["Name", "Alpha"],
+        February: ["Name", "Beta"],
+        March: [],
+      }),
+    };
+    await page.getByRole("button", { name: "Import a file" }).click();
+    await page.locator('input[type="file"]').setInputFiles(file);
+    const sheet = page.getByLabel("Sheet", { exact: true });
+    await sheet.selectOption({ label: "March" });
+    await expect(page.getByRole("alert")).toHaveText(
+      "“March” cannot be imported: the sheet is empty, or has more than 200 columns.",
+    );
+    await expect(sheet).toHaveValue("January");
+
+    await page.goto("/bases/new?from=spreadsheet");
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(
+      page.getByRole("main").getByRole("checkbox", { name: /uary/ }),
+    ).toHaveCount(2);
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Months", exact: true }),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(
+      page
+        .getByRole("region", { name: "Tables" })
+        .getByRole("link", { name: /uary/ }),
+    ).toHaveText([/January/, /February/]);
+  });
+
   test("an import is told that the first row is data", async ({ page }) => {
     await signUpWithTable(page, "Hedda Headless");
     await page.getByRole("button", { name: "Import a file" }).click();
@@ -1711,9 +1813,13 @@ test.describe("a workbook", () => {
       name: "The first row names the columns",
     });
     await expect(named).toBeChecked();
-    await expect(page.getByText("names.csv: 1 row found.")).toBeVisible();
+    await expect(page.getByText("names.csv: 1 row found.")).toBeVisible(
+      PREVIEW,
+    );
     await named.click();
-    await expect(page.getByText("names.csv: 2 rows found.")).toBeVisible();
+    await expect(page.getByText("names.csv: 2 rows found.")).toBeVisible(
+      PREVIEW,
+    );
     await expect(named).not.toBeChecked();
     await expect(named).toBeFocused();
     expect(await accessibilityViolations(page)).toEqual([]);
@@ -3630,7 +3736,11 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await editor
     .getByRole("button", { name: /^Remove the step/ })
     .first()
-    .click();
+    .press("Enter");
+  // The button pressed is gone: the keyboard goes to what adds another.
+  await expect(
+    editor.getByRole("button", { name: "Add a step" }),
+  ).toBeFocused();
   await expect(editor.getByLabel("Name of step 1")).not.toHaveValue("");
   await nothingSaid();
   await refused("Name of state 2");
@@ -3638,6 +3748,9 @@ test("a table takes another status circuit, and a row moves along it", async ({
     .getByRole("button", { name: /^Remove the state/ })
     .nth(1)
     .click();
+  await expect(
+    editor.getByRole("button", { name: "Add a state" }),
+  ).toBeFocused();
   await expect(editor.getByLabel("Name of state 2")).toHaveValue("Approved");
   await nothingSaid();
   await refused("Name of state 1");
@@ -3646,6 +3759,14 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await nothingSaid();
   await start.selectOption("simple_review");
   await expect(editor.getByLabel("Name of state 2")).toHaveValue("In review");
+  // Chosen from the keyboard, a state leaves it on its list.
+  const from = editor.getByLabel("From", { exact: true }).first();
+  for (const state of ["in_review", "draft"]) {
+    await from.focus();
+    await from.selectOption(state);
+    await expect(from).toBeFocused();
+    await expect(from).toHaveValue(state);
+  }
   await editor
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Reviews");
@@ -3717,6 +3838,60 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await expect(
     page.getByRole("group", { name: "Active filters" }),
   ).toContainText("State is Approved");
+
+  // Drawn further on its page, on a phone and by the keyboard: a state, and
+  // two steps out of one that is not the first.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/t/${tableId}/circuit`);
+  const press = async (name: string) => {
+    await editor.getByRole("button", { name, exact: true }).focus();
+    await page.keyboard.press("Enter");
+  };
+  await press("Add a state");
+  await editor.getByLabel("Name of state 4").fill("With the lawyers");
+  const steps = editor.getByLabel(/^Name of step/);
+  const shipped = await steps.count();
+  for (const [index, name] of ["Ask the lawyers", "Send back"].entries()) {
+    const place = shipped + index;
+    await press("Add a step");
+    await steps.nth(place).fill(name);
+    await editor
+      .getByLabel("From", { exact: true })
+      .nth(place)
+      .selectOption("In review");
+    await editor
+      .getByLabel("To", { exact: true })
+      .nth(place)
+      .selectOption(index === 0 ? "With the lawyers" : "Draft");
+  }
+  await press("Save");
+  await expect(savedHere(editor)).toBeVisible();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
+
+  // Removed while a row is in it, its rows are asked about, and still are
+  // once another state is added in the same change.
+  const rowId =
+    (await readRows(page, tableId)).find(
+      (row) => row.tableurdb_status === "draft",
+    )?.id ?? "";
+  for (const key of ["submit", "new_step"]) {
+    await call(page, "rows.transition", { tableId, rowId, transitionKey: key });
+  }
+  await page.reload();
+  await press("Remove the state With the lawyers");
+  const going = editor.getByLabel("Rows in “With the lawyers” (1) move to");
+  await expect(going).toBeVisible();
+  await press("Add a state");
+  await editor.getByLabel("Name of state 4").fill("Paid out");
+  await expect(going).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await going.selectOption("Draft");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await press("Save");
+  await expect(savedHere(editor)).toBeVisible();
+  expect((await rowById(page, tableId, rowId)).tableurdb_status).toBe("draft");
   expect(blocked).toEqual([]);
 });
 
@@ -3755,31 +3930,29 @@ test("a step refused keeps what was typed, and a history names a link removed", 
     roles: ["owner"],
     madeRoles: [],
   });
-  await call(page, "catalog.saveCircuit", {
-    tableId,
-    circuit: {
-      name: "Two people",
-      states: [
-        state("draft", "Draft", true),
-        state("review", "In review", false),
-        state("approved", "Approved", false),
-        state("shelved", "Shelved", false),
-      ],
-      steps: [
-        {
-          ...step("submit", "Submit", "draft", "review"),
-          fields: ["notes"],
-          reason: true,
-        },
-        {
-          ...step("approve", "Approve", "review", "approved"),
-          reason: true,
-          fourEyes: true,
-        },
-        step("shelve", "Shelve", "draft", "shelved"),
-      ],
-    },
-  });
+  const circuit = {
+    name: "Two people",
+    states: [
+      state("draft", "Draft", true),
+      state("review", "In review", false),
+      state("approved", "Approved", false),
+      state("shelved", "Shelved", false),
+    ],
+    steps: [
+      {
+        ...step("submit", "Submit", "draft", "review"),
+        fields: ["notes"],
+        reason: true,
+      },
+      {
+        ...step("approve", "Approve", "review", "approved"),
+        reason: true,
+        fourEyes: true,
+      },
+      step("shelve", "Shelve", "draft", "shelved"),
+    ],
+  };
+  await call(page, "catalog.saveCircuit", { tableId, circuit });
   const first = await addRow(page, tableId, { name: "Opening" });
   const partner = await addRow(page, tableId, { name: "Closing" });
   const link = (targetIds: string[]) =>
@@ -3826,7 +3999,8 @@ test("a step refused keeps what was typed, and a history names a link removed", 
 
   // Another person must take the next one: said in the dialog, the reason
   // still there, and nowhere else.
-  await status.getByRole("button", { name: "Approve" }).click();
+  const approve = status.getByRole("button", { name: "Approve" });
+  await approve.click();
   await expect(dialog).toHaveAccessibleName("Approve");
   await reason.fill("Read twice");
   await dialog.getByRole("button", { name: "Confirm" }).click();
@@ -3840,6 +4014,62 @@ test("a step refused keeps what was typed, and a history names a link removed", 
     await page.locator("body").evaluate(letters),
   );
   expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(status).toContainText("In review");
+
+  // An owner saves the circuit while the reason is being written, then takes
+  // this very step away: the row open follows it, and the words stay.
+  await approve.click();
+  await reason.fill("Read twice");
+  const review = (label: string, steps = circuit.steps) =>
+    call(page, "catalog.saveCircuit", {
+      tableId,
+      circuit: {
+        ...circuit,
+        states: circuit.states.map((one) =>
+          one.key === "review" ? { ...one, label } : one,
+        ),
+        steps,
+      },
+    });
+  await review("Being read");
+  await expect(page.getByText("Being read", { exact: true })).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await reason.fill("Read twice");
+  await review(
+    "Read by nobody",
+    circuit.steps.filter(({ key }) => key !== "approve"),
+  );
+  await expect(page.getByText("Read by nobody")).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  // The circuit in place names the state its save moved the row to.
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      ...circuit,
+      states: [circuit.states[0], state("aside", "Set aside", false)],
+      steps: [step("return", "Return", "aside", "draft")],
+    },
+    remap: { review: "aside" },
+  });
+  await expect(
+    dialog.getByText(
+      "Someone moved this row on meanwhile: it is now “Set aside”.",
+    ),
+  ).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit,
+    remap: { aside: "review" },
+  });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(status).toContainText("In review");
@@ -3858,7 +4088,84 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   await page.goto(`${page.url().split("?")[0]}?row=${partner}`);
   await expect(status).toContainText("Shelved");
   await panel.getByRole("tab", { name: "History" }).click();
-  await expect(history).toContainText("moved the row from Draft to Shelved");
+  await expect(history).toContainText(
+    "moved the row from Draft to Shelved: Shelve",
+  );
+
+  // An owner gives the state and its step other names and adds a step out of
+  // it: the row open follows, its history with it.
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      ...circuit,
+      states: [
+        ...circuit.states.slice(0, 3),
+        state("shelved", "Put aside", false),
+      ],
+      steps: [
+        step("submit", "Send", "draft", "review"),
+        step("shelve", "Put away", "draft", "shelved"),
+        step("resume", "Resume", "shelved", "draft"),
+      ],
+    },
+  });
+  await expect(status).toContainText("Put aside");
+  await expect(history).toContainText(
+    "moved the row from Draft to Put aside: Put away",
+  );
+  await status.getByRole("button", { name: "Resume" }).click();
+  await expect(status).toHaveCount(0);
+  await panel.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Send", exact: true }).click();
+  await expect(status).toContainText("In review");
+  // One of the steps the first circuit ships says as much as the others.
+  await page.reload();
+  await panel.getByRole("tab", { name: "History" }).click();
+  await expect(history).toContainText(
+    "moved the row from Draft to In review: Send",
+  );
+});
+
+// A shipped name reads in the owner's language until another is typed, which
+// is kept letter for letter.
+test("a circuit's names are kept as they are typed, in the owner's language", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Circuit Namer");
+  const [, table = "", tableId = ""] =
+    /^(.*\/t\/([^/?]+))/.exec(page.url()) ?? [];
+  await call(page, "auth.setLanguage", { locale: "fr" });
+  await page.goto(`${table}/circuit`);
+  const main = page.getByRole("main");
+  const name = (what: "de l’état" | "de l’étape", n: number) =>
+    main.getByLabel(`Nom ${what} ${n}`, { exact: true });
+  await expect(name("de l’état", 1)).toHaveValue("Brouillon");
+  const typed = [
+    ["de l’état", 2, "Submitted to QA"],
+    ["de l’état", 3, "Locked by law"],
+    ["de l’état", 4, "Signed by both"],
+    ["de l’étape", 2, "Lock for good"],
+  ] as const;
+  for (const [what, n, words] of typed) {
+    const box = name(what, n);
+    await box.press("ControlOrMeta+a");
+    await box.pressSequentially(words);
+    await expect(box).toHaveValue(words);
+  }
+  await main.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(main.getByText(/^Enregistré à /)).toBeVisible();
+  for (const [what, n, words] of typed) {
+    await expect(name(what, n)).toHaveValue(words);
+  }
+  // One left as it was stays the shipped one, in each reader's language.
+  const stored = await page.request.get(
+    `/trpc/catalog.getCircuit?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+  );
+  const words = JSON.stringify(await stored.json());
+  for (const label of ["Draft", "Submit", ...typed.map(([, , said]) => said)]) {
+    expect(words).toContain(`"label":"${label}"`);
+  }
+  await expect(name("de l’étape", 1)).toHaveValue("Soumettre");
 });
 
 test("a value typed is kept when the page is left at once", async ({

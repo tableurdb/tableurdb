@@ -606,6 +606,13 @@ the environment: alone, beside a provider saved in Administration, it changes
 nothing. Locked out by it: the recovery command with `--create` ("When no
 administrator can sign in"), then turn it on in Administration. Turn it on only if people cannot change their address at
 the provider without proving it. `email_verified: false` is always refused.
+An address a sign-up refuses (no full domain, a sign such as `&` or `/`, a
+letter outside ASCII) makes no account either (`sso_address_invalid`); it
+still finds the account that holds it. Before the provider sends another
+address for that person, give it to their account (Administration → People):
+a sign-in by address alone would otherwise make a second one. SAML's is read
+from `email`, `mail` or the NameID, then, past one a sign-up refuses, from the
+`emailaddress` claim.
 The second factor here is still required when set. Bound accounts are found
 by subject afterwards, whatever their address says.
 Transient/address NameIDs bind nothing. Email notifies when an existing
@@ -683,15 +690,18 @@ make theirs again (Account, "Second factor", "Make new backup codes").
 ### Uploads
 
 Written to system temp, then to the files store — never whole in memory.
-`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. Files
+`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. One
+account or one public form holds a quarter of them (two at least), and public
+forms together half: accounts keep the rest, whoever has a form's link. Files
 read for an import: two at once per API process, each in a process of its own (512 MiB of
 heap, ADR 0203); a preview past that → 503 `imports_busy`, an import waits
 (ADR 0183). Public
 forms: 30 files/min/address; unclaimed after a day purged hourly (ADR 0062).
 
 A file being sent takes the time it needs, whatever its size and the line
-it comes over: it is cut only when nothing of it has come for 15 s. Any
-other request is received whole within five minutes
+it comes over: it is cut only when nothing of it has come for 15 s, or less
+than 64 KiB in a minute. One that passes its limit is refused there and then.
+Any other request is received whole within five minutes
 (`timeout.request_received_ms`).
 
 ### Where files are kept
@@ -1016,8 +1026,10 @@ webhooks and automations' calls, the files they follow, the hosts of application
 introduce themselves (none by default), notification channels, the trails'
 collectors, traces (OTLP), an error store, the release check (Health, off by default), and
 the map's tiles (fetched by the browser, none by default). An import from
-Airtable calls it with the token the person gives. Offline, those fail;
-the rest works.
+Airtable calls `api.airtable.com` with the token the person gives, and reads the
+attached files, without it, at the addresses Airtable answers with
+(`v5.airtableusercontent.com` today): a proxy or a firewall that names the hosts
+to reach needs both. Offline, those fail; the rest works.
 
 To install or update a machine with no way out, start on one that has it,
 with the same processor: `tableurdb.tar.gz` unpacked, `.env` filled in, then,
@@ -1460,15 +1472,18 @@ and `docker compose up -d`.
   `ALTER DATABASE … SET`) change nothing TableurDB reads or writes: each
   connection sets its own zone (UTC), date style (ISO), string escapes
   (`standard_conforming_strings`), isolation (read committed), search
-  path (`public`) and `jit = off` before its first statement. A schema of
-  the role's name, as PostgreSQL advises for a role's own objects, takes
-  none of TableurDB's.
+  path (`public`), `jit = off` and no limit on staying idle
+  (`idle_session_timeout = 0`: some wait on purpose, to hold a lock or to
+  listen) before its first statement. A schema of the role's name, as
+  PostgreSQL advises for a role's own objects, takes none of TableurDB's.
 - Account owns the DB; creates tables + `graphile_worker` / `tableurdb_sync`. Alone
   it signs the app in as table owner (warned in log/Health).
 - Up to 25 connections a process by default: `DATABASE_POOL_MAX` (4–64, default 10) for what people ask, 13 for the queue, one to listen, one for its lock.
   A base's export, copy or restore point holds one of them while it reads
   the base at one instant, and an automation while it imports the file it
-  follows: keep `JOB_CONCURRENCY` below it.
+  follows: keep `JOB_CONCURRENCY` below it. An Airtable base with many files
+  holds one of its places for hours, and a restart ends that import and removes
+  what it began.
 - Backups: provider tools + copy `files_data` / `tls_data` yourself.
 
 ### A role of its own for the application
@@ -1519,6 +1534,15 @@ is its password. App refuses start until `prepare` ran.
 - Local groups (ADR 0070) are invisible to IdP; same name → refused.
 - Deactivate ≠ erase. Erase refuses SCIM-managed accounts; last active
   admin cannot deactivate via SCIM or erase self.
+- An account whose address `ADMIN_EMAILS` lists keeps that address, and is not
+  erased, while it is listed: left free, it would make an administrator of
+  whoever signs up with it. Take it out, restart, then delete or move the
+  account; disable it meanwhile. The provider's change of address is answered
+  400 (`mutability`), and nothing else of that request is kept.
+- A request that deactivates an account does so whatever address comes with
+  it: an address the account cannot be given (none at all, already used, or in
+  place of one that is listed) is left out, and the answer shows the one it
+  keeps.
 - SCIM sets no password (OIDC/SAML sign-in). Rate limit 600/min/address.
 
 ## The administration API
@@ -1599,6 +1623,15 @@ check that its server is still there once it has said nothing for 30 s:
 one whose host is gone is found some 10 s later and the connection
 opened again, where a connection that only listens would never have
 known.
+
+While another change holds what a request needs (an index being built,
+a field converted, an option renamed in a table of many rows), the
+request waits for it up to 15 s, then answers
+`503 database_busy` with `Retry-After`, and has done nothing. So does one
+of two changes that wait for each other. The log holds what PostgreSQL
+said (SQLSTATE `55P03`, `40P01` or `40001`): one now and then is ordinary;
+many at once come from a transaction left open, which `pg_stat_activity`
+shows.
 
 A full disk refuses writes, never what was written. The files' volume:
 an upload, an export or a snapshot answers `507 instance_storage_full`
@@ -1759,7 +1792,7 @@ scrape_configs:
 | `tableurdb_error_store_unread_total`                                                   | reads of the error store's settings that failed                         |
 | `tableurdb_mail_failed_total`                                                          | queued mail the relay did not take: retried / refused / gave up         |
 | `tableurdb_source_operation_duration_seconds`, `tableurdb_source_operations_in_flight` | client-DB ops: ok / error / timeout / left (its reader gone)            |
-| `tableurdb_job_duration_seconds` / `tableurdb_queue_jobs`                              | jobs                                                                    |
+| `tableurdb_job_duration_seconds` / `tableurdb_queue_jobs`                              | jobs; one that runs past four hours counts as failed until it ends      |
 | `tableurdb_queue_jobs_released_total`                                                  | jobs a stopped process held: rerun / failed                             |
 | `tableurdb_client_errors_total`                                                        | browser-reported failures                                               |
 | `tableurdb_websocket_connections`, `tableurdb_websocket_refused_total`                 | sockets / refusals                                                      |

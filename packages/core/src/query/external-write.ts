@@ -12,12 +12,13 @@
 import type { CellValue } from "../cell-values";
 import { numberToDecimal } from "../decimal";
 import { AppError } from "../errors";
+import { keptByMysql, parseJsonDocument } from "../json-text";
 import { MAX_TABLE_FIELDS } from "../limits";
 import { isTimeZone } from "../field-config";
 import { currentZone } from "../time-zones";
-import { dialectOf, type DialectName } from "./dialect";
+import { dialectOf, mysqlKeyValue, type DialectName } from "./dialect";
 import { FIELD_SQL, sideColumnType, type SideFieldType } from "./field-sql";
-import { windowsZone } from "./dialect-sqlserver";
+import { isSqlServerBytes, windowsZone } from "./dialect-sqlserver";
 import type { EngineColumn, EngineTable, PhysicalColumn } from "./engine";
 import { parseIsoInstant } from "./iso-instant";
 import { quoteExternalIdent, SqlParams, type ParameterizedSql } from "./params";
@@ -111,7 +112,7 @@ function jsonScalars(text: string): Array<{ name?: string; value: Scalar }> {
  */
 export function keyValues(table: EngineTable, id: string): string[] {
   const { key, dialect } = external(table);
-  if (id.length === 0 || id.length > 1_000) {
+  if (id.length > 1_000) {
     throw new AppError("invalid_row_id");
   }
   if (key.length === 1) return [id];
@@ -148,27 +149,47 @@ function baseType(type: string): string {
 }
 
 /**
- * A bound key value compared with its column. PostgreSQL and MySQL read
- * the text in the column's type; SQL Server would convert a text column to
- * the parameter's Unicode instead, so the parameter takes the column's type.
+ * A key value, bound in `params`, as its column is compared with it.
+ * PostgreSQL reads the text in the column's type, and so do MySQL and
+ * MariaDB but for bytes (`mysqlKeyValue`); SQL Server would convert a text
+ * column to the parameter's Unicode instead, so the parameter takes the
+ * column's type, unless it is the hexadecimal `keyId` gives of its bytes.
  * Oracle writes a date in a key of several columns as JSON does, with a
  * `T` where its session's format has a space: it is read either way.
  */
 export function keyParam(
   dialect: DialectName,
   type: string | undefined,
-  placeholder: string,
+  value: string | undefined,
+  params: Pick<SqlParams, "bind">,
 ): string {
+  if (dialect === "mysql" || dialect === "mariadb") {
+    return mysqlKeyValue(type, value, (item) => params.bind(item));
+  }
+  // Oracle gives the type of bytes without the length a cast to it asks for.
+  if (dialect === "oracle" && type !== undefined && baseType(type) === "raw") {
+    return /^(?:[0-9A-F]{2})+$/.test(value ?? "")
+      ? `hextoraw(${params.bind(value)})`
+      : "null";
+  }
+  const placeholder = params.bind(value);
+  if (
+    dialect === "sqlserver" &&
+    isSqlServerBytes(type) &&
+    /^0x(?:[0-9A-F]{2})*$/.test(value ?? "")
+  ) {
+    return `convert(varbinary(8000), ${placeholder}, 1)`;
+  }
   const sqlType =
     dialect === "sqlserver" || dialect === "oracle"
       ? declared(type)
       : undefined;
   if (!sqlType) return placeholder;
-  const value =
+  const read =
     dialect === "oracle" && /^(?:date|timestamp)\b/i.test(sqlType)
       ? `replace(${placeholder}, 'T', ' ')`
       : placeholder;
-  return `cast(${value} as ${sqlType})`;
+  return `cast(${read} as ${sqlType})`;
 }
 
 /** `"k" = $1 and …`: the row a key names. */
@@ -182,7 +203,7 @@ function keyMatch(
   return key
     .map(
       (name, index) =>
-        `${alias}${quoteExternalIdent(name)} = ${keyParam(dialect, keyType(table, name), params.bind(values[index]))}`,
+        `${alias}${quoteExternalIdent(name)} = ${keyParam(dialect, keyType(table, name), values[index], params)}`,
     )
     .join(" and ");
 }
@@ -212,7 +233,7 @@ export function rowsMatch(
   if (key.length === 1 && single !== undefined) {
     const type = keyType(table, single);
     return `${quoteExternalIdent(single)} in (${ids
-      .map((id) => keyParam(dialect, type, params.bind(id)))
+      .map((id) => keyParam(dialect, type, id, params))
       .join(", ")})`;
   }
   return ids
@@ -254,7 +275,7 @@ export function keyAfter(
   return `(${keysAfter(
     key.map((_, index) => at(index)),
     key.map((name, index) =>
-      keyParam(dialect, keyType(table, name), params.bind(values[index])),
+      keyParam(dialect, keyType(table, name), values[index], params),
     ),
   )})`;
 }
@@ -357,6 +378,25 @@ function decimalOf(column: StoredColumn, value: CellValue): string {
 }
 
 /**
+ * A document in its one spelling, which an engine that keeps its text would
+ * not give it, and refused where MySQL would round a number of it.
+ */
+function documentOf(
+  dialect: DialectName,
+  column: StoredColumn,
+  value: CellValue,
+): string {
+  const text = typeof value === "string" ? parseJsonDocument(value) : undefined;
+  if (text === undefined) throw new AppError("invalid_cell");
+  const doubles =
+    dialect === "mysql" && baseType(column.physical.type) === "json";
+  if (doubles && !keptByMysql(text)) {
+    throw new AppError("source_value_invalid", column.label);
+  }
+  return text;
+}
+
+/**
  * A value in its column's type, bound: the inverse of the read. `held` is
  * the column itself in an update, whose value a day keeps its time from.
  */
@@ -393,13 +433,14 @@ function writeValue(
     case "text":
       if (typeof value !== "string") throw new AppError("invalid_cell");
       return params.bind(value);
-    case "document":
-      if (typeof value !== "string") throw new AppError("invalid_cell");
+    case "document": {
+      const document = params.bind(documentOf(dialect, column, value));
       // PostgreSQL takes a bound text for text; the other engines read a
       // document out of the text they are given.
       return dialect === "postgres"
-        ? `cast(${params.bind(value)} as ${type === "json" ? "json" : "jsonb"})`
-        : params.bind(value);
+        ? `cast(${document} as ${type === "json" ? "json" : "jsonb"})`
+        : document;
+    }
     case "day": {
       if (typeof value !== "string") throw new AppError("invalid_cell");
       if (dialect !== "oracle") return params.bind(value);
@@ -460,7 +501,7 @@ function writeValue(
     case "link":
       // A link writes the client's own foreign key: the target's key.
       if (typeof value !== "string") throw new AppError("invalid_relation");
-      return keyParam(dialect, physical.type, params.bind(value));
+      return keyParam(dialect, physical.type, value, params);
   }
 }
 
@@ -689,44 +730,6 @@ export function buildInsertedId(
 }
 
 /**
- * The id of the row an update gave these values: by the key they write, and by
- * what it went by for the rest of it. Null when they write none of its key.
- */
-export function buildUpdatedId(
-  table: EngineTable,
-  id: string,
-  values: readonly ExternalValue[],
-): ParameterizedSql | null {
-  const { dialect, key } = external(table);
-  const given = key.map((name) =>
-    values.find((item) => item.column.physical.name === name),
-  );
-  if (given.every((item) => item === undefined)) return null;
-  const params = new SqlParams();
-  const before = keyValues(table, id);
-  const where = key
-    .map((name, index) => {
-      const item = given[index];
-      const type = keyType(table, name);
-      const value = !item
-        ? keyParam(dialect, type, params.bind(before[index]))
-        : dialect === "sqlserver"
-          ? keyParam(
-              dialect,
-              type,
-              writeValue(dialect, item.column, item.value, params),
-            )
-          : writeValue(dialect, item.column, item.value, params);
-      return `t.${quoteExternalIdent(name)} = ${value}`;
-    })
-    .join(" and ");
-  return {
-    text: `select ${dialectOf(table).keyId(keyColumns(table, "t"))} as "id" from ${tableSql(table)} t where ${where}`,
-    values: params.values,
-  };
-}
-
-/**
  * Whether two values of a cell are the same, as the read engine returns
  * them: numbers by value (`12.50` is `12.5`), anything else exactly.
  */
@@ -822,7 +825,7 @@ export function buildSideUpsert(
     const name = key[index] ?? "";
     return {
       name: quoteExternalIdent(name),
-      sql: keyParam(dialect, keyType(table, name), params.bind(value)),
+      sql: keyParam(dialect, keyType(table, name), value, params),
     };
   });
   const set = assignments(dialect, values, params);
@@ -862,13 +865,61 @@ export function buildSideUpsert(
   }
 }
 
-/** A deleted row's side values go with it. */
-export function buildSideDelete(
+/**
+ * The rows that `ids` name by the key of `table`, each with the id it has by
+ * `next`, another key of the same table: as `former` and as `row_id`. Found
+ * by the key's own columns, as an index serves them; or by the text of their
+ * ids (`asText`), which reads the whole table and refuses no id.
+ */
+export function buildFormerKeys(
   table: EngineTable,
-  id: string,
+  next: EngineTable,
+  ids: readonly string[],
+  asText = false,
 ): ParameterizedSql {
   const params = new SqlParams();
-  const where = keyMatch(table, keyValues(table, id), params);
+  const d = dialectOf(table);
+  const former = d.keyId(keyColumns(table, ""));
+  const where = asText
+    ? d.inTexts(
+        former,
+        d.textList(ids, (value) => params.bind(value)),
+      )
+    : rowsMatch(table, ids, params);
+  return {
+    text: `select ${former} as ${quoteExternalIdent("former")}, ${d.keyId(keyColumns(next, ""))} as ${quoteExternalIdent("row_id")} from ${tableSql(table)} where ${where}`,
+    values: params.values,
+  };
+}
+
+/**
+ * Fills the side table of `next`, just made, with the rows of the one
+ * `table` has: both are the same client's table, each by its own key.
+ */
+export function buildSideCopy(
+  table: EngineTable,
+  next: EngineTable,
+  columns: readonly string[],
+): ParameterizedSql {
+  const keys = external(next).key.map((name) => quoteExternalIdent(name));
+  const fields = columns.map((name) => quoteExternalIdent(name));
+  const on = external(table)
+    .key.map((name) => quoteExternalIdent(name))
+    .map((name) => `t.${name} = s.${name}`)
+    .join(" and ");
+  return {
+    text: `insert into ${sideSql(next)} (${[...keys, ...fields].join(", ")}) select ${[...keys.map((name) => `t.${name}`), ...fields.map((name) => `s.${name}`)].join(", ")} from ${sideSql(table)} s join ${tableSql(table)} t on ${on}`,
+    values: [],
+  };
+}
+
+/** Takes the side values of these rows away. */
+export function buildSideDelete(
+  table: EngineTable,
+  ids: readonly string[],
+): ParameterizedSql {
+  const params = new SqlParams();
+  const where = rowsMatch(table, ids, params);
   return {
     text: `delete from ${sideSql(table)} where ${where}`,
     values: params.values,
@@ -895,11 +946,7 @@ export function buildSideEnsure(
       const where = keyMatch(table, values, params);
       const row = values
         .map((value, index) =>
-          keyParam(
-            dialect,
-            keyType(table, key[index] ?? ""),
-            params.bind(value),
-          ),
+          keyParam(dialect, keyType(table, key[index] ?? ""), value, params),
         )
         .join(", ");
       return `insert into ${sideSql(table)} (${names}) select ${row} from dual where not exists (select 1 from ${sideSql(table)} where ${where});`;
@@ -914,11 +961,7 @@ export function buildSideEnsure(
     (id) =>
       `(${keyValues(table, id)
         .map((value, index) =>
-          keyParam(
-            dialect,
-            keyType(table, key[index] ?? ""),
-            params.bind(value),
-          ),
+          keyParam(dialect, keyType(table, key[index] ?? ""), value, params),
         )
         .join(", ")})`,
   );

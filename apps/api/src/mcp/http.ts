@@ -18,7 +18,7 @@ import type { Actor, CommentApiDeps } from "../public-api/index.js";
 import type { KeyRing } from "../auth/key-ring.js";
 import type { Bus } from "../realtime/bus.js";
 import { createTableurDbMcpServer } from "./server.js";
-import { logFault } from "../http.js";
+import { errorBody, logFault, publicErrorBody } from "../http.js";
 import { mcpChallenge } from "../oauth/routes.js";
 import { responseGone } from "../response-gone.js";
 
@@ -32,15 +32,6 @@ type Deps = {
 
 /** A call that has not answered by then is told so, and its socket closed. */
 const MCP_REQUEST_MS = ceilingOf("timeout.mcp_call_ms");
-
-function errorBody(error: AppError) {
-  const body = publicError(error);
-  return {
-    error: body.message,
-    code: body.code,
-    ...(body.detail === undefined ? {} : { detail: body.detail }),
-  };
-}
 
 /** The caller of a request, from its bearer token alone. */
 async function mcpActor(
@@ -75,7 +66,7 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
 
   const handle = async (request: FastifyRequest, reply: FastifyReply) => {
     if (foreignOrigin(request.headers.origin, deps.publicUrl)) {
-      return reply.code(403).send(errorBody(new AppError("access_denied")));
+      return reply.code(403).send(publicErrorBody(403));
     }
     let actor: Actor | null;
     try {
@@ -83,7 +74,7 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
     } catch (error) {
       // An account without its second factor, for one.
       if (error instanceof AppError) {
-        return reply.code(error.status).send(errorBody(error));
+        return reply.code(error.status).send(errorBody(publicError(error)));
       }
       throw error;
     }
@@ -97,13 +88,13 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
             namesApiToken(request.headers.authorization),
           ),
         )
-        .send(errorBody(new AppError("unauthenticated")));
+        .send(publicErrorBody(401));
     }
 
     // One message a request: the rate limit and the per-call limits count
     // requests, and a batch would multiply both.
     if (Array.isArray(request.body)) {
-      return reply.code(400).send(errorBody(new AppError("invalid_input")));
+      return reply.code(400).send(publicErrorBody(400, "invalid_input"));
     }
 
     const server = createTableurDbMcpServer(shared, {
@@ -131,7 +122,7 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
       reply.raw.statusCode = 503;
       reply.raw.setHeader("content-type", "application/json");
       reply.raw.setHeader("retry-after", "30");
-      reply.raw.end(JSON.stringify(errorBody(new AppError("read_timeout"))));
+      reply.raw.end(JSON.stringify(publicErrorBody(503, "read_timeout")));
     }, MCP_REQUEST_MS);
     const end = () => {
       clearTimeout(timer);
@@ -146,9 +137,7 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
       if (!reply.raw.headersSent) {
         reply.raw.statusCode = 500;
         reply.raw.setHeader("content-type", "application/json");
-        reply.raw.end(
-          JSON.stringify(errorBody(new AppError("internal_error"))),
-        );
+        reply.raw.end(JSON.stringify(publicErrorBody(500)));
       }
       await transport.close();
       await server.close();

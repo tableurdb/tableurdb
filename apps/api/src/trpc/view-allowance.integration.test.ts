@@ -22,6 +22,7 @@ import {
   calendarFeedDocument,
   renewCalendarFeed,
 } from "../data/calendar-feeds.js";
+import { assertAutomation } from "../automations.js";
 import { readViewPrint } from "../data/view-print.js";
 import { widgetData } from "../data/dashboards.js";
 import { splitBaseRole, grantMember } from "../data/members.js";
@@ -386,6 +387,101 @@ describe("a member limited to some views", () => {
     expect(kept.config).toMatchObject({ sort });
   });
 
+  it("tells nothing of a view left out of her list, by a copy, a link or a calendar's address", async () => {
+    const told = { filter: ofTeam("South"), description: "For the board" };
+    const [grid, form, calendar] = await Promise.all([
+      sharedView("Dossier", told),
+      sharedView("Dossier form", { form: { title: "Dossier" } }, "form"),
+      sharedView("Dossier days", { ...told, startColumn: "seen" }, "calendar"),
+    ]);
+    const ids = { grid, form, calendar };
+    // Signed in: a token makes no link, and is told so before anything else.
+    const herself = browsers();
+    herself.jar[SESSION_COOKIE] = (await createSession(db, nina)).token;
+    const { catalog } = herself.call();
+    const invented = "00000000-0000-4000-8000-000000000000";
+    const asks = (viewId: string) => ({
+      copy: () => catalog.duplicateView({ viewId }),
+      rename: () => catalog.updateView({ viewId, name: "Mine" }),
+      remove: () => catalog.deleteView({ viewId }),
+      links: () => catalog.shares({ viewId }),
+      link: () => catalog.createShare({ viewId }),
+      rowLink: () => catalog.createRowShare({ viewId, rowId: adaId }),
+      answers: () => catalog.formAnswers({ viewId }),
+      feed: () => catalog.calendarFeed({ viewId }),
+      address: () => catalog.renewCalendarFeed({ viewId }),
+      said: () => catalog.changeCalendarFeed({ viewId, says: [] }),
+    });
+    const answered = async (viewId: string) => {
+      const codes: Record<string, string> = {};
+      for (const [name, ask] of Object.entries(asks(viewId))) {
+        codes[name] = await errorCode(ask());
+      }
+      return codes;
+    };
+    const absent = await answered(invented);
+    expect(new Set(Object.values(absent))).toEqual(new Set(["unknown_view"]));
+    for (const [kind, viewId] of Object.entries(ids)) {
+      expect({ kind, ...(await answered(viewId)) }).toEqual({
+        kind,
+        ...absent,
+      });
+    }
+    // Nor by an automation of hers: the form its links open, the answers it
+    // starts on.
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const automated = async (author: string, viewId: string) => {
+      const links = { type: "make_link" as const, viewId };
+      const submitted = { type: "form_submitted" as const, viewId };
+      const added = { type: "row_created" as const };
+      const gone = { type: "delete_record" as const };
+      return [
+        await errorCode(
+          assertAutomation(
+            db,
+            table,
+            { trigger: added, actions: [links] },
+            author,
+          ),
+        ),
+        await errorCode(
+          assertAutomation(
+            db,
+            table,
+            { trigger: submitted, actions: [gone] },
+            author,
+          ),
+        ),
+      ];
+    };
+    for (const viewId of [form, invented]) {
+      expect(await automated(nina, viewId)).toEqual([
+        "unknown_view",
+        "unknown_view",
+      ]);
+    }
+    expect(await automated(owner, form)).toEqual(["form_asks_all", "ok"]);
+    // An address made while the view was on her list tells no more of it.
+    await limitNina([northId, calendar]);
+    const address = await renewCalendarFeed(db, nina, calendar);
+    const document = () =>
+      calendarFeedDocument(db, address, "https://grid.example.org");
+    expect(await document()).toContain("Dossier");
+    await limitNina([northId]);
+    expect(await document()).toBeNull();
+    expect(
+      await errorCode(catalog.revokeCalendarFeed({ viewId: calendar })),
+    ).toBe("ok");
+    // The ones on her list are hers to copy.
+    expect(await errorCode(catalog.duplicateView({ viewId: northId }))).toBe(
+      "ok",
+    );
+  });
+
   it("offers from the trash a view of her own, and no shared one", async () => {
     const shared = await sharedView("Gone", {});
     await as(ownerToken).catalog.deleteView({ viewId: shared });
@@ -433,6 +529,9 @@ describe("a member limited to some views", () => {
     });
     expect(page.total).toBe(1);
     expect(page.rows[0]).not.toHaveProperty("team");
+    // Kept to what the field holds, the rows are the view's own: nothing to
+    // say of it.
+    expect(page.hiddenReading).toBeUndefined();
 
     const counted = await as(ninaToken).rows.aggregate({
       tableId,

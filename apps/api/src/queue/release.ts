@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sqlArray } from "../auth/delegated.js";
 import { calledSchema, TASKS } from "./jobs.js";
 import { LIVENESS_SPACE } from "./liveness.js";
+import { calledNow } from "../sources/row-key.js";
 
 /**
  * How long a job is held before its worker is asked whether it lives: a
@@ -26,7 +27,7 @@ export const PROCESS_STOPPED = "Process stopped";
 const leftRun = z.object({
   automationId: z.uuid(),
   event: rowEventSchema
-    .pick({ rowId: true, actorId: true, depth: true })
+    .pick({ rowId: true, key: true, actorId: true, depth: true })
     .optional(),
   called: calledSchema.optional(),
   resumed: z.uuid().optional(),
@@ -107,11 +108,12 @@ export async function releaseStoppedWorkers(
       if (!run.success) continue;
       const { automationId, event, called, resumed } = run.data;
       if (resumed && (await neverTaken(tx, resumed))) continue;
-      await sql`
-        update automations
-        set last_run_at = now(), last_run_status = 'failed'
-        where id = ${automationId}
-      `.execute(tx);
+      const automation = await tx
+        .updateTable("automations")
+        .set({ lastRunAt: sql`now()`, lastRunStatus: "failed" })
+        .where("id", "=", automationId)
+        .returning("tableId")
+        .executeTakeFirst();
       if (resumed) {
         // What followed its wait: the line of the history it goes on with.
         const { rows } = await sql<Started>`
@@ -137,7 +139,11 @@ export async function releaseStoppedWorkers(
         continue;
       }
       const by = called?.triggeredBy ?? event?.actorId ?? null;
-      const rowId = called?.rowId ?? event?.rowId ?? null;
+      const about = called ?? event;
+      const rowId =
+        automation && about?.rowId !== undefined
+          ? await calledNow(tx, automation.tableId, about.key, about.rowId)
+          : null;
       const { rows } = await sql<Started>`
         with ended as (
           delete from automation_runs_begun

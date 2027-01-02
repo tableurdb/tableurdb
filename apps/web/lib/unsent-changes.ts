@@ -8,7 +8,7 @@
  * loses them, and while one is held the browser asks first, in its own
  * words.
  */
-const unsent = { held: 0 };
+const unsent = { held: 0, letGo: false };
 
 /** Holds the page until the answer is called; once, however often. */
 export function holdUntilSent(): () => void {
@@ -23,8 +23,19 @@ export function holdUntilSent(): () => void {
 
 /** Whether a change would be lost if the page were left now. */
 export function hasUnsentChanges(): boolean {
-  return unsent.held > 0;
+  return unsent.held > 0 && !unsent.letGo;
 }
+
+/**
+ * Lets the page go without asking, whatever it holds: somebody else is signed
+ * in, and who wrote it could no longer send it from here.
+ */
+export function letUnsentGo(): void {
+  unsent.letGo = true;
+}
+
+/** Whether what the page holds was let go. */
+export const unsentLetGo = () => unsent.letGo;
 
 /** Runs `work` with the page held, whatever it ends in. */
 export async function whileUnsent<T>(work: () => Promise<T>): Promise<T> {

@@ -6,7 +6,7 @@ import {
   toDecimalString,
   isListType,
 } from "@tableurdb/core";
-import type { Folded } from "../../lib/kept-folds";
+import type { Folded, Folds } from "../../lib/kept-folds";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { dayField } from "../table/field-roles";
@@ -181,6 +181,25 @@ export function lineOfRow(items: readonly GridItem[], row: number): number {
     (item) => item.type === "row" && item.index >= row,
   );
   return at < 0 ? items.length - 1 : at;
+}
+
+/**
+ * Opens the folded group that holds a row, which is on no line until then, and
+ * says whether there was one: another may be folded in it.
+ */
+export function unfoldOver(
+  items: readonly GridItem[],
+  row: number,
+  folds: Pick<Folds, "has" | "show">,
+): boolean {
+  const over = items.find(
+    (item) =>
+      item.type === "group" &&
+      item.first <= row &&
+      row < item.first + item.count &&
+      folds.has(item.key),
+  );
+  return over?.type === "group" && folds.show([over.key]);
 }
 
 /** True when the read said where every one of its groups starts. */

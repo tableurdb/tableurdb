@@ -1,5 +1,12 @@
 import { Input, Textarea } from "@tableurdb/ui";
-import { type ComponentProps, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { useGiveBack } from "../../lib/give-back";
 
 /** A text stored with a view, and how a new one is saved. */
 type SavedText = {
@@ -12,21 +19,31 @@ type SavedText = {
 /**
  * A text saved as its field is left. Nobody typing there, the field shows what
  * is stored, someone else's new words too; and left with nothing typed, it
- * saves nothing, where it wrote back the words it was opened on.
+ * saves nothing, where it wrote back the words it was opened on. Gone with its
+ * page, the session over, it gives back what was typed.
  */
 export function useSavedText({ stored, onSave, refuses }: SavedText) {
   const [typed, setTyped] = useState<{ from: string; text: string }>();
   const shown = stored ?? "";
+  const giveBack = useGiveBack();
+  // Left and gone at once, as a phone is turned, it is not drawn in between.
+  const unsaved = useRef("");
+  const gone = useEffectEvent(() => giveBack(unsaved.current));
+  useEffect(() => () => gone(), []);
   return {
     value: typed?.text ?? shown,
     onChange: (event: { target: { value: string } }) => {
-      setTyped({ from: typed?.from ?? shown, text: event.target.value });
+      const from = typed?.from ?? shown;
+      const text = event.target.value;
+      setTyped({ from, text });
+      unsaved.current = text.trim() === from ? "" : text;
     },
     onBlur: () => {
       if (!typed) return;
       const text = typed.text.trim();
       if (refuses?.(text)) return;
       setTyped(undefined);
+      unsaved.current = "";
       if (text !== typed.from) onSave(text || undefined);
     },
   };

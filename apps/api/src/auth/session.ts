@@ -5,6 +5,8 @@ import { sql } from "kysely";
 import {
   AppError,
   type InstanceRole,
+  PAGE_PERSON_HEADER,
+  personOfSession,
   sessionWindows,
   ceilingOf,
 } from "@tableurdb/core";
@@ -103,6 +105,19 @@ export type SessionUser = {
     until: string;
   } | null;
 };
+
+/**
+ * Whose session a call came with, when its page was drawn for someone else:
+ * what its refusal says, under the header the page named itself by.
+ */
+export function metByAnother(
+  headers: Record<string, string | string[] | undefined>,
+  user: SessionUser,
+): string | undefined {
+  const page = headers[PAGE_PERSON_HEADER];
+  const person = personOfSession(user);
+  return page === undefined || page === person ? undefined : person;
+}
 
 export function isSessionToken(token: string | undefined): token is string {
   return typeof token === "string" && SESSION_TOKEN.test(token);
@@ -381,12 +396,19 @@ export async function revokeSession(
   db: Database,
   token: string | undefined,
 ): Promise<{ userId: string; signOn: string | null } | null> {
-  if (!isSessionToken(token)) {
-    return null;
-  }
+  return isSessionToken(token)
+    ? revokeSessionHashed(db, hashSessionToken(token))
+    : null;
+}
+
+/** The same, of a session known by the hash of its token alone. */
+export async function revokeSessionHashed(
+  db: Database,
+  tokenHash: string,
+): Promise<{ userId: string; signOn: string | null } | null> {
   const removed = await db
     .deleteFrom("sessions")
-    .where("tokenHash", "=", hashSessionToken(token))
+    .where("tokenHash", "=", tokenHash)
     .returning(["userId", "signOn"])
     .executeTakeFirst();
   return removed ?? null;

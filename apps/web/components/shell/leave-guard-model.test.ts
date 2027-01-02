@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { leavesPage, typedOver } from "./leave-guard-model";
+import { describe, expect, it, vi } from "vitest";
+import { LeaveGuards, leavesPage, typedOver } from "./leave-guard-model";
 
 describe("leavesPage", () => {
   it("lets a page move between its own steps", () => {
@@ -23,5 +23,36 @@ describe("typedOver", () => {
     expect(typedOver(["mail", "mail.example.org"])).toBe(true);
     expect(typedOver(["", "mail.example.org"])).toBe(true);
     expect(typedOver([null, "a"], ["a secret", ""])).toBe(true);
+  });
+});
+
+describe("LeaveGuards", () => {
+  /** A form of the page, whose question is answered so. */
+  const form = (holds: boolean, leaves = true) => ({
+    holds: () => holds,
+    ask: vi.fn(() => Promise.resolve(leaves)),
+  });
+
+  it("lets a page that holds nothing go without a question", async () => {
+    const guards = new LeaveGuards();
+    expect([guards.holds(), await guards.letGo()]).toEqual([false, true]);
+    const saved = form(false, false);
+    guards.add(saved);
+    expect([guards.holds(), await guards.letGo()]).toEqual([false, true]);
+    expect(saved.ask).not.toHaveBeenCalled();
+  });
+
+  it("asks once for all a page holds, and keeps it where they stay", async () => {
+    const guards = new LeaveGuards();
+    const [first, second] = [form(true, false), form(true)];
+    guards.add(form(false));
+    const gone = guards.add(first);
+    guards.add(second);
+    expect([guards.holds(), await guards.letGo()]).toEqual([true, false]);
+    expect(second.ask).not.toHaveBeenCalled();
+    // A form that left the screen is no longer asked.
+    gone();
+    expect(await guards.letGo()).toBe(true);
+    expect(first.ask).toHaveBeenCalledTimes(1);
   });
 });

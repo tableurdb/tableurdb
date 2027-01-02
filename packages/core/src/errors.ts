@@ -25,6 +25,8 @@ export const ERRORS = {
   sso_answer_invalid: [403, "Identity provider's answer not valid"],
   /** A first sign-on with no address, or with one nobody says is verified. */
   sso_address_unproved: [403, "Single sign-on without a verified address"],
+  /** A first sign-on whose address, verified or not, a sign-up would refuse. */
+  sso_address_invalid: [403, "Single sign-on with an invalid address"],
   /** The account with this address is bound to another identity. */
   sso_account_linked: [403, "Account linked to another identity"],
   /** Not an active member of the organization, as far as GitHub tells us. */
@@ -89,6 +91,8 @@ export const ERRORS = {
   instance_maintenance: [503, "Instance under maintenance"],
   /** TableurDB's own database gave no connection: nothing was done. */
   database_unreachable: [503, "Database unreachable"],
+  /** Another change held what TableurDB's own database needed: nothing was done. */
+  database_busy: [503, "Database busy"],
   /** TableurDB's own database has no room left on its disk: nothing was saved. */
   database_full: [507, "Database full"],
   /** The volume that holds the instance's files has no room left: nothing was saved. */
@@ -211,7 +215,7 @@ export const ERRORS = {
   conversion_needs_time_zone: [BAD, "This conversion needs a time zone"],
   conversion_too_large: [409, "This table is too large to convert at once"],
   table_converting: [409, "This table is read-only while a field is converted"],
-  field_changed: [409, "A field changed type: read it again"],
+  field_changed: [409, "A field has just changed: read it again"],
   primary_field_needed: [BAD, "A table needs a field that can name its rows"],
   invalid_default: [BAD, "Invalid default"],
   invalid_option: [BAD, "Invalid option"],
@@ -326,6 +330,14 @@ export const ERRORS = {
   circuit_changed: [
     409,
     "The status circuit changed while its table was copied: try again",
+  ],
+  /**
+   * A row is in a state its table's circuit no longer has: an earlier version
+   * left it there. The circuit's page asks where such rows go.
+   */
+  state_gone: [
+    409,
+    "Rows are in a state their table's circuit no longer has: save the circuit, saying where they go",
   ],
   /** In a copy, who took the last step in the table copied is not known. */
   four_eyes_copied: [
@@ -626,6 +638,8 @@ export const ERRORS = {
   syslog_unreachable: [BAD, "Syslog collector unreachable"],
   invalid_syslog_target: [BAD, "Syslog collector not allowed"],
   invalid_automation: [BAD, "Invalid automation"],
+  /** Watched, and nothing tells its changes (`toldByFields`). */
+  field_never_told: [BAD, "A change of this field starts nothing"],
   /** A text of an automation puts in a name that nothing gives. */
   unknown_text_key: [BAD, "Unknown name in a text"],
   /** The automation one calls is gone, or is not one another starts here. */
@@ -750,6 +764,11 @@ export const ERRORS = {
   source_row_busy: [409, "Source row is locked by another write"],
   source_row_key_unknown: [BAD, "New row's key could not be read back"],
   source_write_ignored: [409, "Source kept the row as it was"],
+  source_key_changed: [409, "Source gave the row another key"],
+  source_rows_rekeyed: [
+    409,
+    "Source table took another primary key since the row was read",
+  ],
   source_value_required: [BAD, "Source column requires a value"],
   source_value_duplicate: [409, "Value already used in the source"],
   source_value_reference: [BAD, "Source foreign key refused the value"],
@@ -893,31 +912,17 @@ export function namedRefusal(error: unknown): AppError | undefined {
 const PATH_STEP = /^[A-Za-z0-9_]{1,64}$/;
 
 /**
- * What a Zod (or Zod-shaped) refusal becomes when it names no product
- * code: `invalid_input`, or the code given, with the first issue's path as
- * detail so a client can say which field was wrong. A key the input does not
- * take ends that path: `displayname` for `displayName`. A record's key is the
- * caller's own text: the path stops before any step that is not a plain
- * key or an index, so nothing else it typed is said back or logged.
+ * The refusal of what stands at a path of an input, which its detail says. A
+ * record's key is the caller's own text: the path stops before any step that
+ * is not a plain key or an index, so nothing else it typed is said back or
+ * logged.
  */
-export function invalidInputFromZod(
-  error: unknown,
+export function invalidInputAt(
+  path: readonly unknown[],
   code: ErrorCode = "invalid_input",
 ): AppError {
-  const issues =
-    error instanceof Error ? (error as { issues?: unknown }).issues : undefined;
-  const first = Array.isArray(issues)
-    ? (issues[0] as
-        { path?: unknown; code?: unknown; keys?: unknown } | undefined)
-    : undefined;
-  if (!Array.isArray(first?.path)) return new AppError(code);
-  const path: unknown[] = first.path;
-  const unknownKeys: unknown[] =
-    first.code === "unrecognized_keys" && Array.isArray(first.keys)
-      ? first.keys.slice(0, 1)
-      : [];
   const steps: string[] = [];
-  for (const step of path.concat(unknownKeys)) {
+  for (const step of path) {
     const text =
       typeof step === "number" || typeof step === "string" ? String(step) : "";
     if (!PATH_STEP.test(text)) break;
@@ -926,6 +931,48 @@ export function invalidInputFromZod(
   return steps.length === 0
     ? new AppError(code)
     : new AppError(code, steps.join("."));
+}
+
+type ZodIssue = { path?: unknown; code?: unknown; keys?: unknown } | undefined;
+
+/** Where an issue is: a key the input does not take ends its path. */
+function issuePath(issue: ZodIssue): unknown[] | undefined {
+  if (!Array.isArray(issue?.path)) return undefined;
+  const path: unknown[] = issue.path;
+  return issue.code === "unrecognized_keys" && Array.isArray(issue.keys)
+    ? path.concat(issue.keys.slice(0, 1))
+    : path;
+}
+
+/**
+ * What a Zod (or Zod-shaped) refusal becomes when it names no product
+ * code: `invalid_input`, or the code given, with the first issue's path as
+ * detail so a client can say which field was wrong (`invalidInputAt`). A key
+ * the input does not take is said before the one missing beside it: whoever
+ * sent `displayname` is told of it, not of a `displayName` they believe given.
+ */
+export function invalidInputFromZod(
+  error: unknown,
+  code: ErrorCode = "invalid_input",
+): AppError {
+  const issues =
+    error instanceof Error ? (error as { issues?: unknown }).issues : undefined;
+  const all = Array.isArray(issues) ? (issues as ZodIssue[]) : [];
+  const first = issuePath(all[0]);
+  if (!first) return new AppError(code);
+  const beside = all
+    .filter((issue) => issue?.code === "unrecognized_keys")
+    .map((issue) => issuePath(issue) ?? [])
+    .find(
+      (path) =>
+        path.length === first.length &&
+        path.every((step, at) =>
+          at === path.length - 1
+            ? PATH_STEP.test(String(step))
+            : step === first[at],
+        ),
+    );
+  return invalidInputAt(beside ?? first, code);
 }
 
 /**
@@ -945,6 +992,7 @@ export const SIGN_ON_REFUSALS = [
   "signup_closed",
   "signup_domain_not_allowed",
   "sso_account_linked",
+  "sso_address_invalid",
   "sso_address_unproved",
   "sso_answer_invalid",
   "sso_cancelled",
@@ -992,6 +1040,39 @@ export async function ofRecord<Result>(
   }
 }
 
+/** A refusal about the record a batch names at this place, when it does. */
+export function refusedAt(code: ErrorCode, place: number | undefined) {
+  const refusal = new AppError(code);
+  refusal.record = place;
+  return refusal;
+}
+
+/**
+ * A refusal of one of these records names it by its id, for a caller who
+ * sent no list to count from: those a filter matched, those an undo takes
+ * back.
+ */
+export async function namingRecords<Result>(
+  ids: readonly string[],
+  write: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!(error instanceof AppError) || error.record === undefined) throw error;
+    const id = ids[error.record];
+    const named = new AppError(
+      error.code,
+      [error.detail, id === undefined ? undefined : `record ${id}`]
+        .filter((part) => part !== undefined)
+        .join(", ") || undefined,
+      { cause: error },
+    );
+    named.field = error.field;
+    throw named;
+  }
+}
+
 /**
  * Runs a check of one field's value, and has its refusal say which field:
  * the detail of a field's rule is the rule (its bounds, its length), which
@@ -1000,6 +1081,19 @@ export async function ofRecord<Result>(
 export function aboutField<Result>(name: string, check: () => Result): Result {
   try {
     return check();
+  } catch (error) {
+    if (error instanceof AppError) error.field ??= name;
+    throw error;
+  }
+}
+
+/** `aboutField` for a check that waits for the database. */
+export async function ofField<Result>(
+  name: string,
+  check: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await check();
   } catch (error) {
     if (error instanceof AppError) error.field ??= name;
     throw error;

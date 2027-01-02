@@ -4,12 +4,15 @@ import { abandonConversion } from "./data/conversion-job.js";
 import { listOrder, sortText } from "./data/list-order.js";
 import { removeBase, removeTable } from "./data/tables.js";
 import { readerRulesPrint } from "./data/acl.js";
+import { importKeyed } from "./data/import-request.js";
+import { keyedImportQueue } from "./data/import-turn.js";
 import {
   accountExportJobInputSchema,
   AppError,
   ERRORS,
   type Binding,
   effectiveTableRole,
+  importJobInputSchema,
   JOB_HEARTBEAT_MS,
   JOB_LEASE_MS,
   JOB_RUNS,
@@ -26,6 +29,7 @@ import {
 } from "@tableurdb/core";
 import { granted, runDeclared } from "./access/declaration.js";
 import { JOB_ASKS } from "./job-runners.js";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { Database, JobRow, Tx } from "@tableurdb/db";
 import type { KeyRing } from "./auth/key-ring.js";
@@ -144,6 +148,50 @@ async function jobsAllowed(db: Database): Promise<number> {
   );
 }
 
+/** What names the file a job was given, in its input. */
+const FILE_GIVEN: Partial<Record<JobKind, string>> = {
+  import: "importId",
+  import_workbook: "importId",
+  import_snapshot: "snapshotId",
+};
+
+function fileGiven(
+  kind: JobKind,
+  input: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const id = input[FILE_GIVEN[kind] ?? ""];
+  return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * The job that was given a staged file. A file is one job's: asked for again,
+ * because its answer was lost on the way, it is that job, under way or
+ * ended, and its rows come in once. One its author cancelled gives it back,
+ * and so does one that failed where asking for it again is the only way to
+ * start it again (`STARTED_AGAIN`): it left nothing of what it was making.
+ */
+export async function jobOfFile(
+  db: Database,
+  { kind, userId, fileId }: { kind: JobKind; userId: string; fileId: string },
+): Promise<JobRow | undefined> {
+  const gaveItBack: JobStatus[] =
+    STARTED_AGAIN[kind] === "never" ? ["cancelled", "failed"] : ["cancelled"];
+  return db
+    .selectFrom("jobs")
+    .selectAll()
+    .where("userId", "=", userId)
+    .where("kind", "=", kind)
+    .where("status", "not in", gaveItBack)
+    .where(
+      sqlTag<string>`input ->> ${FILE_GIVEN[kind] ?? ""}::text`,
+      "=",
+      fileId,
+    )
+    .orderBy("createdAt")
+    .limit(1)
+    .executeTakeFirst();
+}
+
 /** Refuses a job past those a person may have queued or running. */
 async function countJobs(
   db: Database,
@@ -170,24 +218,20 @@ export async function assertJobCapacity(
 }
 
 /**
- * The same inside the transaction that adds the job, one at a time for a
- * person: two requests at once would both count before either has written.
+ * Adds a person's jobs one at a time: two requests at once would both count
+ * them, or look for the one that has their file, before either has written.
  */
-async function holdJobCapacity(
-  tx: Database,
-  userId: string,
-  allowed: number,
-): Promise<void> {
+async function holdJobsOf(tx: Database, userId: string): Promise<void> {
   await sqlTag`select pg_advisory_xact_lock(hashtext(${`jobs:${userId}`}))`.execute(
     tx,
   );
-  await countJobs(tx, userId, allowed);
 }
 
 /**
- * Queues a job for its author. The input is checked against the kind's
- * schema here, and the runner checks the author's rights again when it
- * starts, since they may change in between.
+ * Queues a job for its author, or answers the one that has its file already
+ * (`jobOfFile`). The input is checked against the kind's schema here, and the
+ * runner checks the author's rights again when it starts, since they may
+ * change in between.
  */
 export async function enqueueJob(
   deps: QueueDeps,
@@ -207,8 +251,12 @@ export async function enqueueJob(
     throw new AppError("invalid_job");
   }
   const allowed = await jobsAllowed(deps.db);
-  const job = await deps.db.transaction().execute(async (tx) => {
-    await holdJobCapacity(tx, input.userId, allowed);
+  const fileId = fileGiven(input.kind, parsed.data);
+  const { job, begun } = await deps.db.transaction().execute(async (tx) => {
+    await holdJobsOf(tx, input.userId);
+    const has = fileId && (await jobOfFile(tx, { ...input, fileId }));
+    if (has) return { job: has, begun: true };
+    await countJobs(tx, input.userId, allowed);
     const row = await tx
       .insertInto("jobs")
       .values({
@@ -223,9 +271,9 @@ export async function enqueueJob(
       .executeTakeFirst();
     if (!row) throw new AppError("no_row");
     await queueProductJob(tx, row);
-    return row;
+    return { job: row, begun: false };
   });
-  await publishJob(deps.bus, job, deps.log);
+  if (!begun) await publishJob(deps.bus, job, deps.log);
   return job;
 }
 
@@ -283,9 +331,11 @@ export async function queueSystemJob(
  */
 function queueProductJob(
   executor: SqlExecutor,
-  { id: jobId, userId }: { id: string; userId: string | null },
+  job: Pick<JobRow, "id" | "userId" | "kind" | "input">,
   run = 0,
 ) {
+  const { id: jobId, userId } = job;
+  const queueName = keyedInto(job);
   return addJob(
     executor,
     TASKS.productJob,
@@ -294,8 +344,21 @@ function queueProductJob(
       jobKey: run === 0 ? `job:${jobId}` : `job:${jobId}:${String(run)}`,
       jobKeyMode: "unsafe_dedupe",
       afterItsLane: userId === null,
+      ...(queueName ? { queueName } : {}),
     },
   );
+}
+
+/**
+ * The queue an import by key waits in, one at a time for its table: there,
+ * it keeps no worker from the others.
+ */
+function keyedInto(job: Pick<JobRow, "kind" | "input">): string | undefined {
+  if (job.kind !== "import") return undefined;
+  const input = importJobInputSchema.safeParse(job.input).data;
+  return input && importKeyed(input.mapping, input.upsertSource)
+    ? keyedImportQueue(input.tableId)
+    : undefined;
 }
 
 /** Starts a queued job and its lease; undefined once it was cancelled. */
@@ -459,6 +522,25 @@ async function finishJob(
     .returningAll()
     .executeTakeFirst();
 }
+
+/**
+ * Waits in a job, where a cancel or a stop ends it as at any progress. That
+ * its progress could not be kept meanwhile ends nothing: what the job waits
+ * for may have gone with its database, and come back with it.
+ */
+export const jobPause =
+  (
+    progress: () => Promise<void>,
+    log: (error: unknown, message: string) => void,
+    wait: (ms: number) => Promise<unknown> = sleep,
+  ) =>
+  async (ms: number): Promise<void> => {
+    await wait(ms);
+    await progress().catch((error: unknown) => {
+      if (error instanceof JobCancelled) throw error;
+      log(error, "job progress not kept");
+    });
+  };
 
 /**
  * A job that failed with part of its work already kept: the failure, and
@@ -661,6 +743,18 @@ export async function runJob(
 const LEFTOVERS_AT_ONCE = 20;
 
 /**
+ * What an import had written, as its note says it: its process is no longer
+ * there to. One by key counts its rows, another the lines it did.
+ */
+const WRITTEN = sqlTag<Record<string, unknown> | null>`
+  case
+    when kind <> 'import' then null
+    when checkpoint -> 'lines' is not null then
+      jsonb_build_object('inserted', checkpoint -> 'lines' -> 'inserted')
+    else checkpoint -> 'written'
+  end`;
+
+/**
  * Takes up the running jobs whose worker stopped renewing their lease: those
  * that go on by themselves are put back on the queue, the others fail, and
  * what they were making goes away, with what earlier ones left: something
@@ -687,6 +781,7 @@ export async function recoverJobs(deps: RunDeps): Promise<number> {
       status: "failed",
       error: INTERRUPTED.message,
       errorCode: INTERRUPTED.code,
+      result: WRITTEN,
       finishedAt: new Date(),
       leaseUntil: null,
       input: sqlTag`input - 'token'`,
@@ -793,6 +888,13 @@ function fileInDate(job: JobRow): boolean {
   );
 }
 
+/** Why a job failed, for the app to translate; null for one from before codes, or none. */
+function jobReason(job: Pick<JobRow, "errorCode" | "errorDetail">) {
+  return job.errorCode
+    ? { code: job.errorCode, detail: job.errorDetail ?? undefined }
+    : null;
+}
+
 /**
  * A job as its author reads it. `fileReadable` is whether they may still
  * have the file today (the same check as `GET /api/jobs/:id/file`): a
@@ -811,10 +913,7 @@ export function publicJob(
     done: job.progressDone,
     total: job.progressTotal,
     error: job.error,
-    // What the app translates; null for a job from before codes, or none.
-    reason: job.errorCode
-      ? { code: job.errorCode, detail: job.errorDetail ?? undefined }
-      : null,
+    reason: jobReason(job),
     result: shownResult(job.result),
     baseId: job.baseId,
     tableId: job.tableId,
@@ -1034,7 +1133,8 @@ export async function retryJob(
   }
   const allowed = await jobsAllowed(deps.db);
   const queued = await deps.db.transaction().execute(async (tx) => {
-    await holdJobCapacity(tx, userId, allowed);
+    await holdJobsOf(tx, userId);
+    await countJobs(tx, userId, allowed);
     const row = await tx
       .updateTable("jobs")
       .set(QUEUED_AGAIN)
@@ -1102,6 +1202,24 @@ async function cancelJobWhere(
   if (!running) throw new AppError("unknown_job");
 }
 
+/**
+ * A job as who operates the instance follows it: whose it is, what it does and
+ * how far it got. What it read, wrote or refused is its base's, and is not
+ * read here: a column of `jobs` is given by its name or not at all.
+ */
+type OperatedJob = {
+  id: string;
+  kind: JobRow["kind"];
+  status: JobRow["status"];
+  done: number;
+  total: number | null;
+  error: string | null;
+  reason: ReturnType<typeof jobReason>;
+  tableName: string | null;
+  userName: string | null;
+  createdAt: string;
+};
+
 /** Every person's jobs, newest first, for the administration. */
 export async function listAllJobs(
   db: Database,
@@ -1112,7 +1230,7 @@ export async function listAllJobs(
     sort?: AdminListSort<"jobs"> | undefined;
   },
 ): Promise<{
-  jobs: Array<PublicJob & { userName: string | null }>;
+  jobs: OperatedJob[];
   total: number;
 }> {
   const { offset = 0, sort } = input;
@@ -1124,9 +1242,23 @@ export async function listAllJobs(
     )
     .executeTakeFirst();
   const total = Number(counted?.value ?? 0);
-  const rows = await jobsWithTable(db)
+  const rows = await db
+    .selectFrom("jobs")
+    .leftJoin("dataTables", "dataTables.id", "jobs.tableId")
     .leftJoin("users", "users.id", "jobs.userId")
-    .select("users.displayName as userName")
+    .select([
+      "jobs.id",
+      "jobs.kind",
+      "jobs.status",
+      "jobs.progressDone as done",
+      "jobs.progressTotal as total",
+      "jobs.error",
+      "jobs.errorCode",
+      "jobs.errorDetail",
+      "dataTables.name as tableName",
+      "users.displayName as userName",
+      "jobs.createdAt",
+    ])
     .$if(input.status !== undefined, (query) =>
       query.where("jobs.status", "=", input.status ?? "queued"),
     )
@@ -1148,6 +1280,10 @@ export async function listAllJobs(
     .execute();
   return {
     total,
-    jobs: rows.map((row) => ({ ...publicJob(row), userName: row.userName })),
+    jobs: rows.map(({ errorCode, errorDetail, createdAt, ...job }) => ({
+      ...job,
+      reason: jobReason({ errorCode, errorDetail }),
+      createdAt: createdAt.toISOString(),
+    })),
   };
 }

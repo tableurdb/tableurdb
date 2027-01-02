@@ -107,6 +107,12 @@ export function registerScim(
           );
         }
         request.scimActorId = actor;
+        // `Query` is one text a name: the server reads a repeated one as a list.
+        for (const [name, value] of Object.entries(request.query ?? {})) {
+          if (Array.isArray(value)) {
+            throw new ScimError(400, `${name} is given twice`, "invalidValue");
+          }
+        }
         return undefined;
       });
 

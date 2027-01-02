@@ -167,6 +167,23 @@ export const TOO_LONG = {
   },
 };
 
+/** What any request may meet while the instance cannot answer it. */
+export const NOT_NOW = {
+  "503": {
+    description:
+      "The instance cannot answer now: it is under maintenance, asked too much at once, held up by another change, past the time a read may take, or without its database or its files' store; `code` says which. Send the request again after the seconds `Retry-After` says",
+    headers: {
+      "Retry-After": {
+        description: "Seconds before sending the request again",
+        schema: { type: "integer" },
+      },
+    },
+    content: {
+      "application/json": { schema: { $ref: "#/components/schemas/ApiError" } },
+    },
+  },
+};
+
 /**
  * A refusal, as every route answers one. The codes are examples, not an
  * `enum`: a later version adds some (ADR 0200), and a program written from a
@@ -266,6 +283,7 @@ const RESPONSES: Record<string, Schema> = {
     ...json(ref("ApiError")),
   },
   TooLong: TOO_LONG["431"],
+  NotNow: NOT_NOW["503"],
 };
 
 /** Why a write is made, where a field asks for it. */
@@ -855,6 +873,7 @@ function tablePaths(
     "409": response(naming.conflict),
     "429": response("RateLimited"),
     "431": response("TooLong"),
+    "503": response("NotNow"),
   };
   const answers = (description: string, schema: string) => ({
     "200": { description, ...json(ref(schema)) },
@@ -1052,7 +1071,7 @@ function tablePaths(
               operationId: `undo${name}Change`,
               summary: `Undo a write to ${table.name}`,
               description:
-                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since. A step of a circuit is not undone.",
+                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since, or that one it created has been linked from another. A step of a circuit is not undone.",
               tags,
               parameters: [
                 {
@@ -1151,6 +1170,7 @@ function basePaths(base: { id: string; name: string }): Record<string, Schema> {
     "401": response("Unauthenticated"),
     "429": response("RateLimited"),
     "431": response("TooLong"),
+    "503": response("NotNow"),
   };
   const refusals = { ...anyone, "404": response("UnknownBase") };
   return {
@@ -1225,6 +1245,7 @@ function filePaths(
     "401": response("Unauthenticated"),
     "429": response("RateLimited"),
     "431": response("TooLong"),
+    "503": response("NotNow"),
   };
   const refused = (description: string) => ({
     description,
@@ -1296,9 +1317,6 @@ function filePaths(
           "403": response("Forbidden"),
           "413": refused("A file larger than the instance takes"),
           "415": refused("A body that is no `multipart/form-data`"),
-          "503": refused(
-            "Too many files are being sent: try again after the seconds `Retry-After` says",
-          ),
           ...refusals,
         },
       },

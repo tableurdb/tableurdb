@@ -26,14 +26,16 @@ export function retryFailedReads(
  * there no longer, or no longer this reader's. Read again in vain while
  * the server is away or in maintenance, it keeps what it had: the line
  * above the page says so already. `kept` says which failures leave it,
- * where the page tells of others by itself.
+ * where the page tells of others by itself. So does the end of the session:
+ * the page is leaving for the sign-in, with what is being written in it.
  */
 export function unreadable<Read extends UseQueryResult<unknown, unknown>>(
   read: Read,
   kept: (error: unknown) => boolean = serverAway,
 ): read is Extract<Read, { isLoadingError: true }> {
   if (!read.isError) return false;
-  return read.data === undefined || !kept(read.error);
+  if (read.data === undefined) return true;
+  return !kept(read.error) && !refusedAs(read.error, "unauthenticated");
 }
 
 /** Whether a read failed for want of a server, not for a reason of its own. */
@@ -43,11 +45,12 @@ export function serverAway(error: unknown): boolean {
 
 /**
  * Whether it failed for a reason that says nothing of what was asked, and
- * passes: no server, no database behind it, or too many reads this minute.
+ * passes: no server, no database behind it or one that is busy, or too many
+ * reads this minute.
  */
 export function answersLater(error: unknown): boolean {
   return (
     serverAway(error) ||
-    refusedAs(error, "database_unreachable", "rate_limited")
+    refusedAs(error, "database_unreachable", "database_busy", "rate_limited")
   );
 }

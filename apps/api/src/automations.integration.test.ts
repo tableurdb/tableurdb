@@ -2071,6 +2071,37 @@ describe("automations run by the queue", () => {
         expect(told()).toEqual([]);
       });
 
+      it("stops where the instance's own database was held up, and says so", async () => {
+        const table = await insertTable(db, owner, {
+          baseId: (await scope(tasksId)).table.baseId,
+          name: `Held ${suffix}`,
+          columns: [{ name: "who", label: "Who", fieldType: "text" }],
+        });
+        const physical = (await scope(table.id)).table.physicalName;
+        await sql
+          .raw(
+            `create function held_up() returns trigger language plpgsql as $$
+             begin raise exception 'lock timeout' using errcode = '55P03'; end $$;
+             create trigger held before insert on "${physical}"
+               for each row execute function held_up()`,
+          )
+          .execute(ownerDb);
+        const saved = await automation("Held up", byHand, [
+          {
+            type: "create_record",
+            tableId: table.id,
+            values: { who: "Ada" },
+            goOn: true,
+          },
+          tells("after"),
+        ]);
+        expect(await played(saved)).toMatchObject({
+          status: "failed",
+          error: "Database busy",
+        });
+        expect(told()).toEqual([]);
+      });
+
       it("stops at a fault of the instance's own, and logs it", async () => {
         const table = await insertTable(db, owner, {
           baseId: (await scope(tasksId)).table.baseId,

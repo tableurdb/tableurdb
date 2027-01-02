@@ -7,16 +7,18 @@
 import {
   AppError,
   buildSideColumn,
+  buildSideCopy,
   buildSideTable,
   type EngineTable,
   type FieldType,
   isSideFieldType,
   type ParameterizedSql,
   sideColumnType,
+  type SideFieldType,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { withAudit } from "../data/audit-context.js";
-import { lockColumnPositions } from "../data/column-lock.js";
+import type { AuditTx } from "../data/audit-context.js";
+import { changeFields } from "../data/column-lock.js";
 import { loadEngine, type TableRow } from "../data/engine.js";
 import { oracleErrorNumber } from "./oracle.js";
 import { firstSqlServerError } from "./sqlserver.js";
@@ -72,6 +74,8 @@ export function alreadyThere(error: unknown): boolean {
   return (
     field(error, "code") === "42P07" ||
     field(error, "code") === "42701" ||
+    // PostgreSQL's own catalog, where another was making it at that moment.
+    field(error, "code") === "23505" ||
     field(error, "errno") === "1050" ||
     field(error, "errno") === "1060" ||
     field(first, "number") === "2714" ||
@@ -122,6 +126,67 @@ export function sideError(error: unknown, schema: string): unknown {
   return error;
 }
 
+/**
+ * Makes a side table or a column of one, unless there is one of that name:
+ * in a write of its own, as PostgreSQL ends the one a refusal is in.
+ */
+async function makeSide(
+  sourceId: string,
+  schema: string,
+  statement: ParameterizedSql,
+): Promise<boolean> {
+  try {
+    await sourcePools().write(sourceId, (run) => run(statement));
+    return true;
+  } catch (error) {
+    if (alreadyThere(error instanceof AppError ? error.cause : error)) {
+      return false;
+    }
+    throw sideError(error, schema);
+  }
+}
+
+/**
+ * Makes the side table of a client's table again, by the key that `now` has,
+ * from the one it has by the key of `before`. That one is left as it is, to
+ * the DBA. Returns the name of the new one, the first that is free.
+ */
+export async function copySideTable(
+  before: EngineTable,
+  now: EngineTable,
+  fields: ReadonlyArray<{ name: string; fieldType: SideFieldType }>,
+): Promise<string> {
+  const { external } = now;
+  if (!external?.side) throw new AppError("internal_error", "no side table");
+  const { sourceId } = external;
+  const { schema } = external.side;
+  const named = (name: string): EngineTable => ({
+    ...now,
+    external: { ...external, side: { schema, name } },
+  });
+  let count = 2;
+  let name = `${sideTableName(now.id)}_${String(count)}`;
+  while (!(await makeSide(sourceId, schema, buildSideTable(named(name))))) {
+    count += 1;
+    name = `${sideTableName(now.id)}_${String(count)}`;
+  }
+  const side = named(name);
+  for (const field of fields) {
+    await makeSide(
+      sourceId,
+      schema,
+      buildSideColumn(side, field.name, field.fieldType),
+    );
+  }
+  const copied = buildSideCopy(
+    before,
+    side,
+    fields.map((field) => field.name),
+  );
+  await sourcePools().write(sourceId, (run) => run(copied));
+  return name;
+}
+
 type SideField = {
   name: string;
   label: string;
@@ -145,6 +210,8 @@ export async function addSideField(
   table: TableRow,
   planned: SideField,
   position: number,
+  /** Asked again once no other change of the table's fields is under way. */
+  stillAddable: (tx: AuditTx) => Promise<void>,
 ): Promise<{ id: string; name: string }> {
   const sideType = planned.fieldType;
   if (!isSideFieldType(sideType)) {
@@ -165,11 +232,11 @@ export async function addSideField(
   const schema = source.sideSchema;
   // No side schema: keep the field in TableurDB (ADR 0046).
   if (!schema) {
-    return withAudit(
+    return changeFields(
       db,
       { userId, tableId: table.id, source: "web" },
       async (tx) => {
-        await lockColumnPositions(tx, table.id);
+        await stillAddable(tx);
         await tx
           .updateTable("dataColumns")
           .set((eb) => ({ position: eb("position", "+", 1) }))
@@ -210,29 +277,19 @@ export async function addSideField(
   };
   const taken = await columnsTaken(db, table.id);
   for (const key of external.key) taken.add(key.toLowerCase());
-  // Each in a write of its own: PostgreSQL ends the one a refusal is in.
-  const made = async (statement: ParameterizedSql) => {
-    try {
-      await sourcePools().write(sourceId, (run) => run(statement));
-      return true;
-    } catch (error) {
-      if (alreadyThere(error instanceof AppError ? error.cause : error)) {
-        return false;
-      }
-      throw sideError(error, schema);
-    }
-  };
+  const made = (statement: ParameterizedSql) =>
+    makeSide(sourceId, schema, statement);
   if (!table.externalSide) await made(buildSideTable(sided));
   let column = sideColumnName(planned.name, taken);
   while (!(await made(buildSideColumn(sided, column, sideType)))) {
     taken.add(column.toLowerCase());
     column = sideColumnName(planned.name, taken);
   }
-  return withAudit(
+  return changeFields(
     db,
     { userId, tableId: table.id, source: "web" },
     async (tx) => {
-      await lockColumnPositions(tx, table.id);
+      await stillAddable(tx);
       if (!table.externalSide) {
         await tx
           .updateTable("dataTables")

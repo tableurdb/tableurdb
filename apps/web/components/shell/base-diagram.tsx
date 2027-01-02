@@ -352,6 +352,7 @@ function TableBox({
   lit: boolean;
   onLit: (tableId: string | undefined) => void;
 }) {
+  const { t } = useLingui();
   const { table, fields, more } = box;
   return (
     <li
@@ -399,8 +400,8 @@ function TableBox({
           style={{ height: BOX.foot }}
         >
           {fields.length > 0
-            ? plural(more, { one: "# other field", other: "# other fields" })
-            : plural(more, { one: `# field`, other: `# fields` })}
+            ? t`${plural(more, { one: "# other field", other: "# other fields" })}`
+            : t`${plural(more, { one: "# field", other: "# fields" })}`}
         </p>
       ) : null}
     </li>

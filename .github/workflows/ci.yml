@@ -198,10 +198,16 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ci-turbo.sh test:integration:engines
 
+  # The journeys in Chromium, in two parts side by side: one after the
+  # other, they came to take the half hour a job is given.
   e2e:
-    name: e2e
+    name: e2e ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -226,15 +232,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-e2e-${{ github.sha }}
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-e2e-${{ matrix.part }}-${{ github.sha }}
           restore-keys: |
-            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-e2e-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-e2e-${{ matrix.part }}-
             turbo-${{ runner.os }}-
 
       - name: End-to-end tests
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          E2E_PART: ${{ matrix.part }}
         run: scripts/ci-turbo.sh test:e2e
 
       # What Playwright writes for a journey that failed: the page as it
@@ -244,7 +251,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: failed-journeys
+          name: failed-journeys-${{ strategy.job-index }}
           path: apps/web/test-results
           if-no-files-found: ignore
 

@@ -9,7 +9,7 @@ import {
   buildCountValues,
   buildDropConversionColumns,
   buildDropConversionGuard,
-  buildRenameOptions,
+  buildLockOutWriters,
   convertColumnJobInputSchema,
   isListType,
 } from "@tableurdb/core";
@@ -20,7 +20,8 @@ import {
   type JobRow,
 } from "@tableurdb/db";
 import { sql } from "kysely";
-import { runRows, withAudit } from "./audit-context.js";
+import { type AuditTx, runRows, withAudit } from "./audit-context.js";
+import { changeFields } from "./column-lock.js";
 import {
   CONVERSION_BATCH,
   readConverted,
@@ -28,11 +29,15 @@ import {
   type ConvertedField,
 } from "./conversion-rows.js";
 import type { TableRow } from "./engine.js";
-import { keepingStamps } from "./field-stamps.js";
 import { postgresCode, uniqueViolation } from "./pg-error.js";
+import { uniqueLabel } from "./relations.js";
 import {
   applyColumnUpdate,
+  assertChecksStand,
+  loadBaseRows,
+  ownColumns,
   planColumnUpdate,
+  type Allowed,
   type ColumnPlan,
   type ColumnUpdate,
 } from "./schema-ops.js";
@@ -110,7 +115,7 @@ export async function abandonConversion(
   await clearConversion(db, table.physicalName, parsed.data.name);
 }
 
-/** The guard on, the column beside the field, renamed options written. */
+/** The guard on, and the column beside the field. */
 async function prepare(
   db: Database,
   userId: string,
@@ -130,14 +135,9 @@ async function prepare(
       },
       async (tx) => {
         await sql`set local lock_timeout = '3s'`.execute(tx);
-        // Written first: the guard refuses any write but the batches'.
-        const renamed = buildRenameOptions({
-          table: table.physicalName,
-          column: input.name,
-          multiple: plan.column.fieldType === "multi_select",
-          renames: plan.renames,
-        });
-        if (renamed) await keepingStamps(tx, () => runRows(tx, renamed));
+        // A write or a step under way ends first: none waits for this one,
+        // holding the table that it is about to alter.
+        await runRows(tx, buildLockOutWriters(table.physicalName));
         await runRows(tx, buildConversionGuard(table.physicalName, jobId));
         await runRows(
           tx,
@@ -248,6 +248,35 @@ async function stampChanged(
   }
 }
 
+/**
+ * The plan of the switch. The table took new fields while the values were
+ * written: one may have the name asked for, and this field then takes the
+ * next one free, as a link does; another may be a rule of the table's rows
+ * that reads the field as it was, and refuses the change.
+ */
+async function switchPlan(
+  tx: AuditTx,
+  table: TableRow,
+  plan: ColumnPlan,
+): Promise<ColumnPlan> {
+  const rows = await loadBaseRows(tx, table.baseId);
+  const own = ownColumns(rows, table.id);
+  const { id, name } = plan.column;
+  const { fieldType, config } = plan;
+  const columns = rows.columns.map((column) =>
+    column.id === id ? { ...column, fieldType, config } : column,
+  );
+  assertChecksStand(rows, { ...rows, columns }, table.id, name);
+  const others = own.filter((column) => column.id !== id);
+  return {
+    ...plan,
+    own,
+    label: plan.label && uniqueLabel(others, plan.label),
+    // Its rows' values were written under the new names.
+    renames: [],
+  };
+}
+
 /** Runs a conversion to its end, or leaves the table as it found it. */
 export async function runConversion(
   db: Database,
@@ -258,9 +287,11 @@ export async function runConversion(
     progress: (done: number, total?: number | null) => Promise<void>;
     /** Whether they may write the field on every row, when it runs. */
     writesWhole: boolean;
+    allowed?: Allowed;
   },
 ): Promise<{ converted: number; lost: number }> {
   const { userId, table, job, progress, writesWhole } = input;
+  const { allowed = () => Promise.resolve({}) } = input;
   const asked = {
     ...convertColumnJobInputSchema.parse(job.input),
     writesWhole,
@@ -275,7 +306,13 @@ export async function runConversion(
   if (!current) throw new AppError("unknown_column", asked.name);
   // A run that died after its switch has nothing left to do.
   if (current.fieldType === asked.fieldType) return { converted: 0, lost: 0 };
-  const first = await planColumnUpdate(db, table, asked, job.id);
+  // A change of its fields under way ends first; the next are refused.
+  const first = await changeFields(
+    db,
+    { userId, tableId: table.id, source: "web" },
+    async (tx) =>
+      planColumnUpdate(tx, table, { ...asked, ...(await allowed(tx)) }, job.id),
+  );
   // What a run that died may have left.
   await clearConversion(db, table.physicalName, asked.name);
   try {
@@ -283,12 +320,7 @@ export async function runConversion(
     // The table no longer moves: options taken from its values are final.
     const plan =
       isListType(first.fieldType) && first.asked.options === undefined
-        ? await planColumnUpdate(
-            db,
-            table,
-            { ...asked, optionRenames: [] },
-            job.id,
-          )
+        ? await planColumnUpdate(db, table, asked, job.id)
         : first;
     const { read, lost } = await writeBatches(
       db,
@@ -302,6 +334,7 @@ export async function runConversion(
         to: plan.fieldType,
         config: plan.config,
         timeZone: asked.timeZone,
+        renames: plan.renames,
       },
       job.id,
       progress,
@@ -325,7 +358,7 @@ export async function runConversion(
         userId,
         table,
         asked,
-        { ...plan, renames: [] },
+        (tx) => switchPlan(tx, table, plan),
         "web",
         true,
       ),

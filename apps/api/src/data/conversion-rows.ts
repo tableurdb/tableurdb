@@ -6,6 +6,8 @@ import {
   conversionChanges,
   convertCell,
   type FieldType,
+  keptOptionRenamed,
+  type OptionRename,
   type StoredCell,
 } from "@tableurdb/core";
 import { runStatement, type Database, type Tx } from "@tableurdb/db";
@@ -28,6 +30,11 @@ export type ConvertedField = {
   to: FieldType;
   config: ColumnConfig;
   timeZone?: string | undefined;
+  /**
+   * Options renamed in the same change, whose rows still have the former
+   * names: they are read under the new ones, which alone changes no row.
+   */
+  renames?: readonly OptionRename[];
 };
 
 type ConvertedRow = {
@@ -59,7 +66,10 @@ export async function readConverted(
   );
   const column = { fieldType: field.to, config: field.config };
   return rows.map((row) => {
-    const stored = row.value as StoredCell;
+    const stored = keptOptionRenamed(
+      row.value as StoredCell,
+      field.renames ?? [],
+    );
     const value = convertCell(field.from, column, stored, field.timeZone);
     const instant = typeof row.instant === "string" ? row.instant : null;
     return {

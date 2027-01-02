@@ -1,5 +1,7 @@
 import { mayRead, type Locale } from "@tableurdb/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { useInOrder } from "./in-order";
 import { trpc, useTRPC, type reads } from "./trpc";
 
 export { mayRead };
@@ -17,6 +19,14 @@ export function sessionRead(api: Pick<typeof reads, "session">) {
 
 export function useSession() {
   return useQuery(sessionRead(useTRPC()));
+}
+
+/** Tells whether the session is over, for what leaves the page to ask. */
+export function useSessionEnded(): () => boolean {
+  const queryClient = useQueryClient();
+  const api = useTRPC();
+  const key = api.session.current.queryKey();
+  return () => !queryClient.getQueryData(key);
 }
 
 /**
@@ -39,12 +49,21 @@ export function languageToTell(
 export function useKeepLanguage(): (locale: Locale) => Promise<void> {
   const api = useTRPC();
   const queryClient = useQueryClient();
+  // One after the other: of two chosen quickly and sent at once, the last one
+  // answered was kept, which may be the first chosen.
+  const inOrder = useInOrder();
+  const chosen = useRef<Locale>(undefined);
   // The React Compiler keeps it the same between two renders, which the
   // effect that tells a first language counts on.
-  return async (locale) => {
-    await trpc.auth.setLanguage.mutate({ locale });
-    await queryClient.invalidateQueries({
-      queryKey: api.session.current.queryKey(),
+  return (locale) => {
+    chosen.current = locale;
+    return inOrder(async () => {
+      await trpc.auth.setLanguage.mutate({ locale });
+      // Read before the next one is kept, this one would take the page back.
+      if (chosen.current !== locale) return;
+      await queryClient.invalidateQueries({
+        queryKey: api.session.current.queryKey(),
+      });
     });
   };
 }

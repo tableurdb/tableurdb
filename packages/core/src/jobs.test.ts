@@ -147,6 +147,8 @@ describe("the bounds of a job's input", () => {
       { dayOrder: "month-first" },
       { created: Array.from({ length: 200 }, (_, n) => `c${String(n)}`) },
       { timeZone: "Europe/Paris" },
+      { asOf: "41" },
+      { asOf: null },
     ]) {
       ok(importJobInputSchema)({ ...input, ...extra });
     }
@@ -157,6 +159,9 @@ describe("the bounds of a job's input", () => {
       { dayOrder: "year-first" },
       { created: Array.from({ length: 201 }, (_, n) => `c${String(n)}`) },
       { timeZone: "z".repeat(65) },
+      { asOf: "" },
+      { asOf: "-1" },
+      { asOf: 41 },
     ]) {
       refused(importJobInputSchema)({ ...input, ...extra });
     }
@@ -173,6 +178,13 @@ describe("the bounds of a job's input", () => {
       }),
     ).toEqual({ tableId: id, name: "Copy", withData: true });
     refused(duplicateJobInputSchema)({ tableId: id, name: "Copy" });
+    // No name: the copy's own, in the language of whoever asked.
+    ok(duplicateJobInputSchema)({ tableId: id, locale: "fr", withData: false });
+    refused(duplicateJobInputSchema)({
+      tableId: id,
+      locale: "xx",
+      withData: false,
+    });
     ok(jobIdInputSchema)({ jobId: id });
     refused(jobIdInputSchema)({ jobId: "1" });
   });
@@ -226,6 +238,7 @@ describe("an Airtable base and its token", () => {
         name: " Clients ",
       }),
     ).toEqual({
+      files: true,
       base: `https://airtable.com/${base}/tblA`,
       token,
       name: "Clients",
@@ -255,7 +268,8 @@ describe("an Airtable base and its token", () => {
         airtableBaseId: base,
         token: sealed,
       }),
-    ).toEqual({ airtableBaseId: base, token: sealed });
+      // Queued by a version that did not ask, its files come.
+    ).toEqual({ airtableBaseId: base, files: true, token: sealed });
     for (const fields of [
       { airtableBaseId: `https://airtable.com/${base}` },
       { airtableBaseId: `${base}/tblA` },

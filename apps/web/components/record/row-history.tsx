@@ -17,8 +17,11 @@ import { changeSourceWord } from "../history/change-source";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import { keepsHistory } from "./field-notes";
+import { circuitWord } from "./circuit-labels";
 import { linkedTitles } from "./history-links";
 import { offersWholeRow } from "./put-back";
+import { stepTaken } from "./row-status-model";
+import { useTableCircuit } from "./use-table-circuit";
 
 const SKIP = new Set([
   "id",
@@ -45,9 +48,20 @@ const ACTION_LABELS: Record<string, MessageDescriptor> = {
   remapped: msg`moved the row to another state when the table's circuit changed`,
   // On a client's row, whose trail keeps the step and not its two states.
   transition: msg`moved the row to another state`,
+  replaced: msg`added the row under the key of one that was gone: what was kept for that one ends here`,
+  rekeyed: msg`followed the row to its new key, the client's table having taken another`,
 };
 
 const MOVED = msg`moved the row`;
+
+/** A step of the circuit, the four of the first one by their own key. */
+const STEPS: ReadonlySet<string> = new Set([
+  "transition",
+  "submit",
+  "lock",
+  "unlock",
+  "sign",
+]);
 
 /** One change of a row's history, of TableurDB's own row or of a client's. */
 type HistoryEvent = RouterOutputs["rows"]["audit"]["events"][number];
@@ -71,6 +85,7 @@ export function RowHistory({
   const queryClient = useQueryClient();
   const errorText = useErrorText();
   const table = useTable();
+  const circuit = useTableCircuit(table.table.id);
   const { locale } = useLocale();
   // The latest changes first; each earlier page is asked for from where
   // the one before it ended.
@@ -174,6 +189,27 @@ export function RowHistory({
           : cellDisplay(value, column, locale, table.people) || "∅";
     return text.length > 280 ? `${text.slice(0, 280)}…` : text;
   };
+  // A step by the words the circuit has for it: its two states where the
+  // trail keeps them, and its name. One never renamed, on a client's row
+  // whose states are not kept, reads as it always did (`ACTION_LABELS`).
+  const stepSaid = (event: { action: string; from: unknown; to: unknown }) => {
+    const taken = stepTaken(circuit.data, event);
+    const step = taken && circuitWord(i18n, "transition", taken);
+    const { from, to } = event;
+    if (typeof from === "string" && typeof to === "string") {
+      const states = {
+        from: rowStateWord(table.states, from, i18n),
+        to: rowStateWord(table.states, to, i18n),
+      };
+      return step
+        ? t`moved the row from ${{ from: states.from }} to ${{ to: states.to }}: ${{ step }}`
+        : t`moved the row from ${{ from: states.from }} to ${{ to: states.to }}`;
+    }
+    const shipped = circuitWord(i18n, "transition", { key: event.action });
+    return step && step !== shipped
+      ? t`moved the row to another state: ${{ step }}`
+      : null;
+  };
   // Whether one field of a change can be put back alone.
   const puttable = (key: string) => {
     const column = byName.get(key);
@@ -228,17 +264,13 @@ export function RowHistory({
           changed.length === 0 &&
           JSON.stringify(before.tableurdb_position ?? null) !==
             JSON.stringify(after.tableurdb_position ?? null);
-        // From a state to another, by the words the row's status has.
-        const [left, taken] = [before, after].map(
-          ({ tableurdb_status: state }) =>
-            typeof state === "string"
-              ? rowStateWord(table.states, state, i18n)
-              : undefined,
-        );
-        const step =
-          event.action === "transition" && left && taken
-            ? t`moved the row from ${{ from: left }} to ${{ to: taken }}`
-            : null;
+        const moves = STEPS.has(event.action)
+          ? stepSaid({
+              action: event.action,
+              from: before.tableurdb_status,
+              to: after.tableurdb_status,
+            })
+          : null;
         const eventId =
           "id" in event && typeof event.id === "string" ? event.id : null;
         const rowPuttable =
@@ -261,7 +293,7 @@ export function RowHistory({
                     ? t`${event.displayName ?? "TableurDB"}, acting as ${event.actingName}`
                     : (event.displayName ?? "TableurDB")}
                 </span>{" "}
-                {step ??
+                {moves ??
                   t(
                     moved
                       ? MOVED
@@ -300,6 +332,27 @@ export function RowHistory({
                 <p className="text-xs text-muted-foreground">
                   {t`Reason: ${{ reason: event.reason }}`}
                 </p>
+              ) : null}
+              {"comments" in event && event.comments.length > 0 ? (
+                <ul
+                  aria-label={t`Comments of the row that had this key`}
+                  className="mt-1 flex flex-col gap-1"
+                >
+                  {event.comments.map((comment, place) => (
+                    <li
+                      key={place}
+                      className="rounded bg-muted px-2 py-1 text-xs"
+                    >
+                      <span className="font-medium">{comment.displayName}</span>{" "}
+                      <span className="text-muted-foreground">
+                        {formatInstant(comment.createdAt, locale)}
+                      </span>
+                      <p className="whitespace-pre-wrap break-words">
+                        {comment.body}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
               {event.action === "update" ||
               event.action === "changed" ||

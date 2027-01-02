@@ -74,6 +74,8 @@ const UNTRACED: Record<string, string> = {
   emergency_access: "an opening of a base, on the change trail as `access`",
   former_fields:
     "written as a field is deleted for good, which the change trail tells",
+  option_renames:
+    "written as a field's options are given other names, which the change trail tells",
   webhook_former_secrets:
     "kept as a webhook is given another secret, which the change trail tells; gone once their time is up",
   status_circuits: CIRCUIT,

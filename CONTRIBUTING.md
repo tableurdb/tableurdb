@@ -327,7 +327,7 @@ deletion, and these checks from GitHub Actions (job names as GitHub reports
 them): `ci-ok`, `commits`, `codeql`, `dependency-review`. `ci-ok` passes
 only when every job of CI passed: `unit`, `integration`, in two parts, `engines`
 (the integration suites that start a client's engine, in a job of their own),
-`e2e`, `image`, which builds the image of every pull request and starts it
+`e2e`, in two parts (`E2E_PART=1/2`), `image`, which builds the image of every pull request and starts it
 as an operator does (`scripts/smoke-image.sh`), `guards` (ShellCheck,
 Hadolint, Gitleaks), `workflows` (actionlint and zizmor on every run,
 `scripts/lint-workflows.sh`), and `issues`, which waits for SonarCloud's

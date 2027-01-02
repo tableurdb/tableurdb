@@ -361,7 +361,10 @@ test("Undo takes back the last row moved or typed in a list while it is still be
   await page.unrouteAll();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(plan).toEqual(first);
-  await expect.poll(() => allSent(page)).toBe(true);
+  // Undone to its end: it may still move a row taken before.
+  await expect(
+    page.getByRole("button", { name: "Redo", exact: true }),
+  ).toBeEnabled();
 
   const asked = encodeURIComponent(JSON.stringify({ tableId, limit: 10 }));
   const read = await page.request.get(`/trpc/rows.read?input=${asked}`);

@@ -229,6 +229,34 @@ function ruleOf(row: {
 }
 
 /**
+ * The fields of a client table's key that one of its rules would hide, by
+ * their labels: a row's id is its key, which whoever reads the row is given.
+ * Those of the key it had before are left out.
+ */
+export async function shownByKey(
+  db: Database,
+  tableId: string,
+  before: readonly string[],
+): Promise<string[]> {
+  const rules = await listTableAcls(db, tableId);
+  if (rules.length === 0) return [];
+  const fields = await db
+    .selectFrom("dataColumns as c")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .select(["c.name", "c.label", "c.physicalName", "t.externalKey as key"])
+    .where("c.tableId", "=", tableId)
+    .where("c.deletedAt", "is", null)
+    .execute();
+  return fields.flatMap(({ name, label, physicalName, key }) =>
+    key?.includes(physicalName) &&
+    !before.includes(physicalName) &&
+    rules.some(({ columns }) => hidesKeyColumn(columns, new Set([name])))
+      ? [label]
+      : [],
+  );
+}
+
+/**
  * A rule narrows only the role it comes with: its subject must hold a role
  * given on this table, and nothing on its base that would give them the
  * table whole. For a person, that is their own role on the base or one a

@@ -29,6 +29,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   sso_client_refused: msg`Your organization's sign-in does not accept this application. Ask an administrator to check its client ID, its secret and its address at the identity provider.`,
   sso_answer_invalid: msg`Your organization's sign-in answered, but its answer could not be verified. Ask an administrator to check the provider's certificate and issuer, and the time on both servers.`,
   sso_address_unproved: msg`Your organization's sign-in does not say that your email address is verified. Ask an administrator to have it say so, or to trust its addresses here.`,
+  sso_address_invalid: msg`The email address your identity provider gives is one no account can have here. Change it there to your mailbox's address if you can, or ask an administrator.`,
   sso_account_linked: msg`The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on.`,
   github_not_member: msg`GitHub does not show you as a member of the organization this instance asks for. Check that you accepted its invitation, and that it approved this application.`,
   github_address_unverified: msg`GitHub does not give a verified main address for your account. Verify it at GitHub, then sign in again and let this application read your addresses.`,
@@ -71,6 +72,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invitation_domain_not_allowed: msg`On this instance, people are invited only with your organization's addresses`,
   instance_maintenance: msg`The instance is under maintenance. Try again later.`,
   database_unreachable: msg`The instance cannot reach its database: nothing was done. Try again in a moment.`,
+  database_busy: msg`The instance's database is busy with another change: nothing was done. Try again in a moment.`,
   database_full: msg`The instance's database has no room left: nothing was saved. Tell its administrator.`,
   instance_storage_full: msg`The instance has no room left for files: nothing was saved. Tell its administrator.`,
   storage_unavailable: msg`The instance cannot reach its file storage right now. Try again in a moment.`,
@@ -165,7 +167,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   conversion_needs_time_zone: msg`This conversion needs a time zone`,
   conversion_too_large: msg`This table is too large to convert at once: try again`,
   table_converting: msg`This table is read-only while one of its fields is converted`,
-  field_changed: msg`This field has just changed type: nothing was written, read it again`,
+  field_changed: msg`This field has just changed: nothing was written, read it again`,
   primary_field_needed: msg`A table needs a field that can name its rows: create or choose another one first`,
   invalid_default: msg`Invalid default value`,
   invalid_option: msg`Invalid option`,
@@ -229,6 +231,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   primary_field_held: msg`The primary field names this table's rows wherever they are linked: only someone who reads all of the field that would take its place, and may share it where someone else shares those names, can change it`,
   four_eyes: msg`Someone other than whoever took the last step must take this one`,
   circuit_changed: msg`The table's status circuit changed while it was being copied. Try again`,
+  state_gone: msg`Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it`,
   four_eyes_copied: msg`This row was copied, and the copy does not say who took its last step. Take it back, then through its steps again`,
   meaning_required: msg`Say what the signature commits you to`,
   signature_in_app: msg`Sign this step in the application: a token cannot sign`,
@@ -389,6 +392,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   syslog_unreachable: msg`The syslog collector did not take the event: check its address, its port, and the certificate it presents`,
   invalid_syslog_target: msg`This address is not allowed for a collector. One of a private network stays blocked unless private networks are allowed, under Notifications.`,
   invalid_automation: msg`Invalid automation`,
+  field_never_told: msg`A change of this field starts nothing: watch the fields it is made from`,
   unknown_text_key: msg`A text puts in a name that nothing gives`,
   automation_not_callable: msg`The automation it calls was deleted, or is not one another starts on this table`,
   automation_switched_off: msg`The automation it calls is switched off`,
@@ -467,6 +471,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   source_row_busy: msg`Another application is changing this row: try again in a moment`,
   source_row_key_unknown: msg`The client's database does not give the new row's key: fill it in`,
   source_write_ignored: msg`The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed`,
+  source_key_changed: msg`The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed`,
+  source_rows_rekeyed: msg`This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again`,
   source_value_required: msg`The client's database requires a value`,
   source_value_duplicate: msg`This value already exists in the client's database`,
   source_value_reference: msg`The client's database cannot find the linked row`,
@@ -525,8 +531,10 @@ const SAID_WITH: Partial<Record<ErrorCode, MessageDescriptor>> = {
   application_host_refused: msg`This application introduces itself from ${{ detail: "" }}, whose applications are not allowed here. An administrator allows them under Administration, Applications.`,
   application_unreachable: msg`${{ detail: "" }} did not say what this application is. Try again in a moment. If it lasts, the instance may not reach that host.`,
   application_unreadable: msg`What this application says of itself at ${{ detail: "" }} is not enough to let it in. Tell whoever makes it.`,
+  state_gone: msg`Rows of “${{ detail: "" }}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again.`,
   invalid_formula: msg`Not expected here: ${{ detail: "" }}`,
   formula_too_large: msg`Formula too long once the fields it reads are written out in it, most of all ${{ detail: "" }}`,
+  field_never_told: msg`A change of “${{ detail: "" }}” starts nothing: watch the fields it is made from.`,
   unknown_text_key: msg`A text puts in ${{ detail: "" }}, which nothing gives. Use the names listed under the actions.`,
   address_value: msg`The value of ${{ detail: "" }} cannot go in the address of a call: it is empty, or it would call another address.`,
   import_column_gone: msg`The file no longer has a column named “${{ detail: "" }}”. Name it as the file does now, in the automation.`,
@@ -615,6 +623,7 @@ export function unreached(cause: unknown): boolean {
 
 /** Refusals of the moment: they say nothing of what the reader may see. */
 const OF_THE_MOMENT: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "database_busy",
   "instance_maintenance",
   "read_timeout",
   "reads_busy",
@@ -653,6 +662,14 @@ export function refusedAs(
 ): boolean {
   const reason = givenReason(cause);
   return reason !== undefined && codes.includes(reason.code);
+}
+
+/**
+ * Whether a code is refused because one was sent: it may be in hand still,
+ * and a page loaded again since (a phone, back from the mail) takes it.
+ */
+export function codeSentBefore(cause: unknown): boolean {
+  return refusedAs(cause, "email_otp_rate_limited", "email_otp_hour_limit");
 }
 
 function givenReason(cause: unknown): Reason | undefined {

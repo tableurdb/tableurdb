@@ -4,6 +4,7 @@ import { Copy, Trash2 } from "lucide-react";
 import { useCopy } from "../../lib/clipboard";
 import { useWhen } from "../../lib/i18n";
 import { sortRows } from "../../lib/sort-rows";
+import { ShownOnce } from "../shell/shown-once";
 import { useColumnSort } from "../sort-header";
 import {
   ActionsCell,
@@ -28,9 +29,10 @@ export type ListedToken = {
 type Column = "name" | "more" | "by" | "created" | "expires" | "used";
 
 /**
- * The tokens of a page of Administration: the one just made, shown once,
- * then the list, sorted by any column, each revoked from its line. A page
- * may add one column of its own after the name (`more`).
+ * The tokens of a page of Administration: the list, sorted by any column,
+ * each revoked from its line, then the one just made, shown once, right above
+ * the form that made it. A page may add one column of its own after the name
+ * (`more`).
  */
 export function TokenList<Token extends ListedToken>({
   tokens,
@@ -68,35 +70,6 @@ export function TokenList<Token extends ListedToken>({
   );
   return (
     <>
-      {fresh ? (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-          <p>{t`Copy this token now: it will not be shown again.`}</p>
-          <div className="flex gap-2">
-            <Input
-              readOnly
-              aria-label={t`New token`}
-              value={fresh}
-              onFocus={(event) => event.target.select()}
-            />
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label={t`Copy the token`}
-              onClick={() => copy(fresh, t`Token copied`)}
-            >
-              <Copy className="h-4 w-4" aria-hidden />
-            </Button>
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-start"
-            onClick={onFreshSeen}
-          >
-            {t`It's copied`}
-          </Button>
-        </div>
-      ) : null}
       {sorted.length > 0 ? (
         <AdminTable label={t`Tokens`}>
           <AdminTableHead>
@@ -154,6 +127,37 @@ export function TokenList<Token extends ListedToken>({
       ) : (
         <p className="text-muted-foreground">{empty}</p>
       )}
+      {fresh ? (
+        <ShownOnce
+          key={fresh}
+          say={t`Copy this token now: it will not be shown again.`}
+        >
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              aria-label={t`New token`}
+              value={fresh}
+              onFocus={(event) => event.target.select()}
+            />
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={t`Copy the token`}
+              onClick={() => copy(fresh, t`Token copied`)}
+            >
+              <Copy className="h-4 w-4" aria-hidden />
+            </Button>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="self-start"
+            onClick={onFreshSeen}
+          >
+            {t`It's copied`}
+          </Button>
+        </ShownOnce>
+      ) : null}
     </>
   );
 }

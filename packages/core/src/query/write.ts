@@ -597,23 +597,134 @@ export function buildReadWrites(input: {
       ? `e."id" = ${params.bind(of.event)}::uuid and e."record_id" = ${params.bind(of.row)}::uuid`
       : ofChange(params.bind(of.change), params.bind(of.userId));
   return {
-    text: `select e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${table}::uuid and ${which} order by e."write_order"`,
+    text: `select e."id" as "event", e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${table}::uuid and ${which} order by e."write_order"`,
     values: params.values,
   };
 }
+
+/**
+ * How the rows of a table, this one or another, name rows: by a key each
+ * holds, or through a junction with the one that names on its left.
+ */
+export type NamedBy = {
+  /** The table of the rows that name, and the field that does. */
+  tableId: string;
+  field: string;
+} & ({ table: string } | { junction: string });
+
+/**
+ * Whether a row still names `r` by a write that `counts` accepts (`e`). Its
+ * own trail says who linked it: that of `r` says nothing of it where its
+ * table has no field for the other side.
+ */
+function namedSince(
+  params: SqlParams,
+  by: readonly NamedBy[],
+  counts: string,
+): string[] {
+  return by.map((link) => {
+    assertIdentifier(link.field, "column name");
+    assertIdentifier(
+      "junction" in link ? link.junction : link.table,
+      "table name",
+    );
+    const from =
+      "junction" in link
+        ? `(select j."left_id" as "id" from ${quoteIdent(link.junction)} j where j."right_id" = r."id")`
+        : `(select k."id" from ${quoteIdent(link.table)} k where k.${quoteIdent(link.field)} = r."id")`;
+    const field = `${params.bind(link.field)}::text`;
+    // A key, a list of ids, or what joined a long one (`linkChange`).
+    const holds = (side: string) =>
+      `lower((${side})::text)::jsonb @> to_jsonb(r."id"::text)`;
+    return `exists (select 1 from ${from} h join "audit_events" e on e."table_id" = ${params.bind(link.tableId)}::uuid and e."record_id" = h."id" where ${holds(`coalesce(e."new_value" -> ${field} -> 'added', e."new_value" -> ${field})`)} and (${holds(`e."old_value" -> ${field}`)}) is not true and ${counts})`;
+  });
+}
+
+/**
+ * Whether what `e` wrote in a row of `table` came of a change of the table's
+ * fields, under the name of who made it, and is work of nobody's on the row: an
+ * option renamed, a field converted. Kept in one transaction with what the
+ * field became, or, of a long conversion, under its own source. Its number
+ * alone does not say which (`CHANGE_ID`).
+ */
+const ofItsFields = (table: string): string =>
+  `(e."source" = 'conversion' or (e."xact_id", e."occurred_at") in (select f."xact_id", f."occurred_at" from "data_columns" c join "audit_events" f on f."action" = 'catalog' and f."catalog_table" = 'data_columns' and coalesce(f."new_value" ->> 'id', f."old_value" ->> 'id') = c."id"::text where c."table_id" = ${table}::uuid))`;
 
 /**
  * Whether another write has touched one of these rows since a change: one
  * line when it has. A row written by the change was locked until it was
  * kept, so whatever touched it since took a later place on the trail. An
  * event whose old value holds `note` only keeps the links of a row in the
- * trash, and wrote nothing of the row.
+ * trash, and wrote nothing of the row; nor does a change of the table's fields
+ * (`ofItsFields`). A row that another has named since (`namedBy`) is touched
+ * too.
  */
 export function buildFindLaterWrite(input: {
   tableId: string;
   rowIds: readonly string[];
   change: string;
   note: string;
+  namedBy?: readonly NamedBy[];
+}): ParameterizedSql {
+  assertIdList(input.rowIds);
+  if (!CHANGE_ID.test(input.change)) throw new AppError("not_found");
+  const params = new SqlParams();
+  const table = params.bind(input.tableId);
+  const rows = params.bindTextArray(input.rowIds);
+  const change = `${params.bind(input.change)}::xid8`;
+  const since = `e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change})`;
+  const own = `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and ${since} and jsonb_exists(e."old_value", ${params.bind(input.note)}) is not true and ${ofItsFields(table)} is not true`;
+  const named = namedSince(
+    params,
+    input.namedBy ?? [],
+    `${since} and e."xact_id" <> ${change}`,
+  ).map(
+    (found) =>
+      ` union all select 1 from unnest(${rows}::uuid[]) as r("id") where ${found}`,
+  );
+  return { text: `${own}${named.join("")} limit 1`, values: params.values };
+}
+
+/**
+ * Of these rows, those someone else has worked on since each came in the
+ * table, added or put back, which is work of theirs too: a write of another
+ * account on the trail, of the row or of one that names it (`namedBy`), an
+ * answer a form's visitor gave, or a comment. What an automation wrote is
+ * nobody's work: it may fill in every row that is added. Nor is what a change of
+ * the table's fields wrote there (`ofItsFields`).
+ */
+export function buildFindOthersWork(input: {
+  tableId: string;
+  rowIds: readonly string[];
+  userId: string;
+  namedBy: readonly NamedBy[];
+}): ParameterizedSql {
+  assertIdList(input.rowIds);
+  const params = new SqlParams();
+  const table = params.bind(input.tableId);
+  const rows = params.bindTextArray(input.rowIds);
+  const me = params.bind(input.userId);
+  const theirs = `e."write_order" >= came."place" and (e."user_id" <> ${me}::uuid or starts_with(e."source", 'form:')) and starts_with(e."source", 'automation:') is not true`;
+  const worked = [
+    `exists (select 1 from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = r."id" and ${theirs} and ${ofItsFields(table)} is not true)`,
+    `exists (select 1 from "comments" c where c."table_id" = ${table}::uuid and c."row_id" = r."id"::text and c."author_id" <> ${me}::uuid and c."deleted_at" is null and c."created_at" > came."at")`,
+    ...namedSince(params, input.namedBy, theirs),
+  ];
+  return {
+    text: `select r."id"::text as "id" from unnest(${rows}::uuid[]) as r("id") cross join lateral (select coalesce(max(i."write_order"), 0) as "place", coalesce(max(i."occurred_at"), '-infinity') as "at" from "audit_events" i where i."table_id" = ${table}::uuid and i."record_id" = r."id" and i."action" = 'insert') came where ${worked.join(" or ")}`,
+    values: params.values,
+  };
+}
+
+/**
+ * Of these rows, those someone else has moved by hand since a change that
+ * moved them.
+ */
+export function buildFindOthersMoves(input: {
+  tableId: string;
+  rowIds: readonly string[];
+  change: string;
+  userId: string;
 }): ParameterizedSql {
   assertIdList(input.rowIds);
   if (!CHANGE_ID.test(input.change)) throw new AppError("not_found");
@@ -622,7 +733,7 @@ export function buildFindLaterWrite(input: {
   const rows = params.bindTextArray(input.rowIds);
   const change = params.bind(input.change);
   return {
-    text: `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change}::xid8) and jsonb_exists(e."old_value", ${params.bind(input.note)}) is not true limit 1`,
+    text: `select distinct e."record_id"::text as "id" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and e."action" = 'update' and e."user_id" <> ${params.bind(input.userId)}::uuid and e."old_value" -> 'tableurdb_position' is distinct from e."new_value" -> 'tableurdb_position' and e."write_order" > (select max(m."write_order") from "audit_events" m where m."table_id" = e."table_id" and m."record_id" = e."record_id" and m."xact_id" = ${change}::xid8)`,
     values: params.values,
   };
 }
@@ -671,6 +782,46 @@ export function buildReadFilesHeld(input: {
   const table = params.bind(input.tableId);
   return {
     text: `select f."rowId", f."field", f."key" from jsonb_to_recordset(${files}::text::jsonb) as f("rowId" uuid, "field" text, "key" text) where exists (select 1 from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId" and (e."old_value" -> f."field") ? f."key")`,
+    values: params.values,
+  };
+}
+
+/** How many of a cell's earlier values are looked through for one. */
+const CELL_VALUES_READ = 50;
+
+/**
+ * What these cells held before each of their latest writes, with its place
+ * among the writes, the last first, by the trail of the table or, for a
+ * `client`'s, of what was written there through TableurDB, since a row was last
+ * added under that key: before it, another had it. One put back from the trash
+ * is the one it was. A cell is given as `buildReadHeldCells` gives it.
+ */
+export function buildReadCellsHeld(input: {
+  tableId: string;
+  client: boolean;
+  cells: ReadonlyArray<{ rowId: string; field: string }>;
+}): ParameterizedSql {
+  assertRowId(input.tableId);
+  if (input.cells.length < 1) throw new AppError("invalid_limit");
+  for (const { rowId, field } of input.cells) {
+    if (!input.client) assertRowId(rowId);
+    assertIdentifier(field, "column name");
+  }
+  const params = new SqlParams();
+  const cells = params.bind(JSON.stringify(input.cells));
+  const table = params.bind(input.tableId);
+  const rows = input.client
+    ? params.bindTextArray([...new Set(input.cells.map(({ rowId }) => rowId))])
+    : "";
+  // A row added names its key once it has one: its write's step says it.
+  const added = input.client
+    ? ` left join (select s."detail" ->> 'rowId' as "rowId", max(i."write_order") as "place" from "external_writes" i join "external_write_steps" s on s."write_id" = i."id" and s."step" = 'applied' where i."table_id" = ${table}::uuid and i."action" = 'insert' and i."restores" is null and s."detail" ->> 'rowId' = any(${rows}) group by 1) came on came."rowId" = f."rowId"`
+    : "";
+  const writes = input.client
+    ? `"external_writes" e where e."table_id" = ${table}::uuid and e."row_id" = f."rowId" and not exists (select 1 from "external_write_steps" s where s."write_id" = e."id" and s."step" = 'abandoned') and (came."place" is null or e."write_order" > came."place")`
+    : `"audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId"::uuid`;
+  return {
+    text: `select f."rowId", f."field", h."write_order"::text as "place", (select ${HELD_CELL} from (values (h."held")) c(v)) as "held" from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text)${added} cross join lateral (select e."write_order", e."old_value" -> f."field" as "held" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
     values: params.values,
   };
 }

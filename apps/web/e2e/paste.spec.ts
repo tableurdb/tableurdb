@@ -1,6 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "./journey";
-import { accessibilityViolations, answered, signUpWithTable } from "./setup.ts";
+import {
+  accessibilityViolations,
+  answered,
+  readIn,
+  signUpWithTable,
+} from "./setup.ts";
 
 const tableOf = (page: Page) =>
   /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
@@ -309,11 +314,38 @@ test("files pasted or dropped on a cell join those it holds", async ({
     });
   });
   await cell(page, 1, "papers").click();
-  await paste(page, { files: ["tool.bin", "last.txt"] });
-  await expect(page.getByText(/“tool.bin” was not kept/)).toBeVisible();
+  const tools = ["1", "2", "3", "4"].map((at) => `${at} tool.bin`);
+  await paste(page, { files: [...tools, "last.txt"] });
+  // All of them at once, one a line: one after the other, the first were gone.
+  await expect(page.getByText(/“1 tool.bin” was not kept/)).toContainText(
+    new RegExp(
+      tools.map((name) => `“${name}” was not kept.*`).join("\\n"),
+      "u",
+    ),
+  );
   await expect
     .poll(async () => (await names())[1])
     .toEqual(["south.txt", "low.txt", "last.txt"]);
+
+  // Of many it names a few and counts the others: its close button stays in
+  // the window, and nothing else puts such a notice away.
+  const closes = async (said: string) => {
+    const notice = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: said });
+    await notice.getByRole("button", { name: "Close the notice" }).click();
+    await expect(notice).toHaveCount(0);
+  };
+  await closes("“4 tool.bin” was not kept");
+  const many = Array.from(
+    { length: 17 },
+    (_, at) => `a picture of the workshop, number ${String(at + 1)} tool.bin`,
+  );
+  await paste(page, { files: many });
+  await expect(page.getByText(/number 4 tool.bin” was not kept/)).toHaveText(
+    /\n13 other files were not kept$/,
+  );
+  await closes("13 other files were not kept");
 
   // On a phone, in the editor of the row's panel, and by its keyboard alone.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -327,6 +359,34 @@ test("files pasted or dropped on a cell join those it holds", async ({
   await expect.poll(async () => (await names())[1]).toContain("phone.txt");
   await expect(panel.getByText("phone.txt").first()).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // One chosen leaves the keyboard on what asked for it, while it is sent and
+  // once it is there or refused, and Escape closes the editor.
+  const ask = panel.getByRole("button", { name: "Add a file" }).first();
+  for (const [name, comes] of [
+    ["chosen.txt", true],
+    ["5 tool.bin", false],
+  ] as const) {
+    const answer = page.waitForResponse("**/api/attachments?**");
+    const chooser = page.waitForEvent("filechooser");
+    await ask.focus();
+    await page.keyboard.press("Enter");
+    await (
+      await chooser
+    ).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(name) });
+    await expect(ask).toBeFocused();
+    await answer;
+    await expect(
+      comes
+        ? panel.getByRole("button", { name, exact: true })
+        : page.getByText(`“${name}” was not kept`),
+    ).toBeVisible();
+    await expect(ask).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(
+    panel.getByRole("button", { name: "Edit Papers" }),
+  ).toBeFocused();
   expect(page.context().pages()).toHaveLength(1);
 });
 
@@ -562,6 +622,79 @@ test("rows pasted past the last one are of the view, or said not to be", async (
   ).toHaveCount(1);
 });
 
+test("a cell chosen while a paste is being saved stays the one chosen", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Chloe Meanwhile");
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: [{ name: "Alpha" }, { name: "Bravo" }],
+  });
+  await page.reload();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  const chosen = page.locator('[role="gridcell"][aria-selected="true"]');
+  await expect(drawn).toHaveText(["Alpha", "Bravo"]);
+
+  // Two lines on the last row: it is written, then one is added under it.
+  let add = () => {};
+  const held = new Promise<void>((resolve) => {
+    add = resolve;
+  });
+  await page.route("**/trpc/rows.insertMany**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await drawn.nth(1).click();
+  const asked = page.waitForRequest(/rows\.insertMany/);
+  await paste(page, { text: "Bravo two\nCharlie" });
+  await asked;
+  await drawn.nth(0).click();
+  await expect(chosen).toHaveAccessibleName("Name: Alpha");
+  const read = page.waitForResponse(/rows\.read/);
+  add();
+  await read;
+  await expect(drawn).toHaveText(["Alpha", "Bravo two", "Charlie"]);
+  // What the paste has left to do follows the read.
+  await page.evaluate(async () => {
+    for (let turn = 0; turn < 2; turn += 1)
+      await new Promise((next) => setTimeout(next));
+  });
+  await expect(chosen).toHaveCount(1);
+  await expect(chosen).toHaveAccessibleName("Name: Alpha");
+});
+
+// Seen to be wrong, undone, and pasted again from the same cells.
+test("a paste undone leaves chosen the cells it was made on", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Una Undo");
+  const rows = ["Ash", "Birch", "Cedar", "Dogwood"];
+  await call(page, "rows.insertMany", {
+    tableId: tableOf(page),
+    rows: rows.map((name) => ({ name })),
+  });
+  await page.reload();
+  const drawn = page.locator('[role="gridcell"][data-column="name"]');
+  const chosen = page.locator('[role="gridcell"][aria-selected="true"]');
+  await expect(drawn).toHaveText(rows);
+
+  // Two rows written and three added: the rows added go, the two stay chosen.
+  await drawn.nth(2).click();
+  await paste(page, { text: "A\nB\nC\nD\nE" });
+  await expect(chosen).toHaveText(["A", "B", "C", "D", "E"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(drawn).toHaveText(rows);
+  await expect(chosen).toHaveText(["Cedar", "Dogwood"]);
+  await expect(page.getByRole("grid")).toBeFocused();
+
+  await paste(page, { text: "F\nG\nH" });
+  await expect(drawn).toHaveText(["Ash", "Birch", "F", "G", "H"]);
+  await expect(chosen).toHaveText(["F", "G", "H"]);
+  await expect
+    .poll(() => held(page, "name"))
+    .toEqual(["Ash", "Birch", "F", "G", "H"]);
+});
+
 test("rows pasted among those a link names are linked too", async ({
   page,
 }) => {
@@ -660,6 +793,54 @@ test("a block pasted on more cells is repeated while it fits them", async ({
   await expect
     .poll(names)
     .toEqual(["North", "South", "East", "East", "Row 5", "Row 6"]);
+});
+
+// Copied in one window and pasted in another, which has the text alone.
+test("a number is typed and pasted as the sheet shows it, in German", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Paul Punkt");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "price",
+    label: "Price",
+    fieldType: "number",
+    config: { number: { style: "currency", currency: "JPY", precision: 0 } },
+  });
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [{ price: "1000" }, { price: "1234567" }, {}, {}],
+  });
+  await readIn(page, "de");
+  const shown = await Promise.all(
+    [0, 1].map(async (row) =>
+      (await cell(page, row, "price").innerText()).trim(),
+    ),
+  );
+  expect(shown.map((text) => text.replace(/\s/g, " "))).toEqual([
+    "1.000 ¥",
+    "1.234.567 ¥",
+  ]);
+  await cell(page, 2, "price").click();
+  await paste(page, { text: shown.join("\n") });
+  await expect
+    .poll(() => held(page, "price"))
+    .toEqual(["1000", "1234567", "1000", "1234567"]);
+
+  await cell(page, 0, "price").click();
+  await page.keyboard.type("12.000");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 0, "price")).toContainText("12.000");
+  await expect.poll(async () => (await held(page, "price"))[0]).toBe("12000");
+
+  // A point writes the decimals of what is pasted: it is not taken for both.
+  await cell(page, 2, "price").click();
+  await paste(page, { text: "2.500\n2.5" });
+  await expect(page.getByText(/Zeile 3, „2.500“/)).toBeVisible();
+  await expect
+    .poll(() => held(page, "price"))
+    .toEqual(["12000", "1234567", "1000", "2.5"]);
 });
 
 test("several cells are copied as a table too, named when asked", async ({

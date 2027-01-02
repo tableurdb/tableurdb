@@ -57,7 +57,9 @@ export type RowsLayout = "pages" | "grouped" | "stacks" | "onePage";
  * goes where it now belongs ("goes"); the pages too where the view places its
  * rows by itself, for what someone else changed ("placed"); the count of each
  * group alone, for a row that stays in sight ("counted"); nothing where no
- * change moves a row ("stays").
+ * change moves a row ("stays"). One changed here that the pages do not hold may
+ * come in, by an undo for one: they are read again for it in every view that
+ * names such a field.
  *
  * `across` are the fields its other rows are worked out from. Where a row goes,
  * they are among `by`; elsewhere the rows in sight are read again, each in its
@@ -140,6 +142,11 @@ type Snapshot = {
    * longer takes what it compares.
    */
   viewFilterBroken: ViewFilterFault | undefined;
+  /**
+   * What the view settles by a field hidden from who reads it, which reads as
+   * empty to them: the rows it keeps, or their order and groups.
+   */
+  hiddenReading: "filter" | "order" | "place" | undefined;
   /** The row kept (`keep`), while no page holds it. */
   apart: RowApart | null;
 };
@@ -188,6 +195,8 @@ export type RowsState = Snapshot & {
   keep: (rowId: string | null) => void;
   /** Where a loaded row stands in the view; undefined if none is loaded. */
   indexOfRow: (rowId: string) => number | undefined;
+  /** Where those of these rows stand that are loaded, all found at once. */
+  indexesOf: (rowIds: ReadonlySet<string>) => Map<string, number>;
   /**
    * Where a row stands in the view, asked of the server when no page holds
    * it; null when the view leaves it out, undefined when it reads something
@@ -279,6 +288,7 @@ export class RowPages {
     groups: [],
     recounted: null,
     viewFilterBroken: undefined,
+    hiddenReading: undefined,
     apart: null,
   };
   private open = false;
@@ -610,6 +620,7 @@ export class RowPages {
               // Counted since it was asked, they stay so.
               recounted: this.countedAt > at ? this.snapshot.recounted : null,
               viewFilterBroken: result.viewFilterBroken,
+              hiddenReading: result.hiddenReading,
             }
           : {}),
       });
@@ -997,7 +1008,6 @@ export class RowPages {
   readonly readEdited = async (rowIds: string[], carried = false) => {
     if (this.closed()) return;
     const { by = [], how, across = [] } = this.standing ?? {};
-    const places = by.length > 0 && (how === "goes" || how === "placed");
     // One that is being saved again is looked at after that save.
     const over = rowIds.filter((id) => !this.saving.has(id));
     const adrift = over.some((id) => this.adrift.has(id));
@@ -1009,7 +1019,7 @@ export class RowPages {
       this.adrift.delete(id);
       this.told.delete(id);
     }
-    const comes = unread && places;
+    const comes = unread && by.length > 0;
     const goes = how === "goes" && adrift;
     if (carried || comes || goes || rowIds.length > MAX_ROWS_PER_READ) {
       const read = this.readAgain();
@@ -1280,6 +1290,17 @@ export class RowPages {
     return undefined;
   };
 
+  readonly indexesOf = (rowIds: ReadonlySet<string>): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const [page, rows] of this.pages) {
+      for (const [place, { id }] of rows.entries()) {
+        if (rowIds.has(id) && !found.has(id))
+          found.set(id, page * this.pageSize + place);
+      }
+    }
+    return found;
+  };
+
   readonly placeOf = async (
     rowId: string,
   ): Promise<number | null | undefined> => {
@@ -1443,6 +1464,7 @@ export function useRows(
       holdPlaces: store.holdPlaces,
       keep: store.keep,
       indexOfRow: store.indexOfRow,
+      indexesOf: store.indexesOf,
       placeOf: store.placeOf,
       shownAmong: store.shownAmong,
       rowExists: store.rowExists,

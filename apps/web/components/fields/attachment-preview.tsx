@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Download, Paperclip } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type AttachmentValue } from "../../lib/format";
 import { useFormatBytes } from "../../lib/format-bytes";
+import { reach } from "../../lib/reach";
 import { stepFile } from "./attachment-preview-model";
 
 /** Above this, the text preview asks for a download instead of loading. */
@@ -131,7 +132,7 @@ function TextPreview({ url, size }: { url: string; size: number }) {
   useEffect(() => {
     if (tooLarge) return;
     const controller = new AbortController();
-    void fetch(url, { signal: controller.signal, credentials: "same-origin" })
+    void reach(url, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("preview failed");
         const length = Number(response.headers.get("content-length") ?? "0");

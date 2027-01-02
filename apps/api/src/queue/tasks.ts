@@ -16,7 +16,12 @@ import {
   settleRestorePoints,
 } from "../data/restore-schedules.js";
 import { runSortIndexes, sortIndexesWaiting } from "../data/sort-indexes.js";
-import { automationTriggerSchema, type RowEvent } from "@tableurdb/core";
+import {
+  AppError,
+  automationTriggerSchema,
+  type RowEvent,
+  rowIdSchema,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { CronItem, Task, TaskList } from "graphile-worker";
 import { type Declaration, runDeclared } from "../access/declaration.js";
@@ -104,6 +109,7 @@ import {
   accountWelcomePayloadSchema,
   deliverWelcome,
 } from "../accounts-bulk.js";
+import { eventNow } from "../sources/row-key.js";
 import { settleExternalWrites } from "../sources/writes.js";
 import { checkSeals, type SealDeps } from "../sources/statuses.js";
 import { ensureWatches, queueWatch, runWatch } from "../sources/watch.js";
@@ -212,13 +218,16 @@ export function consumerTasks(
   // People are told of a row they were put on; automations run on a row.
   if (
     consumers.assignments &&
-    event.rowId &&
+    event.rowId !== undefined &&
     (event.event === "insert" || event.event === "update")
   ) {
     tasks.push(TASKS.assignmentsEvent);
   }
   // An import names no row: what it wrote may end a wait all the same.
-  if (consumers.automations && (event.rowId || event.event === "import")) {
+  if (
+    consumers.automations &&
+    (event.rowId !== undefined || event.event === "import")
+  ) {
     tasks.push(TASKS.automationsEvent);
   }
   return tasks;
@@ -252,7 +261,7 @@ const watchPayloadSchema = z.object({ tableId: z.uuid() });
 const sortIndexesPayloadSchema = z.object({ tableId: z.uuid().optional() });
 const sealsPayloadSchema = z.object({
   tableId: z.uuid().optional(),
-  rowIds: z.array(z.string().min(1).max(1_000)).max(1_000).optional(),
+  rowIds: z.array(rowIdSchema).max(1_000).optional(),
 });
 
 /**
@@ -459,7 +468,13 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
   const consumer =
     (handle: (event: RowEvent) => Promise<void>): Task =>
     async (payload) => {
-      await handle(eventPayloadSchema.parse(payload).event);
+      const { event } = eventPayloadSchema.parse(payload);
+      const now = await eventNow(deps.db, event);
+      if (now) await handle(now);
+      else {
+        const gone = new AppError("source_rows_rekeyed");
+        deps.log(gone, "row event not told: its table took another key");
+      }
     };
 
   const events: TaskList = {

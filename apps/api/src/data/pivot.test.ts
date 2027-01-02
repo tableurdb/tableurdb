@@ -91,7 +91,7 @@ describe("a pivot table", () => {
       columns: [],
     });
     // Said of the lines shown alone, though the other is left out.
-    const cut = pivotTable(columns, by, shared, { ...LIMITS, cells: 1 });
+    const cut = pivotTable(columns, by, shared, { ...LIMITS, cells: 0 });
     expect(cut.rows).toEqual([]);
     expect(cut.alike.rows).toEqual([]);
   });
@@ -165,7 +165,7 @@ describe("a pivot table", () => {
     ).toEqual(["false", "true"]);
   });
 
-  it("shows only the lines read whole when the cells fill the read", () => {
+  it("shows only the lines read whole when there are more cells than it reads", () => {
     const rowTotals = ["A", "B", "C", "D"].map((key) => ({ key, value: 3 }));
     const columnTotals = ["Lead", "Won", "Lost"].map((key) => ({
       key,
@@ -179,7 +179,7 @@ describe("a pivot table", () => {
       columns,
       { rowsBy: "region", columnsBy: "stage" },
       read({ rowTotals, columnTotals, cells: cells.slice(0, 7), total: 12 }),
-      { ...LIMITS, cells: 7 },
+      { ...LIMITS, cells: 6 },
     );
     expect(table.rows).toEqual(["A", "B"]);
     expect(table.rowTotals).toEqual([3, 3]);
@@ -187,7 +187,16 @@ describe("a pivot table", () => {
     // The columns' totals still count every line.
     expect(table.columnTotals).toEqual([4, 4, 4]);
     expect(table.total).toBe(12);
-    // Under the limit, every line is whole.
+    // As many as it reads and no more, every line is whole.
+    expect(
+      pivotTable(
+        columns,
+        { rowsBy: "region", columnsBy: "stage" },
+        read({ rowTotals: rowTotals.slice(0, 3), columnTotals, cells }),
+        { ...LIMITS, cells: 9 },
+      ).rows,
+    ).toEqual(["A", "B", "C"]);
+    // Under the limit too.
     expect(
       pivotTable(
         columns,
@@ -198,7 +207,7 @@ describe("a pivot table", () => {
     ).toEqual(["A", "B", "C", "D"]);
   });
 
-  it("keeps the first columns and says how many lines may be past the read", () => {
+  it("keeps the first columns, and counts the one left out in its lines", () => {
     const table = pivotTable(
       columns,
       { rowsBy: "region", columnsBy: "year" },
@@ -214,7 +223,7 @@ describe("a pivot table", () => {
           { row: "South", column: 2025, value: 1 },
         ],
       }),
-      { cells: 2000, groups: 2, columns: 2 },
+      { ...LIMITS, columns: 2 },
     );
     expect(table.columns).toEqual(["2024", "2025"]);
     expect(table.cells).toEqual([
@@ -223,7 +232,57 @@ describe("a pivot table", () => {
     ]);
     // North's total counts the column left out.
     expect(table.rowTotals).toEqual([3, 1]);
-    expect(table.omitted).toEqual({ rows: 0, columns: 1, more: true });
+    expect(table.omitted).toEqual({ rows: 0, columns: 1, more: false });
+  });
+
+  it("shows as many lines, or columns, of one cell as it reads", () => {
+    const codes = ["A", "B", "C", "D"];
+    const of = (key: string) => ({ key, value: 1 });
+    const limits = { cells: 3, groups: 3, columns: 2 };
+    const lines = (keys: string[]) =>
+      pivotTable(
+        columns,
+        { rowsBy: "region", columnsBy: "stage" },
+        read({
+          rowTotals: keys.map(of),
+          columnTotals: [{ key: "Won", value: 9 }],
+          cells: keys.map((row) => ({ row, column: "Won", value: 1 })),
+        }),
+        limits,
+      );
+    // One past the read says that there may be others, and is not shown.
+    expect(lines(codes).rows).toEqual(["A", "B", "C"]);
+    expect(lines(codes).cells).toEqual([[1], [1], [1]]);
+    expect(lines(codes).omitted).toEqual({ rows: 1, columns: 0, more: true });
+    // As many as it reads and no more, they are all of them.
+    const all = lines(codes.slice(0, 3));
+    expect(all.rows).toEqual(["A", "B", "C"]);
+    expect(all.omitted).toEqual({ rows: 0, columns: 0, more: false });
+    // Lines without columns, which no cell cuts.
+    const alone = pivotTable(
+      columns,
+      { rowsBy: "region" },
+      read({ rowTotals: codes.map(of) }),
+      limits,
+    );
+    expect(alone.rows).toEqual(["A", "B", "C"]);
+    expect(alone.omitted).toEqual({ rows: 1, columns: 0, more: true });
+    // And the other way round.
+    const across = pivotTable(
+      columns,
+      { rowsBy: "stage", columnsBy: "region" },
+      read({
+        rowTotals: [{ key: "Won", value: 9 }],
+        columnTotals: codes.map(of),
+        cells: codes.map((column) => ({ row: "Won", column, value: 1 })),
+        byColumn: true,
+      }),
+      limits,
+    );
+    expect(across.rows).toEqual(["Won"]);
+    expect(across.columns).toEqual(["A", "B"]);
+    expect(across.cells).toEqual([[1, 1]]);
+    expect(across.omitted).toEqual({ rows: 0, columns: 2, more: true });
   });
 
   it("shows the latest dates across its top, in the order of time", () => {
@@ -259,12 +318,12 @@ describe("a pivot table", () => {
       read({
         rowTotals,
         columnTotals: titles.map((key) => ({ key, value: 2 })),
-        // Five cells read of eight: a and b whole, c in part.
+        // Four cells at most of eight: a and b whole, c in part.
         cells: cells.slice(0, 5),
         byColumn: true,
         total: 6,
       }),
-      { cells: 5, groups: 2000, columns: 3 },
+      { cells: 4, groups: 2000, columns: 3 },
     );
     expect(table.rows).toEqual(["false", "true"]);
     expect(table.columns).toEqual(["a", "b"]);
@@ -319,7 +378,7 @@ describe("a pivot table", () => {
           columnTotals: [{ key: "Won", value: 1 }],
           cells: [{ row: "Elsewhere", column: "Won", value: 1 }],
         }),
-        { ...LIMITS, cells: 1 },
+        { ...LIMITS, cells: 0 },
       ).omitted.rows,
     ).toBe(1);
   });

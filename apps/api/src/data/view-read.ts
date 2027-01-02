@@ -8,14 +8,20 @@ import {
   AppError,
   type EngineCatalog,
   type EngineColumn,
+  fieldsKept,
+  filterColumnNames,
+  groupsRows,
   type RowSort,
   inViewOrder,
   type LinkedFrom,
   normalizeViewConfig,
   type PageSettings,
+  placingFields,
+  readsAll,
   type ReadSpec,
   type RowsKept,
   type ViewConfig,
+  viewFilter,
   withPageSettings,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -28,7 +34,7 @@ import {
   limitedToView,
   viewScope,
 } from "./stored-filter.js";
-import { readableView, settingsToRead } from "./views.js";
+import { drawnColumns, readableView, settingsToRead } from "./views.js";
 
 /**
  * Visible columns of a view, in its order; every column without a view. A
@@ -44,6 +50,53 @@ export function viewColumns(
   return inViewOrder(columns, config.fieldOrder, primaryColumn).filter(
     (column) => !hidden.has(column.name),
   );
+}
+
+/**
+ * What a view settles by a field its reader does not see, if anything: its
+ * rows, their order and groups, or where it places each.
+ */
+export type HiddenReading = "filter" | "order" | "place" | undefined;
+
+type ViewRead = { id: string; viewType: string; config: ViewConfig };
+
+/**
+ * What a view settles by a field kept from its reader altogether, or worked
+ * out from one: to them it reads as empty (ADR 0016), so the rows they are
+ * shown, or their order and groups, are not those others see, and the page
+ * says so. The filter of a view they are limited to is read on what the field
+ * holds: it leaves them the rows it leaves others. A reader who set the view's
+ * own aside (`own`) reads none of it, but where it places each row.
+ */
+export function readsHidden(
+  engine: EngineCatalog,
+  view: ViewRead,
+  own: boolean,
+): HiddenReading {
+  if (readsAll(engine)) return undefined;
+  const { config, viewType } = view;
+  if (!own) {
+    const filter = limitedToView(engine, view.id)
+      ? undefined
+      : viewFilter(config);
+    if (filter && fieldsKept(engine, filterColumnNames(filter))) {
+      return "filter";
+    }
+    const groupBy = groupsRows(viewType) ? config.groupBy : undefined;
+    const ordering = [...(config.sort ?? []), ...(groupBy ?? [])];
+    const names = ordering.map(({ column }) => column);
+    if (fieldsKept(engine, names)) return "order";
+  }
+  return fieldsKept(engine, placedBy(engine, view)) ? "place" : undefined;
+}
+
+/**
+ * The fields a view places its rows by on the page of who made it, from whom
+ * none is hidden: the page of someone else takes another, or none.
+ */
+function placedBy(engine: EngineCatalog, view: ViewRead): string[] {
+  const columns = drawnColumns(engine, () => true);
+  return placingFields(view, columns, engine.table.id);
 }
 
 /**

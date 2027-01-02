@@ -74,7 +74,7 @@ export class CellSaves {
             this.cells.delete(key);
         }
         const rowId = updates[index]?.rowId;
-        if (rowId && Object.keys(values).length > 0)
+        if (rowId !== undefined && Object.keys(values).length > 0)
           back.push({ rowId, values });
       });
       return back;

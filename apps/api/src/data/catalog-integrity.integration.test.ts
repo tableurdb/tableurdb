@@ -377,6 +377,11 @@ const RELEASED = [
     "0048",
     "ee7f29de8a5da7eb62a40b31f88ab7624df7b4842b5dd8a50892044cb59463c7",
   ],
+  [
+    "0.44.0",
+    "0053",
+    "77b507913ff104e79bd3ad38ed5bd4d4d7e2aef57d324a52f81f69818a8fa81b",
+  ],
 ] as const;
 
 describe("an upgrade from each released version", () => {
@@ -515,6 +520,54 @@ it("an upgrade keeps a webhook switched off, a run that waits and a dashboard as
       select name, deleted_at as deleted from dashboards
     `.execute(db);
     expect(dashboards).toEqual([{ name: "Sales", deleted: null }]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
+// 0048 names the fields a calendar's address says, and 0052 the key a client's
+// table had: an address and a table of before have neither.
+it("an upgrade keeps a calendar's address and a client's table as they were", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0048")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    await db.transaction().execute(async (tx) => {
+      // These lines alone, without what they belong to nor the trail.
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`
+        insert into delegated_accesses (kind, author_id, name, secret_hash, view_id)
+        values ('feed', gen_random_uuid(), 'Deliveries', 'made-up', gen_random_uuid())
+      `.execute(tx);
+      await sql`
+        insert into data_tables (base_id, name, physical_name, storage, source_id,
+                                 external_schema, external_name, external_key)
+        select gen_random_uuid(), t.name, lower(t.name), 'external', gen_random_uuid(),
+               'shop', lower(t.name), t.key::jsonb
+          from (values ('Orders', '["id"]'), ('Logs', '[]')) as t (name, key)
+      `.execute(tx);
+    });
+    await migrateDb(pool);
+    const { rows: feeds } = await sql`
+      select name, place_field as place, said_fields as said, revoked_at as revoked
+        from delegated_accesses
+    `.execute(db);
+    expect(feeds).toEqual([
+      { name: "Deliveries", place: null, said: null, revoked: null },
+    ]);
+    const { rows: tables } = await sql`
+      select name, external_key as key, external_former_key as former,
+             external_key_held as held
+        from data_tables order by name
+    `.execute(db);
+    expect(tables).toEqual([
+      { name: "Logs", key: [], former: null, held: null },
+      { name: "Orders", key: ["id"], former: null, held: null },
+    ]);
   } finally {
     await close();
     await rm(earlier, { recursive: true, force: true });

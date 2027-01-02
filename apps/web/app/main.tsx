@@ -1,6 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { openForNext, openForOneself } from "../components/shell/forget-page";
 import { activateLocale, initialLocale } from "../lib/i18n";
 import { endEditsOnBack } from "../lib/edit-ends-on-back";
 import { refuseStrayFiles } from "../lib/file-drop";
@@ -8,6 +9,7 @@ import { startFirstPage } from "../lib/first-page";
 import { firstSessionRead, tableNamed } from "../lib/first-reads";
 import { showLoadFailure } from "../lib/load-failure";
 import { lostPieces } from "../lib/lost-pieces";
+import { pagePerson } from "../lib/page-person";
 import { watchPressAfterDrag } from "../lib/press-after-drag";
 import { reportFailure, reportUncaught } from "../lib/report-failure";
 import { followTranslation } from "../lib/translated-page";
@@ -41,6 +43,12 @@ window.addEventListener("beforeunload", (event) => {
 window.addEventListener("vite:preloadError", (event) => {
   lostPieces.lost(event.payload);
 });
+
+// Somebody else may sign in from another tab: the page then opens for them.
+pagePerson.follow(
+  () => queryClient.getQueryData(reads.session.current.queryKey()),
+  (anew) => (anew.own ? openForOneself(anew) : openForNext(queryClient)),
+);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The page has no root element");

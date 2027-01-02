@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
+import { useGiveBack } from "../../lib/give-back";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type {
   CatalogColumn,
@@ -26,7 +27,7 @@ import {
   unstoredOf,
   waits,
 } from "./unstored-settings";
-import { patchOf } from "./view-patch";
+import { patchOf, textsOf } from "./view-patch";
 import type { ViewPatch } from "./view-toolbar";
 import { sayAndReport } from "../../lib/act";
 
@@ -74,6 +75,7 @@ export function useViewSettings(input: {
   const queryClient = useQueryClient();
   const errorText = useErrorText();
   const { t } = useLingui();
+  const giveBack = useGiveBack();
 
   const mayEdit = canEditView(view, role, bound);
   const [held, setHeld] = useState(NONE_UNSTORED);
@@ -119,6 +121,8 @@ export function useViewSettings(input: {
               description: t`Your change to the view was not saved.`,
             }),
           );
+          // Its field shows again what is stored.
+          for (const text of textsOf(change.form)) giveBack(text, cause);
         },
         waits: (change, cause) => {
           setHeld((now) => waits(now, viewId, change));
@@ -143,7 +147,7 @@ export function useViewSettings(input: {
       };
       return own;
     },
-    [api, tableId, queryClient, errorText, t, saves],
+    [api, tableId, queryClient, errorText, t, saves, giveBack],
   );
   const patch = useCallback(
     async (settings: ViewPatch) => {

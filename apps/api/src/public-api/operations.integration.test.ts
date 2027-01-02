@@ -85,9 +85,13 @@ describe("a base's tables, as the public API describes them", () => {
     );
   }
 
-  /** How many statements a call sends. */
+  /**
+   * How many statements a call sends, but for the instance's settings: they
+   * are kept a few seconds, and whichever call comes after reads them again.
+   */
   async function statements(call: () => Promise<unknown>): Promise<number> {
-    return (await statementsOf(call)).length;
+    const sent = await statementsOf(call);
+    return sent.filter((text) => !text.includes('"instance_settings"')).length;
   }
 
   async function table(name: string): Promise<string> {

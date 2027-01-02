@@ -124,6 +124,17 @@ export async function loadView(db: Database, viewId: string): Promise<ViewRow> {
   return view;
 }
 
+/** Whether someone opens a view: their own, or a shared one of `allowed`. */
+export function opensView(
+  view: Pick<ViewRow, "id" | "ownerId">,
+  userId: string,
+  /** The shared views they are kept to (`viewAllowance`). Null: every one. */
+  allowed: readonly string[] | null,
+): boolean {
+  if (view.ownerId) return view.ownerId === userId;
+  return allowed === null || allowed.includes(view.id);
+}
+
 /**
  * A view `userId` reads `tableId`'s rows through: of that table, and shared
  * or their own. Any other answers as one that does not read, whoever asks.
@@ -179,11 +190,9 @@ export async function listViews(
     .orderBy("createdAt", "asc")
     .execute();
   const known = await liveColumnNames(db, tableId);
-  const open =
-    allowed === null
-      ? rows
-      : rows.filter((row) => row.ownerId !== null || allowed.includes(row.id));
-  return open.map((row) => publicView(row, known, hidden));
+  return rows
+    .filter((row) => opensView(row, userId, allowed))
+    .map((row) => publicView(row, known, hidden));
 }
 
 /**

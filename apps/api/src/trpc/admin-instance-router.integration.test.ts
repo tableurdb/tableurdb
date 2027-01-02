@@ -475,6 +475,47 @@ describe("jobs", () => {
     expect(page.jobs).toHaveLength(1);
   });
 
+  it("says of a job what its page shows, and nothing of what it read, wrote or refused", async () => {
+    const secret = "someone@example.org";
+    const { id } = await db
+      .insertInto("jobs")
+      .values({
+        kind: "import",
+        userId: personId,
+        status: "failed",
+        progressDone: 1,
+        progressTotal: 2,
+        errorCode: "import_row",
+        errorDetail: "2",
+        error: "A row was refused",
+        input: { filter: secret, fileName: `${secret}.csv` },
+        result: {
+          inserted: 1,
+          failures: [{ key: secret, column: "Email", value: secret }],
+        },
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    try {
+      const { jobs } = await admin.call().admin.jobs({});
+      expect(jobs.find((item) => item.id === id)).toEqual({
+        id,
+        kind: "import",
+        status: "failed",
+        done: 1,
+        total: 2,
+        error: "A row was refused",
+        reason: { code: "import_row", detail: "2" },
+        tableName: null,
+        userName: "person",
+        createdAt: expect.any(String) as string,
+      });
+      expect(JSON.stringify(jobs)).not.toContain(secret);
+    } finally {
+      await db.deleteFrom("jobs").where("id", "=", id).execute();
+    }
+  });
+
   it("is refused to whoever does not operate the instance, the job left as it was", async () => {
     expect(await errorCode(manager.call().admin.jobs({}))).toBe(
       "access_denied",
@@ -969,23 +1010,41 @@ describe("the support bundle", () => {
     },
   });
 
-  it("gathers health and how the instance is set up, without a secret the settings hold", async () => {
+  it("gathers health and how the instance is set up, without an address nor a secret the settings hold", async () => {
+    const channel = await db
+      .insertInto("instanceIntegrations")
+      .values({
+        provider: "ntfy",
+        name: "ops.corp.example",
+        lastError: "HTTP 500",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
     const bundle = await callIn(admin, place()).admin.supportBundle();
-    expect(bundle.runtime).toMatchObject({
-      publicUrl: "https://grid.example.org",
-      storage: "s3",
-      trustedProxies: ["192.0.2.10", "198.51.100.0/24"],
-      proxyPlaintext: true,
-      outboundProxy: {
-        host: "proxy.example.org:3128",
-        except: ["*.corp.example"],
+    await db
+      .deleteFrom("instanceIntegrations")
+      .where("id", "=", channel.id)
+      .execute();
+    expect(bundle.health.integrationErrors).toEqual([
+      {
+        id: channel.id,
+        provider: "ntfy",
+        lastError: "HTTP 500",
+        lastDeliveryAt: null,
       },
+    ]);
+    expect(bundle.runtime).toMatchObject({
+      https: true,
+      storage: "s3",
+      trustedProxies: 2,
+      proxyPlaintext: true,
+      outboundProxy: true,
       smtp: true,
       oidc: false,
       saml: false,
       siem: false,
       syslog: false,
-      sourceHosts: ["db.example.org"],
+      sourceHosts: 1,
     });
     expect(bundle.health.counts.users).toBeGreaterThan(0);
     expect(bundle.tls).toEqual({
@@ -997,6 +1056,14 @@ describe("the support bundle", () => {
       expect(written).not.toContain(secret);
     }
     expect(written).not.toContain("access-key-example");
+    for (const address of [
+      "example.org",
+      "corp.example",
+      "192.0.2.10",
+      "198.51.100.0",
+    ]) {
+      expect(written).not.toContain(address);
+    }
   });
 
   it("is refused to whoever does not operate the instance", async () => {

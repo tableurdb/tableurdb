@@ -133,6 +133,7 @@ export const CEILING_EXCEPTIONS = {
   "apps/api/src/realtime/bus.ts:MAX_PAYLOAD_BYTES": REASONS.format,
   "apps/api/src/services/rows.ts:KEYED_ATTEMPTS": REASONS.mechanics,
   "apps/api/src/settings.ts:GATE_TTL_MS": REASONS.mechanics,
+  "apps/api/src/sources/follow-key.ts:ATTEMPTS": REASONS.mechanics,
   "apps/api/src/sources/sync.ts:EVENT_LIMIT": REASONS.mechanics,
   "apps/api/src/sources/watch.ts:WINDOW_LIMIT": REASONS.mechanics,
   "apps/api/src/sources/watch.ts:FUTURE_LIMIT": REASONS.mechanics,

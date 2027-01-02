@@ -128,6 +128,7 @@ import {
 } from "../../lib/errors";
 import { answersLater, unreadable } from "../../lib/failed-reads";
 import { useFullScreen } from "../../lib/full-screen";
+import { useBegunForm } from "../../lib/kept-form";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useCatalogChanges, useTableChanges } from "../../lib/realtime";
 import { usePageTab } from "../../lib/page-tab";
@@ -203,7 +204,10 @@ function DashboardEditor(props: BoardProps) {
   });
   const errorText = useErrorText();
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState<OpenForm | null>(null);
+  // The form the session ended under is open again, on what it held.
+  const widgetForm = `widget:${props.dashboardId}`;
+  const begun = useBegunForm(widgetForm) as { of: OpenForm } | undefined;
+  const [form, setForm] = useState<OpenForm | null>(begun?.of ?? null);
   const [filtering, setFiltering] = useState(false);
   const navigate = useNavigate();
   const choices = props.choices ?? NO_CHOICES;
@@ -718,6 +722,8 @@ function DashboardEditor(props: BoardProps) {
               key={form.mode === "edit" ? form.widget.id : "add"}
               baseId={props.baseId}
               mode={form.mode}
+              form={widgetForm}
+              of={form}
               initial={form.mode === "edit" ? draftOf(form.widget) : null}
               onSubmit={async (draft, opened) => {
                 await saveWidget(draft, opened);
@@ -763,19 +769,20 @@ function DashboardEditor(props: BoardProps) {
         onSubmit={(name) =>
           history.rename(dashboard.name, name.trim(), t`Rename`)
         }
-      >
-        <Earlier
-          kind="dashboard"
-          id={props.dashboardId}
-          seen={() => ({
-            name: dashboard.name,
-            description: dashboard.description,
-            filters: dashboard.filters,
-          })}
-          baseId={props.baseId}
-          onReverted={() => void reread()}
-        />
-      </PromptDialog>
+        under={
+          <Earlier
+            kind="dashboard"
+            id={props.dashboardId}
+            seen={() => ({
+              name: dashboard.name,
+              description: dashboard.description,
+              filters: dashboard.filters,
+            })}
+            baseId={props.baseId}
+            onReverted={() => void reread()}
+          />
+        }
+      />
     </div>
   );
 }

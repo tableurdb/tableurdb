@@ -8,8 +8,32 @@ first.
 
 ## Unreleased
 
+## 0.44.0 - 2027-01-02
+
+**To do before upgrading from 0.43.0, in one case:** a table of a connected database that was
+given another primary key, and whose fields were refreshed since. Give it its former key back in
+its database and refresh its fields, then upgrade, give it the new key and refresh again: what is
+kept for its rows then follows them. Every other instance upgrades with nothing to do. Migrations
+0048 to 0052, quick. What answers otherwise, and what to do where it matters to you: the key of a
+connected table's row is no longer changed after the row is added; a provider's address without a
+full domain makes no account any more; an address that `ADMIN_EMAILS` lists stays with its
+account; answers to public forms count 60 a minute from one address; a row's state is written by
+its name in the message of an automation; a row put back from the trash starts no automation; the
+public link of a timeline shows its bars. Each is told below.
+
 ### Added
 
+- **An Airtable base brings its files:** the import copies what its attachment fields hold,
+  where it brought their names alone. What stays in Airtable (too large, of a kind refused,
+  past a quota or the twenty files of a cell, or not to be read) is counted in its report,
+  field by field, the first ten by name, and the base comes all the same. "Copy the attached
+  files" is unticked to keep the names only. An instance behind a proxy or a firewall that
+  names its hosts lets `v5.airtableusercontent.com` through.
+- **A trail longer than its file says so, and goes on from there:** the change trail and the
+  sign-in trail, exported as CSV, stop at 10,000 events a file. The page now says at which
+  event the file ends, the file's last line says it too, and the same button exports what
+  follows, event by event, where no choice of dates could part an import's. A program that
+  reads these files meets one last line whose `action` is `cut`.
 - **A timeline is sent as a timeline:** its public link shows its bars, its groups and the
   arrows between its rows, over four weeks, a month, a quarter or a year, in place of a
   list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row
@@ -119,6 +143,15 @@ first.
 - **A comment of the API is sent again without fear:** `Idempotency-Key` on
   `POST …/records/{recordId}/comments`, as for records. The same request under the same key is
   answered the comment of the first, and whoever it names is told once.
+- **A row is filled from the keyboard in its panel:** Tab keeps what was typed and opens the
+  next field you may change, Shift+Tab the one before, as in a grid. Computed, hidden and
+  folded fields are passed over, and a box waits to be ticked. A field that asks for a
+  reason asks for it first. Past the last field the keyboard goes on in the page; after
+  Escape too, which leaves the value as it was.
+- **Files dropped on their field in a row's panel are added to it,** its editor open or not.
+  Dropped beside it, they do nothing, and the page stays with what is being typed.
+- **An address written in a comment opens** in a tab of its own: a page of the web, or a
+  mailbox.
 
 ### Changed
 
@@ -150,14 +183,66 @@ first.
   nothing twice. `admin.sources.setSync` and `setWatch` take only what changes: what the first
   was not sent, as `fullEvery`, went back to its first value, and now stays. Its `opened`
   (`live` or `copy`) says how the table was read on the page.
+- **The settings of a field and the circuit of a table are not saved over a colleague's:** a
+  field's window sent the whole of it, as it was when it was opened, and took out an option
+  someone had just added, with the values of the rows that held it. Its name, its description
+  and each of its boxes are now saved by what you changed alone. Its type and its settings, and
+  a circuit, say that someone else saved them meanwhile, and you choose, as for an automation;
+  saved over theirs, the options they added or renamed stay, and the rows in a state they added
+  go where you say, when each of you added one too. An earlier version of a field put back goes
+  over nothing saved at that moment either: it is refused, and the window reads the field and its
+  history again, what you typed kept. The options someone adds to a list while the file of an
+  import is read stay as well, in a table the import makes too, and so does the option it starts
+  with once a row holds it.
+- **For whoever calls the API of the application:** `catalog.updateColumn` takes `opened`, the
+  `fieldType` and the `config` that `catalog.list` gave, and `catalog.saveCircuit` takes the
+  circuit as `opened`: once someone else has saved them, the change is refused (409,
+  `saved_meanwhile`). Without it, nothing changes. A long conversion asks it again as it begins,
+  and when it is tried again. `catalog.fieldUses` gives the buttons, the steps, the states and
+  the row templates too: `addresses`, `steps`, `states`, `templates`.
+- **A JSON document beside a MySQL table is refused where the table would round it:** MySQL's
+  `JSON` holds some 17 digits of a number with decimals, or past 64 bits. The document was
+  kept with other digits than those typed, and nothing said so (`source_value_invalid`).
+- **For whoever calls the REST API:** these refusals name what is wrong, and some answers
+  change with it. A key that is not one is named before the one that is missing:
+  `"filters"` sent in place of `filter` answered that `filter` was required. Changing or
+  deleting the records a filter matches refuses a wrong filter as `invalid_body`, its body
+  being what holds it, where it answered as a list does. The code of a link that is refused
+  and of a text no database can keep comes with `record` and `field`, from the tools too.
+- **In a list of fields named by label, a label that holds a comma goes between double
+  quotes,** with the sign or the word that goes with it:
+  `?fieldKey=label&fields="Amount, net",Title&sort="-Amount, net"`, and
+  `summaries="sum:Amount, net"`. No record could be read by such a label. A quote inside is
+  doubled, and a label that is itself written between quotes is quoted once more. A label
+  that starts with `-` can be sorted by.
+- **For whoever calls the API of the application:** `rows.audit` gives a JSON field's document
+  as its text, as `rows.read` does, where it gave an object whose long numbers were rounded.
 - **Answers to public forms have a limit of their own:** 60 a minute from one address,
   where they counted with what a link shows, 240. A program that fills a form writes
   fewer rows before it is stopped, and a class may still answer together. Set it in
   Administration, "Limits and usage", "Answers to public forms": raise it when more
   people than that answer at once behind one address.
+- **A day a workbook cannot hold is written in it as a text:** a date before March 1900, and a
+  moment past the end of 9999 on its reader's clocks. Excel showed the day before or after, or
+  an error. An import reads it back as it was. A workbook follows Excel's count for January and
+  February 1900 too, both ways: one that LibreOffice or Google Sheets saved with such days, or
+  that an earlier version exported, is read one day later for those two months alone.
+- **A base's file is named as the other exports are,** by its base's name, whatever its script:
+  `Stock été 2026.tableurdb.zip`, where it was `Stock_ete_2026.tableurdb.zip`, and
+  `base.tableurdb.zip` for a name in Cyrillic, in Chinese or in Arabic. A program that looks
+  for the file by its former name has to follow.
 - **A day is written one way on every screen:** as a cell writes it, its zeros with it, in
   the logs, the alerts, the backups, the certificates and the notifications too, where
   some named the month and some left the zeros out. An instant gives its seconds.
+- **The support bundle holds no address:** it says whether the instance is served over
+  HTTPS and whether its calls leave by a proxy, how many trusted proxies and how many
+  addresses a source may be at, in place of each of them, and names a notification channel
+  by its service, no longer by what it was called. In `runtime`, `publicUrl` is now `https`
+  (true or false), `outboundProxy` is true or false, `trustedProxies` and `sourceHosts` are
+  numbers.
+- **`datasource.unreachable` is sent for a source that refuses, too:** a password changed, a
+  certificate expired, a database gone, a right taken away. Its `code` field says which;
+  `datasource.recovered` ends it, as before.
 - The guide says where a modified build gives the address of its own source,
   `apps/web/lib/source-address.ts`: it named a setting, `SOURCE_URL`, that nothing read.
 - **Without a container, a backup is restored by a script of the release,**
@@ -183,6 +268,23 @@ first.
   no `?` or `#`; neither may hold a `%` before two of 0-9 and a-f. None of them ever
   started: each failed on a message about a connection. An instance that runs has nothing to
   do.
+- **A click on a link chooses its cell:** an address, an e-mail or a phone number in a grid
+  opened at the first click, so that its cell could not be chosen, edited or copied with the
+  mouse without leaving the page. It opens from the cell already chosen, by one more click,
+  half a second after it: a double click edits the cell, and opens nothing, nor does a click
+  followed at once by a key. With Ctrl or ⌘ held, or by the middle button, it opens at once.
+  Cards, a row's panel and public links open theirs at once, as before.
+- **A checkbox is ticked by one click on its box,** in a grid: it took a double click. An empty
+  cell shows its box where it is pointed at, or chosen; a click beside the box chooses the
+  cell. Each click is one step to undo, and the keyboard ticks as before.
+- **The key of a connected table's row is given when the row is added, and is not changed
+  after,** on the screens, by the API, by an import or by an automation: TableurDB keeps the
+  row's status, its signatures, its comments and its history under it, and the client's database
+  may use it in other tables. The cell is read, and a call that gives another key is refused; the
+  same key given again is no change, so an import by key goes on as before. **What to do:** an
+  automation or a program that changed a key adds the row under the new one and deletes the
+  former, or the change is made in the client's own application. A trigger that gives a row
+  another key as it is written has the write undone (`source_key_changed`).
 
 ### Fixed
 
@@ -228,6 +330,37 @@ first.
   database, as well as files.
 - **A text far too long for a field of unique values names that field** as one a little too
   long does, in the application, in a form and by the API.
+- **The cell chosen stays on its row:** a grid kept its place alone. Someone else adding or
+  deleting a row above, a sort, a group folded or a field hidden put the frame on another row
+  or field, and what one typed, pasted or emptied went there. It now goes with its row and
+  its field. So does a range, less the rows that go, be it by an undo, as long as no row or
+  field comes between its own: then the cell one was on is all that is left. Once no row
+  chosen is left, no cell is chosen, which a screen reader is told, and the next arrow goes
+  on from there.
+- **A row that leaves the view as one types in it** (its filter, its sort, a group folded) keeps
+  its editor open, and Tab, Shift Tab or Enter then saves on that row and chooses no cell:
+  they went on from the row that had taken its place, and what was typed next was written
+  there.
+- **What is typed in a cell chosen out of sight is written there whole,** and the grid goes back
+  to it: scrolled away from, or gone down with its row, the cell took the first letter alone
+  and showed no editor. A box ticked there from the keyboard comes in sight too.
+- **A fill, a copy or a replacement over rows that moved while they were being read** writes
+  nothing, and says so. A fill under way when they move is given up, and so is a series asked
+  for by "Continue the series…", which says so: it went on from the one cell left selected.
+- **"Find and replace" looks in the cells it was opened on:** while its words were being typed,
+  other rows could take their places, and it looked in those, still naming the cells
+  selected. Once they are no longer together, it asks for them to be selected again.
+- **Undo brings back the rows a change had taken out of the view:** filled or emptied, the field
+  a filter reads had them leave a grid or a list as it was next read. Undone, they had their
+  values again, and were not shown until something else had the view read anew.
+- **A range is drawn from a link as from any cell:** the browser carried the link away instead,
+  and the grid, believing the button still held, chose every cell the pointer went over
+  afterwards.
+- **The line that shows where a field will fall is on the right side of it:** dragged to the
+  right, a field falls after the one it is dropped on, and the line was before it. Where it
+  would not move, no line is drawn.
+- **The corner that fills is there whichever way a range was drawn,** from its last cell up
+  too.
 - **Pasting a picture no longer empties cells:** a screenshot, or anything else without a
   text, pasted on cells wrote an empty text over each of them. Nothing is written, and the
   page says so. An empty cell copied still empties those it is pasted on, in another tab too.
@@ -246,6 +379,32 @@ first.
   the pointer carried the picture away in place of selecting the cells it passed over.
 - **"Saved" is said once everything is:** with two changes on their way, the bar of the view
   said it at the first answer. It says "Saving…" until the last one.
+- **A click on a long text no longer chooses all of it:** in a row's panel and in a cell, the
+  next key replaced the whole text, and leaving the field saved that. The caret goes where
+  you click, in a formatted text too, or to the end from the keyboard. A value of one line is
+  still chosen whole, to be typed over.
+- **Escape no longer throws away a long text being written:** what was typed is offered back,
+  to copy. Left as it was, the text closes without a word.
+- **The editor of a long text is as tall as its text,** where it showed eight lines: up to half
+  the window in a row's panel, where the next fields go down as it grows, and nearly all of
+  it once the panel is enlarged.
+- **A field left as it was saves nothing:** passed through while someone else changed it, it
+  was sent as a change of yours, refused, and a notice gave back a text you had not typed.
+- **A right click in a cell being written is the browser's,** to paste or to mend a word. It
+  opened the grid's menu over the editor, and closed it.
+- **A comment begun is not lost with the page:** the browser asks before a reload or a closed
+  tab takes a comment, an answer or a correction not sent yet. A correction left for another
+  comment, another row or the panel's other tabs is offered back, and so is a comment begun
+  on a row you then delete.
+- **A linked row is made in a table that requires other fields:** "Create", in a link's list,
+  was refused there. It now opens the form of a new row, with the name typed, and links the
+  row once it is added. Closed, it adds nothing. Asked for again after the connection was
+  lost, the row is made once.
+- **Everyone on a table is counted:** past the sixth, its header left the others out. It now
+  says "+2", and who they are when it is pointed at or reached from the keyboard.
+- **What one types after pressing a notice goes to the cell one clicked:** the keyboard went back
+  to where it was before the notice, a search or a link, at once or as the last notice left,
+  even out of a cell being written in.
 - **What one types in a grid is kept whole when its row is read twice:** someone adding or
   deleting rows above it could put it on two lines for a moment, each with an editor. What had
   been typed until then was saved, and the rest lost without a word.
@@ -274,6 +433,43 @@ first.
   value".
 - **A chart's table of values writes a long number whole,** as a figure and a pivot table do:
   past some sixteen digits, it rounded it.
+- **An import finds a row by its key however the file writes it:** a date and time, a number
+  written `1.50`, a document, or a key of a connected table. The row was not found and was
+  added again at each import; a table that follows a file put every row in the trash and added
+  new ones. Look for rows kept twice in a table imported by such a field.
+- **An import asked for twice is made once:** a button pressed again after its answer was lost
+  on the way goes on with the import under way, a base or a table made from a file included. An
+  import that was cancelled may still be started again.
+- **A base import that failed or was cancelled can be started again from its page:** its file is
+  kept two hours, as the file of an import of rows is. The workbook or the backup had to be
+  sent again, even where the page said only to start again.
+- **Two imports that update one table by a key go one after the other,** those of an automation
+  that follows a file included: both added the rows neither had found. An import that only adds
+  rows waits for none. An automation waits ten minutes, then says that another import is not
+  finished; run by hand, it says so at once.
+- **A server that ends idle sessions no longer turns a finished import into a failed one:** where
+  PostgreSQL sets `idle_session_timeout`, an automation that had written its whole file, and a
+  synced table just refreshed, could be said to have failed. TableurDB's sessions now ask not to
+  be ended so: some are idle on purpose, to hold a lock or to listen.
+- **An import offers a column only the fields it can fill:** no field of files, which had every
+  row rejected, nor one you may only read, which had the whole import refused. The page says
+  why such a column is skipped.
+- **The column that finds the rows may be skipped after it was chosen:** the page then said
+  that it would add every row, and the import was refused.
+- **A base made of a workbook takes its tables in the order of its tabs,** and a sheet that is
+  empty, or too wide, is named when it stops the import.
+- **An import given up says how many of its rows are in:** cut three times by a server that
+  stopped, it said only that it was interrupted.
+- **An export to Excel says how many texts it cut:** a workbook's cell holds 32,767 characters,
+  and nothing said that a longer one lost its end. CSV and JSON keep it whole.
+- **The keyboard stays where it was once a file is chosen,** in a cell, a comment and a form,
+  and Escape closes the cell's editor again.
+- **No file refused goes unsaid:** of several refused together, a form and a comment named the
+  last one only, and a cell's notices hid one another. A form and a comment now name each, with
+  the reason; a cell's notice names four, one of each reason first, and counts the others.
+- **A base copied with its rows, and a restore point restored as a new base, are on the change
+  trail,** as a table copied into another base is: who, which base, and how many rows. A base's
+  file gives its number of rows there too.
 - **A backup is restored on a new machine at once:** there, `scripts/restore.sh` started the
   database before its certificates were made. It left a cluster half made, which no later
   start could finish, and the restore failed until the volumes were removed and the stack
@@ -333,6 +529,44 @@ first.
   longer than the screen, it stopped on the way, at a card that took its own height.
 - **Home and End go to the first row and to the last in one press,** in the same views: they
   stopped on the way, in every browser.
+- **A phone turned on its side keeps what one was writing:** the page was drawn anew for its
+  width, and the field being written in went without having saved a word, in a row's panel,
+  in a dialog opened from it and in a form's builder. The field is now saved as it is when
+  one leaves it, and one still there, such as a search, goes on being written in. Under an
+  open dialog, that of a row made from a link included, the page waits for it to be closed.
+- **What one was writing when the session ended is there after signing in** for a change
+  being proposed, an automation and a widget of a dashboard too, as it was for a comment:
+  each opens again on what it held, for the same person alone. The text of a form's builder
+  is given back to copy. It is so as well for what is saved once the session is over, before
+  the page knows of it. The secrets typed in an automation are not kept, and the page asks
+  for them again.
+- **A step someone else takes leaves the reason one is writing for it:** the dialog went with
+  its button, and the words with it. It stays, and says that the row has moved on, and where.
+- **A window's buttons are in reach at 400 % of zoom:** with a long explanation, a dialog had
+  no height left to scroll in, and its button was past the edge of the screen. In a low
+  window, the whole of it scrolls.
+- **What explains a function covers none of those one may still choose:** on a phone it lay over
+  the list offered to a formula. It stands under the list, or over it.
+- **The groups under a group keep their names beside a figure of the first field:** they were cut
+  to a few letters, next to a single digit, and a long figure lost its first digits under
+  them. The figure takes the room it needs and no more, and what is still cut, name or
+  figure, is seen to be and is told in full where it is pointed at.
+- **A view of many conditions keeps its rows in sight:** each condition had its chip, and a
+  hundred of them left no room for the grid. They stay on one line, which says how many
+  more there are and opens the filter on all of them.
+- **A value another row has is said under its field wherever a row is filled:** the dialog of a
+  new row, a row made from a link and the form of a view said it in a corner of the page, and
+  marked no field.
+- **Who opens a table sees at once who is on it,** and the cell each is on. It took up to
+  fifteen seconds. A screen reader hears who is on a cell with its value.
+- **Of two languages chosen quickly, the last is kept:** they were sent together, and the account
+  could stay in the first.
+- **A base given another name has it on the pages already open,** as a table does. They kept the
+  old one until a reload.
+- **A pivot table shows its last line, or column, when it has exactly as many cells as it
+  reads,** 2,000. It was left out, and the table said there might be more.
+- **A base's trash opens on what it holds now:** it showed the list of its last opening for a
+  moment, and a click meant for one line could fall on another.
 - **A gallery opened by a row's address shows that row's card:** the panel takes some of the
   width, and the card, gone to another line, was out of sight. The card one is on stays in
   sight as the panel opens and closes.
@@ -352,6 +586,9 @@ first.
   automations that wait for a new row, or for one that comes to meet a filter, so that a
   welcome message left twice, and told again the people it is assigned to. A webhook still
   says it, as an added row, for whoever keeps a copy of the table.
+- **A table's trash holds the row just deleted:** opened twice within ten seconds, it showed
+  the list of the first time, without it. Later than that it showed this list for a moment
+  first, and a click meant for one row could fall on another.
 - **A failed run is in the history whatever its message holds:** one cut in the middle of an
   emoji left no trace of it, and its author was not told.
 - **What follows "Update the row" tells the row as it is then.** The mails, notices, calls,
@@ -361,20 +598,13 @@ first.
   after a script that wrote it, or a row made that leads to it. An action that tells the values
   from before, or writes to an address that the update empties, goes before the update. When
   the row is no longer there by then, or may no longer be read, the run ends as after a wait.
-- **A run goes on with a row of a connected table whose key it changes.** What came after was
-  not done, for want of a row under the former key, and a loop could still say that it had
-  succeeded. What follows now finds the row by its new key, in a loop, from a script, and once
-  what was left of a run that failed is taken up; the run's line leads to it.
-- **A change of the key of a connected table's row is followed by what it leaves:** the values
-  that TableurDB keeps for the row and that are written with the key are found beside it, its
-  history says the change, which was left as unverified under the former key, and the watch of
-  the table no longer tells it as another program's. The public API answers with the new
-  identifier.
 - **A trial tells the values an update would have written:** the texts after it said those from
   before. What only the write works out is shown by its name, as `{{total}}`: a formula that
   reads them, a field that brings them through a link, a column that a connected database
   computes, the people that a notice would go to. A script of a trial works with what was last
   read of those.
+- **The rows of one change are told in the order they were written,** to webhooks and
+  automations: those written within one millisecond came in any order.
 - **The author of an automation is told of a run that started by itself, for a row or at its
   time for instance, and that a stop of the instance cut,** in the application and by mail, as
   of any run that fails: once a day at most for each automation, or each time to whoever had
@@ -413,6 +643,12 @@ first.
 - **A timeline and a calendar are found again where they were left,** as a grid is: on the
   same days and the same lines or hours, by their tab, by the browser's "Back" or after a
   reload, which opened them on today. On a calendar too, "Today" brings today in sight.
+- **"Save" stays under the pointer as a dialog's history comes:** in the settings of a field, and
+  where a base, a folder, a table, a view or a dashboard is renamed, the list of earlier
+  versions came above the buttons and pushed them down. A click made as it came saved nothing.
+  The list is now under them.
+- **Passing by a view does not lose one's place in another:** left before its rows had come, it
+  took one back to the top of a grid, or to a calendar's first hours.
 - **A row that ends at midnight does not take the day that begins there** on a month and a
   timeline, as it was along the hours. One that starts as a day begins keeps its last day,
   that of 23 hours included, which begins at one where the clocks go forward at midnight: by
@@ -463,8 +699,41 @@ first.
   drawn after a second and the page froze for as long; it is now a tenth of one. A change
   that moves no card reads its row, and no longer every card read until then.
 - **Rows whose answer was lost are added once.** A connection that goes while a row is being
-  saved gives its title back to be added again, though the row may be there: asked for
-  again from the same page, it is the one already made, whether typed, pasted or drawn.
+  saved gives its title back to be added again, though the row may be there: asked for again
+  with "Try again", or from the title given back, it is the one already made, whether typed,
+  pasted or drawn.
+- **An undo leaves the row someone else has worked on:** undoing an addition, a paste or a
+  copy deleted its rows with what a colleague had written in them since, and redoing a
+  deletion did too. Those that someone else has filled in, commented, or linked, from their
+  own row too, now stay. The page names the first of them and counts the others; the rest go,
+  those whose options were only renamed since, or whose field was converted, included.
+- **An undo puts a link, a card or a row back only where you left it:** a link to one row that
+  a colleague had set since, and a card or a row they had carried on or moved by hand, went
+  back to what they were before you, without a word. They now stay as your colleague put
+  them, and you are told.
+- **Undoing a deletion brings back what it can:** when someone had already put one of the
+  rows back, the undo was refused whole, and the others stayed in the trash. They now come
+  back; a row that someone else has deleted again since stays deleted, and the page says so.
+- **The API's undo leaves a row that another has linked since:** undoing a creation deleted
+  the row, and the link with it, when the link was made from a field that the row's own table
+  does not show. It is refused, `revert_stale`, as for a row written since.
+- **A change sent again with "Try again" is undone to what it replaced:** when the first
+  sending had gone through and its answer alone was lost, Undo put back the new value.
+- **A second row asked for after one whose answer was lost is a second row:** the first was
+  given back in its place, and nothing was added. Every row whose answer was lost, pasted and
+  copied ones included, now offers "Try again", which adds it once.
+- **"Put the row back" does all of it or nothing:** when one of the links it gave back was
+  refused, its values had been written all the same.
+- **A new row that holds links is told once, as added:** webhooks were called a second time
+  for a change, and automations on a changed row ran on it.
+- **A row opened by its address is shown where it is, whatever you folded:** its group, its
+  column, its lane or the row it is under unfolds for that visit, where the panel opened
+  alone. What you folded is found folded the next time, and "Collapse all" keeps as many
+  groups folded as a view has: past a thousand, the first ones were open again.
+- **A database busy with another change says so:** a change that waited too long for it
+  ended in "Internal error". The page asks to try again in a moment, the API answers 503
+  `database_busy` with `Retry-After` where it answered 500 `internal_error`, and an
+  automation that stops on it names it in its history, where it said "Network error".
 - **Enter picks the first match of a list that is searched,** though what is typed leaves the
   list as it was: the only person of a base, or options that all match, had to be reached
   with an arrow first.
@@ -623,9 +892,93 @@ first.
   holds an `@` included, and the link opens the webhooks of that table, as the bell's does.
   Administration's list of webhooks gives the host of such an address too, where it gave a
   dash.
+- **A webhook or an automation waiting for a formula starts when the formula changes:** told
+  to watch a field worked out of its own row, it never started, and said nothing. It now does
+  when a change of the row gives the formula another value; on a client's table, which keeps
+  no former value, as soon as a field the formula reads changes. What other rows, today's date
+  or the instance change (a lookup, a rollup, when a row was last changed) is no longer
+  offered, and the form says why in one sentence; an automation or a webhook already saved on
+  one is marked on its page, and saving one is refused with `field_never_told`. A webhook's
+  `changed` names the formulas it watches.
+- **Deleting an account counts the bases it owns through a group:** when a group alone made
+  someone a base's only owner, the question did not count that base, the hand-over did not
+  offer it, and the base was left without an owner; an account its own holder deleted did the same. It
+  is counted and handed over as one owned directly.
+- **An alert is raised for a source that refuses:** only one that did not answer raised one. A
+  source whose password changed, whose certificate expired, whose host is no longer allowed,
+  whose database is gone, or whose watched tables can no longer be read is told of once, in
+  words that say which, and again when it is read as before.
+- **An automation whose step left the circuit says so:** its page showed "Any step", while it
+  no longer started. The step is shown as gone, in the list and in its form, and its author is
+  told when the circuit is saved without it.
+- **The recent lines say which request was refused:** in Administration, Logs, a request the
+  API or a page's call saw refused shows its method, its route and the address it came from,
+  where it showed a status alone. The route is the instance's own, such as
+  `/api/v1/tables/:tableId/records/:recordId`: no identifier, no value and no secret of the
+  address asked for. The line `request completed` of the container's output carries the same
+  under `res.request`, for a status from 400.
+- **A digest that was stopped no longer leaves:** after "Stop this daily digest", or once a
+  kind of notice was no longer chosen for any mail, what was already waiting was mailed the
+  next morning. What waits for a digest left for the other one leaves in that one, and what
+  is chosen to come at once from now on leaves in the last of its digest.
+- **A group of fields stays within its dialog:** in "Add a person", a base with a long name
+  pushed its role and the button that takes it back out of sight; the same in "Add a program"
+  and in a review's bases.
+- **A long address in the note of the sign-in page is read whole on a phone,** and in the
+  announcement shown there during maintenance.
+- **Initials that begin with an emoji, a flag, or a rare ideograph, are drawn whole.**
 - **The sign-in page keeps the keyboard:** "Forgot your password?" and the way back put it in
   the form they open. Why an earlier sign-in was refused is no longer said over the second
   step that a right password opens.
+- **A tab left open by one person is loaded anew for the next.** When someone else signed in
+  from another tab of the same browser, by their organization or with their password, the
+  first tab went on under the name of the one before: what it read next was the other's, and
+  a cell written there was signed by them. The server now refuses what such a page asks, and
+  the page opens again for whoever is signed in. What was typed and not saved is not given to
+  them, nor written in their name. So do the tabs of an administrator who starts to act as
+  someone from another one, or whose time as them is over.
+- **What an administrator typed is not lost when they start or stop acting as someone.** "Act
+  as this person" and "Stop" ask before a page that holds something unsaved is left, while it
+  can still be saved, and so does "Sign out", which asked once the session was over. In
+  another tab, or once the time is over, what was typed stays on the page to be copied, which
+  says that nothing more can be saved there and offers to be loaded again.
+- **A shared view that reads a field hidden from you says so.** One that filters, sorts or
+  groups by such a field reads it as empty, so that nothing tells what it holds: the list
+  could be empty, or in another order, without a word. A line above the rows now says that
+  they, or their order, may not be those others see, on a dashboard's view too. A board, a
+  calendar, a timeline, a map or a list laid out by such a field was drawn by another one, as
+  if it were the view's own: it says that its rows may not be where others see them.
+- **A code by email sent before can still be typed.** Asked again too soon, or once the hour's
+  codes were all sent, the page refused and had no field for the one just received, as on a
+  phone that came back from the mail. The field is there, as one signs in, chooses a second
+  factor or moves to another address.
+- **Who sets up a second factor because their organization asks for one is taken back to what
+  they had opened,** an application's request included. They stayed on their account's
+  settings, and the application waited.
+- **Two tabs of a first sign-in by the organization both open the account.** The second failed.
+- **A row's history shows a document's numbers digit for digit.** In a JSON field, a long
+  number lost its last digits there: two values that differ by them alone read the same, and
+  no field was named. The cell and "Put back" always had them whole.
+- **A deletion refused for one record says which,** by the tools and by the API, as a change
+  does: by its place in `record`, and by its id when a filter chose them. So do a batch on a
+  client's table, and the undo of a call, which gives the id in `detail`.
+- **A program's new secret comes into sight, and is read out:** an application's, a token's,
+  an administration token's. It was drawn at the top of the page, above what one was looking
+  at, and the keyboard stayed on the button.
+- **The API page offers "Comment" to whoever may write one,** a commenter included. It was
+  offered to those who may change records alone.
+- **An application's long name holds in the page,** where one allows it and in the list of
+  applications. One that an administrator revokes while its request is open is said to be
+  gone as soon as "Allow" is pressed.
+- **The OpenAPI document says 503,** which every request may answer, `Retry-After` with it,
+  while the instance is in maintenance or reads too much at once. Its maintenance is no
+  longer written in the log as errors, one a request.
+- **A directory that sends a parameter twice, or a start no list has, is told so** (400,
+  `invalidValue`) by the SCIM API. It read a fault of the server.
+- **The n8n node takes what an expression gives:** a search or a record ID that is a number, a
+  filter that is an object. It left them out without a word, and the node read, or listed,
+  every record. What has no text is refused, by the name of the option, and so is an option
+  whose expression gives nothing: a filter read from a field the item lacks read every record.
 - **Each word agrees with what it speaks of,** in French, Spanish and Portuguese: "All" and
   "None" had one gender for every noun. One unread notification is said in the singular,
   and a notice is written in the product's letters.
@@ -636,6 +989,44 @@ first.
   marked, and said, where the refusal gave the path of a value; removed, it takes its mark
   with it. The permissions whose words speak of a circuit's steps say that they need "Take
   a circuit's steps" too.
+- **An open row, a board and the circuit's own page follow a circuit that changes:** they
+  offered steps and states that were no longer there until a reload. What was being changed on
+  the circuit's page stays, and so does the reason or the signature being written for a step.
+- **A row's history says what each step did:** from which state to which, and by which step, under
+  the names its owner gives them. A step of a shipped circuit that was given another name and
+  another meaning still read "signed", "locked" or "submitted", on a row nobody had signed. Its
+  menu offers a first step by that name too.
+- **The name of a state or of a step stays as it is typed:** a word that a shipped circuit
+  has, written in English on a page in another language, turned into its translation as one
+  typed it.
+- **The keyboard stays in the list of steps and states:** choosing where the first step starts
+  from, or taking a state or a step away, sent it back to the top of the page.
+- **A JSON document beside a client's table is kept in its one spelling,** on MariaDB, SQL Server
+  and Oracle as on TableurDB's own tables: with other spaces or exponents, the same document
+  made two groups, and a filter found one of the two. Those already there take it the next time
+  they are written.
+- **A number is taken back as the grid shows it, in each language:** in German, in Spanish and in
+  Portuguese, `1.000` and `1.234.567` were refused when typed in a cell, or pasted from another
+  window, as a text that reads two ways. They are read as the field writes them, where it does.
+  A list pasted in which a point writes decimals is still refused, and so is `1.000` in a form, a
+  filter, an import and the API. `1.234.567` reads one way where a comma writes the decimals, and
+  is taken there in a form, a filter and an import told so too. An import still proposes a text
+  for a column of such values, which may be codes (`192.168.100`).
+- **A field's window marks the box at fault:** a currency of one or two letters, and the name of
+  an option longer than 80 characters, were refused under the name of an internal setting. The
+  first is said under its box, and the second can no longer be typed.
+- **A table written in a formatted text reads as words in a cell,** on a card and on paper: its bars
+  and its line of dashes filled the line.
+- **Two copies of one table asked together are both made,** the second under the next free name:
+  it failed with "A table already has this name", each time it was tried again.
+- **The copy of a table opens on the kind of view its table opens on:** of a kanban, a calendar, a
+  gallery or a form, it made a grid of the same name.
+- **Each thing that uses a field is named before it is deleted:** the steps of the circuit that ask
+  for it, the states that keep it open, the buttons whose address it fills in and the row
+  templates that do. "Nothing else in the base uses it" was said of them.
+- **Counts are in the account's language from the first page:** in a browser of another language,
+  the fields of a base's diagram, the rows of a calendar and what a form lacks were counted
+  in the browser's until the page was loaded again.
 - **The list of the pending invitations names each role in the reader's language.** One made in
   Administration is given by its name, in `madeName`, by the administration API too.
 - **A computed column of an Oracle table is said read-only** before its table is added, as SQL
@@ -643,9 +1034,248 @@ first.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.
+- **A connected table without a primary key any more says so above its rows,** on a phone too,
+  with what to do, and is read-only until it has another. "Refresh fields" is there for who may
+  ask it, and says to which key the rows followed.
+- **A link whose foreign key no longer names the whole primary key of its table becomes a plain
+  field,** and the report of "Refresh fields" names it: the members of that base could open none
+  of their bases any more. A table that cannot be read is listed with its fields in error, and
+  takes no other with it.
+- **A change made elsewhere is told although an edit of the same row was refused.** On a watched
+  table, webhooks, automations and sealed rows heard nothing of it when someone had tried a
+  change of that row a moment before, or had changed only what TableurDB keeps beside it. A
+  change found while a write of the row is under way is told at the next check.
+- **A table keyed by bytes is written in as any other,** with one key column or several, and is
+  copied: the rows of one whose key is a `BINARY(16)`, on MySQL, MariaDB and SQL Server, could
+  not be opened or changed, nor could their page always be read, and on Oracle a key in `RAW`
+  refused every change. Their identifier, in an address, the API and a webhook, is their
+  hexadecimal (`0x9F3C…`, without `0x` on Oracle as before), and that of a `BIT` on MySQL and
+  MariaDB the number it makes. Bytes that spell a text keep the identifier they had. **What to
+  do:** a program that kept the identifier of a row whose key holds bytes, among others on SQL
+  Server when it has several columns, reads it again; the one of before finds no row.
+- **A row whose key is empty, or holds a tab or a line break,** as a file loaded elsewhere leaves
+  one, is changed, commented on, deleted and opened by its address as the others are. It was
+  refused, and the comments of its whole page were not counted. By the API, an identifier is now
+  refused only when it holds the character U+0000 or is longer than 1,000 characters. Webhooks and
+  automations are told of a row whose key is an empty text, too.
+- **A base's restore point gives back every row it holds.** One value past a limit its field
+  was given since (a least, a largest, a length, a mask, fewer stars, an option taken off the
+  list) refused the whole base, its other tables included. It concerned every base with
+  restore points, or taken out as a file, on TableurDB's own tables; the points already made
+  are read back.
+- **What was already there comes back as it was.** A value of before a limit stays in its row,
+  and a row brought back from the trash, put back from its history or by an undo of the API
+  was refused or lost that value; so was a field's copy, which stopped halfway and left a new
+  field half filled. Such a value is now held to its field's type alone, on a table of a
+  connected database too, and a cell that was empty before its field was required goes back
+  empty. What is typed anew is held to every limit, as before. A field's copy that cannot be
+  filled leaves no field behind.
+- **An option renamed is followed in what was kept.** A row brought back from the trash, a
+  value put back from its history or by an undo, and a field's settings put back held the
+  name the option had then, which no rule of rows and no link's filter names any longer.
+  They come back under the name it has now; an option only taken off its list comes back as
+  it was. So do the settings of a view, a webhook or an automation, and a field's conditions
+  and formula, put back from their history: where two options were made one since, a
+  condition that would show more keeps no row until someone saves it. An undo in the grid is
+  asked of the row's history, and gives back a value past a limit set since.
+- **An option renamed while rows are written leaves none under its former name.** The
+  renaming waits for the writes under way, and a write checked against the former list, or
+  under a rule of rows that may name it, is refused (`field_changed`): read the field again.
+  An import goes on by itself, each line under the name its option has now, and reads its
+  author's rule again with the fields.
+- **An import that waited for its turn, or taken up again after a stop, follows the options
+  renamed since it was asked.** It wrote the rest of its lines under the former name, or
+  added that option again, and a list it had made lost what someone had renamed in it. So
+  does the import of an automation, which reads its author's rights and rule again once its
+  turn has come.
+- **Steps taken while an option is renamed no longer stop it.** On a large table the
+  renaming, or the step, could end on a server error: the step now waits for it.
+- **A long conversion gives its field a name that is still free.** A field added meanwhile
+  under the name asked left the table with two of one name: the converted one takes the next
+  ("Amount 2"). A rule of rows added meanwhile that reads the field as it was stops the
+  conversion (`row_check_in_use`).
+- **A long conversion that fails or is cancelled leaves its rows as they were.** Where it
+  renamed options too, they stayed under new names that were not on the list.
+- **A status circuit saved while someone takes a step leaves no row in a state that is
+  gone.** The save waits for the steps under way, on a connected table too, moves their rows
+  with the others, and a step asked meanwhile is checked against the circuit then in place.
+  Rows an earlier version left in such a state are put right from the circuit's page, which
+  asks where they go. Until it is saved, they take no change, and neither their table nor
+  its base is copied or has a restore point made: the refusal (`state_gone`) now names the
+  table and says so, where it asked to try again.
+- **A state added to a circuit takes no rows but its own.** Added in the same change as another was
+  removed, it could take that one's rows without a question. They are asked about, as alone.
+- **Two steps added out of one state are saved,** and a step moved to another state no longer
+  meets one of the same key there.
+- **A step asks the signature it says.** Where two steps of a circuit shared a key, the stronger
+  of their two signatures was asked of both: each row's step now asks its own.
+- **Two changes of a table's fields made at the same moment both hold.** The second waits for the
+  first and is checked against what it left: an option added while its field is renamed is kept,
+  two fields never end with one name, and a table keeps a field that names its rows. "Unique
+  values" asked twice at once is done once, where the second answered a server error, and the
+  field that names the rows is chosen once a conversion under way has ended
+  (`table_converting`). Where a table already has two fields of one name, rename one of them and
+  make a new restore point: its base is not given back from a point that holds both.
+- **A command copied from the API page runs when an option's name has an apostrophe,** as
+  "À l'étude" has. The example of a comment with a file says `<attachment key>` where the key
+  goes, in place of a variable that a shell did not fill in there.
+- **A sender who leaves before their file is looked at is let go at once:** the request
+  waited for good on a file that was not coming.
+- **A SAML provider's `emailaddress` claim is read beside a NameID that is only a login**
+  (`jdoe@corp`): the NameID alone was, for having an "@".
+- **A directory that closes an account is not refused for the address it sends with it,** one
+  somebody else has, or that is none: the account is closed and keeps its own.
+- **A directory goes on changing an account whose address a sign-up refuses,** as some have
+  from older versions, when it sends that same address: each request that carried it was
+  answered 400.
 
 ### Security
 
+- **A formatted text opens at once, whatever it holds.** A table of many columns whose lines
+  are left short is filled up to its width: one of a few thousand lines held the page of
+  whoever opened its row for minutes, then closed it. It concerned the fields shown as
+  **Formatted text**, and a public form that has one takes a text from anyone. Such a table
+  now stays as it was typed.
+- **A link of a formatted text never shows another site's address than its own.** One with an
+  impossible port, a name before the site, or signs nobody sees passed, and so did an address
+  on a link to a mailbox. It now stays as it was typed.
+- **On an Oracle database, a formula shows nothing of a field its reader does not see on that
+  row.** Where a role sees a field on some rows only, a formula that reads it with
+  `TEXT_SPLIT`, `ARRAY_UNIQUE` or `JSON_EXTRACT`, for instance, could give its value on the
+  other rows too: in its cell, by a filter or a sort, and in a figure. The other databases are
+  not concerned, nor TableurDB's own tables. Every version before this one did so.
+- **A row added to a connected table starts with nothing of a row that is gone,** when another
+  program had deleted one of the same key: it is a draft, with no signature, comment, proposal or
+  value kept beside it, no form's link opens it, and a run that waited on the former row ends, in
+  every base that shows the table. Its history says so, and still gives what was said of the
+  former one. A row put back from the trash finds what was kept for it, and nothing of one that
+  had its key since. Tables where rows are added in TableurDB and deleted elsewhere are
+  concerned. A row that another program adds under a key that was used before is still taken for
+  the former one: nothing tells them apart. Nothing to do but upgrade; where signatures count,
+  look among the rows added so before for one older than its row.
+- **What is kept for the rows of a connected table stays with each when the table is given
+  another primary key:** "Refresh fields" reads every row by both keys, and its status, its
+  signatures, its comments, its history, the fields kept beside it and the runs that wait on it
+  follow at once. A change under way ends first; one begun by the former key is refused and keeps
+  nothing (`source_rows_rekeyed`), and a webhook or an automation told just before goes on with
+  the same row, or not at all. Where the rows cannot be told by both keys, the table is
+  read-only, and says why and what to do. Tables whose primary key was changed by their
+  administrator, then refreshed, are concerned. **What to do:** nothing for a change to come. For
+  one already followed by an earlier version, give the table its former key back in its database
+  and refresh its fields **before** upgrading, then upgrade, give it the new key and refresh
+  again; giving the former key back once upgraded would carry what is on the wrong rows along with
+  them. Where rows were written since the change, compare their statuses and signatures with
+  their history instead.
+- **A link follows its foreign key, and no other column, once the table it leads to has another
+  primary key.** The same tables are concerned, and those that lead to them. **What to do:** once
+  upgraded, refresh the fields of the tables that lead to one whose key was changed: a link that
+  held another column becomes a plain field again, and is named. Look at the links written since
+  that change.
+- **"Refresh fields" names the fields that a rule hides and that a table's new primary key
+  shows:** a row is named by its key, which whoever reads the row is given. Tables whose
+  administrator puts a hidden column in their key are concerned.
+- **A rule of rows and a link's filter hold a row whose option was renamed, however the row
+  comes back or comes in,** and so does a view's or a webhook's filter put back from its
+  history. It concerned the tables where a rule of rows, or the filter of a public link,
+  names an option that was renamed. There, look for rows whose option is no longer on its
+  field's list, and give them the one it has now.
+- **A file that is sent gives back its place and its room before it is answered:** what an
+  upload, an import or a copy of a base holds while it arrives no longer waits on whoever
+  reads the answer, nor on whoever left before it was read. The places an instance keeps
+  for files, for accounts and for public forms, are free again at once. Every version
+  before this one is concerned, wherever files are taken; nothing to do but upgrade, and the
+  restart gives back what an older version still holds.
+- **Public forms leave accounts half of the places for files** (`UPLOAD_CONCURRENCY`), however
+  many links take files at once. A file that comes too slowly to be one, under 64 KiB in a
+  minute, is cut, and one that passes its limit is refused there and then: both held their
+  place for as long as their sender stayed. Instances with public forms that take files are
+  concerned; nothing to do, unless many of their visitors send files at the same moment:
+  raise `UPLOAD_CONCURRENCY`.
+- **The address a provider gives is read as a sign-up reads one** before it makes an account,
+  by OpenID Connect, SAML, SCIM and a file of people, and finds an account letter for letter:
+  capitals aside from A to Z alone, no letter stands for another. Instances that let a
+  provider make or reach accounts by their address are concerned. An account bound to its
+  provider signs in as before, and so does one that holds the very address sent.
+  **What to do** if your provider sends addresses without a full domain (`jdoe@corp`), with a
+  sign such as `&` or `/`, or with letters outside ASCII: a first sign-in with one makes no
+  account any more, and says so (`sso_address_invalid`; 400 by SCIM, as before). Have it send
+  the mailbox's address, in this order: first give that address to each account that holds
+  such a one (Administration, People; a directory that keeps the accounts does it itself),
+  then change what the provider sends. The other way round, someone a SAML provider names by
+  their address alone is given a second, empty account, and the first cannot take the address
+  any more; between the two, they wait. These are the accounts:
+
+  ```sql
+  SELECT email FROM users
+  WHERE email !~ '^[a-z0-9_''+.-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*[.])+[a-z]{2,}$'
+     OR email ~ '^[.]|[.][.]';
+  ```
+
+  Of these, one alone is refused until then: an account reached by its address alone, when
+  the provider writes it with a capital outside A to Z (`Éve@corp.example`).
+
+- **A directory's question finds an account by its user name or its address letter for
+  letter,** in the same way. Instances provisioned by SCIM are concerned; nothing to do, unless
+  the directory writes one user name now with a capital outside A to Z, now without: write it
+  one way.
+- **An address that `ADMIN_EMAILS` lists stays with its account** when the account is
+  deleted, by an administrator or by its own holder, and when a directory changes its
+  address, as it did already for the two other ways of changing one. Instances that set
+  `ADMIN_EMAILS` are concerned. **What to do** before you delete or move such an account:
+  take its address out of `ADMIN_EMAILS` and restart. Until then it is refused
+  (`address_listed`; 400 `mutability` by SCIM). The account can still be disabled, and a
+  directory that closes it is heard whatever address it sends with that: the account is
+  closed and keeps its own.
+- **The commands of a base's API page are written for a shell whole:** the names of fields
+  and options stand in them as plain text, whatever characters they hold. Whoever copies
+  commands from the page of a base that others may change is concerned.
+- **The statement of an index a client's table lacks is given only for names a line can
+  hold:** none with a line end or another control character. Whoever copies one from
+  Administration, Sources, for a database where others make tables, is concerned.
+- **A sign-in ends the session it takes the place of** through a provider, by a sign-up's
+  link or after a second step, as with a password. The session the browser had stayed in the
+  person's list until it went idle. (Two sign-ins through a provider begun side by side in two
+  tabs, or one begun from the organization's own page, still leave the other open.)
+- **Administration's list of jobs says of each what its page shows, and nothing it read, wrote or
+  refused:** its kind, where it stands, its table, whom it is for, when, and why it failed. An
+  administrator or an auditor was given the whole of its result by the server, though no page showed
+  it, and the result of an import holds values it refused. It concerned every instance where someone
+  operates it without a role on all its bases. Nothing to do but upgrade.
+- **A public link says a field's description on its form alone,** beside the question that
+  has none of its own. The links of a view, a base and a dashboard gave it with the field's
+  name, and a form's gave it too where the question has its own, though no page showed it.
+  If a description of a field on such a link holds what its visitors should not read, take
+  it that they could.
+- **What a script wrote when it failed behind a button is told only to whoever reads the
+  whole base, and to the automation's author,** as whom the script reads, since it may quote
+  any of it. Anyone else whom a rule keeps from part of a table, or who holds a role on some
+  tables only, is told that the script gave a reason that may quote data they cannot read,
+  and to ask an owner of the base. The automation's runs, which held it back from them
+  without a word, now say so too.
+- **A shared view left out of someone's list answers them as one that is not there.** A member
+  kept to some views could copy another one whose address they had seen, and read its name, its
+  description and its filter, or make links and a calendar's address of it. Every action that
+  names a view now asks first whether its caller opens it. A calendar's address made before stops
+  telling such a view, and can still be cut. An automation takes in only the forms its author
+  opens.
+- **A webhook is silent once its maker's account is erased,** as it is once the account is switched
+  off, until someone saves it again and becomes its maker. It went on calling its address for
+  every row, past its conditions and its maker's rules, with no value of a row. The table's
+  settings say on its line that its author is gone: save there those to keep.
+- **Every `tableurdb` command asks for the verified TLS a start asks for.** Given by hand
+  the address of a PostgreSQL across the network without `sslmode=verify-full`,
+  `tableurdb database prepare`, `keys status` and the others connected by it; they now
+  refuse before they connect, and so does the backup service. If such an address was ever
+  used, change the password of the role it names.
+- **What a step or a new row lacks is named only to who reads it.** A step that asks for a field
+  kept from the person who takes it, or a row added without a required one, was refused with that
+  field's name, and the circuit sent to the page listed it. The refusal names the first missing
+  field its reader sees, or says that a value is missing and nothing else, in the application and
+  through the API. Instances where a rule keeps fields from some members are concerned.
+- **A kanban's folded columns are given with the field they are values of,** and so to whoever
+  reads that field. A kanban made without choosing the field of its columns gave the name of a
+  folded one, in its settings, to members from whom a rule keeps that field. No value of a row
+  was in it. Nothing to do but upgrade.
 - **The image holds no glob nor minimatch under an advisory:** seven were published on 30 and
   31 December for what serves the application's own files and what packs a spreadsheet, four
   of them medium. TableurDB gives neither a pattern that someone else wrote; image scanners

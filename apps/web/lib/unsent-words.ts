@@ -1,4 +1,5 @@
 import type { SentFile } from "./send-file";
+import { holdUntilSent } from "./unsent-changes";
 
 /**
  * A comment being written on a row: the one it answers, or the field of the
@@ -45,12 +46,30 @@ export function saysSomething(
  * the words are there again once they sign in. Kept in this tab's memory
  * alone, never on the sign-in page, where anyone may be reading; given
  * back to that person only, and forgotten when they sign out or when
- * someone else signs in.
+ * someone else signs in. Leaving the page would lose them: the browser asks
+ * first, while there are any.
  */
 export class UnsentWords {
   private writer: string | null = null;
   private comments: Readonly<Record<string, CommentDraft>> = {};
   private texts: readonly string[] = [];
+  private forms: Readonly<Record<string, unknown>> = {};
+  private release: (() => void) | null = null;
+
+  constructor(private readonly hold: () => () => void = holdUntilSent) {}
+
+  private holdPage(): void {
+    if (
+      this.texts.length > 0 ||
+      Object.keys(this.forms).length > 0 ||
+      Object.values(this.comments).some(saysSomething)
+    ) {
+      this.release ??= this.hold();
+    } else {
+      this.release?.();
+      this.release = null;
+    }
+  }
 
   /**
    * Who is signed in, from now on the one whose words are kept. Answers
@@ -61,6 +80,7 @@ export class UnsentWords {
     this.writer = person;
     const { texts } = this;
     this.texts = [];
+    this.holdPage();
     return texts;
   }
 
@@ -78,18 +98,48 @@ export class UnsentWords {
       draft.body || draft.files.length > 0 || draft.replyTo
         ? { ...others, [rowId]: draft }
         : others;
+    this.holdPage();
+  }
+
+  /** Whether a comment is begun, on any row. */
+  holdsComments(): boolean {
+    return Object.keys(this.comments).length > 0;
   }
 
   /** What an editor held when the session ended under it. */
   keepText(text: string): void {
     if (this.writer === null || !text.trim()) return;
     this.texts = [...this.texts, text];
+    this.holdPage();
+  }
+
+  /** What a form held when the session ended under it, by its own name. */
+  keepForm(form: string, held: unknown): void {
+    if (this.writer === null) return;
+    this.forms = { ...this.forms, [form]: held };
+    this.holdPage();
+  }
+
+  /** What this person had begun in a form, for it to open on. */
+  formOf(person: string | undefined, form: string): unknown {
+    return person !== undefined && person === this.writer
+      ? this.forms[form]
+      : undefined;
+  }
+
+  /** The form is there again, and holds the rest itself. */
+  formOpened(form: string): void {
+    const { [form]: _, ...others } = this.forms;
+    this.forms = others;
+    this.holdPage();
   }
 
   forget(): void {
     this.writer = null;
     this.comments = {};
     this.texts = [];
+    this.forms = {};
+    this.holdPage();
   }
 }
 

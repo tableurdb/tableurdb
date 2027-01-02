@@ -158,10 +158,56 @@ describe("the role the application signs in as", () => {
     ).rejects.toThrow(/permission denied/);
     await expect(
       inTransaction(
+        "select set_config('tableurdb.rename_rows', 'on', true)",
+        "update external_writes set row_id = row_id",
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      inTransaction(
         "select set_config('tableurdb.migrate', 'on', true)",
         "insert into workspaces (name) values ('Hidden')",
       ),
     ).rejects.toThrow(/Audit context required/);
+  });
+
+  it("renames a client's row in its trail only as entries of its own tell", async () => {
+    const rekeyed = (from: string, to: string) =>
+      `insert into external_status_events (user_id, table_id, row_id, action, detail)
+       values ('${userId}', '${tableId}', '${to}', 'rekeyed', '{"from": "${from}"}')`;
+    const signed = (row: string) =>
+      `insert into row_signatures (user_id, table_id, record_id, display_name, meaning)
+       values ('${userId}', '${tableId}', '${row}', 'Ann', 'Approved')`;
+    const rename = `select tableurdb_rename_client_rows('${tableId}')`;
+    const names = async () =>
+      (
+        await pool.query<{ name: string }>(
+          `select record_id as name from row_signatures
+            where table_id = $1 order by name`,
+          [tableId],
+        )
+      ).rows.map(({ name }) => name);
+    await pool.query(signed("one"));
+    await pool.query(signed("two"));
+    // What an earlier transaction told opens nothing.
+    await pool.query(rekeyed("one", "three"));
+    await pool.query(rename);
+    expect(await names()).toEqual(["one", "two"]);
+    // Nor do two rows become one.
+    await expect(inTransaction(rekeyed("one", "two"), rename)).rejects.toThrow(
+      /Audit immutable/,
+    );
+    // Nor one the name of another that stays as it was.
+    await expect(
+      inTransaction(rekeyed("one", "three"), rename),
+    ).rejects.toThrow(/Audit immutable/);
+    await inTransaction(rekeyed("one", "four"), rename, "commit");
+    expect(await names()).toEqual(["four", "two"]);
+    const { rows } = await pool.query<{ row: string }>(
+      `select row_id as row from external_status_events
+        where table_id = $1 and detail ->> 'from' = 'one' order by at, row`,
+      [tableId],
+    );
+    expect(rows.map(({ row }) => row)).toEqual(["three", "four"]);
   });
 
   // The trigger takes its rules from the table's status circuit (ADR

@@ -4,13 +4,22 @@ import cookie from "@fastify/cookie";
 import type { Database } from "@tableurdb/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { keyRing } from "./key-ring.js";
 import { registry } from "../observability.js";
 import type { Env } from "../env.js";
 import { createTestDatabase } from "../test-database.js";
 import { writeSettings } from "../settings.js";
 import { registerEnterpriseAuth, SSO_BROWSER_COOKIES } from "./enterprise.js";
+import { createSession, SESSION_COOKIE } from "./session.js";
 import { saveTotpSecret } from "./totp.js";
 import {
   accountAttributes,
@@ -293,6 +302,65 @@ describe("OIDC sign-in through openid-client", () => {
     expect(session(response)).toBe("");
   });
 
+  describe("with an address that is none", () => {
+    const signOn = async (claims: Claims) => {
+      const { state, nonce, browser } = await start();
+      provider.state.nonce = nonce;
+      provider.state.claims = { email_verified: true, name: "Kate", ...claims };
+      return callback({ state, browser });
+    };
+    const people = async () =>
+      (
+        await database
+          .selectFrom("users")
+          .leftJoin("ssoIdentities as s", "s.userId", "users.id")
+          .select(["users.email", "s.subject"])
+          .where("users.email", "like", `%-${suffix}%`)
+          .orderBy("users.email")
+          .execute()
+      ).map(({ email, subject }) => `${email} ${subject ?? "unbound"}`);
+
+    it("makes no account and reaches none, though the provider verified it", async () => {
+      await database
+        .insertInto("users")
+        .values({ email: `kate-${suffix}@example.com`, displayName: "Kate" })
+        .execute();
+      const before = await people();
+      for (const email of [
+        `kate-${suffix}`,
+        `kate x-${suffix}@example.com`,
+        // U+212A, whose lower case is a k.
+        `\u212aate-${suffix}@example.com`,
+      ]) {
+        const response = await signOn({ email, sub: `none-${suffix}` });
+        expect(response.headers.location, email).toBe(
+          "/login?refused=sso_address_invalid",
+        );
+        expect(session(response), email).toBe("");
+      }
+      expect(await people()).toEqual(before);
+    });
+
+    it("reaches the account of an address sent with a space at its end", async () => {
+      const sub = `kate-${suffix}`;
+      const response = await signOn({
+        email: `Kate-${suffix}@example.com `,
+        sub,
+      });
+      expect(response.headers.location).toBe("/");
+      const email = `kate-${suffix}@example.com`;
+      expect(
+        (await people()).filter((person) => person.startsWith("kate")),
+      ).toEqual([`${email} ${sub}`]);
+    });
+
+    it("signs in an account bound to its subject, whatever it sends", async () => {
+      const response = await signOn({ email: "kate", sub: `kate-${suffix}` });
+      expect(response.headers.location).toBe("/");
+      expect(session(response)).toMatch(/=/);
+    });
+  });
+
   it("says on the sign-in page why it refused", async () => {
     const email = `told-${suffix}@example.com`;
     const first = await start();
@@ -561,6 +629,120 @@ describe("OIDC sign-in through openid-client", () => {
       } finally {
         await writeSettings(database, admin.id, { ssoMfa: "local" });
       }
+    });
+  });
+
+  describe("over a session the browser has", () => {
+    const person = `eli-${suffix}@example.com`;
+    const withFactor = `fay-${suffix}@example.com`;
+    const idOf = async (email: string) =>
+      (
+        await database
+          .selectFrom("users")
+          .select("id")
+          .where("email", "=", email)
+          .executeTakeFirstOrThrow()
+      ).id;
+    /** A session of whoever used this browser before. */
+    const openBefore = async () =>
+      (await createSession(database, await idOf("operator@example.org"))).token;
+    const openSessions = async () =>
+      (
+        await database
+          .selectFrom("sessions as s")
+          .innerJoin("users as u", "u.id", "s.userId")
+          .select("u.email")
+          .execute()
+      ).map(({ email }) => email);
+
+    /**
+     * Signs in from a browser that shows its session where it starts, where
+     * it comes back, or both: back from another site it may send none.
+     */
+    async function signIn(
+      email: string,
+      shown: { start?: string; back?: string },
+      verified = true,
+    ) {
+      const started = await app.inject({
+        method: "GET",
+        url: "/auth/oidc/start",
+        cookies: shown.start ? { [SESSION_COOKIE]: shown.start } : {},
+      });
+      const to = new URL(String(started.headers.location)).searchParams;
+      provider.state.nonce = to.get("nonce") ?? "";
+      provider.state.claims = { email, email_verified: verified, name: "Eli" };
+      const held = started.cookies.find(({ name }) => name === BROWSER);
+      const answered = await app.inject({
+        method: "GET",
+        url: `/auth/oidc/callback?code=c&state=${to.get("state") ?? ""}`,
+        cookies: {
+          [BROWSER]: held?.value ?? "",
+          ...(shown.back ? { [SESSION_COOKIE]: shown.back } : {}),
+        },
+      });
+      return {
+        to: answered.headers.location,
+        session: answered.cookies.find(({ name }) => name === SESSION_COOKIE),
+      };
+    }
+
+    beforeAll(async () => {
+      await signIn(withFactor, {});
+      await saveTotpSecret(
+        database,
+        await idOf(withFactor),
+        generateTotpSecret(),
+        key,
+        0,
+      );
+    });
+
+    beforeEach(async () => {
+      await database.deleteFrom("sessions").execute();
+    });
+
+    it("ends the one it replaces", async () => {
+      const first = await openBefore();
+      const { session } = await signIn(person, { start: first });
+      expect(await openSessions()).toEqual([person]);
+      const second = await signIn(person, { back: session?.value ?? "" });
+      expect(second.to).toBe("/");
+      expect(await openSessions()).toEqual([person]);
+    });
+
+    it("ends it before the second step, as a password does", async () => {
+      const answered = await signIn(withFactor, { start: await openBefore() });
+      expect(answered.to).toBe("/login?mfa=1");
+      expect(answered.session?.value).toBe("");
+      expect(await openSessions()).toEqual([]);
+    });
+
+    it("keeps it when the sign-in is refused, or never comes back", async () => {
+      const held = await openBefore();
+      const unproved = `gil-${suffix}@example.com`;
+      const refused = await signIn(
+        unproved,
+        { start: held, back: held },
+        false,
+      );
+      expect(refused.to).toContain("refused=");
+      expect(refused.session).toBeUndefined();
+      // Nor by someone who was found, and may not come in.
+      const shut = `hal-${suffix}@example.com`;
+      await database
+        .insertInto("users")
+        .values({ email: shut, displayName: "Hal", disabledAt: new Date() })
+        .execute();
+      const disabled = await signIn(shut, { start: held, back: held });
+      expect(disabled.to).toBe("/login?refused=account_disabled");
+      expect(disabled.session).toBeUndefined();
+      await app.inject({
+        method: "GET",
+        url: "/auth/oidc/start",
+        cookies: { [SESSION_COOKIE]: held },
+      });
+      expect(await openSessions()).toEqual(["operator@example.org"]);
     });
   });
 

@@ -215,7 +215,7 @@ describe("the comments of a base's rows in its copies", () => {
 
   it("gives a comment by an account erased since the point to its placeholder", async () => {
     const point = await makeRestorePoint(deps(), { userId: owner, baseId });
-    await eraseAccount(db, bob);
+    await eraseAccount(db, bob, undefined);
     const restored = await restoreFromPoint(restoreDeps(), {
       userId: owner,
       restorePointId: point.id,

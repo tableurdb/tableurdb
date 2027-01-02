@@ -152,7 +152,7 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
   if (search.refused !== undefined) {
     return (
       <NotebookPage title={t`Allow access`}>
-        <div className="flex max-w-lg flex-col items-start gap-4 text-sm">
+        <div className="flex max-w-lg flex-col items-start gap-4 text-sm wrap-anywhere">
           <p>
             {search.refused === "invalid_target"
               ? t`${{ name: clientName }} asks for access to another server than this one. Nothing is allowed: check the address you gave it.`
@@ -182,7 +182,7 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
       title={t`Allow access`}
       description={t`${{ name: clientName }} asks to reach bases you choose, through the API and MCP. Your answer is sent to ${{ host: returnHost }}.`}
     >
-      <div className="flex max-w-lg flex-col gap-4 text-sm">
+      <div className="flex max-w-lg flex-col gap-4 text-sm wrap-anywhere">
         {introducedBy === null ? null : (
           <p>{t`It introduces itself from ${{ host: introducedBy }}, a host your administrator allowed.`}</p>
         )}
@@ -287,7 +287,9 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
                     answerAddress(redirectUri, { code }, { state, issuer }),
                   );
                 } catch (cause) {
-                  sayAndReport(cause, errorText);
+                  // Revoked since the page was read: the page says so itself.
+                  const now = await client.refetch();
+                  if (now.data !== null) sayAndReport(cause, errorText);
                   setBusy(false);
                 }
               })();

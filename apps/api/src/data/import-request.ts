@@ -133,8 +133,16 @@ export type ImportRequest = {
   /**
    * The importer's reading of the table, with their row rule: a line
    * that would write or reach a row outside it is refused on its number.
+   * Read again once an option is renamed under the import: the rule then
+   * names it by its new name.
    */
-  rowScope?: EngineCatalog;
+  rowScope?: () => Promise<EngineCatalog>;
+  /**
+   * The last rename of the table's options as it was asked (`lastRename`):
+   * the file says the names they had then, however long it waited and
+   * however often it is taken up again. As it begins, when not said.
+   */
+  asOf?: string | null;
   /**
    * The importer's roles: a client's foreign key leads to another table,
    * which they must read (`keysOutOfReach`).

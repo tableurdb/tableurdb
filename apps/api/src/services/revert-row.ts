@@ -11,12 +11,15 @@ import {
   isDecimalString,
   isWritableType,
   ownValue,
+  readUnderNamesNow,
+  type RenamesSince,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { assertAttachmentKeys } from "../attachments.js";
-import { readByIds, readWrites } from "../data/rows.js";
+import { renamesSince } from "../data/option-renames.js";
+import { readWrites } from "../data/rows.js";
 import type { RowScope, RowServiceDeps } from "./rows.js";
-import { replaceLinks, updateRows } from "./rows.js";
+import { scopeGivingBack, updateRows } from "./rows.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,6 +41,10 @@ export async function revertRow(
     ? await externalPast(deps.db, scope.table.id, input.recordId, input.eventId)
     : await nativePast(deps.db, scope.table.id, input.recordId, input.eventId);
   const fields = fieldsOf(scope, past, input.field);
+  // The options of a client's field keep their names (ADR 0116).
+  const renames = external
+    ? () => []
+    : await renamesSince(deps.db, [input.eventId]);
   if (fields.length === 0) throw new AppError("revert_unavailable");
   const values: Record<string, CellValue> = {};
   const links: Array<{ column: string; targetIds: string[] }> = [];
@@ -54,7 +61,7 @@ export async function revertRow(
     }
     if (!isWritableType(column.fieldType))
       throw new AppError("revert_unavailable");
-    values[field] = pastCell(column, raw);
+    values[field] = pastCell(column, raw, renames(input.eventId, field));
   }
   if (input.field) {
     if (!Object.hasOwn(input.seen, input.field)) {
@@ -68,77 +75,81 @@ export async function revertRow(
     throw new AppError("revert_stale");
   }
   await assertFiles(deps.db, scope, values);
+  // A client's link is a key of its database, which the trail does not say.
+  if (external && Object.keys(values).length === 0) {
+    throw new AppError("revert_unavailable");
+  }
   const meta = {
     source: "revert",
     ...(input.reason ? { reason: input.reason } : {}),
   };
-  if (Object.keys(values).length > 0) {
-    // What the screen showed, for the fields written here alone: none of
-    // them is hidden from this writer (`fieldsOf`).
-    const seen: Record<string, unknown> = {};
-    if (external || input.field) {
-      for (const field of Object.keys(values)) {
-        seen[field] = ownValue(input.seen, field);
-      }
-    } else {
-      seen.tableurdb_updated_at = input.seen.tableurdb_updated_at;
+  // What the screen showed, for the fields written here alone: none of them is
+  // hidden from this writer (`fieldsOf`).
+  const seen: Record<string, unknown> = {};
+  if (external || input.field) {
+    for (const field of Object.keys(values)) {
+      seen[field] = ownValue(input.seen, field);
     }
-    try {
-      await updateRows(
-        deps,
-        scope,
-        [
-          external
-            ? {
-                rowId: input.recordId,
-                values,
-                // Compared by the client's table as any of its writes is.
-                expected: seen as Readonly<Record<string, CellValue>>,
-              }
-            : { rowId: input.recordId, values, storedNow: seen },
-        ],
-        meta,
-      );
-    } catch (error) {
-      if (error instanceof AppError && error.code === "source_conflict") {
-        throw new AppError("revert_stale", { cause: error });
-      }
-      if (error instanceof AppError && error.code === "invalid_attachment") {
-        throw new AppError("revert_file_gone", { cause: error });
-      }
-      throw error;
-    }
+  } else {
+    seen.tableurdb_updated_at = input.seen.tableurdb_updated_at;
   }
-  if (!external && links.length > 0) {
-    const [current] = await readByIds(
-      deps.db,
-      scope.engine,
-      [input.recordId],
-      "UTC",
+  const changed = external
+    ? []
+    : links.filter(({ column, targetIds }) => {
+        if (!Object.hasOwn(input.seen, column)) {
+          throw new AppError("revert_stale");
+        }
+        const held = linkIds(ownValue(input.seen, column));
+        seen[column] = held;
+        return !sameIds(targetIds, held);
+      });
+  try {
+    // One write, its links with its values: refused, the row is as it was.
+    await updateRows(
+      deps,
+      scopeGivingBack(scope),
+      [
+        external
+          ? {
+              rowId: input.recordId,
+              values,
+              // Compared by the client's table as any of its writes is.
+              expected: seen as Readonly<Record<string, CellValue>>,
+            }
+          : {
+              rowId: input.recordId,
+              values,
+              links: changed,
+              storedNow: seen,
+            },
+      ],
+      meta,
     );
-    if (!current) throw new AppError("no_row");
-    for (const link of links) {
-      if (!Object.hasOwn(input.seen, link.column)) {
-        throw new AppError("revert_stale");
-      }
-      const seen = linkIds(ownValue(input.seen, link.column));
-      const now = linkIds(ownValue(current, link.column));
-      if (!sameIds(seen, now)) throw new AppError("revert_stale");
-      if (sameIds(link.targetIds, now)) continue;
-      await replaceLinks(deps, scope, input.recordId, link, meta);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "source_conflict") {
+      throw new AppError("revert_stale", { cause: error });
     }
+    if (error instanceof AppError && error.code === "invalid_attachment") {
+      throw new AppError("revert_file_gone", { cause: error });
+    }
+    throw error;
   }
 }
 
 /**
- * A cell as the trail kept it, in its field as it is now. Never a rounded
- * value, nor an empty one for a value the field, since converted, does not
- * hold: what a write cannot hold is not put back.
+ * A cell as the trail kept it, in its field as it is now, `since` being what
+ * its options were renamed meanwhile. Never a rounded value, nor an empty one
+ * for a value the field, since converted, does not hold: what a write cannot
+ * hold is not put back.
  */
-export function pastCell(column: EngineColumn, raw: unknown): CellValue {
-  const cell = cellFromAudit(
-    { ...column, instantDigits: instantDigitsOf(column.physical) },
-    raw,
+export function pastCell(
+  column: EngineColumn,
+  raw: unknown,
+  since: RenamesSince,
+): CellValue {
+  const into = { ...column, instantDigits: instantDigitsOf(column.physical) };
+  const cell = readUnderNamesNow(column, raw, since, (held) =>
+    cellFromAudit(into, held),
   );
   if (
     column.fieldType === "number" &&

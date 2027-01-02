@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import {
   AppError,
   publicError,
@@ -41,6 +42,40 @@ export function logFault(
   context?: Record<string, unknown>,
 ): void {
   request.log.error({ ...context, req: request, err: error }, message);
+}
+
+/**
+ * Runs `work`, gives back all it held (`hold`: a place, a folder, a
+ * clock), whatever came of it, then sends the answer it made. An answer
+ * settles when its client reads it, and for one that has gone may never
+ * do: nothing held waits for that.
+ */
+export async function answerOnceFreed<Sent>(
+  request: LoggedRequest & { raw: Readable },
+  work: (
+    hold: (giveBack: () => void | Promise<void>) => void,
+  ) => Promise<() => Sent>,
+): Promise<Awaited<Sent>> {
+  const held: (() => void | Promise<void>)[] = [];
+  let answer: () => Sent;
+  try {
+    answer = await work((giveBack) => {
+      held.push(giveBack);
+    });
+  } finally {
+    // Each on its own: one that fails keeps no other, nor the answer.
+    for (const giveBack of held) {
+      try {
+        await giveBack();
+      } catch (error) {
+        logFault(request, error, "what a request held was not given back");
+      }
+    }
+  }
+  // A body refused midway goes on being read, and is left: a sender held up
+  // there would never come to the answer.
+  if (request.raw.readableFlowing !== null) request.raw.unpipe().resume();
+  return await answer();
 }
 
 /**
@@ -314,17 +349,12 @@ function codeFor(status: number): ErrorCode {
   return "request_rejected";
 }
 
-/** A failure as every HTTP route sends it (ADR 0013). */
-export function errorBody(failure: PublicError): {
-  error: string;
-  code: ErrorCode;
-  detail?: string;
-} {
-  return {
-    error: failure.message,
-    code: failure.code,
-    ...(failure.detail === undefined ? {} : { detail: failure.detail }),
-  };
+/**
+ * A failure as every HTTP route sends it (ADR 0013): its code, and what it is
+ * about, down to the record and the field of a batch.
+ */
+export function errorBody({ message, ...about }: PublicError) {
+  return { error: message, ...about };
 }
 
 /** A refusal with a status, and a code when one says more than the status. */

@@ -32,13 +32,24 @@ describe("a formatted text on a line", () => {
     // Marks of code that close on their line open nothing.
     ["```rm -rf``` first\n**then** restart", "rm -rf first\nthen restart"],
     ["~~~\n**a**\n~~~\n**b**", "**a**\nb"],
+    // A table: its cells, without its bars nor its line of dashes.
+    [
+      "Prices\n\n| Kind | **Price** |\n|:---|---:|\n| One | 2 |\n| | `3` |\n\n| end",
+      "Prices\n\nKind · Price\nOne · 2\n3\n\n| end",
+    ],
+    ["a | b\n-|-\nc \\| d | e\n- | f", "a · b\nc | d · e\n• | f"],
+    ["> | a |\n> | - |\n> | b |", "a\nb"],
+    ["```\n| a | b |\n|---|---|\n```", "| a | b |\n|---|---|"],
+    // No table: no line of dashes, or one of another width.
+    ["a | b\nc | d", "a | b\nc | d"],
+    ["| a | b |\n|---|", "| a | b |\n|---|"],
   ])("reads %j as %j", (typed, read) => {
     expect(withoutMarks(typed)).toBe(read);
   });
 
   it("takes a text made to be slow in one go", () => {
     // Past what a field keeps: a client's own column may hold more.
-    const size = 100_000;
+    const size = 200_000;
     const fill = (piece: string) =>
       piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
     const hostile = [
@@ -59,11 +70,16 @@ describe("a formatted text on a line", () => {
       "\\*",
       "a_",
       "* ",
+      "| ",
+      "|-",
+      "a|\n-|\n",
+      "|a|\n",
     ].flatMap((piece) => [fill(piece), `a${fill(piece)}`]);
     const started = performance.now();
     for (const text of hostile) withoutMarks(text);
-    // Some 100 ms for them all; one read again from each mark takes seconds.
-    expect(performance.now() - started).toBeLessThan(1_000);
+    // Well under a second for them all; one alone that is read again from each
+    // mark takes more than twenty, on a machine that does nothing else.
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 
   it("is a long text whose field says so, and no other", () => {

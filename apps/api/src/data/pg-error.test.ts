@@ -200,6 +200,24 @@ describe("a database that gives no connection", () => {
     ).toBeNull();
   });
 
+  it("says a database that another change kept waiting, through what wraps it", () => {
+    // A lock waited for too long, a deadlock, two changes that crossed.
+    for (const code of ["55P03", "40P01", "40001"]) {
+      const held = Object.assign(new Error("canceling statement"), { code });
+      const failure = databaseFailure(
+        new Error("transaction failed", { cause: held }),
+      );
+      expect(failure?.code, code).toBe("database_busy");
+      expect(failure?.status, code).toBe(503);
+      expect(failure?.cause, code).toBe(held);
+    }
+    // What ran too long by itself was held up by nobody.
+    const long = Object.assign(new Error("statement timeout"), {
+      code: "57014",
+    });
+    expect(databaseFailure(long)).toBeNull();
+  });
+
   it("is what a statement meets when its connection ends under it", async () => {
     const endings: Array<[string, StandInAnswer]> = [
       ["closed", { end: "closed" }],

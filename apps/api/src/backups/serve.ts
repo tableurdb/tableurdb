@@ -9,12 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { isAgeRecipient } from "@tableurdb/core";
 import { createDb } from "@tableurdb/db";
-import {
-  assertDatabaseFiles,
-  databaseAddress,
-  secretFromEnv,
-  SettingRefused,
-} from "../env.js";
+import { databaseAddress, secretFromEnv, SettingRefused } from "../env.js";
 import type { Command } from "./make.js";
 import { BackupService, type ServiceOptions } from "./service.js";
 
@@ -152,7 +147,6 @@ export function heardIn(
 export async function serveBackups(source: NodeJS.ProcessEnv): Promise<number> {
   const address = databaseAddress(source);
   if (!address) throw new SettingRefused("DATABASE_URL is required");
-  assertDatabaseFiles(address);
   const stack = source.BACKUP_STACK;
   if (!stack) throw new SettingRefused("BACKUP_STACK is required");
   let password: string | undefined;

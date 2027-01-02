@@ -177,7 +177,11 @@ describe("a field converted", () => {
     tableId: string,
     name: string,
     fieldType: FieldType,
-    extra: { timeZone?: string; config?: Record<string, unknown> } = {},
+    extra: {
+      timeZone?: string;
+      config?: Record<string, unknown>;
+      opened?: { fieldType: FieldType; config: Record<string, unknown> };
+    } = {},
   ) =>
     owner.call().catalog.updateColumn({ tableId, name, fieldType, ...extra });
 
@@ -1347,6 +1351,52 @@ describe("a field converted", () => {
       expect(after).toEqual(before);
       // Nothing happened to these rows: none says it was changed.
       expect(await stampsOf()).toEqual(stamped);
+    }, 120_000);
+
+    it("keeps the settings someone saved once it had failed, started again", async () => {
+      const list = (...names: string[]) => ({ options: options(...names) });
+      const { id } = await seeded(
+        JOB_ROWS,
+        field("v", "single_select", list("a")),
+        "'a'",
+      );
+      const shown = async () => {
+        const column = (await owner.call().catalog.list())
+          .flatMap((base) => base.tables)
+          .find((table) => table.id === id)
+          ?.columns.find(({ name }) => name === "v");
+        if (!column) throw new Error("no field");
+        const config = column.config as Record<string, unknown>;
+        return { fieldType: column.fieldType, config };
+      };
+      const opened = await shown();
+      const { jobId } = await convert(id, "v", "multi_select", {
+        config: list("a", "b"),
+        opened,
+      });
+      const stopped = new AbortController();
+      const failing = {
+        ...runners,
+        convert_column: () => Promise.reject(new Error("stopped")),
+      };
+      await runQueuedJob(queue, jobId ?? "", failing, stopped.signal);
+      expect((await jobOf(jobId ?? "")).status).toBe("failed");
+      await owner.call().catalog.updateColumn({
+        tableId: id,
+        name: "v",
+        config: list("a", "theirs"),
+      });
+      const again = await owner.call().jobs.retry({ jobId: jobId ?? "" });
+      await runQueuedJob(queue, again.id, runners, stopped.signal);
+      const job = await jobOf(again.id);
+      expect([job.status, job.errorCode]).toEqual([
+        "failed",
+        "saved_meanwhile",
+      ]);
+      expect(await shown()).toMatchObject({
+        fieldType: "single_select",
+        config: list("a", "theirs"),
+      });
     }, 120_000);
 
     it("stamps only the rows it changed, in every batch, once it has finished, and counts them", async () => {

@@ -52,7 +52,7 @@ import { fieldsNamedTo, readableTables } from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
-import { logPublish, standing } from "./catalog-shared.js";
+import { assertFieldAsOpened, logPublish, standing } from "./catalog-shared.js";
 
 /** The base of each table in one base: what a link inside it may reach. */
 async function tablesOfBase(
@@ -116,40 +116,43 @@ export const catalogFieldProcedures = {
     ),
   updateColumn: asking({ asks: ["schema.manage"] })
     .input(updateColumnInputSchema.extend(reorderOptionsSchema.shape))
-    .mutation(({ ctx, input }) =>
+    .mutation(({ ctx, input: { opened, ...input } }) =>
       handle(ctx, async () => {
         const { user, bindings, table } = await guardTable(
           ctx,
           input.tableId,
           "schema.manage",
         );
-        await assertRulesHold(ctx.db, await standing(ctx, user), table, input);
+        const reader = { userId: user.id, bindings };
+        const person = await standing(ctx, user);
         const change = {
           ...input,
           readsWhole: readsField(ctx, bindings, table, input.name),
           writesWhole: writesWhole(bindings, table, input.name),
-          conditionUntold:
-            input.config?.button !== undefined &&
-            (await conditionUntold(
-              ctx.db,
-              { userId: user.id, bindings },
-              table,
-              input.name,
-            )),
+        };
+        // Asked of the field as the change before this one leaves it.
+        const allowed = async (db: Context["db"]) => {
+          await assertFieldAsOpened(db, reader, table, input, opened);
+          await assertRulesHold(db, person, table, input);
+          return {
+            conditionUntold:
+              input.config?.button !== undefined &&
+              (await conditionUntold(db, reader, table, input.name)),
+          };
         };
         // A long conversion goes to the background: its job says when it ends.
-        const long = await planLongConversion(ctx.db, table, change);
+        const long = await planLongConversion(ctx.db, table, change, allowed);
         if (long) {
           const job = await enqueueJob(queueDeps(ctx), {
             kind: "convert_column",
             userId: user.id,
             baseId: table.baseId,
             tableId: table.id,
-            input: { ...input, tableId: table.id },
+            input: { ...input, tableId: table.id, opened },
           });
           return { ok: true as const, jobId: job.id };
         }
-        await updateColumn(ctx.db, user.id, table, change);
+        await updateColumn(ctx.db, user.id, table, change, "web", allowed);
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
         // Its views' filters followed: a page that is open reads them again.
         if (input.optionRenames?.length) {

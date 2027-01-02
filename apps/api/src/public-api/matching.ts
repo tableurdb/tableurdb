@@ -7,10 +7,11 @@ import {
   type CellValue,
   type EngineTable,
   invalidInputFromZod,
+  namingRecords,
   ownValue,
 } from "@tableurdb/core";
 import { z } from "zod";
-import { assertStillMatch, readPage, type RowRecord } from "../data/rows.js";
+import { assertStillMatch, readPage } from "../data/rows.js";
 import { deleteRows, updateRows } from "../services/rows.js";
 import {
   engineFor,
@@ -108,31 +109,6 @@ async function matchingRecords(
 }
 
 /**
- * A refusal of one of the records names it by its id: the caller sent no
- * list to count from.
- */
-async function namingRecords<Result>(
-  rows: readonly RowRecord[],
-  write: () => Promise<Result>,
-): Promise<Result> {
-  try {
-    return await write();
-  } catch (error) {
-    if (!(error instanceof AppError) || error.record === undefined) throw error;
-    const id = rows[error.record]?.id;
-    const named = new AppError(
-      error.code,
-      [error.detail, id === undefined ? undefined : `record ${id}`]
-        .filter((part) => part !== undefined)
-        .join(", ") || undefined,
-      { cause: error },
-    );
-    named.field = error.field;
-    throw named;
-  }
-}
-
-/**
  * A record that one other alone may hold (an order of its customer) given to
  * several would go from one to the next, and stay with the last: refused.
  */
@@ -181,7 +157,7 @@ export async function updateMatching(
     ...Object.keys(change.values),
     ...change.links.map((link) => link.column),
   ];
-  const { rows, still } = await matchingRecords(
+  const { rows, ids, still } = await matchingRecords(
     deps,
     actor,
     tableId,
@@ -193,9 +169,9 @@ export async function updateMatching(
     column: link.column,
     targetIds: link.ids,
   }));
-  const { meta, told, records } = writeOf(reason);
+  const { meta, told } = writeOf(reason);
   if (rows.length > 0) {
-    await namingRecords(rows, () =>
+    await namingRecords(ids, () =>
       updateRows(
         serviceDeps(deps),
         scope,
@@ -218,7 +194,7 @@ export async function updateMatching(
       ),
     );
   }
-  return { records: records(rows.map((row) => row.id)), ...told() };
+  return { records: ids.map((id) => ({ id })), ...told() };
 }
 
 /** Deletes every record that matches. */
@@ -235,17 +211,11 @@ export async function deleteMatching(
     throw new AppError("token_cannot_delete");
   }
   const table = await tableFor(deps, actor, tableId, "rows.delete");
-  const { rows, ids, still } = await matchingRecords(
-    deps,
-    actor,
-    tableId,
-    body,
-    [],
-  );
+  const { ids, still } = await matchingRecords(deps, actor, tableId, body, []);
   const { meta, told } = writeOf(reason);
   if (ids.length > 0) {
     const scope = await scopeFor(deps, actor, table);
-    await namingRecords(rows, () =>
+    await namingRecords(ids, () =>
       deleteRows(serviceDeps(deps), scope, ids, meta, still),
     );
   }

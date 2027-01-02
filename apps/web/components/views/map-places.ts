@@ -1,62 +1,7 @@
-import type { FilterGroup } from "@tableurdb/core";
-import type { CatalogColumn, ViewConfig } from "../../lib/types";
-import { ceilingOf } from "@tableurdb/core";
+import { ceilingOf, type FilterGroup, type MapPlaces } from "@tableurdb/core";
 
 /** A map shows the places of this many rows at most, and says so past it. */
 export const MAP_CEILING = ceilingOf("display.map_places");
-
-/** What a map reads its places from. */
-export type MapPlaces = {
-  /** The table's place fields, and its number fields. */
-  places: CatalogColumn[];
-  numbers: CatalogColumn[];
-  /** The place field read, when one is. */
-  place: string | undefined;
-  /** Otherwise two numbers: chosen, or found by name. */
-  latitude: string | undefined;
-  longitude: string | undefined;
-};
-
-/**
- * The fields a map reads its places from. A place field first: the one
- * the view chose, or the table's first as long as the view chose no
- * numbers. Otherwise two number fields, chosen or found by name.
- */
-export function placeColumns(
-  config: Pick<
-    ViewConfig,
-    "placeColumn" | "latitudeColumn" | "longitudeColumn"
-  >,
-  columns: readonly CatalogColumn[],
-): MapPlaces {
-  const places = columns.filter((column) => column.fieldType === "place");
-  const numbers = columns.filter((column) => column.kind === "number");
-  const place =
-    places.find((column) => column.name === config.placeColumn)?.name ??
-    (config.latitudeColumn || config.longitudeColumn
-      ? undefined
-      : places[0]?.name);
-  if (place) {
-    return {
-      places,
-      numbers,
-      place,
-      latitude: undefined,
-      longitude: undefined,
-    };
-  }
-  return {
-    places,
-    numbers,
-    place: undefined,
-    latitude:
-      config.latitudeColumn ??
-      numbers.find((column) => /lat/i.test(column.name))?.name,
-    longitude:
-      config.longitudeColumn ??
-      numbers.find((column) => /lon|lng/i.test(column.name))?.name,
-  };
-}
 
 /**
  * What a map says instead of an empty sheet, as the kanban and the

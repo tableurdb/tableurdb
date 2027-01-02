@@ -6,9 +6,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Database, Tx } from "@tableurdb/db";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "../data/audit-context.js";
+import { openStep, settledOrWaiting } from "../data/races.test-helpers.js";
+import { transitionRow } from "../data/rows.js";
 import { loadTableCircuit, saveTableCircuit } from "../data/status-circuits.js";
 import type { Env } from "../env.js";
 import { createTestDatabase } from "../test-database.js";
@@ -45,60 +47,13 @@ async function applyTemplate(
   });
 }
 
-/**
- * A transaction left open once `work` is done, as a step under way:
- * `release` lets it commit, and `done` ends with it.
- */
-async function openStep(
-  db: Database,
-  context: Parameters<typeof withAudit>[1],
-  work: (tx: Tx) => Promise<unknown>,
-) {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let begun: () => void = () => undefined;
-  const started = new Promise<void>((resolve) => {
-    begun = resolve;
-  });
-  const done = withAudit(db, context, async (tx) => {
-    await work(tx);
-    begun();
-    await held;
-  });
-  await started;
-  return { release, done };
-}
-
-/**
- * Waits until `answer` has come, or until a statement of this database
- * waits on a lock: a save that waits for a step, or one that answered
- * without waiting.
- */
-async function settledOrWaiting(db: Database, answer: Promise<string>) {
-  let settled = false;
-  void answer.then(() => {
-    settled = true;
-  });
-  await vi.waitFor(
-    async () => {
-      if (settled) return;
-      const { rows } = await sql<{ n: number }>`
-        select count(*)::int as n from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock'
-      `.execute(db);
-      expect(rows[0]?.n).toBeGreaterThan(0);
-    },
-    { timeout: 10_000, interval: 50 },
-  );
-}
-
 const suffix = randomBytes(6).toString("hex");
 const PASSWORD = "correct horse battery staple";
 
 describe("a table's status circuit", () => {
   let db: Database;
+  /** The tables' owner's, whom no trigger of theirs need stop. */
+  let asOwner: Database;
   let close: (() => Promise<void>) | undefined;
   const env = {
     AUTH_ENCRYPTION_KEY: keyRing(randomBytes(32)),
@@ -140,6 +95,7 @@ describe("a table's status circuit", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("status_circuits");
     db = created.db;
+    asOwner = created.owner.db;
     close = created.close;
     await owner.signUpFirst({
       email: `owner-${suffix}@example.org`,
@@ -658,6 +614,243 @@ describe("a table's status circuit", () => {
     });
     expect(await statusOf(tableId, rowId)).toBe("checked");
   });
+
+  describe("saved while its rows take steps", () => {
+    const state = (key: string, initial = false) => ({
+      key,
+      label: key,
+      initial,
+      writable: true,
+      writableFields: null,
+      delete: true,
+      seal: false,
+    });
+    const step = (
+      key: string,
+      from: string,
+      to: string,
+      signature: "none" | "password" = "none",
+    ) => ({
+      key,
+      label: key,
+      from,
+      to,
+      reason: false,
+      fields: [],
+      signature,
+      fourEyes: false,
+      roles: ["owner" as const],
+      madeRoles: [],
+    });
+    const WHOLE: CircuitDefinition = {
+      name: "Queue",
+      states: [state("draft", true), state("waiting"), state("done")],
+      steps: [
+        step("wait", "draft", "waiting"),
+        step("finish", "waiting", "done"),
+      ],
+    };
+    const WITHOUT: CircuitDefinition = {
+      ...WHOLE,
+      states: [state("draft", true), state("done")],
+      steps: [step("finish", "draft", "done")],
+    };
+    const queue = async (name: string) => {
+      const tableId = await newTable(name);
+      await owner.call().catalog.saveCircuit({ tableId, circuit: WHOLE });
+      const { physicalName } = await db
+        .selectFrom("dataTables")
+        .select("physicalName")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      return {
+        tableId,
+        physicalName,
+        rowId: await addRow(tableId, "Q-1"),
+        save: (circuit: CircuitDefinition, remap?: Record<string, string>) =>
+          errorCode(
+            owner.call().catalog.saveCircuit({ tableId, circuit, remap }),
+          ),
+      };
+    };
+    const take = (tableId: string, rowId: string, transitionKey: string) =>
+      errorCode(
+        owner.call().rows.transition({ tableId, rowId, transitionKey }),
+      );
+    /** A save of the circuit, made and not kept yet. */
+    const saving = async (tableId: string, circuit: CircuitDefinition) =>
+      openStep(db, { userId: await ownerId(), tableId }, (tx) =>
+        sql`
+            select tableurdb_save_status_circuit(
+              ${tableId}::uuid, ${JSON.stringify(circuit)}::jsonb, '{}'::jsonb
+            )
+          `.execute(tx),
+      );
+
+    it("moves with the others the row of a step under way", async () => {
+      const { tableId, physicalName, rowId, save } = await queue("Under way");
+      const other = await addRow(tableId, "Q-2");
+      expect(await take(tableId, other, "wait")).toBe("ok");
+      const userId = await ownerId();
+      let end: () => Promise<unknown> = () => Promise.resolve();
+      const under = await openStep(
+        db,
+        { userId, tableId, action: "wait" },
+        (tx) => {
+          end = async () => {
+            await sql`set local lock_timeout = '500ms'`.execute(tx);
+            await tx
+              .insertInto("rowFollowers")
+              .values({ tableId, rowId, userId })
+              .execute();
+          };
+          return sql`
+            update ${sql.table(physicalName)} set "tableurdb_status" = 'waiting'
+             where id = ${rowId}
+          `.execute(tx);
+        },
+      );
+      const saved = save(WITHOUT, { waiting: "done" });
+      await settledOrWaiting(db, saved);
+      // What it still writes names the table, and does not wait for the save.
+      await end();
+      under.release();
+      await under.done;
+      expect(await saved).toBe("ok");
+      expect(await statusOf(tableId, rowId)).toBe("done");
+      expect(await statusOf(tableId, other)).toBe("done");
+    });
+
+    it("refuses a step asked while its state goes", async () => {
+      const { tableId, rowId } = await queue("Gone meanwhile");
+      const save = await saving(tableId, WITHOUT);
+      const taken = take(tableId, rowId, "wait");
+      await settledOrWaiting(db, taken);
+      save.release();
+      await save.done;
+      expect(await taken).toBe("invalid_status");
+      expect(await statusOf(tableId, rowId)).toBe("draft");
+    });
+
+    it("asks of a step what the circuit asks once the row is held", async () => {
+      const { tableId, physicalName, rowId } = await queue("Signed meanwhile");
+      const save = await saving(tableId, {
+        ...WHOLE,
+        steps: [step("wait", "draft", "waiting", "password")],
+      });
+      const taken = errorCode(
+        transitionRow(db, {
+          userId: await ownerId(),
+          role: "owner",
+          table: { id: tableId, physicalName },
+          rowId,
+          transitionKey: "wait",
+        }),
+      );
+      await settledOrWaiting(db, taken);
+      save.release();
+      await save.done;
+      expect(await taken).toBe("meaning_required");
+      expect(await statusOf(tableId, rowId)).toBe("draft");
+    });
+
+    it("moves the rows an earlier version left in no state, once told where", async () => {
+      const { tableId, physicalName, rowId, save } = await queue("Left so");
+      expect(await save(WITHOUT)).toBe("ok");
+      await asOwner.transaction().execute(async (tx) => {
+        const table = sql.table(physicalName);
+        await sql`alter table ${table} disable trigger user`.execute(tx);
+        await sql`update ${table} set "tableurdb_status" = 'waiting'`.execute(
+          tx,
+        );
+        await sql`alter table ${table} enable trigger user`.execute(tx);
+      });
+      const write = () =>
+        errorCode(
+          owner.call().rows.updateMany({
+            tableId,
+            updates: [{ rowId, values: { ref: "Q-1b" } }],
+          }),
+        );
+      expect(await write()).toBe("invalid_status");
+      // The circuit's page is told of them, and asks where they go.
+      expect(await owner.call().catalog.circuitCounts({ tableId })).toEqual({
+        waiting: 1,
+      });
+      expect(await save(WITHOUT)).toBe("invalid_status");
+      expect(await save(WITHOUT, { waiting: "done" })).toBe("ok");
+      expect(await statusOf(tableId, rowId)).toBe("done");
+      expect(await write()).toBe("ok");
+    });
+  });
+
+  it("asks the signature of the step that leaves the row's state", async () => {
+    const tableId = await newTable("Rejected twice");
+    const template = (await owner.call().catalog.listCircuitTemplates({})).find(
+      (circuit) => circuit.key === "dual_approval",
+    );
+    if (!template) throw new Error("no dual approval");
+    const drawn = definitionOf(template);
+    await owner.call().catalog.saveCircuit({
+      tableId,
+      circuit: {
+        ...drawn,
+        steps: drawn.steps.map((step) =>
+          step.key === "reject" && step.from === "approved_once"
+            ? { ...step, signature: "password" as const }
+            : step,
+        ),
+      },
+    });
+    const rowId = await addRow(tableId, "J-1");
+    const take = (transitionKey: string, signed: object = {}) =>
+      errorCode(
+        owner
+          .call()
+          .rows.transition({ tableId, rowId, transitionKey, ...signed }),
+      );
+    expect(await take("submit")).toBe("ok");
+    // Out of Submitted, "Reject" asks nothing.
+    expect(await take("reject")).toBe("ok");
+    expect(await statusOf(tableId, rowId)).toBe("draft");
+    expect(await take("submit")).toBe("ok");
+    const physicalName = (
+      await db
+        .selectFrom("dataTables")
+        .select("physicalName")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow()
+    ).physicalName;
+    expect(
+      await errorCode(
+        editor
+          .call()
+          .rows.transition({ tableId, rowId, transitionKey: "approve_first" }),
+      ),
+    ).toBe("invalid_status");
+    expect(await take("approve_first")).toBe("ok");
+    // Approved once, it asks a password, and who gave none is refused.
+    expect(await take("reject", { meaning: "No" })).not.toBe("ok");
+    // So is a step whose row moved here after another proof, or none, was asked.
+    expect(
+      await errorCode(
+        transitionRow(db, {
+          userId: await ownerId(),
+          role: "owner",
+          table: { id: tableId, physicalName },
+          rowId,
+          transitionKey: "reject",
+          meaning: "No",
+        }),
+      ),
+    ).toBe("invalid_status");
+    expect(await statusOf(tableId, rowId)).toBe("approved_once");
+    expect(await take("reject", { meaning: "No", password: PASSWORD })).toBe(
+      "ok",
+    );
+    expect(await statusOf(tableId, rowId)).toBe("draft");
+  });
+
   it("starts a new row in the first state, whichever it is", async () => {
     const tableId = await newTable("Any first state");
     const states = (...keys: string[]): CircuitDefinition => ({

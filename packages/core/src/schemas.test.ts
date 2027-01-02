@@ -13,6 +13,7 @@ import {
   reorderTablesInputSchema,
   resolveChangeReason,
   resolveCommentInputSchema,
+  rowIdSchema,
   rowsFindInputSchema,
   rowsReadInputSchema,
   trashInputSchema,
@@ -20,6 +21,7 @@ import {
   TABLE_ACTIVITY_MAX,
   tableActivityInputSchema,
   updateCommentInputSchema,
+  updateRowsInputSchema,
   updateWebhookInputSchema,
   REASON_CHARS,
   reasonSchema,
@@ -29,6 +31,22 @@ const TABLE = "11111111-1111-4111-8111-111111111111";
 const IMPORT = "abcdefghijklmnopqrstuvwxyz012345";
 
 const BASE = "22222222-2222-4222-8222-222222222222";
+
+describe("rowIdSchema", () => {
+  it("takes any text a client's key may be, and no longer one", () => {
+    for (const id of ["", "A-1", "B\r\n", "C\t1", "é", '["a",1]']) {
+      expect(rowIdSchema.safeParse(id).success, JSON.stringify(id)).toBe(true);
+    }
+    expect(rowIdSchema.safeParse("x".repeat(1_000)).success).toBe(true);
+    expect(rowIdSchema.safeParse("x".repeat(1_001)).success).toBe(false);
+  });
+
+  it("refuses the character no database keeps in a text", () => {
+    for (const id of ["\0", "A\0", "A\n\0B"]) {
+      expect(rowIdSchema.safeParse(id).success).toBe(false);
+    }
+  });
+});
 
 describe("rowsFindInputSchema", () => {
   it("accepts a word and refuses a single character", () => {
@@ -302,6 +320,35 @@ describe("moveRowsInputSchema", () => {
         place: { after: other },
       }).success,
     ).toBe(false);
+  });
+
+  it("takes the change a move is taken back from, by its number", () => {
+    const takes = (since: unknown) =>
+      moveRowsInputSchema.safeParse({
+        tableId,
+        rowIds: [row],
+        place: { after: other },
+        since,
+      }).success;
+    expect(takes("742")).toBe(true);
+    for (const since of ["0", "first", 742, "1".repeat(20)]) {
+      expect(takes(since)).toBe(false);
+    }
+  });
+});
+
+describe("updateRowsInputSchema", () => {
+  it("takes when the values of an undo were written, as their write answered it", () => {
+    const takes = (asOf: unknown) =>
+      updateRowsInputSchema.safeParse({
+        tableId: TABLE,
+        updates: [{ rowId: TABLE, values: { state: "Open" }, asOf }],
+        undoes: true,
+      }).success;
+    for (const asOf of ["742", null, undefined]) expect(takes(asOf)).toBe(true);
+    for (const asOf of ["-1", "then", 742, "1".repeat(20)]) {
+      expect(takes(asOf)).toBe(false);
+    }
   });
 });
 

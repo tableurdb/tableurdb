@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { saysSomething, sentAs, UnsentWords } from "./unsent-words";
 
 const file = { key: "att1", filename: "screen.png", size: 7 };
@@ -40,12 +40,36 @@ describe("words not sent when a session ended", () => {
       other: { ...none, replyTo: "comment" },
       shown: { ...none, files: [file] },
     });
+    expect(words.holdsComments()).toBe(true);
     words.keepComment("row", none);
     words.keepComment("shown", none);
     expect(words.commentsOf("ada")).toEqual({
       other: { ...none, replyTo: "comment" },
     });
     expect(words.commentsOf(undefined)).toEqual({});
+    words.keepComment("other", none);
+    expect(words.holdsComments()).toBe(false);
+  });
+
+  it("finds a form again as it was, for who was filling it alone", () => {
+    const words = new UnsentWords();
+    words.keepForm("proposal:row", { note: "nobody's" });
+    expect(words.signedIn("ada")).toEqual([]);
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+    words.keepForm("proposal:row", { note: "Too low" });
+    words.signedIn("ada");
+    expect(words.formOf("ada", "proposal:row")).toEqual({ note: "Too low" });
+    expect(words.formOf("ada", "proposal:other")).toBeUndefined();
+    expect(words.formOf("grace", "proposal:row")).toBeUndefined();
+    expect(words.formOf(undefined, "proposal:row")).toBeUndefined();
+    // Open again, it holds the rest itself.
+    words.formOpened("proposal:row");
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+    words.keepForm("proposal:row", { note: "Too low" });
+    words.signedIn("grace");
+    expect(words.formOf("grace", "proposal:row")).toBeUndefined();
+    words.signedIn("ada");
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
   });
 
   it("keeps nothing once signed out, nor a blank", () => {
@@ -59,10 +83,76 @@ describe("words not sent when a session ended", () => {
     expect(words.signedIn("ada")).toEqual([]);
     words.keepText("typed");
     words.keepComment("row", draft);
+    words.keepForm("proposal:row", { note: "typed" });
     words.forget();
     words.keepText("after");
     expect(words.signedIn("ada")).toEqual([]);
     expect(words.commentsOf("ada")).toEqual({});
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+  });
+});
+
+describe("the page while words wait on it", () => {
+  const held = { now: 0 };
+  const words = () =>
+    new UnsentWords(() => {
+      held.now += 1;
+      return () => {
+        held.now -= 1;
+      };
+    });
+  beforeEach(() => {
+    held.now = 0;
+  });
+
+  it("is held once by what is begun, until the last of it is sent", () => {
+    const unsent = words();
+    unsent.signedIn("ada");
+    unsent.keepComment("row", draft);
+    unsent.keepComment("row", { ...draft, body: "Half a thought more" });
+    unsent.keepComment("other", { ...none, files: [file] });
+    expect(held.now).toBe(1);
+    unsent.keepComment("row", none);
+    expect(held.now).toBe(1);
+    unsent.keepComment("other", none);
+    expect(held.now).toBe(0);
+  });
+
+  it("is not held by a comment that says nothing yet", () => {
+    const unsent = words();
+    unsent.signedIn("ada");
+    unsent.keepComment("row", { ...none, body: " \n" });
+    unsent.keepComment("other", { ...none, replyTo: "comment" });
+    expect(held.now).toBe(0);
+  });
+
+  it("is held past the end of a session, and no more once all is given back", () => {
+    const unsent = words();
+    unsent.signedIn("ada");
+    unsent.keepText("typed");
+    expect(held.now).toBe(1);
+    unsent.signedIn("ada");
+    expect(held.now).toBe(0);
+    unsent.keepForm("automation:new", { name: "Tell" });
+    unsent.signedIn("ada");
+    expect(held.now).toBe(1);
+    unsent.formOpened("automation:new");
+    expect(held.now).toBe(0);
+    unsent.keepComment("row", draft);
+    unsent.signedIn("ada");
+    expect(held.now).toBe(1);
+  });
+
+  it("is let go as one signs out, or as someone else comes in", () => {
+    const unsent = words();
+    unsent.signedIn("ada");
+    unsent.keepComment("row", draft);
+    unsent.forget();
+    expect(held.now).toBe(0);
+    unsent.signedIn("ada");
+    unsent.keepComment("row", draft);
+    unsent.signedIn("grace");
+    expect(held.now).toBe(0);
   });
 });
 

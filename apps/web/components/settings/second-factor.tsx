@@ -22,6 +22,7 @@ import { encode } from "uqr";
 import { useCopy } from "../../lib/clipboard";
 import { datedName, downloadText } from "../../lib/download";
 import { useAct } from "../../lib/act";
+import { codeSentBefore } from "../../lib/errors";
 import { type Need, useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
@@ -300,9 +301,14 @@ export function SecondFactorSetup({
   /** Asks for a code at the account's address, with the proof if one is due. */
   async function sendEmailCode() {
     await run(async () => {
-      await proving(emailProof, () =>
-        trpc.auth.email.begin.mutate(proofOf(emailProof)),
-      );
+      try {
+        await proving(emailProof, () =>
+          trpc.auth.email.begin.mutate(proofOf(emailProof)),
+        );
+      } catch (cause) {
+        if (codeSentBefore(cause)) setEmailStep("code");
+        throw cause;
+      }
       setCode("");
       setEmailStep("code");
     });

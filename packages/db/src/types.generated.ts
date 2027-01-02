@@ -539,8 +539,11 @@ export interface DataTables {
   deletedBy: string | null;
   description: string | null;
   externalDelete: Generated<boolean>;
+  externalFormerKey: Array<{ name: string; type: string | null }> | null;
   externalInsert: Generated<boolean>;
   externalKey: string[] | null;
+  externalKeyHeld:
+    "none" | "waiting" | "gone" | "twice" | "type" | "side" | "unknown" | null;
   externalName: string | null;
   externalSchema: string | null;
   externalSide: string | null;
@@ -1072,6 +1075,14 @@ export interface OauthStates {
   verifierNonce: Buffer;
 }
 
+export interface OptionRenames {
+  columnId: string;
+  namesAfter: Json;
+  namesBefore: Json;
+  renames: Json;
+  writeOrder: Generated<Int8>;
+}
+
 export interface PasswordHashes {
   hash: string;
   updatedAt: Generated<Timestamp>;
@@ -1586,6 +1597,7 @@ export interface DB {
   oauthClients: OauthClients;
   oauthRefreshTokens: OauthRefreshTokens;
   oauthStates: OauthStates;
+  optionRenames: OptionRenames;
   passwordHashes: PasswordHashes;
   passwordResets: PasswordResets;
   personAttributes: PersonAttributes;

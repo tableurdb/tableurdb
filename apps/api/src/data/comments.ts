@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { AppError, ceilingOf, type RowEvent } from "@tableurdb/core";
 import { sqlArray } from "../auth/delegated.js";
 import { addJob, type SqlExecutor, TASKS } from "../queue/jobs.js";
+import { holdKey } from "../sources/row-key.js";
 import { ReadMoved } from "./over-others.js";
 
 /** Comments of a row listed at once: its latest, oldest first. */
@@ -176,14 +177,17 @@ export async function resolveComment(
   },
 ): Promise<void> {
   const thread = await db
-    .selectFrom("comments")
-    .select(["parentId", "deletedAt", "tableId", "rowId"])
-    .where("id", "=", input.commentId)
+    .selectFrom("comments as c")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .select(["c.parentId", "c.deletedAt", "c.tableId", "c.rowId"])
+    .select("t.externalKey as key")
+    .where("c.id", "=", input.commentId)
     .executeTakeFirst();
   if (!thread || thread.parentId !== null || thread.deletedAt !== null) {
     throw new AppError("invalid_comment");
   }
   const { tableId, rowId } = thread;
+  const key = thread.key ?? undefined;
   await db.transaction().execute(async (tx) => {
     const changed = await tx
       .updateTable("comments")
@@ -203,6 +207,7 @@ export async function resolveComment(
         source: input.source ?? "web",
         tableId,
         rowId,
+        key,
         actorId: input.userId,
         comment: { id: input.commentId },
       });
@@ -217,7 +222,7 @@ export async function resolveComment(
  */
 async function tellComment(
   tx: SqlExecutor,
-  event: Pick<RowEvent, "tableId" | "rowId" | "actorId" | "comment"> & {
+  event: Pick<RowEvent, "tableId" | "rowId" | "key" | "actorId" | "comment"> & {
     event: "comment" | "comment_resolved";
     source: CommentSource;
   },
@@ -291,6 +296,8 @@ export async function addComment(
     id?: string | undefined;
     tableId: string;
     rowId: string;
+    /** The key a client's row was read by (`holdKey`). */
+    key?: readonly string[] | undefined;
     authorId: string;
     body: string;
     /** The files it carries, already found its author's to give. */
@@ -323,6 +330,7 @@ export async function addComment(
     columnId = parent.columnId;
   }
   return db.transaction().execute(async (tx) => {
+    await holdKey(tx, input.tableId, input.key);
     const inserted = await tx
       .insertInto("comments")
       .values({
@@ -357,6 +365,7 @@ export async function addComment(
       source: input.source ?? "web",
       tableId: input.tableId,
       rowId: input.rowId,
+      key: input.key,
       actorId: input.authorId,
       comment: { id: inserted.id },
     });

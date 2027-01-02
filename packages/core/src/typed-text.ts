@@ -103,7 +103,13 @@ function plainBody(
     return at === -1 ? digits : joined(digits, body.slice(at + 1));
   }
   if (comma === -1) {
-    return mark === "," && ONE_GROUP_BY_POINT.test(body) ? undefined : body;
+    if (mark !== ",") return body;
+    if (ONE_GROUP_BY_POINT.test(body)) return undefined;
+    // Two points or more group thousands, where none of them is a decimal
+    // point: elsewhere `192.168.100` is no number.
+    return body.indexOf(".") !== point && GROUPS_BY_POINT.test(body)
+      ? body.replace(/\./g, "")
+      : body;
   }
   if (point !== -1) {
     const whole = body.slice(0, Math.max(comma, point));
@@ -166,7 +172,8 @@ function signedBody(raw: string): { sign: string; body: string } {
 /**
  * The exact decimal a text writes: its currency's mark goes, and its
  * separators are read. `1,234` alone reads two ways, and needs `mark` to say which.
- * Where the mark is a comma, `1.234` reads two ways too, and is refused.
+ * Where the mark is a comma, `1.234` reads two ways too, and is refused;
+ * `1.234.567` reads one, and is a number there alone.
  */
 export function readNumberText(
   raw: string,
@@ -190,6 +197,30 @@ export function isAmbiguousNumber(text: string): boolean {
 /** Whether a text is `1.234`, which a comma's language would read as 1234. */
 export function isAmbiguousPoint(text: string): boolean {
   return text.includes(".") && ONE_GROUP_BY_POINT.test(signedBody(text).body);
+}
+
+/**
+ * `1.234` as the thousand and more that a field showing this number as
+ * `shown` means by it, which its reader copies or types again; nothing where
+ * the field shows it otherwise.
+ */
+export function readNumberAsShown(
+  text: string,
+  shown: (value: string) => string,
+): string | undefined {
+  if (!isAmbiguousPoint(text)) return undefined;
+  const { sign, body } = signedBody(text);
+  const whole = body.replace(".", "");
+  return signedBody(shown(whole)).body === body ? `${sign}${whole}` : undefined;
+}
+
+/** Whether a text is a number whose decimals follow a point: `2.5`. */
+export function hasPointDecimals(text: string): boolean {
+  return (
+    text.includes(".") &&
+    !text.includes(",") &&
+    readNumberText(text, ",")?.includes(".") === true
+  );
 }
 
 /**
@@ -394,15 +425,24 @@ export function repeatedWallText(
   if (before <= offset || zoneOffset(timeZone, wall - before) !== before) {
     return undefined;
   }
-  // An offset of old that counts seconds has no such writing.
-  if (offset % 60_000 !== 0) return new Date(at).toISOString();
+  return zonedWallText(at, timeZone);
+}
+
+/**
+ * What a zone's clocks show at an instant, with its offset: `2026-10-25
+ * 02:30 +01:00`. An offset of old that counts seconds has no such writing,
+ * nor a year of more than four digits: the instant is then given in UTC.
+ */
+export function zonedWallText(at: number, timeZone: string): string {
+  const offset = zoneOffset(timeZone, at);
+  const clock = new Date(at + offset).toISOString();
+  if (offset % 60_000 !== 0 || !/^\d{4}-/.test(clock)) {
+    return new Date(at).toISOString();
+  }
   const minutes = Math.abs(offset) / 60_000;
   const two = (value: number) => String(value).padStart(2, "0");
-  const clock = new Date(wall)
-    .toISOString()
-    .replace("T", " ")
-    .replace(/(?::00)?\.000Z$|Z$/, "");
-  return `${clock} ${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+  const shown = clock.replace("T", " ").replace(/(?::00)?\.000Z$|Z$/, "");
+  return `${shown} ${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
 /**

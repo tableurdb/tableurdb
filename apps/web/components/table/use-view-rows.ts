@@ -1,5 +1,6 @@
 import {
   endField,
+  placeFields,
   type RowsKept,
   rowsAcross,
   rowsUndated,
@@ -24,7 +25,7 @@ import {
   calendarScale,
   showsWeekends,
 } from "../views/calendar-period";
-import { placeColumns, placeFilter } from "../views/map-places";
+import { placeFilter } from "../views/map-places";
 import { timelinePeriod, timelineScale } from "../views/timeline-period";
 import { useToday } from "../views/use-clock";
 import {
@@ -129,7 +130,7 @@ export function useViewRows(input: {
   const timelineAt = timelineScale(config.timelineScale);
   // A map reads only the rows that have a place.
   const mapPlaces =
-    viewType === "map" ? placeColumns(config, columns) : undefined;
+    viewType === "map" ? placeFields(config, columns) : undefined;
   const place = mapPlaces?.place;
   const latitude = mapPlaces?.latitude;
   const longitude = mapPlaces?.longitude;

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasPointDecimals,
   isAmbiguousDate,
   isAmbiguousNumber,
   isAmbiguousPoint,
   readDayText,
   readInstantText,
+  readNumberAsShown,
   readNumberText,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "./typed-text";
 import { formatNumber } from "./cell-display";
 import { INTL_LOCALE, LOCALES } from "./locales";
@@ -151,6 +154,44 @@ describe("isAmbiguousNumber and isAmbiguousPoint", () => {
   });
 });
 
+describe("points that group thousands", () => {
+  it("are read where there are two or more and the comma is the decimal mark", () => {
+    expect(readNumberText("1.234.567", ",")).toBe("1234567");
+    expect(readNumberText("-12.000.000 €", ",")).toBe("-12000000");
+    expect(readNumberText("0.125", ",")).toBe("0.125");
+    for (const text of ["1.23.456", "1234.567.890", "1.234.56"]) {
+      expect(readNumberText(text, ","), text).toBeUndefined();
+    }
+    // Beside `1.234`, which is a little over one there, it says no number.
+    for (const mark of [".", undefined] as const) {
+      expect(readNumberText("1.234.567", mark)).toBeUndefined();
+      expect(readNumberText("1.234", mark)).toBe("1.234");
+    }
+  });
+
+  it("are read where there is one, as the field shows that number", () => {
+    const yen = (value: string) => `${value.slice(0, -3)}.000 ¥`;
+    expect(readNumberAsShown("12.000", yen)).toBe("12000");
+    expect(readNumberAsShown("-12.000 ¥", yen)).toBe("-12000");
+    expect(readNumberAsShown("(12.000)", yen)).toBe("-12000");
+    expect(readNumberAsShown("12.345", yen)).toBeUndefined();
+    expect(readNumberAsShown("12.000", (value) => value)).toBeUndefined();
+    // One reading only: it is `readNumberText`'s.
+    expect(readNumberAsShown("12.5", () => "12.5")).toBeUndefined();
+  });
+});
+
+describe("hasPointDecimals", () => {
+  it("is a number whose point can only be its decimal mark", () => {
+    for (const text of ["2.5", "-0.25 €", "1234.567", "1.2345"]) {
+      expect(hasPointDecimals(text), text).toBe(true);
+    }
+    for (const text of ["1.234", "1.234.567", "1.234,5", "12", "a.b", "v2.5"]) {
+      expect(hasPointDecimals(text), text).toBe(false);
+    }
+  });
+});
+
 describe("readDayText", () => {
   it("reads a day with the spaces around and inside it", () => {
     expect(readDayText(" 2026-01-10 ")).toBe("2026-01-10");
@@ -228,6 +269,23 @@ describe("a time a zone's clocks show twice", () => {
     // Clocks that go back by half an hour.
     expect(text("2026-04-04T15:15:00Z", "Australia/Lord_Howe")).toBe(
       "2026-04-05 01:45 +10:30",
+    );
+  });
+
+  it("is written in UTC where its offset counts seconds, or its year has five digits", () => {
+    const shown = (at: string, zone: string) =>
+      zonedWallText(Date.parse(at), zone);
+    expect(shown("1950-05-05T12:30:00Z", "Europe/Paris")).toBe(
+      "1950-05-05 13:30 +01:00",
+    );
+    expect(shown("1850-05-05T12:30:00Z", "Europe/Paris")).toBe(
+      "1850-05-05T12:30:00.000Z",
+    );
+    expect(shown("9999-12-31T23:59:59Z", "Europe/Paris")).toBe(
+      "9999-12-31T23:59:59.000Z",
+    );
+    expect(shown("9999-12-31T23:59:59Z", "America/New_York")).toBe(
+      "9999-12-31 18:59:59 -05:00",
     );
   });
 

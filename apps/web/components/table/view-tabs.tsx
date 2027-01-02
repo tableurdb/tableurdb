@@ -84,8 +84,8 @@ export function ViewTabs(props: {
   const [creating, setCreating] = useState<{
     type: ViewType;
     personal: boolean;
+    additions: Additions;
   } | null>(null);
-  const [additions] = useState(() => new Additions());
   const [newOpen, setNewOpen] = useState(false);
   // The open view's tab comes into the bar, which scrolls: a view opened by
   // a link, or one past the bar's end, left the bar with none marked.
@@ -187,7 +187,7 @@ export function ViewTabs(props: {
                 viewId: view.id,
               }}
               search={{
-                ...(props.rowId ? { row: props.rowId } : {}),
+                ...(props.rowId === undefined ? {} : { row: props.rowId }),
                 ...props.linked,
               }}
               className="flex items-center gap-1.5 py-2"
@@ -347,7 +347,13 @@ export function ViewTabs(props: {
             return (
               <DropdownMenuItem
                 key={type}
-                onSelect={() => setCreating({ type, personal: !arranges })}
+                onSelect={() =>
+                  setCreating({
+                    type,
+                    personal: !arranges,
+                    additions: new Additions(),
+                  })
+                }
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {t(VIEW_LABELS[type])}
@@ -374,7 +380,7 @@ export function ViewTabs(props: {
                 viewType: creating.type,
                 personal: creating.personal,
               };
-              const view = await additions.add(asked, (id) =>
+              const view = await creating.additions.add(asked, (id) =>
                 trpc.catalog.createView.mutate({ id, ...asked }),
               );
               props.onCreated(view);
@@ -413,16 +419,17 @@ export function ViewTabs(props: {
               trpc.catalog.updateView.mutate({ viewId: renaming.id, name }),
             )
           }
-        >
-          {renaming.personal || !props.seesEveryField ? null : (
-            <Earlier
-              kind="view"
-              id={renaming.id}
-              tableId={props.tableId}
-              seen={() => ({ name: renaming.name, config: renaming.config })}
-            />
-          )}
-        </PromptDialog>
+          under={
+            renaming.personal || !props.seesEveryField ? null : (
+              <Earlier
+                kind="view"
+                id={renaming.id}
+                tableId={props.tableId}
+                seen={() => ({ name: renaming.name, config: renaming.config })}
+              />
+            )
+          }
+        />
       ) : null}
       {earlier ? (
         <Dialog open onOpenChange={(open) => !open && setEarlier(null)}>

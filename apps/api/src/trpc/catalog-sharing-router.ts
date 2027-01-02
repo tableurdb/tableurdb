@@ -78,6 +78,7 @@ import {
   baseAccess,
   guardBase,
   guardTable,
+  guardView,
   handle,
   rowsTheyRead,
   tableAccess,
@@ -91,11 +92,12 @@ import {
   revokeCalendarFeed,
 } from "../data/calendar-feeds.js";
 import { assertStoredFilter } from "../data/stored-filter.js";
+import { assertTold } from "../data/watched-formulas.js";
 import { logFault } from "../http.js";
 
 /**
- * Watched columns must exist and a filter must compile against the table. One
- * of `watched`, which the webhook waits for already, may be gone since: taken
+ * Watched columns must exist, be told of when they change, and a filter must
+ * compile against the table. One of `watched`, which the webhook waits for already, may be gone since: taken
  * out with nothing left, it would have the webhook follow every field.
  */
 export async function assertWebhookColumns(
@@ -115,13 +117,17 @@ export async function assertWebhookColumns(
       .map((column) => column.name)
       .filter((name) => !hidden(tableId, name)),
   );
+  const added = (input.watchColumns ?? []).filter(
+    (name) => !watched.includes(name),
+  );
   const named = [
-    ...(input.watchColumns ?? []).filter((name) => !watched.includes(name)),
+    ...added,
     ...(input.filter ? filterColumnNames(input.filter) : []),
   ];
   if (named.some((name) => !names.has(name))) {
     throw new AppError("invalid_webhook");
   }
+  assertTold(engine.table, added);
   if (input.filter) {
     try {
       // As its deliveries will read it: a value its field does not take
@@ -215,16 +221,12 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
+        const { user, role, table, bindings, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
-        const reader = { userId: user.id, bindings: actor.bindings };
+        const reader = { userId: user.id, bindings };
         const listed = await listShares(ctx.db, input.viewId, user.id);
         const live = listed.some((share) => !share.revoked);
         const waiting = live
@@ -326,19 +328,15 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role } = await tableAccess(
+        const { user, role, bindings, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
         assertGrantsAll(role, LINK_PERMISSIONS.row);
         return makeRowLink(
           ctx.db,
-          { userId: user.id, bindings: actor.bindings },
+          { userId: user.id, bindings },
           {
             tableId: view.tableId,
             viewId: view.id,
@@ -412,14 +410,10 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role } = await tableAccess(
+        const { user, role, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "publish",
-          "unknown_view",
         );
         // A view's link shows its rows to whoever holds it: an export.
         assertGrantsAll(
@@ -445,14 +439,10 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         return { feed: await calendarFeedOf(ctx.db, user.id, view.id) };
       }),
@@ -462,14 +452,10 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         const token = await renewCalendarFeed(ctx.db, user.id, view.id);
         return { url: `${ctx.env.PUBLIC_URL}/ical/${token}.ics` };
@@ -486,14 +472,10 @@ export const catalogSharingProcedures = {
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user } = await tableAccess(
+        const { user, view } = await guardView(
           ctx,
-          actor,
-          view.tableId,
+          input.viewId,
           "data.export",
-          "unknown_view",
         );
         await changeCalendarFeed(ctx.db, user.id, view.id, {
           place: input.place,
@@ -506,6 +488,7 @@ export const catalogSharingProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
+        // Theirs to cut, though they may no longer open the view it is of.
         const actor = await authorize(ctx);
         const view = await loadView(ctx.db, input.viewId);
         const { user } = await tableAccess(

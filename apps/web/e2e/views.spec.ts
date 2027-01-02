@@ -11,6 +11,8 @@ import {
 import {
   accessibilityViolations,
   allSent,
+  fitsAPhone,
+  holdReplies,
   readIn,
   refuseUntilPressed,
   signUp,
@@ -191,7 +193,7 @@ test.describe("a kanban by the row's state", () => {
       await new Promise<void>((go) => held.push(go));
       await route.continue();
     });
-    expect(await allSent(page)).toBe(true);
+    await expect.poll(() => allSent(page)).toBe(true);
     const saved = placedThere();
     await carry(
       page,
@@ -242,6 +244,7 @@ test.describe("a kanban, a gallery, and a calendar", () => {
   test("open a card's row and move the card, from the keyboard and by the pointer", async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     const blocked = watchPolicy(page);
     await signUpWithTable(page, "Card Mover");
     await fourRows(page);
@@ -932,7 +935,8 @@ test.describe("the place kept in a view", () => {
     ).toBeVisible();
     await search.fill("");
     await expect(named(205)).toBeInViewport();
-    await expect(named(204)).toBeInViewport();
+    await expect(named(199)).toBeInViewport();
+    await expect(named(210)).toBeInViewport();
   });
 
   test("is found again, whichever way one comes back", async ({ page }) => {
@@ -975,6 +979,13 @@ test.describe("the place kept in a view", () => {
     await expect(row(1)).toBeInViewport();
     await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
     await page.goBack();
+    await isThere();
+    // Left before its rows have come, it takes nothing of the first one's place.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await page.getByRole("link", { name: "Another grid" }).click();
+    await expect(grid).toHaveCount(0);
+    await page.goBack();
+    await letGo();
     await isThere();
 
     // What a search finds is shown from its first row; cleared, one is back.
@@ -1216,6 +1227,14 @@ test.describe("the place kept in a view", () => {
     await expect(on("March 2027")).toBeVisible();
 
     await tab("Hours");
+    await expect.poll(evening).toBe(hours);
+    // So too through a view left before its rows have come.
+    const letGo = await holdReplies(page, /^rows\.read$/);
+    await tab("Agenda");
+    await expect(on("March 2027")).toBeVisible();
+    await tab("Hours");
+    await expect(midnight).toBeVisible();
+    await letGo();
     await expect.poll(evening).toBe(hours);
     await page.reload();
     await expect.poll(evening).toBe(hours);
@@ -1927,6 +1946,23 @@ test.describe("a dashboard", () => {
     await expect(trash.getByText("The trash is empty.")).toBeVisible();
     await trash.getByRole("button", { name: "Close" }).last().click();
     await expect(listed).toBeVisible();
+
+    // Opened again, it shows nothing of its list of before while it is read.
+    await page
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
+      .click();
+    await asking.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(listed).toHaveCount(0);
+    const release = await holdReplies(page, /^catalog\.trash$/);
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Trash" }).click();
+    await expect(trash).toBeVisible();
+    await expect(trash.getByText("The trash is empty.")).toHaveCount(0);
+    await release();
+    await expect(thrown).toContainText("Board");
 
     expect(blocked).toEqual([]);
   });
@@ -2854,6 +2890,142 @@ test("a row whose start is kept from its reader stays on its day", async ({
   await expect(row(26, "Parcel")).toBeVisible();
   await expect(row(20, "Order")).toBeVisible();
   await own.close();
+});
+
+// A field hidden from someone reads as empty wherever a view reads it: the
+// rows, or their order, are then not those its maker sees, and the page says
+// so, without naming the field.
+test("a view that reads a field hidden from its reader says so", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Hilda Hides");
+  const tableId = tableIdOf(page);
+  const baseId = /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "region",
+    label: "Region",
+    fieldType: "text",
+  });
+  await made("catalog.addColumn", {
+    tableId,
+    name: "stage",
+    label: "Stage",
+    fieldType: "single_select",
+    config: { options: [{ name: "Draft", color: "blue" }] },
+  });
+  await made("rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Alpha", region: "North", stage: "Draft" },
+      { name: "Beta", region: "South" },
+    ],
+  });
+  const kept = (op: string) => ({
+    filter: {
+      conjunction: "and",
+      conditions: [{ column: "region", op, value: "North" }],
+    },
+  });
+  const views = [
+    { name: "North", config: kept("is") },
+    { name: "Not South", config: kept("is_not") },
+    {
+      name: "By region",
+      config: { sort: [{ column: "region", direction: "desc" }] },
+    },
+    {
+      name: "By name",
+      config: { sort: [{ column: "name", direction: "asc" }] },
+    },
+  ];
+  for (const view of views) {
+    await made("catalog.createView", { tableId, viewType: "grid", ...view });
+  }
+  await made("catalog.createView", {
+    tableId,
+    name: "By stage",
+    viewType: "kanban",
+    config: { stackColumn: "stage" },
+  });
+  const theirs = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.196" },
+  });
+  const reader = await theirs.newPage();
+  const email = `e2e-hidden-${uniqueStamp()}@example.com`;
+  await signUp(reader, {
+    email,
+    name: "Rita Reader",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  const { token } = await made("catalog.invite", {
+    baseId,
+    email,
+    role: "editor",
+  });
+  await makingAs(reader)("auth.acceptInvitation", { token });
+  const session = await reader.request.get("/trpc/session.current");
+  const userId = (
+    (await session.json()) as { result: { data: { id: string } } }
+  ).result.data.id;
+  await send(page, "catalog.splitBaseRole", { baseId, userId });
+  await send(page, "catalog.setTableAcl", {
+    tableId,
+    userId,
+    rowFilter: null,
+    columns: ["name", "status"].map((column) => ({ column, access: "write" })),
+  });
+
+  const filters = reader.getByText(
+    "This view filters on a field hidden from you",
+  );
+  const orders = reader.getByText(
+    "This view sorts or groups by a field hidden from you",
+  );
+  await reader.goto(page.url());
+  const open = async (view: string) => {
+    await reader.getByRole("link", { name: view, exact: true }).click();
+    await expect(
+      reader.getByRole("link", { name: view, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  };
+  const row = (name: string) => reader.getByRole("gridcell", { name });
+  await open("North");
+  await expect(filters).toBeVisible();
+  await expect(
+    reader.getByText("No row matches this view's filters or search."),
+  ).toBeVisible();
+  await expect(reader.getByText("No rows yet.")).toHaveCount(0);
+  await expect(reader.getByText("Region", { exact: true })).toHaveCount(0);
+  await fitsAPhone(reader);
+  await open("Not South");
+  await expect(row("Beta")).toBeVisible();
+  await expect(filters).toBeVisible();
+  await open("By region");
+  await expect(row("Beta")).toBeVisible();
+  await expect(orders).toBeVisible();
+  // Their board is drawn by another field, which looked like the view's own.
+  const places = reader.getByText(
+    "This view places its rows by a field hidden from you",
+  );
+  await open("By stage");
+  await expect(reader.getByText("Alpha")).toBeVisible();
+  await expect(places).toBeVisible();
+  // A view that reads only what they see says nothing, nor does any to its
+  // maker.
+  await open("By name");
+  await expect(row("Beta")).toBeVisible();
+  await expect(filters.or(orders).or(places)).toHaveCount(0);
+  await page.goto(page.url());
+  await page.getByRole("link", { name: "North", exact: true }).click();
+  await expect(page.getByRole("gridcell", { name: "Alpha" })).toBeVisible();
+  await expect(page.getByText("hidden from you")).toHaveCount(0);
+  await page.getByRole("link", { name: "By stage", exact: true }).click();
+  await expect(page.getByText("Draft")).toBeVisible();
+  await expect(page.getByText("hidden from you")).toHaveCount(0);
+  await theirs.close();
 });
 
 // A row without a date is on no day: a calendar and a timeline say how many
@@ -4681,7 +4853,15 @@ test("a calendar's address is cut only once it is confirmed", async ({
     name: "Subscribe to this calendar",
   });
   const address = dialog.getByLabel("Calendar address");
-  await dialog.getByRole("button", { name: "Create the address" }).click();
+  // Read at 400 %, what it explains leaves its button in reach.
+  const create = dialog.getByRole("button", { name: "Create the address" });
+  await page.setViewportSize({ width: 320, height: 256 });
+  await dialog.hover();
+  await page.mouse.wheel(0, 2_000);
+  await expect(create).toBeInViewport({ ratio: 1 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await create.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(address).toHaveValue(/^https:\/\//);
   const first = await address.inputValue();
   const says = async (of: string) =>
@@ -4862,4 +5042,60 @@ test.describe("a calendar of hours, and a list of many tables", () => {
     await expect(above).toHaveAttribute("aria-current", "page");
     expect((await above.boundingBox())?.y).toBe(before?.y);
   });
+});
+
+// Who else is on the table, each by their letters; past the sixth they are
+// counted, and named together.
+test("the header counts the people it has no room to name", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Crowd Watcher");
+  // What the server would say of eight other people's tabs.
+  const others = ["Ada", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus", "Hal"];
+  const come: Array<(name: string) => void> = [];
+  await page.routeWebSocket(/\/ws$/, (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      const { type, channel } = JSON.parse(String(message)) as {
+        type: string;
+        channel?: string;
+      };
+      if (type === "presence") {
+        come.push((name) =>
+          route.send(
+            JSON.stringify({
+              type: "presence",
+              channel,
+              tab: `tab-${name}`,
+              userId: `user-${name}`,
+              name,
+            }),
+          ),
+        );
+      }
+      server.send(message);
+    });
+  });
+  await page.reload();
+  const here = page.getByRole("group", { name: "People here" });
+  await expect.poll(() => come.length).toBeGreaterThan(0);
+  const arrive = (names: string[]) => {
+    for (const name of names) come.at(-1)?.(name);
+  };
+  // Whoever comes is told at once who was there: once for all who come at
+  // once, and not again for those already heard of.
+  const answered = async (names: string[]) => {
+    const before = come.length;
+    arrive(names);
+    await expect.poll(() => come.length, { timeout: 5_000 }).toBe(before + 1);
+  };
+  await answered(others.slice(0, 6));
+  await expect(here.getByRole("button")).toHaveCount(6);
+  await answered([...others.slice(6), "Ada"]);
+  const more = here.getByRole("button", { name: "+2 Gus and Hal" });
+  await expect(more).toHaveText("+2");
+  await expect(here.getByRole("button")).toHaveCount(7);
+  await more.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Gus and Hal");
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

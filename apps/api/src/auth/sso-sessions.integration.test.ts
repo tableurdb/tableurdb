@@ -193,6 +193,8 @@ describe("single sign-on, end to end", () => {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       cookies: {
         ...jar,
+        // Strict: no browser sends it with a form another site posts.
+        [SESSION_COOKIE]: "",
         [SSO_BROWSER_COOKIES.saml]:
           cookies(started)[SSO_BROWSER_COOKIES.saml] ?? "",
       },
@@ -527,6 +529,28 @@ describe("single sign-on, end to end", () => {
       expect(await idOf(denied)).toBeUndefined();
     });
 
+    it("reads the mailbox's address beside a login that looks like one", async () => {
+      env.SAML_TRUST_ADDRESSES = true;
+      clearSamlCache(db);
+      const person = await account("mailbox");
+      const claim =
+        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress";
+      const login = {
+        nameId: "mailbox@corp",
+        nameIdFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
+      };
+      const alone = await samlSignIn(login);
+      expect(alone.back.headers.location).toBe(
+        "/login?refused=sso_address_invalid",
+      );
+      const { back } = await samlSignIn({
+        ...login,
+        attributes: { [claim]: person.email },
+      });
+      const token = opened(back);
+      expect((await sessionRow(token ?? ""))?.userId).toBe(person.id);
+    });
+
     it("takes a provider's assertion once, even answering another request", async () => {
       env.SAML_TRUST_ADDRESSES = true;
       clearSamlCache(db);
@@ -626,6 +650,23 @@ describe("single sign-on, end to end", () => {
         email,
       });
       expect(opened(transient.back)).toBeNull();
+    });
+
+    it("ends the session its browser showed where it started", async () => {
+      env.SAML_TRUST_ADDRESSES = true;
+      clearSamlCache(db);
+      const who = { nameId: address("again"), email: address("again") };
+      const first = opened((await samlSignIn(who)).back) ?? "";
+      const second = opened(
+        (await samlSignIn(who, { [SESSION_COOKIE]: first })).back,
+      );
+      const open = await db
+        .selectFrom("sessions as s")
+        .innerJoin("users as u", "u.id", "s.userId")
+        .select("s.tokenHash")
+        .where("u.email", "=", who.email)
+        .execute();
+      expect(open).toEqual([{ tokenHash: hashSessionToken(second ?? "") }]);
     });
 
     it("keeps an account bound through SAML from another OIDC subject while SAML is set up", async () => {

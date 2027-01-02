@@ -103,7 +103,7 @@ describe("tasks that failed for good", () => {
       { userId: person.id },
       { failed: false, ago: "1 minute" },
     );
-    await eraseAccount(db, person.id);
+    await eraseAccount(db, person.id, undefined);
     expect(await left([byId, byAddress, other, toRun])).toEqual([other, toRun]);
   });
 });

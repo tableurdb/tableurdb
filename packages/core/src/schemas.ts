@@ -28,7 +28,7 @@ import {
   rowSortSchema,
 } from "./query/read";
 import { parseIsoInstant } from "./query/iso-instant";
-import { MAX_BATCH_ROWS } from "./query/write";
+import { CHANGE_ID, MAX_BATCH_ROWS } from "./query/write";
 import { type Grant, INSTANCE_CALLERS, PERMISSIONS, ROLES } from "./rbac";
 import {
   MAX_VIEW_GROUPS,
@@ -305,6 +305,16 @@ export const updateColumnInputSchema = z.object({
   reason: reasonSchema.optional(),
   /** Where a day and an instant meet, for a conversion between them. */
   timeZone: timeZoneInputSchema.optional(),
+  /**
+   * The settings as whoever saves others in their place was given them:
+   * refused when the field has others (ADR 0311).
+   */
+  opened: z
+    .object({
+      fieldType: fieldTypeSchema,
+      config: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
 });
 
 /** Options a list does not have yet, by the names someone typed or pasted. */
@@ -362,13 +372,13 @@ export const rowsFindInputSchema = z.object({
 
 /**
  * A row's id: TableurDB's uuid, or a client table's key as text (ADR
- * 0006). A text that names no row of a table finds none.
+ * 0006), which may be empty or hold a tab or a line break. A text that
+ * names no row of a table finds none.
  */
 export const rowIdSchema = z
   .string()
-  .min(1)
   .max(1_000)
-  .regex(/^\P{Cc}+$/u);
+  .regex(/^[^\0]*$/u);
 
 /**
  * The rows a link names on one row, and no other: what "open in its table"
@@ -534,6 +544,12 @@ export const moveRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(z.uuid()).min(1).max(MAX_BATCH_ROWS),
   place: rowPlaceSchema,
+  /**
+   * Takes back that the writer moved these rows, or moves them again: the
+   * `change` that first did. One that someone else has moved since stays, and
+   * is answered as `kept`.
+   */
+  since: z.string().regex(CHANGE_ID).optional(),
 });
 
 /**
@@ -545,22 +561,48 @@ const rowUpdateSchema = z.object({
   rowId: rowIdSchema,
   values: rowValuesSchema,
   expected: rowValuesSchema.optional(),
+  /**
+   * In an undo or a redo, the `asOf` answered by the write it takes back or
+   * makes again: the names its two values give their options are of then.
+   */
+  asOf: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .nullable()
+    .optional(),
 });
 export const updateRowsInputSchema = z.object({
   tableId: z.uuid(),
   updates: z.array(rowUpdateSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * An undo or a redo in the grid: what its cells held before, by the trail,
+   * goes back past a limit their fields were given since, under the names its
+   * options were given since `asOf`.
+   */
+  undoes: z.boolean().optional(),
 });
 export const deleteRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer added these rows, or put them back: one that
+   * someone else has worked on since stays, and is answered as `kept`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const restoreRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer deleted these rows: one that is there already
+   * is passed over, and one that someone else has deleted since, or that has
+   * left the trash, stays deleted and is answered as `left`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const trashInputSchema = z.object({
@@ -739,6 +781,8 @@ export const saveCircuitInputSchema = z.object({
   circuit: circuitDefinitionSchema,
   /** Where the rows of each state that goes are moved: its key to a kept one. */
   remap: z.record(circuitKeySchema, circuitKeySchema).optional(),
+  /** The one its editor was opened on: refused when it is another (ADR 0311). */
+  opened: circuitDefinitionSchema.optional(),
 });
 
 /**
@@ -986,7 +1030,7 @@ export function mustBeAnswered(column: AskedField): boolean {
  * it holds until that field is changed.
  */
 export function assertRequiredValues(
-  columns: readonly (AskedField & { label: string })[],
+  columns: readonly (AskedField & { label: string | undefined })[],
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   mode: "insert" | "update",
 ): void {

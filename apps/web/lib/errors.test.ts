@@ -8,6 +8,7 @@ import { msg } from "@lingui/core/macro";
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, it } from "vitest";
 import {
+  codeSentBefore,
   errorSaid,
   hasReason,
   passes,
@@ -77,6 +78,21 @@ describe("refusedAs", () => {
   });
 });
 
+describe("codeSentBefore", () => {
+  const refused = (code: string) => ({ data: { reason: { code } } });
+
+  it("knows a code is refused because one was sent", () => {
+    expect(codeSentBefore(refused("email_otp_rate_limited"))).toBe(true);
+    expect(codeSentBefore(refused("email_otp_hour_limit"))).toBe(true);
+  });
+
+  it("knows a refusal after which there is no code to type", () => {
+    expect(codeSentBefore(refused("email_otp_not_sent"))).toBe(false);
+    expect(codeSentBefore(refused("internal_error"))).toBe(false);
+    expect(codeSentBefore(new TypeError("Failed to fetch"))).toBe(false);
+  });
+});
+
 describe("unreached", () => {
   it("knows a call to the server that got no answer of its own", () => {
     // The network gone, or a proxy's page in place of the API's answer.
@@ -123,7 +139,12 @@ describe("passes", () => {
 
   it("knows what a moment settles: no answer, or a server or a database busy or away", () => {
     expect(passes(new Unreached())).toBe(true);
-    for (const code of ["reads_busy", "source_unreachable", "source_timeout"])
+    for (const code of [
+      "database_busy",
+      "reads_busy",
+      "source_unreachable",
+      "source_timeout",
+    ])
       expect(passes(refused(code))).toBe(true);
   });
 

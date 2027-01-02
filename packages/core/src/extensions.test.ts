@@ -158,6 +158,14 @@ describe("what a frame may say", () => {
         rowId: "018f",
       }).success,
     ).toBe(true);
+    // A client's key may be an empty text.
+    expect(
+      extensionRequestSchema.safeParse({
+        tableurdb: 1,
+        type: "open",
+        rowId: "",
+      }).success,
+    ).toBe(true);
   });
 
   it("is nothing else", () => {
@@ -166,7 +174,6 @@ describe("what a frame may say", () => {
       { type: "ready" },
       { tableurdb: 1, type: "write", rowId: "1" },
       { tableurdb: 1, type: "open" },
-      { tableurdb: 1, type: "open", rowId: "" },
       { tableurdb: 1, type: "ready", token: "x" },
       { tableurdb: 1, type: "open", rowId: "1", tableId: "2" },
       { tableurdb: 1, type: "open", rowId: "r".repeat(1_001) },

@@ -119,10 +119,12 @@ async function guardPress(
     .where(liveColumn())
     .executeTakeFirst();
   if (column?.fieldType !== "button") throw new AppError("invalid_automation");
-  return { userId: user.id, table, engine };
+  const reader = { userId: user.id, bindings };
+  const readsWhole = await readsWholeBase(ctx.db, reader, table.baseId);
+  return { userId: user.id, table, engine, readsWhole };
 }
 
-async function automationDeps(ctx: Context): Promise<AutomationDeps> {
+export async function automationDeps(ctx: Context): Promise<AutomationDeps> {
   const { config: smtp } = await resolveSmtp(ctx.db, ctx.env);
   return {
     db: ctx.db,
@@ -164,7 +166,7 @@ export async function assertSaving(
   table: TableRow,
   input: { trigger: AutomationTrigger; actions: AutomationAction[] },
   authorId: string,
-  had: readonly AutomationAction[] = [],
+  had: Parameters<typeof assertAutomation>[4] = {},
 ): Promise<void> {
   await assertAutomation(ctx.db, table, input, authorId, had);
   const actions = actionsDone(input.actions);
@@ -189,10 +191,10 @@ export async function assertSaving(
   }
 }
 
-/** The actions an automation holds before a save of it. */
-async function actionsHad(ctx: Context, automationId: string) {
+/** What an automation holds before a save of it. */
+async function partsHad(ctx: Context, automationId: string) {
   const parts = await storedParts(ctx.db, [automationId]);
-  return parts.get(automationId)?.actions ?? [];
+  return parts.get(automationId);
 }
 
 /** A saved automation, with its webhook address when one was just made. */
@@ -388,7 +390,7 @@ export const automationsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user, table } = await automationAccess(ctx, input.automationId);
-        const had = await actionsHad(ctx, input.automationId);
+        const had = await partsHad(ctx, input.automationId);
         await assertSaving(ctx, table, input, user.id, had);
         return withAddress(
           ctx,
@@ -607,7 +609,7 @@ export const automationsRouter = t.router({
           : await guardTable(ctx, input.tableId, "automations.manage");
         if (table.id !== input.tableId) throw new AppError("no_row");
         const { automationId: id, ...shown } = input;
-        const had = id ? await actionsHad(ctx, id) : [];
+        const had = id ? await partsHad(ctx, id) : undefined;
         await assertSaving(ctx, table, input, user.id, had);
         return tryAutomation(
           await automationDeps(ctx),
@@ -629,11 +631,10 @@ export const automationsRouter = t.router({
     .input(pressInputSchema.extend({ rowId: rowIdSchema }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { userId, table, engine } = await guardPress(ctx, input);
+        const { engine, ...presser } = await guardPress(ctx, input);
         await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.write");
         const results = await pressButton(await automationDeps(ctx), {
-          userId,
-          table,
+          ...presser,
           rowId: input.rowId,
           column: input.column,
           timeZone: input.timeZone,
@@ -654,11 +655,10 @@ export const automationsRouter = t.router({
     )
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { userId, table, engine } = await guardPress(ctx, input);
+        const { engine, ...presser } = await guardPress(ctx, input);
         const rowIds = [...new Set(input.rowIds)];
         return pressButtonOnRows(await automationDeps(ctx), {
-          userId,
-          table,
+          ...presser,
           rowIds,
           reached: new Set(
             await rowsInScope(ctx.db, engine, rowIds, "rows.write"),

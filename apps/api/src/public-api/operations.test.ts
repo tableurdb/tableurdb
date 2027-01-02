@@ -7,7 +7,7 @@ import {
   recordIds,
   updateBodySchema,
 } from "./operations.js";
-import { listQuerySchema } from "./types.js";
+import { fieldTerms, listQuerySchema, queryOfBody, sortTerm } from "./types.js";
 
 describe("recordIds", () => {
   it("parses a comma list and rejects an empty one", () => {
@@ -43,6 +43,60 @@ describe("listQuerySchema", () => {
       expect(listQuerySchema.safeParse({ [name]: "" }).success).toBe(false);
       expect(listQuerySchema.safeParse({ [name]: "x" }).success).toBe(true);
     }
+  });
+});
+
+describe("a comma list of fields", () => {
+  it("reads a label between double quotes whole", () => {
+    expect(fieldTerms("title, due ,,amount")).toEqual([
+      "title",
+      "due",
+      "amount",
+    ]);
+    expect(fieldTerms(undefined)).toEqual([]);
+    expect(fieldTerms('"Amount, net","sum:5"" pipe, cut",Title')).toEqual([
+      "Amount, net",
+      'sum:5" pipe, cut',
+      "Title",
+    ]);
+    // Any other sign is a label's own.
+    expect(fieldTerms('a;b,5" pipe')).toEqual(["a;b", '5" pipe']);
+  });
+
+  it("orders by what a sign stands before, or by a label that starts with one", () => {
+    const fields = new Set(["Due", "-Net", "Net", "-5"]);
+    const read = (term: string) => sortTerm(term, (key) => fields.has(key));
+    expect(read("Due")).toEqual({ key: "Due", direction: "asc" });
+    expect(read("-Due")).toEqual({ key: "Due", direction: "desc" });
+    expect(read("-5")).toEqual({ key: "-5", direction: "asc" });
+    expect(read("--5")).toEqual({ key: "-5", direction: "desc" });
+    // Two fields could be meant: the sign keeps its sense.
+    expect(read("-Net")).toEqual({ key: "Net", direction: "desc" });
+    expect(read("-Gone")).toEqual({ key: "Gone", direction: "desc" });
+  });
+});
+
+describe("a query sent in a body", () => {
+  it("says that its filter is at fault, as its route refuses a body", () => {
+    const refused = (code?: "invalid_body") => {
+      try {
+        return queryOfBody({ filter: 3 }, code);
+      } catch (error) {
+        return error;
+      }
+    };
+    expect(refused()).toMatchObject({
+      code: "invalid_query",
+      detail: "filter",
+    });
+    expect(refused("invalid_body")).toMatchObject({
+      code: "invalid_body",
+      detail: "filter",
+    });
+    expect(queryOfBody({ limit: 2, filter: { conjunction: "and" } })).toEqual({
+      limit: 2,
+      filter: '{"conjunction":"and"}',
+    });
   });
 });
 

@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { toast } from "sonner";
-import { readingIn, useRefusedText } from "../../lib/cell-reading";
+import { readingInCell, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
 import { filesPasted } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -40,7 +40,7 @@ import {
 import { isReplaceable } from "./grid-replace";
 import { isSharedLink, type LinkRefusal } from "./grid-links";
 import type { NewOptionsAnswer } from "./new-options-dialog";
-import type { Cell, GridSelection, Range } from "./selection";
+import type { Cell, Chosen, GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
 
@@ -155,7 +155,11 @@ export function useRangeEdits(input: {
       );
       return null;
     }
-    if (!(await readInSteps(range.r1, range.r2, waitFor))) {
+    const asked = selection.rowsAt(range.r1, range.r2);
+    if (
+      !(await readInSteps(range.r1, range.r2, waitFor)) ||
+      !selection.stillAt(asked)
+    ) {
       toast.error(t`Could not load the rows selected`);
       return null;
     }
@@ -163,10 +167,11 @@ export function useRangeEdits(input: {
   }
 
   /**
-   * The rows a replacement looks in: those selected, or every row of the
-   * view, a folded group's too. Its dialog says why there are none.
+   * The rows a replacement looks in: those selected as it was asked, or every
+   * row of the view, a folded group's too. Its dialog says why there are none.
    */
-  async function rowsToReplace(selected: boolean): Promise<RowsToReplace> {
+  async function rowsToReplace(selected?: Chosen): Promise<RowsToReplace> {
+    if (selected && !selection.stillHeld(selected)) return "moved";
     const range = selection.getRange();
     const { rows } = input;
     const count = selected ? selectedCount() : rows.total;
@@ -175,7 +180,11 @@ export function useRangeEdits(input: {
     }
     const first = selected ? (range?.r1 ?? 0) : 0;
     const last = first + count - 1;
-    if (!(await readInSteps(first, last, selected ? waitFor : rows.waitFor))) {
+    const asked = selection.rowsAt(first, selected ? last : first - 1);
+    if (
+      !(await readInSteps(first, last, selected ? waitFor : rows.waitFor)) ||
+      !selection.stillAt(asked)
+    ) {
       return "unread";
     }
     return Array.from({ length: count }, (_, offset) =>
@@ -186,11 +195,12 @@ export function useRangeEdits(input: {
   /** The selected cells, when they are more than one. */
   function selectedCells() {
     const range = selection.getRange();
-    if (!range) return null;
+    const chosen = selection.held();
+    if (!range || !chosen) return null;
     const there = columnsOf(range);
     const cells = selectedCount() * there.length;
     return cells > 1 && there.some(isReplaceable)
-      ? { cells, columns: there }
+      ? { cells, columns: there, chosen }
       : null;
   }
 
@@ -272,9 +282,10 @@ export function useRangeEdits(input: {
       toast.error(t`Could not load the rows to fill`);
       return;
     }
+    const written = selection.rowsAt(range.r1, range.r2 + count);
     await writeEdit(
       fillSeriesUpdates(
-        selectedRows(),
+        rowsBetween(range.r1, range.r2).filter((row) => row !== undefined),
         rowsBetween(range.r2 + 1, range.r2 + count),
         columnsOf(range),
         getLocalTimeZone(),
@@ -282,7 +293,7 @@ export function useRangeEdits(input: {
       ),
     );
     // The range grows over what it filled.
-    selection.updateIfStill(held, {
+    selection.updateIfStill(held, written, {
       anchor: { r: range.r1, c: range.c1 },
       active: { r: range.r2 + count, c: range.c2 },
     });
@@ -295,6 +306,19 @@ export function useRangeEdits(input: {
       isEditableColumn(column) || isSharedLink(column);
     if (!range || !columnsOf(range).some(fillable)) return 0;
     return Math.min(Math.max(rowCount - 1 - range.r2, 0), MAX_SERIES_ROWS);
+  }
+
+  /**
+   * Carries on the series of what was selected as it was asked: rows that
+   * came among them since, or went, would make it another.
+   */
+  async function continueSeries(asked: Chosen, count: number) {
+    const range = selection.getRange();
+    if (!range || !selection.stillHeld(asked) || count > seriesRoom()) {
+      toast.error(t`The rows changed meanwhile. Nothing was filled.`);
+      return;
+    }
+    await applyFill(range.r2 + count);
   }
 
   /** What a copy writes, the stored cells kept for a paste in this tab. */
@@ -447,7 +471,7 @@ export function useRangeEdits(input: {
       planPaste({
         matrix,
         exact,
-        reading: readingIn(table.locale),
+        reading: readingInCell(table.locale),
         canInsert: input.canInsert,
         external,
         rows: loadedRows,
@@ -507,13 +531,20 @@ export function useRangeEdits(input: {
     if (area.rows === chosen.rows && area.columns === chosen.columns) return;
     const below = start.r + loadedRows.length;
     const c = Math.min(columns.length - 1, start.c + area.columns - 1);
+    const written = {
+      from: start.r,
+      ids: loadedRows.map(({ id }) => id),
+      count: undefined,
+    };
     const choose = (before: typeof held, last: number) => {
       const r = Math.max(last, start.r);
-      selection.updateIfStill(before, { anchor: start, active: { r, c } });
-      return selection.getState();
+      const patch = { anchor: start, active: { r, c } };
+      return selection.updateIfStill(before, written, patch)
+        ? selection.getState()
+        : null;
     };
     const over = choose(held, below - 1);
-    if (added.length > 0 && (await standFrom(below, added)))
+    if (over && added.length > 0 && (await standFrom(below, added)))
       choose(over, below + added.length - 1);
   }
 
@@ -593,6 +624,7 @@ export function useRangeEdits(input: {
     clearRange,
     fillDown,
     applyFill,
+    continueSeries,
     seriesRoom,
     copyRange,
     dropFiles,

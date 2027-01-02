@@ -1,4 +1,5 @@
 import { isErrorCode, type ErrorCode } from "@tableurdb/core";
+import { pagePerson } from "./page-person";
 
 /**
  * A request that got no answer: the network gone, the instance
@@ -12,16 +13,19 @@ export class Unreached extends Error {
   }
 }
 
+const send = pagePerson.asking((input, init) => fetch(input, init));
+
 /**
- * `fetch`, whose own failure is an `Unreached`. A request given up on
- * purpose stays an `AbortError`; an answer of any status is returned.
+ * `fetch` for the instance's own routes, whose failure is an `Unreached`. A
+ * request given up on purpose stays an `AbortError`; an answer of any status
+ * is returned.
  */
 export async function reach(
   input: string,
   init?: RequestInit,
 ): Promise<Response> {
   try {
-    return await fetch(input, init);
+    return await send(input, init);
   } catch (cause) {
     if (cause instanceof Error && cause.name === "AbortError") throw cause;
     throw new Unreached({ cause });

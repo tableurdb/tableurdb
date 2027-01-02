@@ -71,6 +71,21 @@ export function fieldsLeft(result: unknown): string[] {
     : [];
 }
 
+/**
+ * Whether a finished import left files in Airtable, whatever the reason. Not
+ * how many: its report counts one file in each field that lost it.
+ */
+export function filesLeftInAirtable(result: unknown): boolean {
+  if (!result || typeof result !== "object" || !("report" in result)) {
+    return false;
+  }
+  const lines: unknown[] = Array.isArray(result.report) ? result.report : [];
+  return lines.some((line) => {
+    if (!line || typeof line !== "object" || !("note" in line)) return false;
+    return typeof line.note === "string" && line.note.startsWith("files_");
+  });
+}
+
 /** The kinds there is something to say of, in the order they are said. */
 export function gapsToSay(report: Record<Gap, number>): Gap[] {
   return GAPS.filter((gap) => report[gap] > 0);

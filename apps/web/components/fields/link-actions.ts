@@ -1,6 +1,7 @@
 import {
   coerceCellValue,
   type Locale,
+  mustBeAnswered,
   type NamesOfPeople,
 } from "@tableurdb/core";
 import { t } from "@lingui/core/macro";
@@ -77,6 +78,19 @@ export function linkedRowDraft(
   );
   if (value === undefined || value === null) return undefined;
   return { tableId: target.id, values: { [primary.name]: value } };
+}
+
+/**
+ * Whether a table asks for more than these values before it takes a row: for
+ * another field it requires, which nothing else fills.
+ */
+export function asksMore(
+  target: Pick<CatalogTable, "columns">,
+  values: Readonly<Record<string, CellValue>>,
+): boolean {
+  return target.columns.some(
+    (column) => mustBeAnswered(column) && !Object.hasOwn(values, column.name),
+  );
 }
 
 /** What tells a row from its namesakes: a few of its fields, as they are kept. */

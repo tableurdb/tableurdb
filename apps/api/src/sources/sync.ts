@@ -45,6 +45,7 @@ import { sql } from "kysely";
 import { withAudit } from "../data/audit-context.js";
 import { announceRows } from "../data/announce.js";
 import { loadEngine, sourceDialect } from "../data/engine.js";
+import { whileHeld } from "../data/held-lock.js";
 import { readAlike } from "../data/live-reads.js";
 import { readTransaction } from "../data/rows.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
@@ -292,7 +293,11 @@ type Change = { op: "insert" | "update" | "delete"; id: string };
 type Diff = { changes: Change[]; counts: Map<Change["op"], number> };
 
 /** Row events of one refresh: one per row, or one per kind past the limit. */
-function eventsOf(tableId: string, diff: Diff): RowEvent[] {
+function eventsOf(
+  tableId: string,
+  key: string[] | null,
+  diff: Diff,
+): RowEvent[] {
   const at = new Date().toISOString();
   const total = [...diff.counts.values()].reduce(
     (sum, value) => sum + value,
@@ -303,6 +308,7 @@ function eventsOf(tableId: string, diff: Diff): RowEvent[] {
       tableId,
       event: change.op,
       rowId: change.id,
+      key: key ?? undefined,
       source: "external",
       at,
     }));
@@ -783,19 +789,10 @@ export async function runSync(
   deps: SyncDeps,
   tableId: string,
 ): Promise<number | null> {
-  return deps.db.connection().execute(async (conn) => {
-    const { rows } = await sql<{ locked: boolean }>`
-      select pg_try_advisory_lock(hashtext(${`tableurdb_sync:${tableId}`})) as "locked"
-    `.execute(conn);
-    if (!rows[0]?.locked) return null;
-    try {
-      return await refresh(deps, tableId);
-    } finally {
-      await sql`select pg_advisory_unlock(hashtext(${`tableurdb_sync:${tableId}`}))`.execute(
-        conn,
-      );
-    }
-  });
+  const refreshed = await whileHeld(deps.db, `tableurdb_sync:${tableId}`, () =>
+    refresh(deps, tableId),
+  );
+  return refreshed?.result ?? null;
 }
 
 async function refresh(
@@ -818,6 +815,7 @@ async function refresh(
       "s.refreshCount",
       "s.fullEvery",
       "t.baseId",
+      "t.externalKey as key",
       "t.deletedAt",
       "b.deletedAt as baseDeletedAt",
     ])
@@ -867,7 +865,7 @@ async function refresh(
           .executeTakeFirst();
         // Read live again, or its settings changed meanwhile: the next turn.
         if (result.numUpdatedRows === 0n) return false;
-        for (const event of eventsOf(tableId, incr.diff)) {
+        for (const event of eventsOf(tableId, sync.key, incr.diff)) {
           await addJob(tx, TASKS.rowEvents, { event });
         }
         return true;
@@ -933,7 +931,7 @@ async function refresh(
     }
     // The first copy only takes its bearings, as a first watch check does.
     if (diff) {
-      for (const event of eventsOf(tableId, diff)) {
+      for (const event of eventsOf(tableId, sync.key, diff)) {
         await addJob(tx, TASKS.rowEvents, { event });
       }
     }

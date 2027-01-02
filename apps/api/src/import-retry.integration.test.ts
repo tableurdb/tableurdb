@@ -16,7 +16,8 @@ import { withAudit } from "./data/audit-context.js";
 import { MAX_COPY_ROWS } from "./data/data-ops.js";
 import { stageImport } from "./data/import-staging.js";
 import { dropStagedUpload, purgeStagedUploads } from "./data/staged-uploads.js";
-import { insertBase, insertTable } from "./data/schema-ops.js";
+import { lastRename } from "./data/option-renames.js";
+import { insertBase, insertTable, updateColumn } from "./data/schema-ops.js";
 import { DiskStore } from "./files/index.js";
 import { jobRunners } from "./job-runners.js";
 import { jobCanRetry, JobStoppedAfter } from "./jobs.js";
@@ -57,49 +58,64 @@ describe("an import job taken up where it stood", () => {
       .select("physicalName")
       .where("id", "=", table.id)
       .executeTakeFirstOrThrow();
+    const importId = await staged(
+      name,
+      ["Title", "N"],
+      lines.map((title, index) => `${title},${String(index + 1)}`),
+    );
+    const job = await queued(table.id, {
+      importId,
+      tableId: table.id,
+      mapping: [
+        { source: 0, column: "title" },
+        { source: 1, column: "n" },
+      ],
+      addOptions: false,
+      ...(keyed ? { upsertSource: 0 } : {}),
+    });
+    return { job, physical: physicalName };
+  }
+
+  const staged = async (
+    name: string,
+    headers: string[],
+    lines: readonly string[],
+  ): Promise<string> => {
     const folder = await mkdtemp(join(tmpdir(), "import-retry-file-"));
     const path = join(folder, `${name}.csv`);
-    const text = `${[
-      "Title,N",
-      ...lines.map((title, index) => `${title},${String(index + 1)}`),
-    ].join("\n")}\n`;
+    const text = `${[headers.join(","), ...lines].join("\n")}\n`;
     await writeFile(path, text);
-    const importId = await stageImport(db, files, {
+    return stageImport(db, files, {
       userId: owner,
       filename: `${name}.csv`,
       path,
       size: Buffer.byteLength(text),
       shape: {
         format: "csv",
-        headers: ["Title", "N"],
+        headers,
         delimiter: ",",
         headerLine: 1,
         total: lines.length,
       },
     });
-    const job = await db
+  };
+  /** An import as it is asked, and begun at once. */
+  const queued = async (
+    tableId: string,
+    input: Record<string, unknown>,
+  ): Promise<JobRow> =>
+    db
       .insertInto("jobs")
       .values({
         kind: "import",
         userId: owner,
-        tableId: table.id,
+        tableId,
         status: "running",
         attempts: 1,
-        input: {
-          importId,
-          tableId: table.id,
-          mapping: [
-            { source: 0, column: "title" },
-            { source: 1, column: "n" },
-          ],
-          addOptions: false,
-          ...(keyed ? { upsertSource: 0 } : {}),
-        },
+        input: { ...input, asOf: await lastRename(db, tableId) },
       })
       .returningAll()
       .executeTakeFirstOrThrow();
-    return { job, physical: physicalName };
-  }
 
   /** Runs it until two batches are in, as an instance that stops. */
   const stopAfterTwo = async (job: JobRow) => {
@@ -254,7 +270,10 @@ describe("an import job taken up where it stood", () => {
   it("by key, starts over, and each line finds the row it wrote", async () => {
     const { job, physical } = await importOf("Keyed", titles(), true);
     const after = await stopAfterTwo(job);
-    expect(after.checkpoint).toEqual({ resumable: true });
+    expect(after.checkpoint).toEqual({
+      resumable: true,
+      written: { inserted: 1_000, updated: 0 },
+    });
     expect(jobCanRetry({ ...after, status: "failed" })).toBe(true);
 
     const outcome = await runners.import({
@@ -299,10 +318,184 @@ describe("an import job taken up where it stood", () => {
     expect(jobCanRetry({ ...after, status: "failed" })).toBe(false);
   });
 
+  describe("once an option its lines name was renamed", () => {
+    const PRIVATE = [{ from: "Secret", to: "Private" }];
+    const options = (...names: string[]) => ({
+      options: names.map((name) => ({ name, color: "gray" })),
+    });
+    /** One line in three each, and a name that the list lacks at the end. */
+    const states = Array.from({ length: LINES }, (_, index) =>
+      index === LINES - 1 ? "Late" : ["Secret", "Open", "secret"][index % 3],
+    );
+    const NOW = new Map([
+      ["Secret", "Private"],
+      ["secret", "Private"],
+    ]);
+
+    type Asked = {
+      /** The field is there, or made by the import or with its table. */
+      state?: "there" | "made" | "made with the table";
+      addOptions?: boolean;
+      /** Rows are found by this field. */
+      key?: "title" | "state";
+    };
+    const importOfStates = async (name: string, asked: Asked) => {
+      const { state = "there", addOptions = false, key } = asked;
+      const { id } = await insertTable(db, owner, {
+        baseId,
+        name,
+        columns: [
+          { name: "title", label: "Title", fieldType: "text" },
+          ...(state === "made"
+            ? []
+            : [
+                {
+                  name: "state",
+                  label: "State",
+                  fieldType: "single_select" as const,
+                  config: options(
+                    ...(state === "there" ? ["Open", "Secret"] : ["Option"]),
+                  ),
+                },
+              ]),
+        ],
+      });
+      const table = await db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+      const importId = await staged(
+        name,
+        ["Title", "State"],
+        states.map((value, index) => `T-${String(index)},${value ?? ""}`),
+      );
+      const create = { label: "State", fieldType: "single_select" };
+      const job = await queued(id, {
+        importId,
+        tableId: id,
+        mapping: [
+          {
+            source: 0,
+            ...(state === "made with the table"
+              ? { create: { label: "Title", fieldType: "text" } }
+              : { column: "title" }),
+          },
+          {
+            source: 1,
+            ...(state === "there" ? { column: "state" } : { create }),
+          },
+        ],
+        addOptions,
+        ...(key ? { upsertSource: key === "title" ? 0 : 1 } : {}),
+        ...(state === "made with the table"
+          ? { created: ["title", "state"] }
+          : {}),
+      });
+      const rename = async () => {
+        const list = await listOf(id);
+        await updateColumn(db, owner, table, {
+          name: "state",
+          config: options(...list.map((option) => NOW.get(option) ?? option)),
+          optionRenames: PRIVATE,
+        });
+      };
+      const held = async () =>
+        (
+          await sql<{ state: string | null }>`
+            select state from ${sql.table(table.physicalName)}
+             order by substr(title, 3)::int
+          `.execute(db)
+        ).rows.map((row) => row.state);
+      return { job, tableId: id, rename, held };
+    };
+    const listOf = async (tableId: string) => {
+      const { config } = await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", tableId)
+        .where("name", "=", "state")
+        .executeTakeFirstOrThrow();
+      return ((config?.options ?? []) as Array<{ name: string }>).map(
+        (option) => option.name,
+      );
+    };
+    const goOn = (job: JobRow) =>
+      runners.import({ job, making: unnoted, progress: async () => undefined });
+    const expected = (late: string | null) =>
+      states.map((state = "") =>
+        state === "Late" ? late : (NOW.get(state) ?? state),
+      );
+
+    it.each([
+      { name: "Kept", asked: {}, list: ["Open", "Private"] },
+      {
+        name: "Kept and added",
+        asked: { addOptions: true },
+        list: ["Open", "Private", "Late"],
+      },
+      {
+        name: "Kept by key",
+        asked: { addOptions: true, key: "title" as const },
+        list: ["Open", "Private", "Late"],
+      },
+      {
+        name: "Kept in a field it makes",
+        asked: { state: "made" as const },
+        list: ["Private", "Open", "Late"],
+      },
+      {
+        name: "Kept in a table it makes",
+        asked: { state: "made with the table" as const },
+        list: ["Private", "Open", "Late"],
+      },
+    ])(
+      "$name: goes on, each line under the name its option has now",
+      async ({ name, asked, list }) => {
+        const { job, tableId, rename, held } = await importOfStates(
+          name,
+          asked,
+        );
+        const after = await stopAfterTwo(job);
+        await rename();
+        const { result } = await goOn(after);
+        const late = list.includes("Late") ? "Late" : null;
+        expect(result).toMatchObject({ failed: late ? 0 : 1 });
+        expect(await held()).toEqual(
+          expected(late).slice(0, late ? LINES : LINES - 1),
+        );
+        expect(await listOf(tableId)).toEqual(list);
+      },
+      60_000,
+    );
+
+    it("follows a name given while it waited for its turn", async () => {
+      const { job, tableId, rename, held } = await importOfStates("Waited", {
+        addOptions: true,
+      });
+      await rename();
+      await goOn(job);
+      expect(await held()).toEqual(expected("Late"));
+      expect(await listOf(tableId)).toEqual(["Open", "Private", "Late"]);
+    }, 60_000);
+
+    it("finds by their new name the rows its first run wrote", async () => {
+      const { job, rename, held } = await importOfStates("Found", {
+        addOptions: true,
+        key: "state",
+      });
+      const after = await stopAfterTwo(job);
+      await rename();
+      await goOn(after);
+      // One row a state: the lines after the first change it.
+      expect((await held()).sort()).toEqual(["Late", "Open", "Private"]);
+    }, 60_000);
+  });
+
   it("by key, is not tried again once a line with no key added a row", async () => {
     const { job } = await importOf("Unkeyed", titles(7), true);
     const after = await stopAfterTwo(job);
-    expect(after.checkpoint).toEqual({ resumable: false });
+    expect(after.checkpoint).toMatchObject({ resumable: false });
     expect(jobCanRetry({ ...after, status: "failed" })).toBe(false);
   });
 });

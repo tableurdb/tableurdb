@@ -215,6 +215,66 @@ describe("rows moved", () => {
     expect(await order()).toEqual(["A", "B", "C"]);
   });
 
+  it("takes a move back, but for a row someone else has moved since, or that is gone", async () => {
+    const { tableId, id, order } = await table(["A", "B", "C", "D", "E"]);
+    const call = editor.call();
+    const [a, b, c, e] = [id("A"), id("B"), id("C"), id("E")];
+    const rowIds = [a, b, c];
+    const moved = await call.rows.move({
+      tableId,
+      rowIds,
+      place: { after: e },
+    });
+    expect(moved.kept).toEqual([]);
+    const back = (place = moved.former) =>
+      call.rows.move({ tableId, rowIds, place, since: moved.change });
+    await owner
+      .call()
+      .rows.move({ tableId, rowIds: [b], place: { before: e } });
+    await owner.call().rows.deleteMany({ tableId, rowIds: [c] });
+    expect(await order()).toEqual(["D", "B", "E", "A"]);
+    expect(await back()).toMatchObject({ ids: [a], kept: [b] });
+    expect(await order()).toEqual(["A", "D", "B", "E"]);
+    // Made again, it leaves that row where it is too.
+    expect(await back({ after: e })).toMatchObject({ ids: [a], kept: [b] });
+    expect(await order()).toEqual(["D", "B", "E", "A"]);
+    await owner
+      .call()
+      .rows.move({ tableId, rowIds: [a], place: { before: e } });
+    const stays = await back();
+    expect(stays).toMatchObject({ ids: [], former: moved.former });
+    expect(new Set(stays.kept)).toEqual(new Set([a, b]));
+    expect(await order()).toEqual(["D", "B", "A", "E"]);
+  });
+
+  it("takes back one's own moves one after the other, each beside another number", async () => {
+    const { tableId, id, order } = await table(["A", "B", "C"]);
+    const rowIds = [id("A")];
+    const move = (place: { after: string } | { before: string }) =>
+      editor.call().rows.move({ tableId, rowIds, place });
+    // Moved by someone else before, and written in since: neither is a move
+    // of theirs since.
+    await owner
+      .call()
+      .rows.move({ tableId, rowIds, place: { after: id("B") } });
+    const last = await move({ after: id("C") });
+    const up = await move({ before: id("C") });
+    await owner.call().rows.updateMany({
+      tableId,
+      updates: [{ rowId: id("A"), values: { ref: "A2" } }],
+    });
+    expect(await order()).toEqual(["B", "A2", "C"]);
+    for (const [{ former: place, change: since }, now] of [
+      [up, ["B", "C", "A2"]],
+      [last, ["B", "A2", "C"]],
+    ] as const) {
+      expect(
+        await editor.call().rows.move({ tableId, rowIds, place, since }),
+      ).toMatchObject({ ids: rowIds, kept: [] });
+      expect(await order()).toEqual(now);
+    }
+  });
+
   it("moves no row a rule keeps from the writer, nor beside one", async () => {
     const { tableId, id, order } = await table(["A", "B", "C"]);
     const userId = (
@@ -259,5 +319,21 @@ describe("rows moved", () => {
       .call()
       .rows.move({ tableId, rowIds: [id("A")], place: { after: id("B") } });
     expect(await order()).toEqual(["B", "A", "C"]);
+    // A move taken back passes over a row that has left their reach.
+    const both = [id("A"), id("C")];
+    const { change: since } = await owner
+      .call()
+      .rows.move({ tableId, rowIds: both, place: { before: id("B") } });
+    expect(await order()).toEqual(["A", "C", "B"]);
+    const back = (rowIds: string[]) =>
+      narrowed.call().rows.move({
+        tableId,
+        rowIds,
+        place: { after: id("B") },
+        since,
+      });
+    expect(await back([id("C")])).toMatchObject({ ids: [], kept: [] });
+    expect(await back(both)).toMatchObject({ ids: [id("A")], kept: [] });
+    expect(await order()).toEqual(["C", "B", "A"]);
   });
 });

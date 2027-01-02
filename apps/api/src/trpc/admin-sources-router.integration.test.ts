@@ -125,10 +125,14 @@ describe("a client database, as Administration declares it", () => {
   let native = "";
 
   /** Calls as `page` would, on an instance whose operator allows `sources`. */
-  const callIn = (page: TestBrowser, sources: SourceSettings = allowed) =>
+  const callIn = (
+    page: TestBrowser,
+    sources: SourceSettings = allowed,
+    bus = recordingBus().bus,
+  ) =>
     appRouter.createCaller({
       db,
-      bus: recordingBus().bus,
+      bus,
       req: {
         cookies: page.jar,
         headers: {},
@@ -281,6 +285,7 @@ describe("a client database, as Administration declares it", () => {
           writes: { update: false, insert: false, delete: false },
           watch: null,
           sync: null,
+          keyHeld: null,
         },
       ],
       "public.notes": [
@@ -290,6 +295,7 @@ describe("a client database, as Administration declares it", () => {
           writes: { update: false, insert: false, delete: false },
           watch: null,
           sync: null,
+          keyHeld: null,
         },
       ],
     };
@@ -561,17 +567,51 @@ describe("a client database, as Administration declares it", () => {
     await client?.query("alter table orders add column due date");
     expect(
       await callIn(admin).admin.sources.refreshTable({ tableId: orders }),
-    ).toEqual({ baseId, added: ["due"], changed: [], removed: [] });
+    ).toMatchObject({ baseId, added: ["due"], changed: [], removed: [] });
     const added = await field();
     expect(added?.deletedAt).toBeNull();
     await client?.query("alter table orders drop column due");
     expect(
       await callIn(admin).admin.sources.refreshTable({ tableId: orders }),
-    ).toEqual({ baseId, added: [], changed: [], removed: [added?.label] });
+    ).toMatchObject({
+      baseId,
+      added: [],
+      changed: [],
+      removed: [added?.label],
+    });
     expect((await field())?.deletedAt).toBeInstanceOf(Date);
     expect(
       await callIn(admin).admin.sources.refreshTable({ tableId: orders }),
-    ).toEqual({ baseId, added: [], changed: [], removed: [] });
+    ).toEqual({
+      baseId,
+      added: [],
+      changed: [],
+      removed: [],
+      unlinked: [],
+      key: null,
+    });
+  });
+
+  it("has the open pages read their rows again once their table takes another key", async () => {
+    const { bus, published } = recordingBus();
+    const refreshed = async () => {
+      published.length = 0;
+      await callIn(admin, allowed, bus).admin.sources.refreshTable({
+        tableId: orders,
+      });
+      return published.flatMap(({ channel, message }) =>
+        channel.includes(orders) ? [message] : [],
+      );
+    };
+    expect(await refreshed()).toEqual([]);
+    await client?.query(
+      `alter table orders add column ref int generated always as identity;
+       alter table orders drop constraint orders_pkey cascade;
+       alter table orders add primary key (ref)`,
+    );
+    expect(await refreshed()).toEqual([
+      { type: "rows", channel: orders, op: "refresh", rowIds: [] },
+    ]);
   });
 
   it("refuses a table the source's account no longer reads, and one that is not a client's", async () => {

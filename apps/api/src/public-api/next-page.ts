@@ -23,7 +23,7 @@ export type NextPage = {
 export type Counted = { total: number; estimated: boolean; of: string };
 
 const WRITTEN =
-  /^(\d{1,12})@([0-9a-f]{16})(?:;(\d{1,12})(~?)=([0-9a-f]{16}))?(?::([^\0]{1,1000}))?$/;
+  /^(\d{1,12})@([0-9a-f]{16})(?:;(\d{1,12})(~?)=([0-9a-f]{16}))?(?::([^\0]{0,1000}))?$/;
 
 /** The most a page's text carries as a total; a larger one is counted again. */
 const CARRIED_UP_TO = 999_999_999_999;

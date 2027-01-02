@@ -166,12 +166,14 @@ export async function deliverPersonNotices(
     // the digest has no other words for it. Who did it, by their account:
     // named when the digest is written, unless they are erased by then, and
     // for the subjects that name them (`unnameNotices`). And its table,
-    // whose own column is emptied when it is deleted for good.
+    // whose own column is emptied when it is deleted for good. And the mails
+    // it goes by, as its reader may choose others before it leaves.
     const payload = {
       ...notice.data,
       ...(notice.link ? { link: notice.link } : {}),
       ...(notice.tableId ? { tableId: notice.tableId } : {}),
       ...(notice.actorId ? { actorId: notice.actorId } : {}),
+      mails: notice.channels.filter((by) => by !== "in_app").join(" "),
       ...(notice.mail && voiceOf
         ? { subject: notice.mail(voiceOf(notice.userId)).subject }
         : {}),

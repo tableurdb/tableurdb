@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   oidcAnnouncesOneFactor,
-  samlAddress,
+  samlAddresses,
   samlAnnouncesOneFactor,
   samlDisplayName,
   samlRecipientHolds,
@@ -313,31 +313,36 @@ describe("what a provider says of the factors it asked", () => {
 describe("who a SAML provider says the person is", () => {
   const CLAIMS = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims";
 
-  it("reads the address from the usual attributes, then the NameID, then the claims", () => {
+  it("reads the addresses, the usual attribute or the NameID before the claims", () => {
     const claim = { [`${CLAIMS}/emailaddress`]: "claim@example.org" };
     const nameID = "name-id@example.org";
-    expect(samlAddress({ email: "a@example.org", nameID, ...claim })).toBe(
-      "a@example.org",
+    expect(samlAddresses({ email: "a@example.org", nameID, ...claim })).toEqual(
+      ["a@example.org", "claim@example.org", nameID],
     );
-    expect(samlAddress({ nameID, ...claim })).toBe(nameID);
-    expect(samlAddress({ nameID: "G-7f3c2", ...claim })).toBe(
+    expect(samlAddresses({ nameID, ...claim })).toEqual([
+      nameID,
       "claim@example.org",
-    );
-    expect(samlAddress({ nameID: "x", emailAddress: "b@example.org" })).toBe(
-      "b@example.org",
-    );
+    ]);
+    expect(samlAddresses({ nameID: "G-7f3c2", ...claim })).toEqual([
+      "claim@example.org",
+    ]);
+    expect(
+      samlAddresses({ nameID: "x", emailAddress: "b@example.org" }),
+    ).toEqual(["b@example.org"]);
+    expect(samlAddresses({ email: "login", nameID })).toEqual([nameID]);
+    expect(samlAddresses({ email: nameID, nameID })).toEqual([nameID]);
   });
 
   it("finds no address where there is none", () => {
-    expect(samlAddress({ nameID: "G-7f3c2" })).toBeNull();
+    expect(samlAddresses({ nameID: "G-7f3c2" })).toEqual([]);
     expect(
-      samlAddress({ email: ["a@example.org", "b@example.org"] }),
-    ).toBeNull();
+      samlAddresses({ email: ["a@example.org", "b@example.org"] }),
+    ).toEqual([]);
     const inherited = Object.create({ email: "up@example.org" }) as Record<
       string,
       unknown
     >;
-    expect(samlAddress(inherited)).toBeNull();
+    expect(samlAddresses(inherited)).toEqual([]);
   });
 
   it("reads a whole name, else its two parts, else a loose one", () => {

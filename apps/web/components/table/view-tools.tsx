@@ -18,7 +18,13 @@ import {
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff, Filter, Palette, Pencil, Plus, Rows3, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { FieldIcon } from "../fields/field-meta";
 import { useConditionWords } from "./condition-words";
@@ -322,9 +328,29 @@ export function FilterControl(props: {
   );
 }
 
+/** How many of the `parts` of a box that wraps them stand on its first line. */
+function useFirstLine(line: RefObject<HTMLElement | null>, parts: number) {
+  const [fit, setFit] = useState(parts);
+  useLayoutEffect(() => {
+    const box = line.current;
+    if (!box) return;
+    const tops = () =>
+      [...box.children].map((part) => part.getBoundingClientRect().top);
+    const observer = new ResizeObserver(() => {
+      const [first, ...others] = tops();
+      setFit(1 + others.filter((top) => top === first).length);
+    });
+    for (const sized of [box, ...box.children]) observer.observe(sized);
+    return () => observer.disconnect();
+  }, [line, parts]);
+  return fit;
+}
+
 /**
  * The filter's conditions, one chip each under the bar: a chip opens the
- * filter, its cross takes the condition away.
+ * filter, its cross takes the condition away. They keep to one line, which
+ * says how many more there are and opens on all of them: a hundred would
+ * leave the rows no height.
  */
 export function ActiveFilters(props: {
   filter: FilterGroup | undefined;
@@ -336,46 +362,70 @@ export function ActiveFilters(props: {
   const { t } = useLingui();
   const words = useConditionWords(props.columns, props.people);
   const { conjunction: joined, chips } = filterChips(props.filter);
+  const line = useRef<HTMLDivElement>(null);
+  const shown = useFirstLine(line, chips.length);
+  const more = chips.length - shown;
   if (chips.length === 0) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5"
+      className="flex items-center gap-1.5 px-2 pb-1.5"
       role="group"
       aria-label={t`Active filters`}
     >
-      {chips.map((chip, position) => (
-        <span key={chip.index} className="inline-flex items-center gap-1.5">
-          {position > 0 ? (
-            <span className="text-micro text-muted-foreground">
-              {joined === "or" ? t`or` : t`and`}
+      {/* The margin is for what shows where the keyboard is. */}
+      <div
+        ref={line}
+        className="-m-1 flex h-8.5 min-w-0 flex-wrap content-start items-center gap-1.5 overflow-hidden p-1"
+      >
+        {chips.map((chip, position) => (
+          <span
+            key={position}
+            className={cn(
+              "inline-flex h-6.5 max-w-full items-center gap-1.5",
+              position >= shown && "invisible",
+            )}
+          >
+            {position > 0 ? (
+              <span className="text-micro text-muted-foreground">
+                {joined === "or" ? t`or` : t`and`}
+              </span>
+            ) : null}
+            <span className="inline-flex min-w-0 items-center gap-0.5 rounded-sm border border-rule bg-head text-micro text-foreground">
+              <button
+                type="button"
+                className="truncate px-1.5 py-0.5 hover:bg-muted"
+                onClick={props.onOpen}
+              >
+                {chip.kind === "group"
+                  ? words.grouped(chip.count)
+                  : words.one(chip.condition)}
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-6 min-w-6 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label={t`Remove filter`}
+                onClick={() =>
+                  props.onFilter(withoutChip(props.filter, chip.index))
+                }
+              >
+                <X className="h-3 w-3" aria-hidden />
+              </button>
             </span>
-          ) : null}
-          <span className="inline-flex max-w-full items-center gap-0.5 rounded-sm border border-rule bg-head text-micro text-foreground">
-            <button
-              type="button"
-              className="truncate px-1.5 py-0.5 hover:bg-muted"
-              onClick={props.onOpen}
-            >
-              {chip.kind === "group"
-                ? words.grouped(chip.count)
-                : words.one(chip.condition)}
-            </button>
-            <button
-              type="button"
-              className="inline-flex min-h-6 min-w-6 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label={t`Remove filter`}
-              onClick={() =>
-                props.onFilter(withoutChip(props.filter, chip.index))
-              }
-            >
-              <X className="h-3 w-3" aria-hidden />
-            </button>
           </span>
-        </span>
-      ))}
+        ))}
+      </div>
+      {more > 0 ? (
+        <button
+          type="button"
+          className="min-h-6 shrink-0 text-micro text-muted-foreground hover:text-foreground hover:underline"
+          onClick={props.onOpen}
+        >
+          {plural(more, { one: "# more", other: "# more" })}
+        </button>
+      ) : null}
       <button
         type="button"
-        className="text-micro text-muted-foreground hover:text-foreground hover:underline"
+        className="min-h-6 shrink-0 text-micro text-muted-foreground hover:text-foreground hover:underline"
         onClick={() => props.onFilter(null)}
       >
         {t`Clear filters`}

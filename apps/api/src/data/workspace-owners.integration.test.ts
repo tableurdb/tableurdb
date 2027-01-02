@@ -106,9 +106,11 @@ describe("a workspace's owners", () => {
   it("lets someone alone leave once their base is in the trash", async () => {
     const alone = await person("Alone");
     const { id, workspaceId } = await ownBase(alone.id, "Notes");
-    expect(await errorCode(eraseAccount(db, alone.id))).toBe("invalid_owner");
+    expect(await errorCode(eraseAccount(db, alone.id, undefined))).toBe(
+      "invalid_owner",
+    );
     await trashBase(db, alone.id, id);
-    expect(await errorCode(eraseAccount(db, alone.id))).toBe("ok");
+    expect(await errorCode(eraseAccount(db, alone.id, undefined))).toBe("ok");
     expect((await seats(workspaceId)).size).toBe(0);
   });
 
@@ -119,7 +121,7 @@ describe("a workspace's owners", () => {
       await tx.deleteFrom("attributions").where("scopeId", "=", id).execute();
       await tx.deleteFrom("bases").where("id", "=", id).execute();
     });
-    expect(await errorCode(eraseAccount(db, alone.id))).toBe("ok");
+    expect(await errorCode(eraseAccount(db, alone.id, undefined))).toBe("ok");
     expect(await workspaceThere(workspaceId)).toBe(false);
   });
 
@@ -129,7 +131,7 @@ describe("a workspace's owners", () => {
     await trashBase(db, gone.id, id);
     expect(
       await errorCode(
-        eraseAccount(db, gone.id, {
+        eraseAccount(db, gone.id, undefined, {
           actorId: world.ownerId,
           email: gone.email,
         }),
@@ -144,7 +146,7 @@ describe("a workspace's owners", () => {
     const { id, workspaceId } = await ownBase(leaving.id, "Plant");
     await give(leaving.id, reader.id, "viewer", id);
     await give(leaving.id, second.id, "owner", id);
-    await eraseAccount(db, leaving.id);
+    await eraseAccount(db, leaving.id, undefined);
     const left = await seats(workspaceId);
     expect(left.get(second.id)).toBe("owner");
     expect(left.get(reader.id)).toBe("member");
@@ -156,7 +158,7 @@ describe("a workspace's owners", () => {
     const next = await person("Next");
     const { id, workspaceId } = await ownBase(leaving.id, "Plant");
     await give(leaving.id, reader.id, "viewer", id);
-    await eraseAccount(db, leaving.id, {
+    await eraseAccount(db, leaving.id, undefined, {
       actorId: world.ownerId,
       email: leaving.email,
       successorEmail: next.email,
@@ -333,7 +335,7 @@ describe("a workspace's owners", () => {
       await addLocalGroupMember(db, world.ownerId, { groupId, userId });
     }
     await setGroupRole(db, leaving.id, { baseId: id, groupId, role: "owner" });
-    await eraseAccount(db, leaving.id);
+    await eraseAccount(db, leaving.id, undefined);
     expect(await seats(workspaceId)).toEqual(new Map([[staying.id, "owner"]]));
   });
 

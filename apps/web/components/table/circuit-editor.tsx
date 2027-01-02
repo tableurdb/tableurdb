@@ -1,9 +1,11 @@
 import {
   type CircuitDefinition,
+  circuitToCompare,
   definitionOf,
   isWritableType,
   roleGrants,
   ownValue,
+  sameDocument,
 } from "@tableurdb/core";
 import {
   Button,
@@ -19,11 +21,19 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type SubmitEvent,
+} from "react";
 import { useNeeds } from "../../lib/form-needs";
 import { trpc, useTRPC } from "../../lib/trpc";
+import { Wholes } from "../../lib/unheard";
+import { useLatest } from "../../lib/use-latest";
 import { circuitWord } from "../record/circuit-labels";
-import { Refusal, useRefusal } from "../shell/dialogs";
+import { Refusal, SavedMeanwhile, useAsking } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { SaveState } from "../shell/save-state";
@@ -31,10 +41,14 @@ import {
   addState,
   addStep,
   keepState,
+  leaveFrom,
   type DraftStep,
   makeInitial,
+  movesSent,
+  overTheirs,
   removeState,
   setStateRules,
+  statesHeld,
   statesToMove,
 } from "./circuit-draft";
 import { useTableFrame } from "./table-page";
@@ -98,6 +112,73 @@ type Saved = Parameters<typeof definitionOf>[0];
 const stateNameId = (index: number) => `circuit-state-${index}-name`;
 const stepNameId = (index: number) => `circuit-step-${index}-name`;
 
+/** What adds a state, and a step: the keyboard goes there from one removed. */
+const ADD_STATE = "circuit-add-state";
+const ADD_STEP = "circuit-add-step";
+/** Where the rows of the first state that goes are moved. */
+const FIRST_MOVE = "circuit-move";
+
+/**
+ * Gives the keyboard to a control as soon as it is drawn: the rows of a state
+ * that goes are counted a moment after the page is told that it does.
+ */
+function useGoTo(): (id: string) => void {
+  const awaited = useRef<string>(null);
+  useEffect(() => {
+    const control = document.getElementById(awaited.current ?? "");
+    if (!control) return;
+    awaited.current = null;
+    control.focus();
+  });
+  return (id) => {
+    awaited.current = id;
+  };
+}
+
+/**
+ * The box of a state's or a step's name. A shipped one reads in the owner's
+ * language (`word`) until they write another: what is typed stays as typed.
+ */
+function NameBox({
+  label,
+  word,
+  onName,
+  ...box
+}: {
+  id: string;
+  "aria-label": string;
+  "aria-invalid": ComponentProps<typeof Input>["aria-invalid"];
+  label: string;
+  word: string;
+  onName: (name: string) => void;
+}) {
+  const [typed, setTyped] = useState<string>();
+  return (
+    <Input
+      {...box}
+      aria-required
+      className="h-8 w-44"
+      value={typed === label ? label : word}
+      maxLength={100}
+      onChange={(event) => {
+        setTyped(event.target.value);
+        onName(event.target.value);
+      }}
+    />
+  );
+}
+
+/** What was changed on the page and is not saved yet. */
+type Edited = {
+  /** The circuit in place as the first change was made. */
+  opened: Saved;
+  /** The shipped circuit it starts from; empty, the one in place. */
+  start: string;
+  draft: CircuitDefinition;
+  /** Where the rows of each state that goes are moved. */
+  moves: Record<string, string>;
+};
+
 function CircuitForm(props: {
   tableId: string;
   saved: Saved;
@@ -107,22 +188,43 @@ function CircuitForm(props: {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const table = useTableFrame();
-  const refusal = useRefusal();
+  const { refusal, busy, ask } = useAsking();
   const needs = useNeeds();
+  const goTo = useGoTo();
   const templates = useQuery(api.catalog.listCircuitTemplates.queryOptions({}));
   const made = useQuery(api.catalog.madeRoles.queryOptions());
-  const [draft, setDraft] = useState<CircuitDefinition>(() =>
-    definitionOf(props.saved, circuitWord(i18n, "template", props.saved)),
+  const startOf = (circuit: Saved) =>
+    definitionOf(circuit, circuitWord(i18n, "template", circuit));
+  const asOpened = (opened: Saved): Edited => ({
+    opened,
+    start: "",
+    draft: startOf(opened),
+    moves: {},
+  });
+  // Until something is changed here, the page follows the circuit in place.
+  const [edited, setEdited] = useState<Edited | null>(null);
+  const now = edited ?? asOpened(props.saved);
+  const latest = useLatest(now);
+  const { opened, draft, moves } = now;
+  const edit = (change: Partial<Edited>) => setEdited({ ...now, ...change });
+  const setDraft = (next: CircuitDefinition) => edit({ draft: next });
+  // A circuit is saved whole, in place of the one its changes were made on.
+  const [wholes] = useState(
+    () =>
+      new Wholes<Saved, CircuitDefinition>((sent, held) =>
+        sameDocument(
+          circuitToCompare(sent),
+          circuitToCompare(definitionOf(held)),
+        ),
+      ),
   );
-  const [moves, setMoves] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   // What the page holds that was not saved: leaving it asks first.
-  const shown = JSON.stringify({ draft, moves });
-  const [kept, setKept] = useState(shown);
-  const leave = useLeaveGuard(shown !== kept);
+  const leave = useLeaveGuard(!sameDocument(now, asOpened(opened)));
   const navigate = useNavigate();
-  const toMove = statesToMove(props.saved.states, draft, props.counts);
+  const held = statesHeld(opened.states, props.counts, props.saved.states);
+  const toMove = statesToMove(held, draft, props.counts);
+  const sent = movesSent(held, draft, moves);
   const fields = table.table.columns.filter((column) =>
     isWritableType(column.fieldType),
   );
@@ -145,7 +247,7 @@ function CircuitForm(props: {
     );
   // Rows sealed in a state are let out by a step alone: it stays, sealed.
   const sealedRows = (key: string) =>
-    props.saved.states.some((state) => state.key === key && state.seal)
+    opened.states.some((state) => state.key === key && state.seal)
       ? (ownValue(props.counts, key) ?? 0)
       : 0;
   const setStep = (index: number, change: Partial<DraftStep>) =>
@@ -167,68 +269,127 @@ function CircuitForm(props: {
 
   function startFrom(key: string) {
     const template = templates.data?.find((item) => item.key === key);
-    if (template) {
-      reshape(definitionOf(template, circuitWord(i18n, "template", template)));
-    } else if (key === "") {
-      reshape(
-        definitionOf(props.saved, circuitWord(i18n, "template", props.saved)),
-      );
-    }
-    setMoves({});
+    edit({ start: key, draft: startOf(template ?? opened), moves: {} });
+    needs.clear();
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    refusal.clear();
-    const named = needs.met(
+  /** The circuit in place and the rows of its states, whoever saved it. */
+  async function readNow() {
+    const asked = { tableId: props.tableId };
+    const [circuit, counts] = await Promise.all([
+      queryClient.query({
+        ...api.catalog.getCircuit.queryOptions(asked),
+        staleTime: 0,
+      }),
+      queryClient.query({
+        ...api.catalog.circuitCounts.queryOptions(asked),
+        staleTime: 0,
+      }),
+    ]);
+    return { circuit, counts };
+  }
+
+  /** Whether nothing lacks a name: the first that does takes the keyboard. */
+  function named({ name, states, steps }: CircuitDefinition) {
+    return needs.met(
       [
-        { field: "circuit-name", name: draft.name },
-        ...draft.states.map((state, index) => ({
+        { field: "circuit-name", name },
+        ...states.map((state, index) => ({
           field: stateNameId(index),
-          name: circuitWord(i18n, "state", state),
+          name: state.label,
         })),
-        ...draft.steps.map((step, index) => ({
+        ...steps.map((step, index) => ({
           field: stepNameId(index),
-          name: circuitWord(i18n, "transition", step),
+          name: step.label,
         })),
-      ].map(({ field, name }) => ({
-        missing: !name.trim(),
+      ].map((box) => ({
+        missing: !box.name.trim(),
         say: t`This cannot be empty.`,
-        field,
+        field: box.field,
       })),
     );
-    if (!named) return;
-    setBusy(true);
-    const remap = Object.fromEntries(
-      toMove.flatMap((state) => {
-        const to = ownValue(moves, state.key);
-        return to ? [[state.key, to]] : [];
-      }),
-    );
-    try {
-      await trpc.catalog.saveCircuit.mutate({
-        tableId: props.tableId,
-        circuit: draft,
-        remap,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: api.catalog.getCircuit.queryKey({ tableId: props.tableId }),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: api.catalog.circuitCounts.queryKey({
-            tableId: props.tableId,
-          }),
-        }),
-      ]);
-      // The rows of a state that went are moved: nothing is left to move.
-      setMoves({});
-      setKept(JSON.stringify({ draft, moves: {} }));
-      setSavedAt(new Date());
-    } catch (error: unknown) {
-      refusal.say(error);
+  }
+
+  /**
+   * Saves it, over what someone else saved meanwhile when `over` says so: what
+   * is read here, and nothing saved since.
+   */
+  async function send(over = false) {
+    let going = now;
+    let { counts } = props;
+    if (over) {
+      const pressed = document.activeElement;
+      const theirs = await readNow();
+      counts = theirs.counts;
+      // With what was typed while it was read.
+      const mine = latest.current;
+      const { steps } = definitionOf(theirs.circuit);
+      const states = statesHeld(theirs.circuit.states, counts);
+      going = {
+        ...mine,
+        ...overTheirs(mine, definitionOf(mine.opened), { states, steps }),
+        opened: theirs.circuit,
+      };
+      setEdited(going);
+      refusal.clear();
+      if (!named(going.draft)) return;
+      // Rows may be in a state of theirs, which goes: where to is asked.
+      const to = movesSent(states, going.draft, going.moves);
+      const rows = statesToMove(states, going.draft, counts);
+      if (rows.some((state) => !ownValue(to, state.key))) {
+        // Whoever went on typing keeps the keyboard.
+        const held = document.activeElement;
+        if (held === pressed || held === document.body) goTo(FIRST_MOVE);
+        return;
+      }
     }
-    setBusy(false);
+    const circuit = await wholes.save(props.tableId, {
+      opened: going.opened,
+      sent: going.draft,
+      read: async () => {
+        const read = await readNow();
+        counts = read.counts;
+        return read.circuit;
+      },
+      write: (on) =>
+        trpc.catalog.saveCircuit.mutate({
+          tableId: props.tableId,
+          circuit: going.draft,
+          remap: movesSent(
+            statesHeld(on.states, counts),
+            going.draft,
+            going.moves,
+          ),
+          opened: definitionOf(on),
+        }),
+    });
+    refusal.clear();
+    queryClient.setQueryData(
+      api.catalog.getCircuit.queryKey({ tableId: props.tableId }),
+      circuit,
+    );
+    await queryClient.invalidateQueries({
+      queryKey: api.catalog.circuitCounts.queryKey({ tableId: props.tableId }),
+    });
+    // What was changed since it was sent stays, on the circuit as it now is.
+    setEdited((since) =>
+      since === null || since === going ? null : { ...since, opened: circuit },
+    );
+    setSavedAt(new Date());
+  }
+
+  function save(event: SubmitEvent) {
+    event.preventDefault();
+    refusal.clear();
+    if (named(draft)) void ask(send);
+  }
+
+  /** Shows the circuit someone else saved, in place of what was changed. */
+  async function readTheirs() {
+    await readNow();
+    setEdited(null);
+    needs.clear();
+    refusal.clear();
   }
 
   return (
@@ -240,7 +401,7 @@ function CircuitForm(props: {
           <Select
             id="circuit-start"
             className="w-56"
-            defaultValue=""
+            value={now.start}
             onChange={(event) => startFrom(event.target.value)}
           >
             <option value="">{t`The circuit in place`}</option>
@@ -278,23 +439,18 @@ function CircuitForm(props: {
         ) : null}
         {draft.states.map((state, index) => (
           <div
-            key={state.key}
+            // Its place: a key may change under whoever is typing in it.
+            key={index}
             className="flex flex-wrap items-center gap-3 rounded-md border border-border px-2 py-1.5 text-sm"
           >
-            <Input
+            <NameBox
               id={stateNameId(index)}
               aria-label={t`Name of state ${{ n: index + 1 }}`}
-              aria-required
               aria-invalid={needs.invalid(stateNameId(index))}
-              className="h-8 w-44"
-              value={circuitWord(i18n, "state", state)}
-              maxLength={100}
-              onChange={(event) =>
-                setDraft(
-                  setStateRules(draft, state.key, {
-                    label: event.target.value,
-                  }),
-                )
+              label={state.label}
+              word={circuitWord(i18n, "state", state)}
+              onName={(label) =>
+                setDraft(setStateRules(draft, state.key, { label }))
               }
             />
             <label className="flex items-center gap-1.5">
@@ -356,19 +512,23 @@ function CircuitForm(props: {
               className="ml-auto"
               aria-label={t`Remove the state ${{ state: stateName(state.key) }}`}
               disabled={draft.states.length === 1}
-              onClick={() => reshape(removeState(draft, state.key))}
+              onClick={() => {
+                reshape(removeState(draft, state.key));
+                goTo(ADD_STATE);
+              }}
             >
               <Trash2 className="h-4 w-4" aria-hidden />
             </Button>
           </div>
         ))}
         <Button
+          id={ADD_STATE}
           type="button"
           size="sm"
           variant="outline"
           className="self-start"
           disabled={draft.states.length >= 30}
-          onClick={() => setDraft(addState(draft, t`New state`))}
+          onClick={() => setDraft(addState(draft, t`New state`, held))}
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`Add a state`}
@@ -379,21 +539,18 @@ function CircuitForm(props: {
         <legend className="mb-1 text-sm font-medium">{t`Steps`}</legend>
         {draft.steps.map((step, index) => (
           <div
-            key={`${step.from} ${step.key} ${index}`}
+            // Its place, which nothing typed in it changes.
+            key={index}
             className="flex flex-col gap-2 rounded-md border border-border px-2 py-2 text-sm"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <Input
+              <NameBox
                 id={stepNameId(index)}
                 aria-label={t`Name of step ${{ n: index + 1 }}`}
-                aria-required
                 aria-invalid={needs.invalid(stepNameId(index))}
-                className="h-8 w-44"
-                value={circuitWord(i18n, "transition", step)}
-                maxLength={100}
-                onChange={(event) =>
-                  setStep(index, { label: event.target.value })
-                }
+                label={step.label}
+                word={circuitWord(i18n, "transition", step)}
+                onName={(label) => setStep(index, { label })}
               />
               <Select
                 aria-label={t({
@@ -403,7 +560,14 @@ function CircuitForm(props: {
                 className="h-8 w-40"
                 value={step.from}
                 onChange={(event) =>
-                  setStep(index, { from: event.target.value })
+                  setDraft(
+                    leaveFrom(
+                      draft,
+                      index,
+                      event.target.value,
+                      definitionOf(opened),
+                    ),
+                  )
                 }
               >
                 {draft.states.map((state) => (
@@ -437,12 +601,13 @@ function CircuitForm(props: {
                 variant="ghost"
                 className="ml-auto"
                 aria-label={t`Remove the step ${{ step: circuitWord(i18n, "transition", step) }}`}
-                onClick={() =>
+                onClick={() => {
                   reshape({
                     ...draft,
                     steps: draft.steps.filter((_, at) => at !== index),
-                  })
-                }
+                  });
+                  goTo(ADD_STEP);
+                }}
               >
                 <Trash2 className="h-4 w-4" aria-hidden />
               </Button>
@@ -557,12 +722,15 @@ function CircuitForm(props: {
           </div>
         ))}
         <Button
+          id={ADD_STEP}
           type="button"
           size="sm"
           variant="outline"
           className="self-start"
           disabled={draft.states.length < 2 || draft.steps.length >= 60}
-          onClick={() => setDraft(addStep(draft, t`New step`))}
+          onClick={() =>
+            setDraft(addStep(draft, t`New step`, definitionOf(opened)))
+          }
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`Add a step`}
@@ -574,22 +742,22 @@ function CircuitForm(props: {
           <legend className="mb-1 text-sm font-medium">
             {t`Rows of the states that go`}
           </legend>
-          {toMove.map((state) =>
-            state.seal ? (
+          {toMove.map((state, index) =>
+            "seal" in state && state.seal ? (
               <div
                 key={state.key}
                 className="flex flex-wrap items-center gap-2 text-sm"
               >
                 {t`Rows are sealed in “${{ state: circuitWord(i18n, "state", state) }}” (${{ count: state.rows }}): the circuit keeps this state.`}
                 <Button
+                  id={index === 0 ? FIRST_MOVE : undefined}
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() =>
-                    setDraft(
-                      keepState(draft, definitionOf(props.saved), state.key),
-                    )
-                  }
+                  onClick={() => {
+                    setDraft(keepState(draft, definitionOf(opened), state.key));
+                    goTo(ADD_STATE);
+                  }}
                 >
                   {t`Put it back`}
                 </Button>
@@ -601,10 +769,13 @@ function CircuitForm(props: {
               >
                 {t`Rows in “${{ state: circuitWord(i18n, "state", state) }}” (${{ count: state.rows }}) move to`}
                 <Select
+                  id={index === 0 ? FIRST_MOVE : undefined}
                   className="h-8 w-48"
-                  value={ownValue(moves, state.key) ?? ""}
+                  value={ownValue(sent, state.key) ?? ""}
                   onChange={(event) =>
-                    setMoves({ ...moves, [state.key]: event.target.value })
+                    edit({
+                      moves: { ...moves, [state.key]: event.target.value },
+                    })
                   }
                 >
                   <option value="">—</option>
@@ -620,7 +791,13 @@ function CircuitForm(props: {
         </fieldset>
       ) : null}
 
-      <Refusal text={needs.said ?? refusal.text} />
+      <Refusal text={needs.said} />
+      <SavedMeanwhile
+        refusal={refusal}
+        busy={busy}
+        onMine={() => ask(() => send(true))}
+        onTheirs={() => ask(readTheirs)}
+      />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <SaveState
           status={busy ? "saving" : savedAt ? "saved" : "idle"}
@@ -642,7 +819,7 @@ function CircuitForm(props: {
         </Button>
         <Button
           type="submit"
-          disabled={busy || toMove.some((state) => !ownValue(moves, state.key))}
+          disabled={busy || toMove.some((state) => !ownValue(sent, state.key))}
         >
           {busy ? <Spinner /> : null}
           {t`Save`}

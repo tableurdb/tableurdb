@@ -20,6 +20,7 @@ const columns = [
     fieldType: "text",
     kind: "text",
     access: "write",
+    insertable: true,
     config: {},
   },
   {
@@ -27,6 +28,7 @@ const columns = [
     fieldType: "single_select",
     kind: "text",
     access: "write",
+    insertable: true,
     config: { options: [{ name: "Idea" }, { name: "Draft" }] },
   },
   {
@@ -34,6 +36,7 @@ const columns = [
     fieldType: "multi_select",
     kind: "text",
     access: "write",
+    insertable: true,
     config: { options: [{ name: "a" }, { name: "b" }] },
   },
   {
@@ -41,6 +44,7 @@ const columns = [
     fieldType: "formula",
     kind: "number",
     access: "write",
+    insertable: true,
     config: {},
   },
 ] as unknown as CatalogColumn[];
@@ -53,6 +57,7 @@ const typed = [
     fieldType: "email",
     kind: "text",
     access: "write",
+    insertable: true,
     config: {},
   },
   {
@@ -60,6 +65,7 @@ const typed = [
     fieldType: "number",
     kind: "number",
     access: "write",
+    insertable: true,
     config: {},
   },
   {
@@ -67,6 +73,7 @@ const typed = [
     fieldType: "boolean",
     kind: "boolean",
     access: "write",
+    insertable: true,
     config: {},
   },
   {
@@ -74,6 +81,7 @@ const typed = [
     fieldType: "user",
     kind: "users",
     access: "write",
+    insertable: true,
     config: {},
   },
 ] as unknown as CatalogColumn[];
@@ -256,11 +264,10 @@ describe("standingOf", () => {
       by: ["days", "done", "rank"],
       how: "goes",
     });
-    const stays = { by: [], how: "stays", across };
-    expect(standing("grid", "pages", { across })).toEqual(stays);
-    expect(standing("list", "onePage", { across })).toEqual(stays);
-    expect(standing("grid", "pages", { across, among: true })).toEqual(stays);
     for (const [view, layout, rest] of [
+      ["grid", "pages", {}],
+      ["grid", "pages", { among: true }],
+      ["list", "onePage", {}],
       ["grid", "grouped", {}],
       ["grid", "grouped", { among: true }],
       ["calendar", "onePage", { scope }],
@@ -335,11 +342,19 @@ describe("standingOf", () => {
     expect(standing("gallery", "pages", { among: true }).by).toBe("any");
   });
 
-  it("is nothing for the lines of a grid without groups, nor for a list", () => {
-    const stays = { by: [], how: "stays" };
+  it("leaves the lines of a grid without groups, and those of a list, where they are", () => {
+    const stays = { by: ["done", "rank"], how: "stays" };
     expect(standing("grid", "pages")).toEqual(stays);
-    expect(standing("grid", "pages", { among: true })).toEqual(stays);
     expect(standing("list", "onePage", { narrow: true })).toEqual(stays);
+    expect(standing("grid", "pages", { among: true })).toEqual({
+      by: "any",
+      how: "stays",
+    });
+    // Nothing chooses its rows, nor orders them: none comes in, nor goes.
+    expect(standing("grid", "pages", { config: {} })).toEqual({
+      by: [],
+      how: "stays",
+    });
   });
 });
 
@@ -530,13 +545,20 @@ describe("prefillFromFigure", () => {
       fieldType,
       config: {},
       access: "write",
+      insertable: true,
     }) as unknown as CatalogColumn;
   const fields = [
     field("region", "text"),
     field("paid", "boolean"),
     field("day", "date"),
     field("at", "datetime"),
-    { ...field("title", "text"), access: "read" } as CatalogColumn,
+    {
+      ...field("title", "text"),
+      access: "read",
+      insertable: false,
+    } as CatalogColumn,
+    // Given when the row is added, and not changed after.
+    { ...field("code", "text"), access: "read" } as CatalogColumn,
   ];
   const group = (column: string, key: string | null, span?: "month") => ({
     groups: [{ column, keys: [key], ...(span ? { span } : {}) }],
@@ -559,6 +581,9 @@ describe("prefillFromFigure", () => {
       prefillFromFigure(group("day", "2026-03-02"), fields, people),
     ).toEqual({
       day: "2026-03-02",
+    });
+    expect(prefillFromFigure(group("code", "FR"), fields, people)).toEqual({
+      code: "FR",
     });
   });
 
@@ -605,6 +630,7 @@ describe("prefillForDays", () => {
       kind: "date",
       config: {},
       access: "write",
+      insertable: true,
       ...patch,
     }) as unknown as CatalogColumn;
   const march = { from: "2026-03-01", to: "2026-03-31" };
@@ -637,7 +663,13 @@ describe("prefillForDays", () => {
     expect(
       prefillForDays(field({ fieldType: "formula" }), march, today),
     ).toEqual({});
-    expect(prefillForDays(field({ access: "read" }), march, today)).toEqual({});
+    expect(
+      prefillForDays(
+        field({ access: "read", insertable: false }),
+        march,
+        today,
+      ),
+    ).toEqual({});
   });
 
   it("prefers a day the person chose when the days shown hold it", () => {

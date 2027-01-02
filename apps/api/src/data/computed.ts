@@ -10,7 +10,8 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
-import { withAudit } from "./audit-context.js";
+import type { AuditTx } from "./audit-context.js";
+import { changeFields } from "./column-lock.js";
 import { assembleEngine, loadCatalogRows } from "./engine.js";
 import { formerColumnNames, liveColumn } from "./live.js";
 import { isUniqueViolation } from "./schema-ops.js";
@@ -28,16 +29,33 @@ export type ComputedInput = {
   number?: ColumnConfig["number"];
 };
 
+/** What a lookup or a rollup is written as, once checked. */
+type Computed = {
+  name: string;
+  label: string;
+  config: Record<string, unknown>;
+};
+
 /**
  * Adds a lookup (`fn` absent) or a rollup over a link column. The target
  * may be any column of the linked table except another link.
  */
-export async function insertComputed(
+export function insertComputed(
   db: Database,
   userId: string,
   input: ComputedInput,
   canRead: (tableId: string) => boolean,
 ): Promise<{ id: string; name: string }> {
+  return writeComputed(db, userId, input, (tx) =>
+    planComputed(tx, input, canRead),
+  );
+}
+
+async function planComputed(
+  db: Database,
+  input: ComputedInput,
+  canRead: (tableId: string) => boolean,
+): Promise<Computed> {
   const all = await columnsOf(db, input.tableId);
   // Fields in the trash keep their names, but nothing new may build on them.
   const own = all.filter((column) => !column.deletedAt);
@@ -118,7 +136,7 @@ export async function insertComputed(
   if (!described || described.error) {
     throw new Error(described?.error ?? "Invalid formula");
   }
-  return writeComputed(db, userId, { ...input, name, label }, config);
+  return { name, label, config };
 }
 
 /**
@@ -127,18 +145,17 @@ export async function insertComputed(
  * changed type, its condition names a field deleted since. It is as empty,
  * or says the same error.
  */
-export async function insertComputedAsItWas(
+export function insertComputedAsItWas(
   db: Database,
   userId: string,
   input: ComputedInput,
 ): Promise<{ id: string; name: string }> {
   const label = input.label ?? input.name ?? input.target;
-  const all = await columnsOf(db, input.tableId);
-  const { name, config } = plannedComputed(
-    { ...input, label },
-    await namesTaken(db, input.tableId, all),
-  );
-  return writeComputed(db, userId, { ...input, name, label }, config);
+  return writeComputed(db, userId, input, async (tx) => {
+    const all = await columnsOf(tx, input.tableId);
+    const taken = await namesTaken(tx, input.tableId, all);
+    return { label, ...plannedComputed({ ...input, label }, taken) };
+  });
 }
 
 function columnsOf(db: Database, tableId: string) {
@@ -181,15 +198,15 @@ function plannedComputed(
 async function writeComputed(
   db: Database,
   userId: string,
-  input: ComputedInput & { name: string; label: string },
-  config: Record<string, unknown>,
+  input: ComputedInput,
+  plan: (tx: AuditTx) => Promise<Computed>,
 ): Promise<{ id: string; name: string }> {
-  const { name, label, fn } = input;
   try {
-    return await withAudit(
+    return await changeFields(
       db,
       { userId, tableId: input.tableId, source: "web" },
       async (tx) => {
+        const { name, label, config } = await plan(tx);
         const position = await tx
           .selectFrom("dataColumns")
           .select(sqlTag<number>`coalesce(max(position) + 1, 0)::int`.as("max"))
@@ -201,7 +218,7 @@ async function writeComputed(
             tableId: input.tableId,
             name,
             physicalName: name,
-            fieldType: fn ? "rollup" : "lookup",
+            fieldType: input.fn ? "rollup" : "lookup",
             requireReason: false,
             config,
             label,

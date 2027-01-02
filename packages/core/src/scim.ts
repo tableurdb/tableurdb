@@ -5,10 +5,13 @@
  */
 import { ceilingOf } from "./limits";
 import { z } from "zod";
-import { isEmail } from "./cell-values";
 import { madeNames } from "./made-names";
 import { labelSchema, onOneLine, tidyLabel } from "./names";
-import { attributeValueSchema } from "./sign-on-claims";
+import {
+  attributeValueSchema,
+  plainLowerCase,
+  providedAddress,
+} from "./sign-on-claims";
 
 const SCIM_USER = "urn:ietf:params:scim:schemas:core:2.0:User";
 const SCIM_GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group";
@@ -141,7 +144,10 @@ export function parseScimFilter(
   return { attribute, value };
 }
 
-/** A page: SCIM counts from 1; `count` 0 asks for the total only. */
+/**
+ * A page: SCIM counts from 1; `count` 0 asks for the total only. A start
+ * past what a number holds exactly is no row's place.
+ */
 export function scimPage(query: { startIndex?: unknown; count?: unknown }): {
   offset: number;
   limit: number;
@@ -152,6 +158,7 @@ export function scimPage(query: { startIndex?: unknown; count?: unknown }): {
     return Number.isInteger(parsed) ? parsed : fallback;
   };
   const startIndex = Math.max(1, number(query.startIndex, 1));
+  if (!Number.isSafeInteger(startIndex)) throw invalid("Invalid startIndex");
   const limit = Math.min(SCIM_MAX_PAGE, Math.max(0, number(query.count, 100)));
   return { offset: startIndex - 1, limit, startIndex };
 }
@@ -314,17 +321,21 @@ function mainEmail(emails: readonly ScimEmail[]): ScimEmail | undefined {
   );
 }
 
-/** The email of a user body: its main one, the first, or its user name. */
-function emailOf(body: z.infer<typeof userBodySchema>): string {
-  const emails = body.emails ?? [];
-  const chosen = mainEmail(emails) ?? emails[0];
-  for (const candidate of [chosen?.value, body.userName]) {
-    const email = candidate?.trim().toLowerCase();
-    if (email && isEmail(email)) return email;
+/**
+ * The first of these texts that is an address, or the one the account has:
+ * some have one from older versions that a sign-up would refuse.
+ */
+function addressIn(
+  texts: readonly (string | undefined)[],
+  current?: ScimUserState,
+): string | null {
+  for (const text of texts) {
+    if (text === undefined) continue;
+    if (plainLowerCase(text.trim()) === current?.email) return current.email;
+    const email = providedAddress(text);
+    if (email) return email;
   }
-  throw invalid(
-    "The user needs an email address: a primary email or an email as userName",
-  );
+  return null;
 }
 
 /** A user as a provider creates or replaces it. */
@@ -335,7 +346,18 @@ export function parseScimUser(
   const parsed = userBodySchema.safeParse(body);
   if (!parsed.success) throw invalid("Invalid user", "invalidSyntax");
   const user = parsed.data;
-  const email = emailOf(user);
+  const active = user.active ?? current?.active ?? true;
+  const emails = user.emails ?? [];
+  const chosen = mainEmail(emails) ?? emails[0];
+  // An account is closed whatever address comes with that: it keeps its own.
+  const email =
+    addressIn([chosen?.value, user.userName], current) ??
+    (active ? null : current?.email);
+  if (!email) {
+    throw invalid(
+      "The user needs an email address: a primary email or an email as userName",
+    );
+  }
   const name = user.name;
   const given = [name?.givenName, name?.familyName].filter(Boolean).join(" ");
   return {
@@ -346,7 +368,7 @@ export function parseScimUser(
       email,
     ),
     externalId: user.externalId ?? null,
-    active: user.active ?? current?.active ?? true,
+    active,
     givenName: name ? namePart(name.givenName) : (current?.givenName ?? null),
     familyName: name
       ? namePart(name.familyName)
@@ -421,6 +443,9 @@ export function patchScimUser(
   operations: readonly ScimPatchOperation[],
 ): ScimUserState {
   const next = { ...current };
+  // Whether the address set is one, asked once all have run: an account is
+  // closed whatever comes with that.
+  const address = { fit: true };
   // Name parts an operation set, put together once all have run.
   const names: {
     display?: string;
@@ -476,9 +501,9 @@ export function patchScimUser(
       if (op === "add" && !chosen && !main && emails[0]?.type !== undefined) {
         return;
       }
-      const email = (main ?? emails[0])?.value.trim().toLowerCase();
-      if (!email || !isEmail(email)) throw invalid("Invalid email");
-      next.email = email;
+      const email = addressIn([(main ?? emails[0])?.value], current);
+      address.fit = email !== null;
+      next.email = email ?? current.email;
       return;
     }
     switch (path) {
@@ -538,6 +563,7 @@ export function patchScimUser(
       throw invalid("An operation needs a path or an object value", "noTarget");
     }
   }
+  if (!address.fit && next.active) throw invalid("Invalid email");
   const partChanged = names.given !== undefined || names.family !== undefined;
   if (partChanged) {
     const held = heldParts(current);

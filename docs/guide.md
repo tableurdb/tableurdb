@@ -16,6 +16,17 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+An undo takes back what you did, and nothing of what someone else has done since.
+A value they have changed stays as they left it, and so does a row you added that
+they have filled in, linked or commented, or one you moved that they have moved
+since: the page says which. An option renamed in between is the same value, under
+its new name, and a field renamed or converted is nobody's work on your row.
+
+A click chooses a cell, which stays on its row and its field while others add,
+delete or move some. An address, an e-mail or a phone number opens from the cell
+already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held. A
+checkbox is ticked by a click on its box, and a double click edits any other cell.
+
 Lines copied and pasted on more cells than they fill are repeated, as long as
 they fit them whole; otherwise they are pasted once, which the page says. Lines
 pasted past the last row add rows, which take what the view's filter asks for
@@ -139,6 +150,10 @@ one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
 
+Type a name that no row has, and "Create" adds a row of that name to the other
+table, then links it. Where that table requires other fields, you are asked for
+them first. It is offered to those who may add rows there.
+
 ## Know when a field last changed
 
 A field **Last modified time** tells when a row last changed, and **Last modified
@@ -173,8 +188,9 @@ the editor, a copy, an export and the API give. HTML shows as the text it is,
 a picture as a link to it, and a link whose words hold the address of another
 site (`https://…` or `www.…`) than the one it opens as you typed it. A
 paragraph with more than 200 marks of bold, italics or struck words keeps them
-as typed, and so does the whole of a text past 20,000 characters, which only a
-column of your own database holds.
+as typed. So does a table of hundreds of columns whose lines are left short, and
+the whole of a text past 20,000 characters, which only a column of your own
+database holds.
 
 ## Open the rows a link names
 
@@ -264,6 +280,8 @@ another field than the primary one.
 "Group", in the bar of a grid, a gallery or a timeline, puts its rows under a
 header for each value of a field, folded and unfolded by a click. What you fold
 there, or in a list, stays folded for you on this browser until you sign out.
+A row opened by its address unfolds what holds it, a kanban's column included,
+for that visit alone.
 "+" in a header adds a row to its group, and a row dropped on the header, or
 beside a row of the group, joins it: its fields take the group's values. The
 figure chosen under a field of a grid, on its last line, is told of each group
@@ -307,6 +325,11 @@ that sorts keeps the order of its sort: there, a row is only put under another.
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them. "Enlarge"
 gives the panel the whole view, to read a long text with its comments beside it.
+
+To fill a row from the keyboard, open a field of its panel: Tab keeps what you
+typed and opens the next field you may change, Shift+Tab the one before. Escape
+leaves the value as it was; a long text you had begun to change is offered back,
+to copy. Files dropped on a field of files are added to it.
 
 "Sort" orders a view by up to ten fields, one after another. Empty cells come
 last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,
@@ -398,7 +421,10 @@ the same permissions.
 A rule can hide a field, keep it read-only, or limit which rows a person
 reaches. It holds everywhere that person reads: the grid, an export, and
 the API. "Today", in a rule on rows, is the day it is where the instance is,
-whatever the time zone of whoever reads. Someone whose role is on one table alone can also be kept to some
+whatever the time zone of whoever reads. A shared view that filters, sorts or groups by a
+field hidden from someone reads it as empty for them, and says above its rows that they, or
+their order, may not be those others see; so does one that places its rows by such a field,
+a board or a calendar. Someone whose role is on one table alone can also be kept to some
 of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members. What they set on
@@ -563,7 +589,8 @@ remove them. For a form, start from its table: each answer is a row there.
 
 A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
-a field hidden from you says so, and shows nothing.
+a field hidden from you says so, and shows nothing. The first rows of a view that reads such a
+field say that others may see different ones.
 
 A figure may be of a period, this month or this week, told by a date of its table. It
 then goes as far as today, and says what it was in the period before as far as the same
@@ -643,19 +670,25 @@ A workbook's times have no time zone. They are written as the grid shows
 them, and read the same way: in the field's own time zone if it has one,
 otherwise in yours. In the hour that comes twice when clocks go back, the
 second passage is written as a text with its offset, `2026-10-25 02:30 +01:00`,
-so that it comes back as it was.
+so that it comes back as it was. So is a date before March 1900, or past the end
+of 9999 on your clocks: a spreadsheet has no such day.
 
 A cell of a workbook brings what it shows: a time alone, `8:30` or `26:15`,
 is a duration; `20%` is 20, as when it is typed; a code keeps its zeros,
 `01000`; a formula brings the result the file holds. An exported workbook
 shows durations, percentages and amounts as the grid does, in cells that
-still add up. CSV and JSON carry the stored value, a duration in seconds.
+still add up. CSV and JSON carry the stored value, a duration in seconds. A
+workbook's cell holds 32,767 characters: the export says how many texts were cut
+there, and CSV and JSON keep them whole.
 
 A calendar gives one row per date: a meeting held every week is a row for
 each of its weeks, up to a year ahead. The tasks the file may also hold are
 left out. Its columns are always the same, the last one an identifier. Import
 the calendar again with that field as the key, and the rows already there are
 updated instead of added twice.
+
+When two imports update the same table by a key, the second starts once the
+first has ended. An import that only adds rows does not wait.
 
 A row with a value its field cannot take is rejected, and the others are
 written. **Download the rejected rows** gives them back as a CSV, with the
@@ -669,6 +702,22 @@ often to read it. A row found is updated, another is added, and a row gone from
 the file stays in the table, or goes to the trash if you choose so. A cell changed by hand in a field the file fills
 takes the file's value again at the next reading. What follows is an automation
 of the table, where it is changed, paused, or deleted.
+
+**A base comes from Airtable** when you make a new one: under "Or import a base",
+"from Airtable" takes its address and a token you create there, which is forgotten
+once the import ends. Its tables, fields, links and rows come, up to 100,000 rows in
+all, and the files of its attachment fields with them. Many files take time: the
+import goes on in the tasks menu, and can be cancelled there. Wait for its end before
+you work in the base: a table stays empty until its files have come, and a cancel
+removes the base with whatever was added to it. The files count toward the storage
+quotas. Without "Copy the attached files", only their names come, as text.
+
+What did not come over as it was is listed with the import's result: the filters
+of the views and the calculations of rollups, which Airtable does not give, and
+the files left there, counted by field with the first ten names and the reason:
+too large, of a kind the instance refuses, past the twenty a cell holds, past a
+quota, or not to be read. Read it before you close the base in Airtable: those
+files are there alone.
 
 ## Go back to an earlier state
 
@@ -693,7 +742,8 @@ days unless an administrator chose another. Each takes the room of the whole
 base, files included.
 
 To put back a single row or a cell, open its history instead; what was deleted
-is in the trash.
+is in the trash. What was there comes back as it was, whatever limits its field
+was given since, and under the name its option has now.
 
 Before a field is deleted, the dialog names what uses it: the views and forms,
 the automations that will not run without it, the dashboards, the webhooks, the
@@ -745,7 +795,9 @@ more. Once a field it names is deleted, the button acts on no row until the
 condition is set again. Before a button that opens an address, a condition is a
 reminder: nothing is run that it could hold back. A condition is written, and
 changed, by someone who reads all it reads: a field that looks up a salary kept
-from them is refused as the salary is.
+from them is refused as the salary is. When a script fails behind it, what the
+script wrote is told only to its automation's author, as whom it reads, and to
+whoever reads the whole base: the others are told to ask an owner of the base.
 
 **Press a button**, over the grid once rows are ticked, presses it on them all,
 one after the other: it says first how many do not meet its condition, how far
@@ -761,7 +813,16 @@ when a row takes a step of its circuit; when a row or one of its cells is
 commented on, or a thread there resolved; when a figure of the table passes a value;
 on a schedule, from every five minutes to one day of the month, or its last; when
 another automation calls it; or when another program posts to its own secret address. One that watches changes can
-start on a row created too. A row that meets the filter
+start on a row created too, and may name the fields it waits for. A formula is one of
+them when it reads nothing but the fields of its own row: a change of one of those starts
+the automation if the formula gives something else since. A lookup, a rollup, a formula
+that reads one of them, a link or today's date, the row's state, and when or by whom the
+row was last changed are not offered, and the form says so: other rows, the clock or the
+instance change them, and no change of the row tells of it. Wait for the fields they are
+made from, in their own table where they are in another. On a client's table, which keeps
+no former value, a change of a field the formula reads starts it whatever the formula gives,
+and a change made in the client's own database starts it whatever the field, since which
+one is not known. A webhook waits for a field the same way. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. A deleted row put back is not a new
 one, and starts none of these. An imported file starts none either: its rows
@@ -868,8 +929,7 @@ What comes after **Update the row** reads the row as it is then, its formulas in
 mail placed before it says the values from before, and one placed after it the new ones,
 in a loop too. When the row is no longer there by then, or may no longer be read, the run
 ends there, as after a wait, and a loop goes on with its next row. A row that the run
-itself deletes is told as it was last. A row of a connected table whose key the run changes
-is the same row: what follows finds it by its new key.
+itself deletes is told as it was last.
 
 The row that **Create a row** makes is there for the actions after it:
 `{{created_record_id}}` links another row to it, `{{created_record_url}}` is its address,
@@ -1042,6 +1102,11 @@ program without writing its filter again.
 field is empty come last, or first with `:empty_first` after it:
 `?sort=due:empty_first`.
 
+With `&fieldKey=label`, a program names fields as the table shows them. In a list
+of fields, a label that holds a comma goes between double quotes, with the sign or
+the word that goes with it: `?fieldKey=label&fields="Amount, net",Title&sort="-Amount, net"`,
+encoded as any address is.
+
 A filter too long for an address goes in a body: `POST …/records/query` and
 `POST …/summary/query` take what the same reads take in their query, as JSON,
 `filter` as the group itself. They change nothing, and a token that only reads
@@ -1091,8 +1156,8 @@ A write answers `change`. Sent to
 `POST /api/v1/tables/{tableId}/changes/{change}/undo`, it takes that write back,
 whole or not at all: the rows it changed take their values back, those it
 created go to the trash, those it deleted come back. It is refused once someone
-has changed what the write left, and only the account that made a write may undo
-it.
+has changed what the write left, or linked another row to one it created, and
+only the account that made a write may undo it.
 
 What is said of a row is read and written there too: `GET` and `POST` on
 `…/records/{recordId}/comments`. A comment of a program is in the name of the

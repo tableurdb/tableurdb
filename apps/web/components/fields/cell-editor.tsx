@@ -41,6 +41,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   dateFormatOf,
   dateOrderOf,
@@ -53,11 +54,14 @@ import {
 import {
   readingGiven,
   readingIn,
+  readingInCell,
   useRefusedText,
 } from "../../lib/cell-reading";
 import { Additions } from "../../lib/additions";
+import { caretAfter } from "../../lib/caret-place";
 import { composing } from "../../lib/composing";
-import { attachmentList, isLinkArray } from "../../lib/format";
+import { attachmentList, cellDisplay, isLinkArray } from "../../lib/format";
+import { useGiveBack } from "../../lib/give-back";
 import { useLocale } from "../../lib/i18n";
 import { useFileDrop } from "../../lib/file-drop";
 import { useFilesTaken } from "../../lib/file-kinds";
@@ -67,6 +71,12 @@ import { readTypedDate, shownDate } from "../../lib/typed-date";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { holdUntilSent } from "../../lib/unsent-changes";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { LinkedRowDialog } from "../table/linked-row-dialog";
+import {
+  type HeldValue,
+  type SayRefusal,
+  sentValues,
+} from "../table/row-writes";
 import { useTable, type CellValue } from "../table/table-context";
 import { optionsOf } from "./cell-value";
 import { lackingOptions } from "./new-options";
@@ -75,11 +85,13 @@ import {
   ratingVisual,
   singleSelectAppearance,
 } from "./field-appearance";
+import { AddFiles } from "./add-files";
 import { RatingControl } from "./rating-control";
 import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
 import { InPopover } from "./in-popover";
 import {
+  asksMore,
   linkChoices,
   linkDetailText,
   linkedRowDraft,
@@ -97,15 +109,19 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { LIST_PANEL_ATTRIBUTE } from "../../lib/keyboard-undo";
 import { sayAndReport } from "../../lib/act";
+import { leavesWidget } from "../../lib/tab-out";
 import { offered } from "../../lib/people";
 
-type Move = "down" | "right" | "left";
+/** Where the keyboard goes from an edit that is kept. */
+export type Move = "down" | "right" | "left";
 
 type EditorProps = {
   column: CatalogColumn;
   row: RowItem;
   /** Text typed to start editing; replaces the current value. */
-  initialText?: string;
+  initialText?: string | undefined;
+  /** What the value drew before the point clicked to edit it (`drawnBefore`). */
+  clickedAfter?: string | undefined;
   /**
    * Told how to read what was typed in the editor, should it go away with
    * its row: nothing when it holds what it opened on.
@@ -219,10 +235,12 @@ function InlineEditor({
   row,
   typing,
   initialText,
+  clickedAfter,
   onDraft,
   onDone,
 }: EditorProps & { typing: Typing }) {
   const { t } = useLingui();
+  const giveBack = useGiveBack();
   const { locale } = useLocale();
   const refusedText = useRefusedText();
   const { updateCells } = useTable();
@@ -230,9 +248,12 @@ function InlineEditor({
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const current = row[column.name as keyof RowItem];
-  const [text, setText] = useState(
-    initialText ?? editableText(current, column.fieldType, locale),
+  // What the editor opened on, whatever is written in the cell meanwhile:
+  // left as it was, it has nothing to save.
+  const [held] = useState(() =>
+    editableText(current, column.fieldType, locale),
   );
+  const [text, setText] = useState(initialText ?? held);
   const committed = useRef(false);
   // How many times what was typed was refused: from the first, the field
   // says why beside it, for as long as what it holds is refused.
@@ -241,24 +262,21 @@ function InlineEditor({
   // A value typed and not yet sent is lost with the page (a tab closed
   // ends no edit): leaving it asks first, until the value goes or the
   // edit is cancelled.
-  const typed = text !== editableText(current, column.fieldType, locale);
+  const typed = text !== held;
   useEffect(() => (typed ? holdUntilSent() : undefined), [typed]);
   const multiline = typing.lines === "many";
   const invalid =
     text.trim() !== "" &&
-    coerceCellValue(toCellColumn(column), text, readingIn(locale)) ===
+    coerceCellValue(toCellColumn(column), text, readingInCell(locale)) ===
       undefined;
   const reading =
     refusals > 0
-      ? readCellValue(toCellColumn(column), text, readingIn(locale))
+      ? readCellValue(toCellColumn(column), text, readingInCell(locale))
       : undefined;
   const refusal =
     reading && "refused" in reading
       ? refusedText(column.label, reading.refused, column.fieldType)
       : undefined;
-  const [held] = useState(() =>
-    editableText(current, column.fieldType, locale),
-  );
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -267,32 +285,36 @@ function InlineEditor({
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.focus();
-    if (initialText === undefined && "select" in element) {
-      element.select();
-    } else if (
-      initialText !== undefined &&
-      element instanceof HTMLTextAreaElement
-    ) {
-      // Typing opened the editor with its first key: the next ones go
-      // after it. A text area puts the caret first otherwise.
-      const end = element.value.length;
-      element.setSelectionRange(end, end);
+    // A value of one line is typed over, or kept: all of it is chosen. A long
+    // text is corrected: the caret goes where it was clicked, or to its end,
+    // as it does after the key that opened the editor.
+    if (!multiline) {
+      element.focus();
+      if (initialText === undefined) element.select();
+      return;
     }
-  }, [initialText]);
+    const clicked = initialText === undefined ? clickedAfter : undefined;
+    const caret =
+      clicked === undefined
+        ? element.value.length
+        : caretAfter(element.value, clicked);
+    // Before the focus, which brings the caret into view, and moves nothing
+    // where it is already.
+    element.setSelectionRange(caret, caret);
+    element.focus();
+  }, [initialText, clickedAfter, multiline]);
 
   async function commit(move?: Move) {
     if (committed.current) return;
     committed.current = true;
-    const original = editableText(current, column.fieldType, locale);
-    if (text === original) {
+    if (!typed || text === editableText(current, column.fieldType, locale)) {
       onDone(move);
       return;
     }
     const reading = readCellValue(
       toCellColumn(column),
       text,
-      readingIn(locale),
+      readingInCell(locale),
     );
     if ("refused" in reading) {
       setRefusals((count) => count + 1);
@@ -323,6 +345,8 @@ function InlineEditor({
         return;
       }
       committed.current = true;
+      // Minutes of writing may end on a key meant for something else.
+      if (multiline && typed) giveBack(text);
       onDone();
     });
   }
@@ -350,9 +374,16 @@ function InlineEditor({
         <textarea
           ref={ref}
           {...shared}
+          // A browser that does not size a field to its text shows these.
+          rows={8}
+          // Scrolled, to a caret past what it shows or by the person, a longer
+          // text's editor comes whole into view.
+          onScroll={(event) =>
+            event.currentTarget.scrollIntoView({ block: "nearest" })
+          }
           className={cn(
             INLINE_EDITOR_CLASS,
-            "bottom-auto h-40 py-1.5",
+            "bottom-auto block field-sizing-content max-h-80 min-h-20 py-1.5",
             typing.code && "font-mono text-xs",
           )}
           spellCheck={typing.code ? false : undefined}
@@ -553,7 +584,9 @@ function DateEditor({
     }
     committed.current = true;
     onDone(move);
-    if (!sameDate(current, next, withTime)) {
+    // Left as it was, whatever was written in the cell meanwhile.
+    const left = sameDate(seen[column.name], next, withTime);
+    if (!left && !sameDate(current, next, withTime)) {
       void updateCells([
         { rowId: row.id, values: { [column.name]: next }, seen },
       ]);
@@ -650,7 +683,8 @@ function RatingEditor({ column, row, initialText, onDone }: EditorProps) {
     if (committed.current) return;
     committed.current = true;
     onDone(move);
-    if (next === stored) return;
+    // Left as it was, whatever was written in the cell meanwhile.
+    if (next === seen[column.name] || next === stored) return;
     await updateCells([
       { rowId: row.id, values: { [column.name]: next }, seen },
     ]);
@@ -684,8 +718,9 @@ function RatingEditor({ column, row, initialText, onDone }: EditorProps) {
 
 /**
  * A panel under the cell, turned toward the inside of the grid near its
- * right or bottom edge. Escape closes it; with `tabCloses`, so does Tab,
- * moving to the next cell, since the panel's list takes the arrows.
+ * right or bottom edge. Escape closes it, and so does Tab, moving to the next
+ * cell, as it leaves the last of its controls; with `tabCloses`, from any of
+ * them, since the panel's list takes the arrows.
  */
 function ListPanel({
   children,
@@ -781,7 +816,11 @@ function ListPanel({
           event.preventDefault();
           event.stopPropagation();
           onClose();
-        } else if (event.key === "Tab" && tabCloses) {
+        } else if (
+          event.key === "Tab" &&
+          (tabCloses ||
+            leavesWidget(event.currentTarget, event.target, event.shiftKey))
+        ) {
           event.preventDefault();
           event.stopPropagation();
           onClose(event.shiftKey ? "left" : "right");
@@ -1100,11 +1139,15 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     typed: query,
     answered,
   });
-  async function createLinked() {
-    if (!draft || creating) return;
-    setCreating(true);
+  const target = linkTarget(column, tables);
+  // Being filled, where the other table requires more than what was typed.
+  const [filling, setFilling] = useState<typeof draft>();
+  /** Adds a row to the other table, for it to be linked; none once refused. */
+  async function addLinked(
+    { tableId, values }: NonNullable<typeof draft>,
+    refused?: SayRefusal,
+  ): Promise<LinkItem | undefined> {
     try {
-      const { tableId, values } = draft;
       const asked = {
         tableId,
         rows: [values],
@@ -1118,17 +1161,33 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
         queryKey: api.rows.linkCandidates.pathKey(),
       });
       const [id] = ids;
-      if (id) await toggle({ id, label: query.trim() });
+      if (id === undefined) return undefined;
+      const primary = target?.columns.find((item) => item.isPrimary);
+      return {
+        id,
+        label: primary
+          ? cellDisplay(values[primary.name], primary, locale, people)
+          : "",
+      };
     } catch (cause) {
-      sayAndReport(cause, errorText);
-    } finally {
-      setCreating(false);
+      if (!refused?.(cause)) sayAndReport(cause, errorText);
+      return undefined;
     }
+  }
+  async function createLinked() {
+    if (!draft || !target || creating) return;
+    if (asksMore(target, draft.values)) {
+      setFilling(draft);
+      return;
+    }
+    setCreating(true);
+    const item = await addLinked(draft);
+    setCreating(false);
+    if (item) await toggle(item);
   }
   const labels = new Map(
     [...picked, ...found].map((item) => [item.id, item.label]),
   );
-  const target = linkTarget(column, tables);
   const optionOf = (item: LinkItem): PickerOption => {
     const details = linkDetailText(item.details, target, { locale, people });
     return {
@@ -1144,7 +1203,28 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   }
   options.push(...others.map(optionOf));
   return (
-    <ListPanel onClose={onDone} tabCloses>
+    <ListPanel onClose={onDone} tabCloses paused={filling !== undefined}>
+      {filling && target ? (
+        <LinkedRowDialog
+          target={target}
+          // This very link, seen from the other table, is what follows.
+          columns={target.columns.filter(
+            ({ id }) => id !== column.config.inverseOf,
+          )}
+          initial={filling.values}
+          onClose={() => setFilling(undefined)}
+          onCreate={async (values, { refused }) => {
+            const held = sentValues(values as Record<string, HeldValue>);
+            const item = await addLinked({ ...filling, values: held }, refused);
+            if (!item) return undefined;
+            // The form goes first: the link may end the edit, and the form
+            // would take with it the keyboard given back to the grid.
+            flushSync(() => setFilling(undefined));
+            void toggle(item);
+            return item.id;
+          }}
+        />
+      ) : null}
       <ListPicker
         label={t`Search a linked row`}
         listLabel={column.label}
@@ -1184,9 +1264,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const { updateCells, addFiles } = useTable();
   const files = attachmentList(row[column.name as keyof RowItem]);
   const [sending, setSending] = useState(0);
-  const busy = sending > 0;
   const [preview, setPreview] = useState<number | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   async function add(chosen: readonly File[]) {
     setSending((count) => count + 1);
     await addFiles(row, column, chosen);
@@ -1194,7 +1272,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   }
   return (
     <ListPanel
-      onClose={() => onDone()}
+      onClose={onDone}
       onFiles={(given) => void add(given)}
       paused={preview !== null}
       footer={
@@ -1207,26 +1285,12 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
               onClose={() => setPreview(null)}
             />
           ) : null}
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept={offeredFiles(accepts)}
-            className="hidden"
-            onChange={(event) => {
-              if (event.target.files?.length) void add([...event.target.files]);
-              event.target.value = "";
-            }}
-          />
-          <Button
-            size="sm"
+          <AddFiles
             variant="outline"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
-            {t`Add a file`}
-          </Button>
+            accept={offeredFiles(accepts)}
+            busy={sending > 0}
+            onFiles={(chosen) => void add(chosen)}
+          />
           {taken ? (
             <p className="mt-2 text-xs text-muted-foreground">{taken}</p>
           ) : null}

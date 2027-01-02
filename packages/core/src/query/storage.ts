@@ -152,6 +152,23 @@ export function keySql(table: EngineTable, alias: string): string {
   return `${alias}.${quoteExternalIdent(key)}`;
 }
 
+/**
+ * Whether a field is a column of the key that a client's row goes by. It is
+ * given when the row is added, and never changed after: all that is kept for
+ * the row is kept under it.
+ */
+export function isRowKey(
+  table: EngineTable,
+  { physical }: Pick<EngineColumn, "physical">,
+): boolean {
+  return (
+    physical !== undefined &&
+    !physical.side &&
+    !physical.controlPlane &&
+    table.external?.key.includes(physical.name) === true
+  );
+}
+
 /** The type a client's table declares for one of its columns. */
 export function keyType(table: EngineTable, name: string): string | undefined {
   return table.columns.find((column) => column.physical?.name === name)
@@ -200,9 +217,10 @@ export function idSql(
   }
   return dialect.contentId(
     alias,
-    table.columns.flatMap((column) =>
-      column.physical
-        ? [`${alias}.${quoteExternalIdent(column.physical.name)}`]
+    table.columns.flatMap(({ physical }) =>
+      // A field TableurDB added is no part of the client's row.
+      physical && !physical.side && !physical.controlPlane
+        ? [`${alias}.${quoteExternalIdent(physical.name)}`]
         : [],
     ),
     dialect.textParam(params.bindRepeated(secret)),

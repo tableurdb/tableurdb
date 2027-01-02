@@ -17,6 +17,20 @@ export function isListedAdmin(
   return parseAdminEmails(adminEmails).has(email.toLowerCase());
 }
 
+/**
+ * Refuses what would leave a listed address free, whichever way: whoever
+ * signed up with it next would be an administrator (ADR 0270). The
+ * operator takes it off the list first.
+ */
+export function assertMayBeLeft(
+  address: string,
+  adminEmails: string | undefined,
+): void {
+  if (isListedAdmin(address, adminEmails)) {
+    throw new AppError("address_listed");
+  }
+}
+
 /** Who gives an account its address. */
 export type AddressGiver = {
   adminEmails: string | undefined;

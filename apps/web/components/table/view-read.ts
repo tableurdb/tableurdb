@@ -13,7 +13,7 @@ import {
   type ViewConfigPatch,
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
-import { isEditableColumn } from "../grid/grid-clipboard";
+import { isFillableColumn } from "../grid/grid-clipboard";
 import type { RowsLayout, RowsQuery, Standing } from "../grid/use-rows";
 import { writtenDate } from "./field-roles";
 import { fieldsWithin } from "./fields-across";
@@ -170,10 +170,11 @@ function rowsFollow(input: {
 
 /**
  * What a change of a row may move in a view, and what is then read again
- * (`Standing`): a calendar's dates and a map's places, what a grid's groups
- * are made by and its filter asks, and the order too where rows follow their
- * change (`rowsFollow`). What other rows say of the one changed is read again
- * everywhere: with the rest where they follow, each in its place elsewhere.
+ * (`Standing`): a calendar's dates and a map's places, what a filter asks and
+ * groups are made by, and the order too but for a grid's groups, whose counts
+ * it does not change. What other rows say of the one changed is read again
+ * everywhere: with the rest where they follow (`rowsFollow`), each in its place
+ * elsewhere.
  */
 export function standingOf(input: {
   viewType: string;
@@ -199,7 +200,6 @@ export function standingOf(input: {
       : layout === "grouped"
         ? "counted"
         : "stays";
-  if (how === "stays") return { by: [], how, across };
   if (how === "placed") {
     return { by: fieldsWithin(input.columns, placed), how, across };
   }
@@ -211,9 +211,8 @@ export function standingOf(input: {
     ...placed,
     ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
     ...grouped.map(({ column }) => column),
-    ...(how === "goes"
-      ? [...(sort ?? []).map(({ column }) => column), ...across]
-      : []),
+    ...(how === "counted" ? [] : (sort ?? []).map(({ column }) => column)),
+    ...(how === "goes" ? across : []),
   ];
   return { by: fieldsWithin(input.columns, named), how, ...told };
 }
@@ -263,7 +262,7 @@ export function prefillFromFilter(
       continue;
     }
     const column = columns.find((item) => item.name === node.column);
-    if (!column || !isEditableColumn(column)) continue;
+    if (!column || !isFillableColumn(column)) continue;
     // Said, or the field takes its default and the row is not of the view.
     if (node.op === "is_empty" && !column.required) values[column.name] = null;
     const listed = Array.isArray(node.value) ? node.value : [];
@@ -308,7 +307,7 @@ export function prefillFromFigure(
     const column = columns.find((item) => item.name === name);
     // The step a funnel is read from is the first of those it keeps.
     const key = keys[0];
-    if (!column || !isEditableColumn(column) || span || key == null) continue;
+    if (!column || !isFillableColumn(column) || span || key == null) continue;
     const value = column.kind === "boolean" ? key === "true" : key;
     // Not a day in a field that keeps a time, which has no such value.
     if (value !== "" && takes(column, value, members)) values[name] = value;
@@ -331,7 +330,7 @@ export function prefillForDays(
   preferred?: string | null,
   weekends = true,
 ): Record<string, CellValue> {
-  if (!field || !shown || !isEditableColumn(field)) return {};
+  if (!field || !shown || !isFillableColumn(field)) return {};
   const kept = writtenDate(field);
   if (!kept) return {};
   return {

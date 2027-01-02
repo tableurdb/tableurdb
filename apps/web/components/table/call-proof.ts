@@ -7,6 +7,7 @@ import {
   type CallProof,
   callProofOf,
 } from "@tableurdb/core";
+import { shellQuoted } from "../../lib/shell-quoted";
 import type { SecretDraft } from "./automation-problems";
 
 /** The secret a call proves itself with: a kept one may leave its value empty. */
@@ -76,11 +77,14 @@ export function newProofSecret(type: CallProof["type"]): string {
   return base64.replace(/[+/=]/g, (mark) => (mark === "=" ? "" : "-"));
 }
 
-/** A call to try, in a terminal, that gives the proof `proof` asks. */
+/**
+ * A call to try, in a terminal, that gives the proof `proof` asks. The name
+ * of a header is of letters, digits and hyphens: any other is refused.
+ */
 export function callSample(url: string, proof: CallProof | undefined): string {
-  const body = `'{"name":"Ana"}'`;
+  const body = shellQuoted(JSON.stringify({ name: "Ana" }));
   const call = (header: string) =>
-    `curl -X POST -H "Content-Type: application/json" \\\n  ${header}"${url}" \\\n  -d `;
+    `curl -X POST -H "Content-Type: application/json" \\\n  ${header}${shellQuoted(url)} \\\n  -d `;
   if (proof?.type === "header") {
     return `SECRET='…'\n${call(`-H "${proof.header}: $SECRET" \\\n  `)}${body}`;
   }

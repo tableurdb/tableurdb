@@ -1298,13 +1298,15 @@ describe("the security policy", () => {
           .executeTakeFirstOrThrow()
       ).id;
       // No one else owns the base: the person hands it over first.
-      expect(await code(eraseAccount(db, person.id))).toBe("invalid_owner");
+      expect(await code(eraseAccount(db, person.id, undefined))).toBe(
+        "invalid_owner",
+      );
       await grantMember(db, person.id, {
         baseId: base.id,
         email: `admin-${suffix}@example.org`,
         role: "owner",
       });
-      await eraseAccount(db, person.id);
+      await eraseAccount(db, person.id, undefined);
       expect(
         await db
           .selectFrom("users")
@@ -1369,7 +1371,7 @@ describe("the security policy", () => {
           .where("ip", "=", "203.0.113.10")
           .execute(),
       ).toEqual([]);
-      expect(await code(eraseAccount(db, ERASED_USER_ID))).toBe(
+      expect(await code(eraseAccount(db, ERASED_USER_ID, undefined))).toBe(
         "invalid_account",
       );
     });
@@ -1403,10 +1405,15 @@ describe("the security policy", () => {
         provisioned: false,
         soleOwnerBases: [],
       });
-      await eraseOtherAccount(db, adminId, {
-        userId: person.id,
-        email: person.email.toUpperCase(),
-      });
+      await eraseOtherAccount(
+        db,
+        adminId,
+        {
+          userId: person.id,
+          email: person.email.toUpperCase(),
+        },
+        undefined,
+      );
       expect(
         await db
           .selectFrom("users")
@@ -1434,7 +1441,14 @@ describe("the security policy", () => {
     it("deletes an enabled account after confirmation, and refuses wrong email or SCIM", async () => {
       const person = await account("Guarded");
       const attempt = (email = person.email, actorId = adminId) =>
-        code(eraseOtherAccount(db, actorId, { userId: person.id, email }));
+        code(
+          eraseOtherAccount(
+            db,
+            actorId,
+            { userId: person.id, email },
+            undefined,
+          ),
+        );
       expect(await attempt("wrong@example.org")).toBe("invalid_account");
       expect(await attempt(person.email, person.id)).toBe("invalid_account");
       // Still kept by the identity provider.
@@ -1501,11 +1515,16 @@ describe("the security policy", () => {
       const before = (await erased()).length;
       const attempt = (successorEmail?: string) =>
         code(
-          eraseOtherAccount(db, adminId, {
-            userId: person.id,
-            email: person.email,
-            successorEmail,
-          }),
+          eraseOtherAccount(
+            db,
+            adminId,
+            {
+              userId: person.id,
+              email: person.email,
+              successorEmail,
+            },
+            undefined,
+          ),
         );
       expect(await attempt()).toBe("invalid_owner");
       expect(await attempt(`nobody-${suffix}@example.org`)).toBe(
@@ -1551,12 +1570,17 @@ describe("the security policy", () => {
       });
       await setUserDisabled(db, adminId, person.id, true);
       const take = (reason?: string) =>
-        eraseOtherAccount(db, adminId, {
-          userId: person.id,
-          email: person.email,
-          successorEmail: `admin-${suffix}@example.org`,
-          reason,
-        });
+        eraseOtherAccount(
+          db,
+          adminId,
+          {
+            userId: person.id,
+            email: person.email,
+            successorEmail: `admin-${suffix}@example.org`,
+            reason,
+          },
+          undefined,
+        );
       // As for any role they give themselves, and nothing goes before it.
       expect(await code(take())).toBe("reason_required");
       expect(await soleOwnerBases(db, person.id)).toHaveLength(1);
@@ -1585,10 +1609,12 @@ describe("the security policy", () => {
         await giveInstanceRole(db, id, "administrator", false);
       }
       try {
-        expect(await code(eraseAccount(db, adminId))).toBe("invalid_account");
+        expect(await code(eraseAccount(db, adminId, undefined))).toBe(
+          "invalid_account",
+        );
         const second = await account("Second");
         await setUserAdmin(db, adminId, second.id, true, undefined);
-        await eraseAccount(db, second.id);
+        await eraseAccount(db, second.id, undefined);
         expect(
           await db
             .selectFrom("users")
@@ -1596,7 +1622,9 @@ describe("the security policy", () => {
             .where("id", "=", second.id)
             .executeTakeFirst(),
         ).toBeUndefined();
-        expect(await code(eraseAccount(db, adminId))).toBe("invalid_account");
+        expect(await code(eraseAccount(db, adminId, undefined))).toBe(
+          "invalid_account",
+        );
       } finally {
         for (const id of stepped) {
           await giveInstanceRole(db, id);

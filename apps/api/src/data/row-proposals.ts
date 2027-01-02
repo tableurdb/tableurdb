@@ -15,6 +15,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { sqlArray } from "../auth/delegated.js";
+import { holdKey } from "../sources/row-key.js";
 
 /** Proposals of a row listed at once: those that wait, then its latest. */
 const MAX_PROPOSALS_LISTED = ceilingOf("proposals.listed");
@@ -231,12 +232,15 @@ export async function addRowProposal(
   input: {
     tableId: string;
     rowId: string;
+    /** The key a client's row was read by (`holdKey`). */
+    key?: readonly string[] | undefined;
     proposedBy: string;
     values: ProposalValues;
     note: string | undefined;
   },
 ): Promise<{ id: string }> {
   return db.transaction().execute(async (tx) => {
+    await holdKey(tx, input.tableId, input.key);
     // One proposer at a time on a row: the count below is then the row's.
     await sql`select pg_advisory_xact_lock(hashtextextended(${`row_proposals:${input.tableId}:${input.rowId}`}, 0))`.execute(
       tx,

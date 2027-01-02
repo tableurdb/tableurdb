@@ -14,6 +14,7 @@ import {
   assertCellValue,
   assertRequiredValues,
   eachRecord,
+  ofField,
   ofRecord,
   instantDigitsOf,
   type AuditRole,
@@ -24,10 +25,11 @@ import {
   type EngineColumn,
   type EngineTable,
   MAX_READ_LIMIT,
+  namingRecords,
   type Permission,
   placeTarget,
   resolveChangeReason,
-  takesTransition,
+  findAllowedTransition,
   transitionKeyForStatus,
   type RowPlace,
   ownValue,
@@ -43,7 +45,11 @@ import {
 import type { GivenProof } from "../auth/proofs.js";
 import { readerEngine } from "../data/acl.js";
 import { announceRows, type AnnounceDeps } from "../data/announce.js";
-import type { CatalogRows, TableRow } from "../data/engine.js";
+import {
+  type CatalogRows,
+  engineGivingBack,
+  type TableRow,
+} from "../data/engine.js";
 import type { FormMaker } from "../data/form-links.js";
 import { liveBase, liveTable } from "../data/live.js";
 import type { AuditTx } from "../data/audit-context.js";
@@ -64,8 +70,10 @@ import {
   assertFieldsInScope,
   assertFieldsWritable,
   assertKeysHeld,
+  assertRecordsInScope,
   assertRowsInScope,
   bornValues,
+  deletedStill,
   deleteRows as deleteRowRecords,
   deleteRowsIn,
   hasRules,
@@ -73,14 +81,17 @@ import {
   type KeyMatch,
   type KeysHeld,
   matchKeys,
+  namesField,
   moveRows as moveRowRecords,
   restoreRows as restoreRowRecords,
   readByIds,
   type RowKeys,
   rowsInScope,
+  rowState,
   saveRows as saveRowRecords,
   setRowStatus,
   shownAmong,
+  takeBackRows as takeBackRowRecords,
   updateRows as updateRowRecords,
   visibleFields,
   type KeptOrder,
@@ -90,7 +101,11 @@ import {
 } from "../data/rows.js";
 import { claimStagedAttachments } from "../data/staged-attachments.js";
 import { loadTableCircuit } from "../data/status-circuits.js";
-import { assertWritable, transitionExternalRow } from "../sources/statuses.js";
+import {
+  assertWritable,
+  externalState,
+  transitionExternalRow,
+} from "../sources/statuses.js";
 import {
   restoreExternalRows,
   deleteExternalRows,
@@ -99,7 +114,11 @@ import {
   updateExternalRows,
   type ExternalWriteContext,
 } from "../sources/writes.js";
-import { assertLinksInSelection, OtherSides } from "../data/link-selection.js";
+import {
+  assertLinksInSelection,
+  OtherSides,
+  outsideSelection,
+} from "../data/link-selection.js";
 
 export type RowServiceDeps = AnnounceDeps & {
   db: Database;
@@ -171,11 +190,6 @@ export type WriteMeta = {
    * written in its own database, and says none.
    */
   changed?: (change: string) => void;
-  /**
-   * Told of each row of a client's table whose key the write changed: the row
-   * goes by another identifier from then on.
-   */
-  moved?: (tableId: string, before: string, after: string) => void;
   /**
    * The change that rows are deleted or put back to undo: refused when
    * another write has touched one of them since.
@@ -277,6 +291,11 @@ export async function loadRowScope(
     catalog: rows,
     ...(actor.noDelete ? { noDelete: true } : {}),
   };
+}
+
+/** The same for an undo, whose values the rows held (`givingBack`). */
+export function scopeGivingBack(scope: RowScope): RowScope {
+  return { ...scope, engine: engineGivingBack(scope.engine) };
 }
 
 /**
@@ -554,25 +573,27 @@ async function writeLinks(
   for (const link of links) {
     const column = checked.get(link.column);
     if (!column?.relation) throw new AppError("invalid_relation");
-    const result = await setLinks(
-      deps.db,
-      scope.engine,
-      {
-        userId: scope.actorId,
-        tableId: scope.table.id,
-        physicalName: scope.table.physicalName,
-        column,
-        rowId,
-        ...("targetIds" in link
-          ? { targetIds: link.targetIds }
-          : { change: { add: link.add, remove: link.remove } }),
-        reason,
-        source: meta.source,
-        depth: meta.depth ?? 0,
-        deferRule,
-        sides: held?.sides ?? new OtherSides(),
-      },
-      held,
+    const result = await ofField(column.name, () =>
+      setLinks(
+        deps.db,
+        scope.engine,
+        {
+          userId: scope.actorId,
+          tableId: scope.table.id,
+          physicalName: scope.table.physicalName,
+          column,
+          rowId,
+          ...("targetIds" in link
+            ? { targetIds: link.targetIds }
+            : { change: { add: link.add, remove: link.remove } }),
+          reason,
+          source: meta.source,
+          depth: meta.depth ?? 0,
+          deferRule,
+          sides: held?.sides ?? new OtherSides(),
+        },
+        held,
+      ),
     );
     touched.push(column.relation.targetTableId, ...result.touchedTables);
   }
@@ -679,16 +700,30 @@ async function prepare<Row extends RowInput>(
     }
   });
   for (const [column, keys] of keysGiven) {
-    await assertLinkAllowed(deps, scope, { column, targetIds: [...keys] });
+    await ofField(column, () =>
+      assertLinkAllowed(deps, scope, { column, targetIds: [...keys] }),
+    );
   }
   assertFieldsWritable(scope.engine, touchedColumns(given));
-  assertRequiredValues(
-    scope.catalog.columns.filter((column) => column.tableId === scope.table.id),
-    given.map((row) => ({ ...born, ...row.values })),
-    existing.length > 0 ? "update" : "insert",
-  );
+  const { access } = scope.engine;
+  // A cell that was empty before its field was required goes back empty.
+  if (!scope.engine.table.columns.some((column) => column.givesBack)) {
+    assertRequiredValues(
+      scope.catalog.columns
+        .filter((column) => column.tableId === scope.table.id)
+        // Waited for all the same, a field hidden from the writer is not named.
+        .map(({ label, ...column }) => ({
+          ...column,
+          label: access?.hidden(scope.table.id, column.name)
+            ? undefined
+            : label,
+        })),
+      given.map((row) => ({ ...born, ...row.values })),
+      existing.length > 0 ? "update" : "insert",
+    );
+  }
   if (existing.length > 0) {
-    await assertRowsInScope(deps.db, scope.engine, existing, "rows.write");
+    await assertRecordsInScope(deps.db, scope.engine, existing, "rows.write");
     await assertFieldsInScope(
       deps.db,
       scope.engine,
@@ -701,7 +736,9 @@ async function prepare<Row extends RowInput>(
     for (const link of row.links ?? []) {
       checked.set(
         link.column,
-        await ofRecord(place, () => assertLinkAllowed(deps, scope, link)),
+        await ofRecord(place, () =>
+          ofField(link.column, () => assertLinkAllowed(deps, scope, link)),
+        ),
       );
     }
   }
@@ -872,8 +909,10 @@ async function assertKeysWritable(
     );
     if (written.length === 0) continue;
     const engine = { ...scope.engine, table: target };
-    await assertRowsInScope(deps.db, engine, written, "rows.write");
-    await assertFieldsInScope(deps.db, engine, written, [field]);
+    await ofField(name, async () => {
+      await assertRowsInScope(deps.db, engine, written, "rows.write");
+      await assertFieldsInScope(deps.db, engine, written, [field]);
+    });
   }
 }
 
@@ -895,7 +934,7 @@ async function assertSelections(
     (column) => column.config.selectFrom !== undefined,
   );
   for (const column of limited) {
-    const added = rows.flatMap((row, index) => {
+    const added = rows.map((row, index) => {
       const link = row.links?.find((item) => item.column === column.name);
       const key = Object.hasOwn(row.values, column.name)
         ? oneLink(ownValue(row.values, column.name) ?? null)
@@ -915,13 +954,20 @@ async function assertSelections(
       );
       return asked.filter((target) => !had.has(target));
     });
-    await assertLinksInSelection(
-      deps.db,
-      scope.engine,
-      column,
-      added,
-      choosing(scope),
-    );
+    await ofField(column.name, async () => {
+      const outside = await outsideSelection(
+        deps.db,
+        scope.engine,
+        column,
+        added.flat(),
+        choosing(scope),
+      );
+      eachRecord(added, (targets) => {
+        if (targets.some((target) => outside.has(target))) {
+          throw new AppError("link_outside_selection", column.label);
+        }
+      });
+    });
   }
 }
 
@@ -1006,7 +1052,9 @@ async function assertKeyTargetsUnsealed(
     }),
   );
   if (written.length === 0) return;
-  const ids = written.flatMap((item) => (item.rowId ? [item.rowId] : []));
+  const ids = written.flatMap((item) =>
+    item.rowId === undefined ? [] : [item.rowId],
+  );
   const held = new Map(
     ids.length === 0
       ? []
@@ -1387,7 +1435,7 @@ export async function updateRows(
   const reason = resolveReason(scope, touched, meta);
   if (isExternal(scope)) {
     await assertKeyTargetsUnsealed(deps, scope, updates);
-    const now = await updateExternalRows(
+    const ids = await updateExternalRows(
       deps.db,
       externalContext(scope, reason, meta),
       updates.map((update) => ({
@@ -1396,16 +1444,11 @@ export async function updateRows(
         expected: update.expected,
       })),
     );
-    for (const [before, after] of now) {
-      if (after !== before) meta.moved?.(scope.table.id, before, after);
-    }
-    const ids = [...now.values()];
     await announceRows(
       deps,
       scope.table.id,
       "update",
-      // Whoever shows a row by its former key reads that it is there no more.
-      [...new Set([...now.keys(), ...ids])],
+      ids,
       linkedTables(updates, checked),
     );
     return ids;
@@ -1565,7 +1608,7 @@ async function matchesShown(
   const seen = new Set(shown.map((id) => id.toLowerCase()));
   eachRecord(matches, ({ rowId, first }, index) => {
     if (first !== index) throw new AppError("duplicate_values", keys.label);
-    if (rowId && !seen.has(rowId.toLowerCase())) {
+    if (rowId !== null && !seen.has(rowId.toLowerCase())) {
       throw new AppError("value_duplicate", keys.label);
     }
   });
@@ -1598,8 +1641,8 @@ function partedByKey(
   const found: Part<RowUpdate> = { rows: [], places: [] };
   const missing: Part<RowInput> = { rows: [], places: [] };
   for (const [place, row] of given.entries()) {
-    const rowId = keys.matches[place]?.rowId;
-    if (rowId) {
+    const rowId = keys.matches[place]?.rowId ?? null;
+    if (rowId !== null) {
       // The row holds its key already: writing it again changes nothing.
       const { [keys.column.name]: _, ...values } = row.values;
       found.rows.push({ ...row, values, rowId });
@@ -1745,7 +1788,9 @@ async function assertUnchangedRowsExist(
  * Puts rows just before or just after another, keeping the order they had
  * among themselves, and says the place that puts them back. Nothing in them
  * changes: no webhook, automation, or notification hears of it, and open
- * tabs read the table again.
+ * tabs read the table again. `since` takes a move back, or makes it again, as
+ * `takeBackRows` does an addition: a row someone else has moved since stays,
+ * and one that is gone, or out of the writer's reach, is passed over.
  */
 export async function moveRows(
   deps: RowServiceDeps,
@@ -1753,10 +1798,17 @@ export async function moveRows(
   rowIds: readonly string[],
   place: RowPlace,
   meta: WriteMeta,
-): Promise<{ ids: string[]; former: RowPlace }> {
+  since?: string,
+): ReturnType<typeof moveRowRecords> {
   demandOnTable(scope, "rows.write");
   await assertPlace(deps, scope, place);
-  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+  let moving = rowIds;
+  if (since === undefined) {
+    await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+  } else {
+    moving = await rowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+    if (moving.length === 0) return { ids: [], former: place, kept: [] };
+  }
   const moved = await moveRowRecords(
     deps.db,
     {
@@ -1764,11 +1816,23 @@ export async function moveRows(
       events: false,
     },
     scope.engine,
-    rowIds,
+    moving,
     place,
+    since,
   );
-  await announceRows(deps, scope.table.id, "refresh", moved.ids, []);
+  if (moved.ids.length > 0) {
+    await announceRows(deps, scope.table.id, "refresh", moved.ids, []);
+  }
   return moved;
+}
+
+function demandDelete(scope: RowScope): void {
+  // Every door a token has (REST, MCP, the app's own API) deletes rows
+  // through here: one that did not refuse it first is refused here.
+  if (scope.noDelete) throw new AppError("token_cannot_delete");
+  // Whoever acts holds the right on the table: a role that may write and
+  // not delete deletes nothing, by hand or through an automation it made.
+  demandOnTable(scope, "rows.delete");
 }
 
 async function assertMayDelete(
@@ -1776,20 +1840,16 @@ async function assertMayDelete(
   scope: RowScope,
   rowIds: readonly string[],
 ): Promise<void> {
-  // Every door a token has (REST, MCP, the app's own API) deletes rows
-  // through here: one that did not refuse it first is refused here.
-  if (scope.noDelete) throw new AppError("token_cannot_delete");
-  // Whoever acts holds the right on the table: a role that may write and
-  // not delete deletes nothing, by hand or through an automation it made.
-  demandOnTable(scope, "rows.delete");
-  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.delete");
+  demandDelete(scope);
+  await assertRecordsInScope(deps.db, scope.engine, rowIds, "rows.delete");
 }
 
 /**
  * Changes some rows of a table of TableurDB's own and deletes others in one
  * transaction, the deletions first: a value one of them held can then go
  * back to the row that had it. Nothing is written unless the linked rows of
- * `held` are where it says.
+ * `held` are where it says. A refusal names its row by its id: the caller
+ * asked to take a change back, and sent no list.
  */
 export async function updateAndDeleteRows(
   deps: RowServiceDeps,
@@ -1802,29 +1862,36 @@ export async function updateAndDeleteRows(
   meta: WriteMeta,
 ): Promise<void> {
   const { updates, deletes } = given;
+  const updated = updates.map((update) => update.rowId);
   const assertHeld = async (tx: AuditTx) => {
     for (const held of given.held) await assertKeysHeld(tx, scope.engine, held);
   };
   if (deletes.length === 0) {
     if (updates.length > 0) {
-      await updateRows(deps, scope, updates, meta, assertHeld);
+      await namingRecords(updated, () =>
+        updateRows(deps, scope, updates, meta, assertHeld),
+      );
     }
     return;
   }
   if (updates.length === 0) {
-    await deleteRows(deps, scope, deletes, meta);
+    await namingRecords(deletes, () => deleteRows(deps, scope, deletes, meta));
     return;
   }
   if (isExternal(scope)) throw new AppError("revert_unavailable");
-  await assertMayDelete(deps, scope, deletes);
+  await namingRecords(deletes, () => assertMayDelete(deps, scope, deletes));
   const context = writeContext(scope, resolveReason(scope, "all", meta), meta);
   const map = await linkMapOf(deps.db, scope.table.id);
   let touched: string[] = [];
-  await updateRows(deps, scope, updates, meta, async (tx) => {
-    await assertHeld(tx);
-    // The transaction may run again: what it touched is told once.
-    touched = await deleteRowsIn(tx, context, map, deletes);
-  });
+  await namingRecords(updated, () =>
+    updateRows(deps, scope, updates, meta, async (tx) => {
+      await assertHeld(tx);
+      // The transaction may run again: what it touched is told once.
+      touched = await namingRecords(deletes, () =>
+        deleteRowsIn(tx, context, map, deletes),
+      );
+    }),
+  );
   await announceRows(deps, scope.table.id, "delete", deletes, touched);
 }
 
@@ -1856,6 +1923,32 @@ export async function deleteRows(
   );
   await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
   return ids;
+}
+
+/**
+ * Takes back that the writer added rows, or put them back: none that someone
+ * else has worked on since, nor that has left the writer's reach. Those stay,
+ * and are answered as kept.
+ */
+export async function takeBackRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+  meta: WriteMeta,
+): Promise<{ ids: string[]; kept: string[] }> {
+  demandDelete(scope);
+  // A client's row has no trash, and nothing that added one is undone.
+  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  const { ids, kept, touchedTables } = await takeBackRowRecords(
+    deps.db,
+    writeContext(scope, resolveReason(scope, "all", meta), meta),
+    rowIds,
+    await rowsInScope(deps.db, scope.engine, rowIds, "rows.delete"),
+  );
+  if (ids.length > 0) {
+    await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
+  }
+  return { ids, kept };
 }
 
 /**
@@ -1911,6 +2004,36 @@ export async function restoreRows(
     });
   await announceRows(deps, scope.table.id, "insert", ids, touchedTables);
   return { ids, linksNotRestored, valuesCleared };
+}
+
+/**
+ * Takes back that the writer deleted rows, as `takeBackRows` does that they
+ * added some: those they were the last to delete come back. One that is there
+ * already is passed over, and the others stay deleted (`left`).
+ */
+export async function putBackRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+  meta: WriteMeta,
+): Promise<Awaited<ReturnType<typeof restoreRows>> & { left: string[] }> {
+  demandOnTable(scope, "rows.delete");
+  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  if (rowIds.some((id) => !UUID.test(id))) {
+    throw new AppError("invalid_row_id");
+  }
+  const { id: tableId, physicalName } = scope.table;
+  const { mine, left } = await deletedStill(
+    deps.db,
+    { tableId, physicalName },
+    rowIds,
+    scope.actorId,
+  );
+  const back =
+    mine.length > 0
+      ? await restoreRows(deps, scope, mine, meta)
+      : { ids: [], linksNotRestored: 0, valuesCleared: 0 };
+  return { ...back, left };
 }
 
 /** A client's row keeps no list to change: its links are read, then set. */
@@ -2019,17 +2142,16 @@ export async function transitionRowAs(
     "rows.transition",
   );
   const circuit = await loadTableCircuit(deps.db, scope.table.id);
-  const asked = circuit.transitions
-    .filter(
-      (item) =>
-        item.key === input.transitionKey && takesTransition(item, scope.role),
-    )
-    .map((item) => item.signature);
-  const signature = asked.includes("step_up")
-    ? "step_up"
-    : asked.includes("password")
-      ? "password"
-      : "none";
+  // Two steps of one key each ask their own: the one that leaves the state
+  // the row is in, which is asked again once the row is held.
+  const { signature } = findAllowedTransition(
+    circuit,
+    external
+      ? await externalState(deps.db, circuit, scope.table.id, input.rowId)
+      : await rowState(deps.db, scope.table.physicalName, input.rowId),
+    input.transitionKey,
+    scope.role,
+  );
   if (signature !== "none") {
     await proveSigned(deps, scope.actorId, signature, input);
   }
@@ -2040,8 +2162,10 @@ export async function transitionRowAs(
     transitionKey: input.transitionKey,
     reason: input.reason,
     meaning: input.meaning,
+    proved: signature,
     source: meta.source,
     depth: meta.depth ?? 0,
+    names: (field: string) => namesField(scope.engine, field),
   };
   const outcome = external
     ? await transitionExternalRow(deps.db, { ...step, table: scope.table })
@@ -2060,6 +2184,7 @@ export async function changeStatus(
   const external = isExternal(scope);
   if (!external && !UUID.test(rowId)) throw new AppError("invalid_row_id");
   await assertRowsInScope(deps.db, scope.engine, [rowId], "rows.transition");
+  const names = (field: string) => namesField(scope.engine, field);
   if (external) {
     // Kept by TableurDB beside the row, sealed by a fingerprint (ADR 0137).
     await transitionExternalRow(deps.db, {
@@ -2070,6 +2195,7 @@ export async function changeStatus(
       transitionKey: transitionKeyForStatus(status),
       source: meta.source,
       depth: meta.depth ?? 0,
+      names,
     });
     await announceRows(deps, scope.table.id, "update", [rowId], []);
     return;
@@ -2082,6 +2208,7 @@ export async function changeStatus(
     status,
     source: meta.source,
     depth: meta.depth ?? 0,
+    names,
   });
   await announceRows(deps, scope.table.id, "update", [rowId], []);
 }

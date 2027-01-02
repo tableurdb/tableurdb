@@ -30,6 +30,7 @@ import {
   SINGLE_SELECT_APPEARANCES,
   TEXT_APPEARANCES,
   numberToDecimal,
+  sameDocument,
   withinBounds,
   isListType,
   type ListType,
@@ -899,70 +900,214 @@ export function fieldRequest(
     };
   }
   const editing = target.column;
-  const stored = editing.config as Record<string, unknown>;
-  const converting =
-    fieldType !== editing.fieldType &&
-    !editing.fieldType.startsWith("relation");
-  const renames = draft.options
-    .filter(
-      (option) => option.original && option.original !== option.name.trim(),
-    )
-    .map((option) => ({
-      from: option.original ?? "",
-      to: option.name.trim(),
-    }));
-  // A link sends its selection only: the server keeps its inverse.
-  const selection =
-    draft.selection &&
-    !(
-      "filter" in draft.selection &&
-      countConditions(draft.selection.filter) === 0
-    )
-      ? { selectFrom: draft.selection }
-      : {};
-  // The server keeps a lookup's link, field, and aggregation.
-  const linked = condition(draft.linkedFilter);
-  const settings =
-    fieldType === "link"
-      ? selection
-      : fieldType === "lookup" || fieldType === "rollup"
-        ? {
-            ...(stored.number ? { number: stored.number } : {}),
-            ...(linked ? { filter: linked } : {}),
-          }
-        : formula
-          ? formulaConfigOf(draft, stored)
-          : converting
-            ? configOf(draft, stored)
-            : editedConfigOf(draft, stored);
-  // A field becoming a list with no option named takes them from its values.
-  const config =
-    converting && isListType(fieldType) && optionsOf(draft).length === 0
-      ? Object.fromEntries(
-          Object.entries(settings ?? {}).filter(([key]) => key !== "options"),
-        )
-      : settings;
+  const was = draftOf(editing, table, [table], draft.locale);
+  const changed = (part: "requireReason" | "required" | "unique") =>
+    draft[part] !== was[part];
   return {
     call: "updateColumn",
     input: {
       tableId: table.id,
       name: editing.name,
-      label: name,
-      description: draft.description || null,
-      requireReason: draft.requireReason,
-      required,
-      unique,
-      fieldType: converting ? (fieldType as never) : undefined,
-      config: config,
-      // As it was, it is not sent: one that no longer reads would be refused
-      // with the label that changes.
-      formulaSource:
-        formula && draft.formula !== editing.formulaSource
-          ? draft.formula
-          : undefined,
-      optionRenames: renames.length > 0 ? renames : undefined,
+      // Each goes alone, and only where it was changed: what someone else
+      // wrote in the others meanwhile is kept (ADR 0311).
+      ...(name === was.label ? {} : { label: name }),
+      ...(draft.description === was.description
+        ? {}
+        : { description: draft.description || null }),
+      ...(changed("requireReason")
+        ? { requireReason: draft.requireReason }
+        : {}),
+      ...(changed("required") ? { required } : {}),
+      ...(changed("unique") ? { unique } : {}),
+      ...settingsSent(draft, was, editing),
     },
     makePrimary: draft.primary && !editing.isPrimary && isPrimaryType(type),
+  };
+}
+
+/** The settings a field is given by the dialog, its type aside. */
+function settingsOf(
+  draft: FieldDraft,
+  editing: CatalogColumn,
+): Record<string, unknown> | undefined {
+  const stored = editing.config as Record<string, unknown>;
+  const { fieldType } = draft;
+  if (fieldType === "link") {
+    // A link sends its selection only: the server keeps its inverse.
+    return draft.selection &&
+      !(
+        "filter" in draft.selection &&
+        countConditions(draft.selection.filter) === 0
+      )
+      ? { selectFrom: draft.selection }
+      : {};
+  }
+  if (fieldType === "lookup" || fieldType === "rollup") {
+    // The server keeps a lookup's link, field, and aggregation.
+    const linked = condition(draft.linkedFilter);
+    return {
+      ...(stored.number ? { number: stored.number } : {}),
+      ...(linked ? { filter: linked } : {}),
+    };
+  }
+  if (fieldType === "formula") return formulaConfigOf(draft, stored);
+  return changesType(draft, editing)
+    ? configOf(draft, stored)
+    : editedConfigOf(draft, stored);
+}
+
+const changesType = (draft: FieldDraft, editing: CatalogColumn): boolean =>
+  draft.fieldType !== editing.fieldType &&
+  !editing.fieldType.startsWith("relation");
+
+/**
+ * What the dialog changes of a field's type and settings, which only mean
+ * something together: sent whole, with those they take the place of. Nothing
+ * is sent where the dialog reads as the field does.
+ */
+function settingsSent(
+  draft: FieldDraft,
+  was: FieldDraft,
+  editing: CatalogColumn,
+): Partial<RouterInputs["catalog"]["updateColumn"]> {
+  const fieldType = draft.fieldType as FieldType;
+  const converting = changesType(draft, editing);
+  // As it was, it is not sent: one that no longer reads would be refused
+  // with the label that changes.
+  const formulaSource =
+    draft.fieldType === "formula" && draft.formula !== was.formula
+      ? draft.formula
+      : undefined;
+  const held = new Set(was.options.map((option) => option.name));
+  const renames = draft.options.flatMap(({ original, name }) =>
+    original !== undefined && original !== name.trim() && held.has(original)
+      ? [{ from: original, to: name.trim() }]
+      : [],
+  );
+  const settings = settingsOf(draft, editing);
+  if (
+    !converting &&
+    formulaSource === undefined &&
+    renames.length === 0 &&
+    sameDocument(settings, settingsOf(was, editing))
+  ) {
+    return {};
+  }
+  // A field becoming a list with no option named takes them from its values.
+  const config =
+    converting && isListType(draft.fieldType) && optionsOf(draft).length === 0
+      ? Object.fromEntries(
+          Object.entries(settings ?? {}).filter(([key]) => key !== "options"),
+        )
+      : settings;
+  return {
+    fieldType: converting ? fieldType : undefined,
+    config,
+    formulaSource,
+    optionRenames: renames.length > 0 ? renames : undefined,
+    opened: {
+      fieldType: editing.fieldType,
+      config: editing.config,
+    },
+  };
+}
+
+/** Whether saving what the dialog holds would change nothing of the field. */
+export function readsAs(
+  draft: FieldDraft,
+  column: CatalogColumn,
+  table: CatalogTable,
+): boolean {
+  const request = fieldRequest(draft, { mode: "edit", column }, table);
+  return (
+    request.call === "updateColumn" &&
+    Object.keys(request.input).every(
+      (key) => key === "tableId" || key === "name",
+    )
+  );
+}
+
+/**
+ * The options typed in the dialog opened on `was`, over the list as it now
+ * is. One that someone added or renamed meanwhile stays, after the one it
+ * follows there: rows hold it. One they took away does not come back.
+ */
+function optionsOver(
+  typed: readonly FieldOption[],
+  was: readonly FieldOption[],
+  now: readonly FieldOption[],
+): FieldOption[] {
+  const named = (options: readonly FieldOption[], name: string) =>
+    options.find((option) => option.name.trim() === name.trim());
+  const next = typed.flatMap((option): FieldOption[] => {
+    const before = was.find(({ id }) => id === option.id);
+    if (!before) return [option];
+    const there = named(now, before.name);
+    if (there) {
+      const color = option.color === before.color ? there.color : option.color;
+      return [{ ...there, name: option.name, color }];
+    }
+    const { name, color, id } = option;
+    return name === before.name ? [] : [{ name, color, id }];
+  });
+  let place = 0;
+  for (const option of now) {
+    const at = next.findIndex(
+      (one) => one.id === option.id || one.name.trim() === option.name,
+    );
+    if (at >= 0) place = at + 1;
+    else if (!named(was, option.name)) next.splice(place++, 0, option);
+  }
+  return next;
+}
+
+/** What a field is besides its type and its settings. */
+const APART = [
+  "label",
+  "description",
+  "requireReason",
+  "required",
+  "unique",
+  "primary",
+] as const satisfies ReadonlyArray<keyof FieldDraft>;
+
+/**
+ * What was typed in the dialog opened on `was`, over the field as it `now`
+ * is: what was changed here, and what someone else left of the rest. Settings
+ * typed for a type it no longer has bring that type back with them.
+ */
+export function draftOver(
+  typed: FieldDraft,
+  was: FieldDraft,
+  now: FieldDraft,
+): FieldDraft {
+  const own = (key: string) =>
+    !sameDocument(typed[key as keyof FieldDraft], was[key as keyof FieldDraft]);
+  const changed = Object.keys(typed).filter(own);
+  const taking = (from: FieldDraft, keys: readonly string[]) =>
+    Object.fromEntries(keys.map((key) => [key, from[key as keyof FieldDraft]]));
+  const apart: readonly string[] = APART;
+  if (
+    now.fieldType !== was.fieldType &&
+    changed.some((key) => !apart.includes(key))
+  ) {
+    return {
+      ...typed,
+      ...taking(
+        now,
+        apart.filter((key) => !own(key)),
+      ),
+    };
+  }
+  const next = { ...now, ...taking(typed, changed) };
+  if (!own("options")) return next;
+  const options = optionsOver(typed.options, was.options, now.options);
+  const chosen = typed.options.find(({ id }) => id === next.defaultValue)?.name;
+  return {
+    ...next,
+    options,
+    defaultValue:
+      options.find(({ name }) => name === chosen)?.id ?? next.defaultValue,
   };
 }
 
@@ -975,6 +1120,7 @@ export type DraftSpot =
   | "relation"
   | "target"
   | "buttonUrl"
+  | "currency"
   | "numberMin"
   | "numberMax"
   | "dateMin"
@@ -992,6 +1138,7 @@ export const DRAFT_SPOT_CONTROLS: Record<DraftSpot, string> = {
   relation: "lookup-relation",
   target: "lookup-target",
   buttonUrl: "button-url",
+  currency: "number-currency",
   numberMin: "number-min",
   numberMax: "number-max",
   dateMin: "date-min",
@@ -1039,11 +1186,17 @@ const linkMissing: Problems = (draft, isNew) =>
       ]
     : [];
 
-/** A number's bounds: each a number, the largest not below the smallest. */
-const boundsWrong: Problems = (draft) => {
+/**
+ * A number's currency, its three letters, and its bounds: each a number, the
+ * largest not below the smallest.
+ */
+const numberWrong: Problems = (draft) => {
   const min = typedBound(draft.numberMin, draft.locale);
   const max = typedBound(draft.numberMax, draft.locale);
   return [
+    ...(draft.numberStyle === "currency" && !/^[A-Z]{3}$/.test(draft.currency)
+      ? (["currency"] as const)
+      : []),
     ...(min === undefined ? (["numberMin"] as const) : []),
     ...(max === undefined ||
     (typeof min === "string" &&
@@ -1118,7 +1271,7 @@ function textRulesMistyped(draft: FieldDraft, length: string): DraftSpot[] {
 const PROBLEMS: Record<FieldType, Problems> = {
   text: textRulesWrong,
   long_text: NONE,
-  number: boundsWrong,
+  number: numberWrong,
   boolean: NONE,
   date: dateBoundsWrong,
   datetime: dateBoundsWrong,

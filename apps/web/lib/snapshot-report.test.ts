@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fieldsLeft, gapsToSay, snapshotGaps } from "./snapshot-report";
+import {
+  fieldsLeft,
+  filesLeftInAirtable,
+  gapsToSay,
+  snapshotGaps,
+} from "./snapshot-report";
 
 const NONE = {
   filesMissing: 0,
@@ -117,6 +122,34 @@ describe("what is said of it", () => {
       { report: { fieldsLeft: "Total" } },
     ]) {
       expect(fieldsLeft(none)).toEqual([]);
+    }
+  });
+});
+
+describe("the files an import left in Airtable", () => {
+  it("are told from its lines, whatever the reason", () => {
+    for (const note of ["files_no_room", "files_unread", "files_past_cell"]) {
+      expect(
+        filesLeftInAirtable({
+          report: [
+            { field: "Total", note: "rollup_as_values" },
+            { field: "Photos", note, count: 2, files: ["a"] },
+          ],
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it("are none in a result that says nothing of them", () => {
+    for (const result of [
+      null,
+      "done",
+      {},
+      { report: { files: 3 } },
+      { report: [null, "files_unread", { note: 3, count: 4 }] },
+      { report: [{ field: "Total", note: "rollup_as_values" }] },
+    ]) {
+      expect(filesLeftInAirtable(result)).toBe(false);
     }
   });
 });

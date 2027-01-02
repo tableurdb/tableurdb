@@ -3,6 +3,7 @@
  * and exporting one.
  */
 import { holds } from "../access/declaration.js";
+import { keyHeldOf } from "../sources/kept-rows.js";
 import { sourceReachable } from "../sources/impact.js";
 import {
   copyName,
@@ -46,7 +47,7 @@ import {
   readableTables,
 } from "../data/acl.js";
 import { applyTemplate } from "../data/data-ops.js";
-import { enqueueJob } from "../jobs.js";
+import { enqueueJob, jobOfFile } from "../jobs.js";
 import {
   assembleEngine,
   indexCatalog,
@@ -349,6 +350,9 @@ export const catalogBaseProcedures = {
               const hostAllowed =
                 sourceRow !== undefined &&
                 sourceReachable(ctx.sources.allows, sourceRow);
+              const keyed = (table.externalKey ?? []).length > 0;
+              // A copy takes no writes (ADR 0034), nor do rows without a key.
+              const written = keyed && !syncs.has(table.id);
               return {
                 id: table.id,
                 name: table.name,
@@ -379,32 +383,33 @@ export const catalogBaseProcedures = {
                               },
                         hosted: isHomeTable(table),
                         hostAllowed,
-                        // What an administrator enabled (ADR 0006); a
-                        // copy takes no writes (ADR 0034).
+                        // What an administrator enabled (ADR 0006).
                         writes: {
-                          update: table.externalUpdate && !syncs.has(table.id),
-                          insert: table.externalInsert && !syncs.has(table.id),
-                          delete: table.externalDelete && !syncs.has(table.id),
+                          update: table.externalUpdate && written,
+                          insert: table.externalInsert && written,
+                          delete: table.externalDelete && written,
                         },
                         // Rows named by a key: they may have states (ADR 0137).
-                        keyed: (table.externalKey ?? []).length > 0,
+                        keyed,
+                        // Why they are read without one, while something is
+                        // kept under the key they had (ADR 0314).
+                        keyHeld: keyHeldOf(table),
                         // Storage fields: live table with a key (side schema
                         // or control plane, ADR 0032 / 0046).
                         enrichable:
                           !syncs.has(table.id) &&
-                          (table.externalKey ?? []).length > 0 &&
+                          keyed &&
                           table.sourceId !== null,
                         enrichment: syncs.has(table.id)
                           ? ("off" as const)
-                          : (table.externalKey ?? []).length === 0 ||
-                              table.sourceId === null
+                          : !keyed || table.sourceId === null
                             ? ("off" as const)
                             : sourceRow?.sideSchema
                               ? ("client" as const)
                               : ("control_plane" as const),
                         enrichmentBlocked: syncs.has(table.id)
                           ? ("synced" as const)
-                          : (table.externalKey ?? []).length === 0
+                          : !keyed
                             ? ("no_key" as const)
                             : null,
                         // Read from a copy, refreshed on a schedule.
@@ -638,6 +643,7 @@ export const catalogBaseProcedures = {
       handle(ctx, async () => {
         const { user } = await guardBase(ctx, input.baseId, "base.manage");
         await updateBase(ctx.db, user.id, input);
+        await publishCatalog(ctx.bus, input.baseId, logPublish(ctx));
         return { ok: true as const };
       }),
     ),
@@ -696,6 +702,7 @@ export const catalogBaseProcedures = {
             airtableBaseId: airtableBase,
             ...(input.name ? { name: input.name } : {}),
             workspaceId: input.workspaceId,
+            files: input.files,
             token: {
               ciphertext: sealed.ciphertext.toString("base64"),
               nonce: sealed.nonce.toString("base64"),
@@ -730,6 +737,13 @@ export const catalogBaseProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await authorize(ctx, true);
+        // Sent again because its answer was lost: the base it began.
+        const begun = await jobOfFile(ctx.db, {
+          kind: "import_workbook",
+          userId: user.id,
+          fileId: input.importId,
+        });
+        if (begun) return { jobId: begun.id };
         const staged = await loadStagedWorkbook(
           ctx.db,
           input.importId,

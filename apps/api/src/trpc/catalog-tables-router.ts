@@ -15,13 +15,17 @@ import {
   saveCircuitInputSchema,
   reorderTablesInputSchema,
   updateTableInputSchema,
+  roleGrants,
 } from "@tableurdb/core";
 import {
   circuitCounts,
   listCircuitTemplates,
   saveTableCircuit,
   loadTableCircuit,
+  withoutFields,
 } from "../data/status-circuits.js";
+import { tellStepsGone } from "../automations.js";
+import { logFault } from "../http.js";
 import { enqueueJob } from "../jobs.js";
 import {
   createFolder,
@@ -41,8 +45,9 @@ import { insertTable, reorderTables, updateTable } from "../data/schema-ops.js";
 import {
   assertMayCopyRows,
   assertTakesCopies,
-  nameForCopy,
+  assertNameFree,
 } from "../data/data-ops.js";
+import { hiddenColumnNames } from "../data/acl.js";
 import { assertStatesHold } from "../data/rule-reads.js";
 import { trashTable } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
@@ -54,6 +59,7 @@ import {
   handle,
 } from "./guard.js";
 import { asking, requestNames } from "./init.js";
+import { automationDeps } from "./automations-router.js";
 import { queueDeps } from "./jobs-router.js";
 import { logPublish, standing } from "./catalog-shared.js";
 import type { Context } from "./context.js";
@@ -119,6 +125,9 @@ export const catalogTableProcedures = {
         if (input.withData) {
           assertMayCopyRows({ userId: user.id, bindings }, table);
         }
+        if (input.name !== undefined) {
+          await assertNameFree(ctx.db, baseId, input.name);
+        }
         const job = await enqueueJob(queueDeps(ctx), {
           kind: "duplicate_table",
           userId: user.id,
@@ -127,11 +136,8 @@ export const catalogTableProcedures = {
           input: {
             tableId: table.id,
             baseId,
-            name: await nameForCopy(ctx.db, table, {
-              baseId,
-              name: input.name,
-              names: await requestNames(ctx),
-            }),
+            name: input.name,
+            locale: (await requestNames(ctx)).locale,
             withData: input.withData,
           },
         });
@@ -246,8 +252,19 @@ export const catalogTableProcedures = {
     .input(getTableCircuitInputSchema)
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        await guardTable(ctx, input.tableId, "rows.read");
-        return loadTableCircuit(ctx.db, input.tableId);
+        const { user, bindings, table, role } = await guardTable(
+          ctx,
+          input.tableId,
+          "rows.read",
+        );
+        const circuit = await loadTableCircuit(ctx.db, table.id);
+        // Whoever may save it is given it whole: what its editor was not
+        // told of would be lost there.
+        if (roleGrants(role, "schema.manage")) return circuit;
+        return withoutFields(
+          circuit,
+          await hiddenColumnNames(ctx.db, { userId: user.id, bindings }, table),
+        );
       }),
     ),
   listCircuitTemplates: asking({ exception: "ownBases" })
@@ -286,6 +303,7 @@ export const catalogTableProcedures = {
           "schema.manage",
         );
         assertCircuitDefinition(input.circuit);
+        const before = await loadTableCircuit(ctx.db, table.id);
         const named = [
           ...input.circuit.states.flatMap(
             (state) => state.writableFields ?? [],
@@ -309,9 +327,7 @@ export const catalogTableProcedures = {
           if (unknown.length > 0) {
             // One the circuit names already may be in the trash since: the
             // screen does not show it, and it is kept until it is put back.
-            const { states, steps } = definitionOf(
-              await loadTableCircuit(ctx.db, table.id),
-            );
+            const { states, steps } = definitionOf(before);
             const kept = new Set([
               ...states.flatMap((state) => state.writableFields ?? []),
               ...steps.flatMap((step) => step.fields),
@@ -344,11 +360,19 @@ export const catalogTableProcedures = {
           tableId: table.id,
           circuit: input.circuit,
           remap: input.remap,
+          opened: input.opened,
           physicalName: table.physicalName,
           storage,
           keyed: (table.externalKey ?? []).length > 0,
         });
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        // The circuit is saved: a notice that does not go is said in the log.
+        try {
+          const deps = await automationDeps(ctx);
+          await tellStepsGone(deps, table.id, before, circuit);
+        } catch (error) {
+          logFault(ctx.req, error, "steps gone notice failed");
+        }
         return circuit;
       }),
     ),

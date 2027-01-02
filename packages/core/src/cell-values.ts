@@ -1,5 +1,6 @@
 import { ceilingOf } from "./limits";
 import { z } from "zod";
+import { formatNumber } from "./cell-display";
 import { isDecimalString, numberToDecimal } from "./decimal";
 import {
   boundsText,
@@ -38,6 +39,7 @@ import {
   isAmbiguousPoint,
   readDayText,
   readInstantText,
+  readNumberAsShown,
   readNumberText,
 } from "./typed-text";
 
@@ -148,7 +150,22 @@ export type CellColumn = {
   config: ColumnConfig;
   /** The decimals of a second this column keeps, when it is not the usual. */
   instantDigits?: number;
+  /** Set by `givingBack`: what it is given was already there. */
+  givesBack?: true;
 };
+
+/**
+ * The column as it takes a value that was already there: read back from a
+ * restore point, copied with its field, brought back from the trash, or by
+ * an undo. Such a value is held to its field's type alone. The limits and
+ * the options a field has now are asked of what someone writes anew: a value
+ * already in a table stays until it is changed (ADR 0141).
+ */
+export function givingBack<Column extends object>(
+  column: Column,
+): Column & { givesBack: true } {
+  return { ...column, givesBack: true };
+}
 
 /** The most characters each kind of text field holds. */
 export const CELL_TEXT_LIMITS = { text: 4_000, long_text: 20_000 } as const;
@@ -241,6 +258,38 @@ export function assertCellValue(column: CellColumn, value: unknown): void {
   const rule = cellRuleOf(fieldType);
   if (rule?.keeps(value, column)) return;
   throw new AppError(rule?.refusedAs ?? "invalid_cell", column.name);
+}
+
+/**
+ * A type whose fields may say more of their values than the type does:
+ * bounds, a length, a list of options. `read` is the type's own word, and
+ * `allows` what the field asks besides, of a value written anew alone
+ * (`givingBack`).
+ */
+function limited<Read>(
+  read: (value: unknown, column: CellColumn) => Read | undefined,
+  allows: (held: Read, config: ColumnConfig) => boolean,
+): CellRule["keeps"] {
+  return (value, column) => {
+    const held = read(value, column);
+    return (
+      held !== undefined &&
+      (column.givesBack === true || allows(held, column.config))
+    );
+  };
+}
+
+/**
+ * A number as its exact decimal (ADR 0023). A finite one is accepted from
+ * older clients, unless it is an integer JSON has already rounded.
+ */
+function decimalOf(value: unknown): string | undefined {
+  if (isDecimalString(value)) return value;
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    !isRoundedInteger(value)
+    ? numberToDecimal(value)
+    : undefined;
 }
 
 /** Yes and no as people write them in each language the app speaks. */
@@ -387,6 +436,11 @@ type CoerceContext = {
   dayOrder?: DayOrder;
   /** Where a day alone starts, for a field with no zone of its own. */
   timeZone?: string;
+  /**
+   * The language whoever writes it reads the field in, on a screen that shows
+   * it: `1.234` is the number the field shows that way, where it does.
+   */
+  shownIn?: Locale;
 };
 
 /** Why a value was not taken, for whoever reports it. */
@@ -563,19 +617,22 @@ function itemsOfText(
 /** One rule per writable type, the compiler refusing a type left out. */
 const CELL_RULES = {
   text: {
-    keeps: (value, column) => {
-      if (!isTextWithin(value, CELL_TEXT_LIMITS.text)) return false;
-      // An empty text is no value: a required field says that (ADR 0141).
-      if (value === "") return true;
-      const fit = fitsTextRules(value, column.config);
-      if (fit === "too_long") {
-        throw new AppError("value_too_long", String(column.config.maxLength));
-      }
-      if (fit === "mismatch") {
-        throw new AppError("value_mismatch", column.config.mask);
-      }
-      return true;
-    },
+    keeps: limited(
+      (value) =>
+        isTextWithin(value, CELL_TEXT_LIMITS.text) ? value : undefined,
+      (text, config) => {
+        // An empty text is no value: a required field says that (ADR 0141).
+        if (text === "") return true;
+        const fit = fitsTextRules(text, config);
+        if (fit === "too_long") {
+          throw new AppError("value_too_long", String(config.maxLength));
+        }
+        if (fit === "mismatch") {
+          throw new AppError("value_mismatch", config.mask);
+        }
+        return true;
+      },
+    ),
     read: ({ text }) => text.replace(/\n/g, " "),
     refusal: tooLong(CELL_TEXT_LIMITS.text),
   },
@@ -613,26 +670,20 @@ const CELL_RULES = {
     read: ({ trimmed }) => parseJsonDocument(trimmed),
   },
   number: {
-    keeps: (value, column) => {
-      // Exact as a decimal string (ADR 0023). A finite number is accepted
-      // from older clients, unless it is an integer JSON has already rounded.
-      const decimal = isDecimalString(value)
-        ? value
-        : typeof value === "number" &&
-            Number.isFinite(value) &&
-            !isRoundedInteger(value)
-          ? numberToDecimal(value)
-          : undefined;
-      if (decimal === undefined) return false;
-      if (!withinBounds(decimal, column.config)) {
-        throw new AppError("value_out_of_range", boundsText(column.config));
+    keeps: limited(decimalOf, (decimal, config) => {
+      if (!withinBounds(decimal, config)) {
+        throw new AppError("value_out_of_range", boundsText(config));
       }
       return true;
-    },
+    }),
     readScalar: (raw) =>
       typeof raw === "number" ? numberToDecimal(raw) : raw ? "1" : "0",
-    read: ({ trimmed }, _column, context) =>
-      readNumberText(trimmed, context.decimalMark),
+    read: ({ trimmed }, { config }, { decimalMark, shownIn }) =>
+      readNumberText(trimmed, decimalMark) ??
+      (shownIn &&
+        readNumberAsShown(trimmed, (value) =>
+          formatNumber(value, shownIn, config.number),
+        )),
     refusal: ambiguousNumber,
   },
   duration: {
@@ -649,11 +700,17 @@ const CELL_RULES = {
     refusal: ambiguousNumber,
   },
   rating: {
-    keeps: (value, { config }) =>
-      typeof value === "number" &&
-      Number.isInteger(value) &&
-      value >= 0 &&
-      value <= (config.ratingMax ?? 5),
+    keeps: limited(
+      (value) =>
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        // The most stars a field may give (`ratingMax`).
+        value <= 10
+          ? value
+          : undefined,
+      (stars, config) => stars <= (config.ratingMax ?? 5),
+    ),
     readScalar: scalarAsCount,
     // Only stars, or a number: a whole one, which the check asks.
     read: ({ trimmed }, _column, context) =>
@@ -669,30 +726,33 @@ const CELL_RULES = {
     read: ({ trimmed }) => readYesNo(trimmed),
   },
   date: {
-    keeps: (value, column) => {
-      if (typeof value !== "string" || !isIsoDate(value)) return false;
-      if (!withinSpan(value, column.config, compareIsoDates)) {
-        throw new AppError("value_out_of_range", boundsText(column.config));
-      }
-      return true;
-    },
+    keeps: limited(
+      (value) =>
+        typeof value === "string" && isIsoDate(value) ? value : undefined,
+      (day, config) => {
+        if (!withinSpan(day, config, compareIsoDates)) {
+          throw new AppError("value_out_of_range", boundsText(config));
+        }
+        return true;
+      },
+    ),
     read: ({ trimmed }, { config }, context) =>
       readDayText(trimmed, dayOrderOf(config, context)),
     refusal: ambiguousDay,
   },
   datetime: {
-    keeps: (value, column) => {
-      if (
-        typeof value !== "string" ||
-        !isIsoDateTime(value, column.instantDigits)
-      ) {
-        return false;
-      }
-      if (!withinSpan(value, column.config, compareInstants)) {
-        throw new AppError("value_out_of_range", boundsText(column.config));
-      }
-      return true;
-    },
+    keeps: limited(
+      (value, { instantDigits }) =>
+        typeof value === "string" && isIsoDateTime(value, instantDigits)
+          ? value
+          : undefined,
+      (instant, config) => {
+        if (!withinSpan(instant, config, compareInstants)) {
+          throw new AppError("value_out_of_range", boundsText(config));
+        }
+        return true;
+      },
+    ),
     read: ({ trimmed }, column, context) =>
       readInstantText(trimmed, {
         order: dayOrderOf(column.config, context),
@@ -702,19 +762,22 @@ const CELL_RULES = {
     refusal: ambiguousDay,
   },
   single_select: {
-    keeps: (value, { config }) =>
-      typeof value === "string" && selectOptionNames(config).includes(value),
+    keeps: limited(
+      (value) =>
+        isTextWithin(value, CELL_TEXT_LIMITS.text) ? value : undefined,
+      (option, config) => selectOptionNames(config).includes(option),
+    ),
     read: ({ trimmed }, { config }) =>
       optionNamed(selectOptionNames(config), trimmed),
   },
   multi_select: {
-    keeps: (value, { config }) => {
-      const names = selectOptionNames(config);
-      return (
-        isUniqueStrings(value, MAX_ARRAY_ITEMS) &&
-        value.every((item) => names.includes(item))
-      );
-    },
+    keeps: limited(
+      (value) => (isUniqueStrings(value, MAX_ARRAY_ITEMS) ? value : undefined),
+      (options, config) => {
+        const names = selectOptionNames(config);
+        return options.every((option) => names.includes(option));
+      },
+    ),
     readItems: (items, { config }) => {
       const names = selectOptionNames(config);
       return pickEach(items, (item) => optionNamed(names, item));
@@ -722,9 +785,13 @@ const CELL_RULES = {
     read: itemsOfText,
   },
   user: {
-    keeps: (value, { config }) =>
-      isUniqueStrings(value, config.multiple ? 50 : 1) &&
-      value.every((id) => UUID.test(id)),
+    keeps: limited(
+      (value) =>
+        isUniqueStrings(value, 50) && value.every((id) => UUID.test(id))
+          ? value
+          : undefined,
+      (people, config) => config.multiple === true || people.length <= 1,
+    ),
     readItems: (items, _column, context) =>
       pickEach(items, (item) =>
         UUID.test(item) ? item.toLowerCase() : onlyPerson(item, context),

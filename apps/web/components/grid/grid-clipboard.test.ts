@@ -18,6 +18,7 @@ const columns = [
     config: {},
     kind: "text",
     error: null,
+    insertable: true,
   },
   {
     name: "qty",
@@ -26,6 +27,7 @@ const columns = [
     config: {},
     kind: "number",
     error: null,
+    insertable: true,
   },
   {
     name: "total",
@@ -34,6 +36,7 @@ const columns = [
     config: {},
     kind: "number",
     error: null,
+    insertable: true,
   },
 ] as never[];
 
@@ -44,6 +47,30 @@ const toTsv = (...copied: Parameters<typeof copiedCells>) =>
   copiedCells(...copied).text;
 
 describe("grid clipboard", () => {
+  it("gives a new row the key that a row there keeps", () => {
+    const code = {
+      name: "code",
+      label: "Code",
+      fieldType: "text",
+      config: {},
+      kind: "text",
+      error: null,
+      access: "read",
+      insertable: true,
+    } as never;
+    const plan = planPaste({
+      matrix: parseClipboard("A\tOne\nB\tTwo"),
+      rows: [{ id: "A" }] as never[],
+      columns: [code, ...columns],
+      startRow: 0,
+      startColumn: 0,
+      people: new Map(),
+    });
+    expect(plan.updates).toEqual([{ rowId: "A", values: { title: "One" } }]);
+    expect(plan.inserts).toEqual([{ code: "B", title: "Two" }]);
+    expect(plan.refusals).toMatchObject([{ raw: "A", count: 1 }]);
+  });
+
   it("plans updates, inserts, and skips cells that do not fit", () => {
     const rows = [{ id: "r1" }, { id: "r2" }] as never[];
     const plan = planPaste({
@@ -231,6 +258,7 @@ describe("grid clipboard", () => {
         dateFormat: { format: "eu", timeZone },
         kind,
         error: null,
+        insertable: true,
       });
       const { text, html } = copiedCells(
         [
@@ -435,6 +463,7 @@ describe("grid clipboard", () => {
         kind: "user",
         holds: "people",
         error: null,
+        insertable: true,
       },
       {
         name: "tags",
@@ -443,6 +472,7 @@ describe("grid clipboard", () => {
         config: {},
         kind: "multi_select",
         error: null,
+        insertable: true,
       },
     ] as never[];
     expect(
@@ -465,6 +495,7 @@ describe("grid clipboard", () => {
       config: { date: { format: "eu" } },
       kind: "date",
       error: null,
+      insertable: true,
     };
     expect(
       toTsv(
@@ -503,6 +534,7 @@ describe("grid clipboard", () => {
       kind: "text",
       holds: "files",
       error: null,
+      insertable: true,
     };
     const text = toTsv(
       [
@@ -524,6 +556,7 @@ describe("grid clipboard", () => {
       config: {},
       kind: "relation",
       error: null,
+      insertable: true,
       relation: {
         kind: "one_to_many",
         direction: "forward",
@@ -628,6 +661,7 @@ describe("what a copy keeps of its cells", () => {
     config: { number: { precision: 2 } },
     kind: "number",
     error: null,
+    insertable: true,
   };
   const duration = {
     name: "spent",
@@ -636,6 +670,7 @@ describe("what a copy keeps of its cells", () => {
     config: {},
     kind: "number",
     error: null,
+    insertable: true,
   };
   const named = {
     name: "title",
@@ -644,6 +679,7 @@ describe("what a copy keeps of its cells", () => {
     config: {},
     kind: "text",
     error: null,
+    insertable: true,
   };
   const target = [{ id: "t1" }] as never[];
   const paste = (
@@ -711,6 +747,7 @@ describe("what a copy keeps of its cells", () => {
       config: {},
       kind: "datetime",
       error: null,
+      insertable: true,
     };
     const copied = [[{ fieldType: "datetime", value: seven }]] as never;
     expect(
@@ -731,6 +768,7 @@ describe("what a copy keeps of its cells", () => {
       config: {},
       kind: "boolean",
       error: null,
+      insertable: true,
     };
     expect(paste("", done, [[{ fieldType: "boolean", value: true }]])).toEqual({
       done: true,
@@ -746,6 +784,7 @@ describe("what a copy keeps of its cells", () => {
       config: {},
       kind: "text",
       error: null,
+      insertable: true,
     };
     expect(
       paste('{"b":2}', data, [[{ fieldType: "json", value: { a: 1 } }]]),
@@ -765,6 +804,7 @@ describe("what a copy keeps of its cells", () => {
       },
       kind: "text",
       error: null,
+      insertable: true,
     };
     const value = ["a,b", "c;d", '"x"', "plain"];
     const { text, cells } = copiedCells(
@@ -785,6 +825,7 @@ describe("what a copy keeps of its cells", () => {
       config: {},
       kind: "text",
       error: null,
+      insertable: true,
     };
     const plan = planPaste({
       matrix: [["a.pdf"]],
@@ -807,6 +848,7 @@ describe("what a copy keeps of its cells", () => {
       config: {},
       kind: "boolean",
       error: null,
+      insertable: true,
     };
     expect(
       paste("yes", done, [[{ fieldType: "boolean", value: true }]]),
@@ -824,6 +866,7 @@ describe("what a copy keeps of its cells", () => {
       config: { options: [{ name: "Open", color: "gray" }] },
       kind: "select",
       error: null,
+      insertable: true,
     };
     // Copied from another table, whose list held an option this one lacks.
     expect(
@@ -846,6 +889,7 @@ describe("the options a paste would make", () => {
     config: { options: [{ name: "Open", color: "gray" }], ...config },
     kind: "select",
     error: null,
+    insertable: true,
   });
   const plan = (text: string, given: object[], mayAddOptions = true) =>
     planPaste({
@@ -979,6 +1023,7 @@ describe("a paste that reads two ways", () => {
       config: {},
       kind: "number",
       error: null,
+      insertable: true,
     },
     {
       name: "day",
@@ -987,6 +1032,7 @@ describe("a paste that reads two ways", () => {
       config: {},
       kind: "date",
       error: null,
+      insertable: true,
     },
     {
       name: "us",
@@ -995,6 +1041,7 @@ describe("a paste that reads two ways", () => {
       config: { date: { format: "us" } },
       kind: "date",
       error: null,
+      insertable: true,
     },
   ] as never[];
   const paste = (
@@ -1025,6 +1072,32 @@ describe("a paste that reads two ways", () => {
     });
     expect(paste("1.234", 0, english).updates[0]?.values.qty).toBe("1.234");
     expect(paste("1.5", 0, french).updates[0]?.values.qty).toBe("1.5");
+  });
+
+  it("takes 1.234 as a German's grid shows it, unless a point writes decimals beside it", () => {
+    const german = { ...french, shownIn: "de" } as const;
+    expect(paste("1.234", 0, german).updates[0]?.values.qty).toBe("1234");
+    const many = (...lines: string[][]) =>
+      planPaste({
+        matrix: lines,
+        rows: [{ id: "r1" }, { id: "r2" }] as never[],
+        columns: [
+          fields[0],
+          Object.assign({}, fields[0], { name: "of" }),
+        ] as never,
+        startRow: 0,
+        startColumn: 0,
+        people: new Map(),
+        reading: german,
+      });
+    const { updates, refusals } = many(["1.234", "1.234"], ["2.500", "2.5"]);
+    expect(updates.map(({ values }) => values)).toEqual([
+      { qty: "1234" },
+      { qty: "2500", of: "2.5" },
+    ]);
+    expect(refusals).toMatchObject([
+      { column: { name: "of" }, refused: { code: "ambiguous_point" } },
+    ]);
   });
 
   it("settles a date in French, and refuses it in English", () => {

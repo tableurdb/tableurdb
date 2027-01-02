@@ -432,13 +432,21 @@ function TimelineLines(
   const groupBy = props.config.groupBy ?? NO_LEVELS;
   const grouped = groupBy.length > 0;
   const groupWords = useGroupWords(props.allColumns);
-  const { items, levels, collapsed, toggle, allFolded, foldAll, readOn } =
-    useGroupedItems(
-      // Without groups, a line is its row's; a row is added from the bar.
-      { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
-      groupBy,
-      props.placeOf?.view,
-    );
+  const {
+    items,
+    levels,
+    collapsed,
+    toggle,
+    allFolded,
+    foldAll,
+    unfold,
+    readOn,
+  } = useGroupedItems(
+    // Without groups, a line is its row's; a row is added from the bar.
+    { ...props, canAdd: false, ...(grouped ? {} : { total: 0 }) },
+    groupBy,
+    props.placeOf?.view,
+  );
   const itemAt = (line: number): GridItem | undefined =>
     grouped ? items[line] : { type: "row", index: line };
   const rowOn = (line: number) => {
@@ -533,13 +541,17 @@ function TimelineLines(
       return true;
     },
   });
-  useOpenRowInView(panes.measured ? props.indexOfRow : undefined, (place) => {
-    bring(lineOf(place));
-    const row = props.rowAt(place);
-    const span = row && barSpan(row, start, end);
-    const bar = span && barPlace(span, panes);
-    if (bar) panes.bringBar(bar);
-  });
+  useOpenRowInView(
+    panes.measured ? props.indexOfRow : undefined,
+    (place) => {
+      bring(lineOf(place));
+      const row = props.rowAt(place);
+      const span = row && barSpan(row, start, end);
+      const bar = span && barPlace(span, panes);
+      if (bar) panes.bringBar(bar);
+    },
+    unfold,
+  );
   const foldedAt = (line: number): GroupLine | undefined => {
     const item = itemAt(line);
     return item?.type === "group" && collapsed.has(item.key) ? item : undefined;

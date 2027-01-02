@@ -111,7 +111,9 @@ async function readBy(
   for (const [userId, bindings] of readers) {
     if (!tableRules(bindings, table.id, table.baseId)) continue;
     const ofRows = items.flatMap((item) =>
-      item.userId === userId && item.rowId && OF_A_ROW.has(item.kind)
+      item.userId === userId &&
+      typeof item.rowId === "string" &&
+      OF_A_ROW.has(item.kind)
         ? [{ item, rowId: item.rowId }]
         : [],
     );
@@ -201,7 +203,7 @@ export function noticeLink(
 ): string {
   const automation =
     item.kind === "automation_failed" ? item.data?.automationId : undefined;
-  if (item.rowId && !automation) {
+  if (typeof item.rowId === "string" && !automation) {
     return rowAddress(
       origin,
       table,
@@ -576,7 +578,7 @@ async function peopleEntries(
     }
   }
   const rows = events.flatMap((event) =>
-    event.rowId && !event.auditId ? [event.rowId] : [],
+    event.rowId !== undefined && !event.auditId ? [event.rowId] : [],
   );
   for (const some of chunks([...new Set(rows)], MAX_READ_LIMIT)) {
     const latest = await entries
@@ -613,7 +615,7 @@ export async function handleAssignments(
       .execute()
   ).filter((column) => assignmentNotifies(column.config));
   const written = events.flatMap((event) => {
-    if (!event.rowId || event.tableId !== tableId) return [];
+    if (event.rowId === undefined || event.tableId !== tableId) return [];
     if (event.event !== "insert" && event.event !== "update") return [];
     // Whoever it is given to was told when it was.
     if (rowPutBack(event)) return [];

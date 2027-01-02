@@ -126,15 +126,21 @@ export async function findRestorePoint(
   db: Database,
   id: string,
   now: Date = new Date(),
-): Promise<{ id: string; baseId: string; fileKey: string; size: number }> {
+): Promise<{
+  id: string;
+  baseId: string;
+  fileKey: string;
+  size: number;
+  rows: number;
+}> {
   const found = await db
     .selectFrom("restorePoints as p")
-    .select(["p.id", "p.baseId", "p.fileKey", "p.size"])
+    .select(["p.id", "p.baseId", "p.fileKey", "p.size", "p.rows"])
     .where("p.id", "=", id)
     .where(endOf(await keepDays(db)), ">", now)
     .executeTakeFirst();
   if (!found) throw new AppError("unknown_restore_point");
-  return { ...found, size: Number(found.size) };
+  return { ...found, size: Number(found.size), rows: Number(found.rows) };
 }
 
 type PointDeps = { db: Database; files: FileStore; maxRows: number };

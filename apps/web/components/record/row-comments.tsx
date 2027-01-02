@@ -1,3 +1,4 @@
+import { plainMentions } from "@tableurdb/core";
 import { Avatar, Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,11 +15,13 @@ import {
 import { useEffect, useEffectEvent, useState } from "react";
 import { useAct } from "../../lib/act";
 import { formatInstant } from "../../lib/format";
+import { useGiveBack } from "../../lib/give-back";
 import { useSession } from "../../lib/session";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants } from "../../lib/types";
 import type { SentFile } from "../../lib/send-file";
+import { holdUntilSent } from "../../lib/unsent-changes";
 import {
   type CommentDraft,
   type DraftChange,
@@ -123,6 +126,21 @@ export function RowComments({
   const { run } = useAct(refresh);
   const follow = useAct(refresh);
   const list = comments.data?.comments ?? [];
+  // A comment being corrected is lost with the page, which asks before; left
+  // for another comment, another tab or another row, its words are given back.
+  const corrected = list.find((comment) => comment.id === editing?.id);
+  const correcting =
+    editing !== null &&
+    (editing.body !== corrected?.body ||
+      editing.files.length !== corrected.files.length ||
+      editing.files.some((file, at) => file.key !== corrected.files[at]?.key));
+  useEffect(() => (correcting ? holdUntilSent() : undefined), [correcting]);
+  const giveBack = useGiveBack();
+  const leaveCorrection = () => {
+    if (correcting) giveBack(plainMentions(editing.body));
+  };
+  const gone = useEffectEvent(leaveCorrection);
+  useEffect(() => () => gone(), []);
   const roots = threadsAbout(list, field);
   const answered = list.find((comment) => comment.id === replyTo);
   const labelOf = (name: string) =>
@@ -187,9 +205,9 @@ export function RowComments({
               coming={editing.coming}
               onComing={(become) =>
                 changeEdit(comment.id, (now) => {
-                  const { count, problem } = become(now.coming);
+                  const { count, leftOut } = become(now.coming);
                   // The edit may be another one of the same comment.
-                  return { coming: { count: Math.max(0, count), problem } };
+                  return { coming: { count: Math.max(0, count), leftOut } };
                 })
               }
             >
@@ -242,7 +260,7 @@ export function RowComments({
           </>
         )}
         {!comment.deleted ? (
-          <div className="flex gap-2 text-xs text-muted-foreground">
+          <div className="flex gap-2 text-xs text-muted-foreground *:min-h-6">
             {!reply && grants(table.role, "rows.comment") ? (
               <button
                 type="button"
@@ -286,14 +304,16 @@ export function RowComments({
               <button
                 type="button"
                 className="hover:text-foreground"
-                onClick={() =>
+                onClick={() => {
+                  if (editing?.id === comment.id) return;
+                  leaveCorrection();
                   setEditing({
                     id: comment.id,
                     body: comment.body,
                     files: comment.files,
                     coming: NO_FILES_COMING,
-                  })
-                }
+                  });
+                }}
               >
                 <Pencil className="inline h-3.5 w-3.5" aria-hidden /> {t`Edit`}
               </button>

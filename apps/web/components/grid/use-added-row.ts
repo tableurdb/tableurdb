@@ -17,8 +17,8 @@ import type { RowsState } from "./use-rows";
 const WAIT_MS = 3_000;
 
 type Asked = {
-  /** The selection when the row was asked for. */
-  held: ReturnType<GridSelection["getState"]>;
+  /** What was chosen when the row was asked for: rows may move under it. */
+  choice: object;
   /** What was typed since. */
   text: string;
 };
@@ -74,7 +74,7 @@ export function useAddedRow(input: {
       done.current = added;
       return;
     }
-    if (selection.getState() !== added.asked.held) {
+    if (selection.getChoice() !== added.asked.choice) {
       done.current = added;
       waiting.current = null;
       return;
@@ -96,7 +96,7 @@ export function useAddedRow(input: {
 
   return {
     goToAdded: async (add) => {
-      const asked: Asked = { held: selection.getState(), text: "" };
+      const asked: Asked = { choice: selection.getChoice(), text: "" };
       waiting.current = asked;
       // Asked for from a cell's menu: the menu, closing, would take back the
       // keyboard from the new row's cell.
@@ -105,7 +105,8 @@ export function useAddedRow(input: {
       });
       const rowId = await add();
       await keyboardBack;
-      if (rowId) setAdded({ rowId, asked, until: Date.now() + WAIT_MS });
+      if (rowId !== undefined)
+        setAdded({ rowId, asked, until: Date.now() + WAIT_MS });
       else if (waiting.current === asked) waiting.current = null;
     },
     holdKey: (event) => {
@@ -118,7 +119,7 @@ export function useAddedRow(input: {
       }
       const late = added?.asked === asked && Date.now() > added.until;
       // Another cell was chosen, or opened to be edited: its keys are its own.
-      if (late || selection.getState() !== asked.held) {
+      if (late || selection.getChoice() !== asked.choice) {
         waiting.current = null;
         return false;
       }

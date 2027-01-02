@@ -77,6 +77,24 @@ describe("a setting the start cannot run with", () => {
 describe("databaseAddress", () => {
   const url = "postgres://tableurdb_app@db:5432/grid?sslmode=verify-full";
 
+  it("refuses one that reaches the network without verified TLS, whoever asks", () => {
+    for (const mode of ["", "?sslmode=disable", "?sslmode=no-verify"]) {
+      expect(() =>
+        databaseAddress({
+          DATABASE_URL: `postgres://grid@db:5432/grid${mode}`,
+          DATABASE_PASSWORD: "one",
+        }),
+      ).toThrow(/^DATABASE_URL reaches db over the network/);
+    }
+    for (const near of [
+      "postgres://127.0.0.1:5432/grid",
+      "postgres://localhost/grid",
+      "postgres:///grid?host=/run/postgresql",
+    ]) {
+      expect(databaseAddress({ DATABASE_URL: near })).toBe(near);
+    }
+  });
+
   it("puts in the address the password its file holds", () => {
     const dir = mkdtempSync(join(tmpdir(), "tableurdb-role-"));
     const path = join(dir, "db_password");
@@ -115,7 +133,7 @@ describe("databaseAddress", () => {
     ).toThrow(
       /DATABASE_PASSWORD and DATABASE_PASSWORD_FILE cannot both be set/,
     );
-    const owned = "postgres://grid:kept@db:5432/grid";
+    const owned = "postgres://grid:kept@db:5432/grid?sslmode=verify-full";
     expect(
       databaseAddress({ DATABASE_URL: owned, DATABASE_PASSWORD: "" }),
     ).toBe(owned);

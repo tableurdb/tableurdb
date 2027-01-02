@@ -10,6 +10,7 @@ import {
   deleteRowsInputSchema,
   type EngineCatalog,
   importCommitInputSchema,
+  importJobInputSchema,
   insertRowInputSchema,
   insertRowsInputSchema,
   linkCandidatesInputSchema,
@@ -61,7 +62,12 @@ import {
 } from "../data/comments.js";
 import { releaseLater } from "../files/release.js";
 import { followRow, followsRow } from "../data/row-followers.js";
-import { assertJobCapacity, enqueueJob } from "../jobs.js";
+import {
+  assertJobCapacity,
+  enqueueJob,
+  jobOfFile,
+  type JobRow,
+} from "../jobs.js";
 import { readerEngine } from "../data/acl.js";
 import { findInBase } from "../data/base-find.js";
 import { readingBindings } from "../auth/access.js";
@@ -71,6 +77,7 @@ import { readClientHistory } from "../sources/row-history.js";
 import { attachExternalStatuses, type Drift } from "../sources/statuses.js";
 import { loadEngine, type CatalogRows } from "../data/engine.js";
 import { eventView, newTableColumns } from "../data/import-options.js";
+import { lastRename } from "../data/option-renames.js";
 import { keepStagedImport, loadStagedImport } from "../data/import-staging.js";
 import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
 import { linkCandidates } from "../data/link-candidates.js";
@@ -95,6 +102,7 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { revertRow } from "../services/revert-row.js";
+import { cellsUndone } from "../services/undo-cells.js";
 import {
   announceComments,
   assertCommentReached,
@@ -127,7 +135,11 @@ import { recordExport } from "../data/export-audit.js";
 import { historyTitles } from "../data/history-links.js";
 import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
-import { keptReading } from "../data/view-read.js";
+import {
+  type HiddenReading,
+  keptReading,
+  readsHidden,
+} from "../data/view-read.js";
 import { onceByKey } from "../public-api/creation-key.js";
 import { publishCatalog } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
@@ -143,8 +155,10 @@ import {
   deleteRows,
   loadRowScope,
   moveRows,
+  putBackRows,
   replaceLinks,
   restoreRows,
+  takeBackRows,
   transitionRowAs,
   updateRows,
   type RowScope,
@@ -313,10 +327,11 @@ async function readSpec(
     ignoreViewFilter?: boolean;
   } & RowsKept,
   engine: EngineCatalog,
-): Promise<ReadSpec> {
+): Promise<{ spec: ReadSpec; hiddenReading: HiddenReading }> {
   let config = normalizeViewConfig({});
   const me = rulesOwner(access.user.id);
   let kept: ViewScope = {};
+  let hiddenReading: HiddenReading;
   if (input.viewId) {
     const view = await readableView(
       ctx.db,
@@ -341,6 +356,11 @@ async function readSpec(
         ? viewScope(engine, { id: view.id, config }, me)
         : { filter: viewFilter(config) };
     }
+    hiddenReading = readsHidden(
+      engine,
+      { id: view.id, viewType: view.viewType, config },
+      input.ignoreViewFilter === true,
+    );
   }
   const groupBy =
     typeof input.groupBy === "string"
@@ -365,10 +385,11 @@ async function readSpec(
     timeZone: safeTimeZone(input.timeZone),
     me,
   };
-  return keptReading(ctx.db, engine, spec, input, {
-    userId: access.user.id,
-    bindings: access.bindings,
-  });
+  const reader = { userId: access.user.id, bindings: access.bindings };
+  return {
+    spec: await keptReading(ctx.db, engine, spec, input, reader),
+    hiddenReading,
+  };
 }
 
 /**
@@ -404,6 +425,12 @@ function valuesOf(side: unknown): Array<Record<string, unknown>> {
     : [];
 }
 
+/** What an import answers once its job is queued: the job, and its table. */
+function importBegun(job: Pick<JobRow, "id" | "input">) {
+  const { tableId } = importJobInputSchema.parse(job.input);
+  return { jobId: job.id, tableId };
+}
+
 export const rowsRouter = t.router({
   read: asking({ asks: ["rows.read"], also: ["data.export"] })
     .input(rowsReadInputSchema)
@@ -412,8 +439,14 @@ export const rowsRouter = t.router({
         const access = await guardTableRows(ctx, input.tableId);
         const { engine } = await engineFor(ctx, access);
         let spec: ReadSpec;
+        let hiddenReading: HiddenReading;
         try {
-          spec = await readSpec(ctx, access, input, engine);
+          ({ spec, hiddenReading } = await readSpec(
+            ctx,
+            access,
+            input,
+            engine,
+          ));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           // The page opens with no rows and says why (`FilterFault`).
@@ -425,6 +458,7 @@ export const rowsRouter = t.router({
             named: [] as PersonNamed[],
             offset: input.offset,
             viewFilterBroken: error.fault as FilterFault | undefined,
+            hiddenReading: undefined as HiddenReading,
           };
         }
         const page = await readPage(ctx.db, engine, spec, {
@@ -445,6 +479,7 @@ export const rowsRouter = t.router({
           }),
           offset: spec.offset ?? 0,
           viewFilterBroken: undefined as FilterFault | undefined,
+          hiddenReading,
         };
       }),
     ),
@@ -510,7 +545,12 @@ export const rowsRouter = t.router({
         }
         let spec: ReadSpec;
         try {
-          spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
+          ({ spec } = await readSpec(
+            ctx,
+            access,
+            { ...input, limit: 1 },
+            engine,
+          ));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           return { before: null, known: false };
@@ -528,7 +568,7 @@ export const rowsRouter = t.router({
         const asked = { ...input, limit: 1 };
         let spec: ReadSpec;
         try {
-          spec = await readSpec(ctx, access, asked, engine);
+          ({ spec } = await readSpec(ctx, access, asked, engine));
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
           return { values: input.items.map(() => null), groups: [] };
@@ -639,9 +679,16 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
-        return moveRows(serviceDeps(ctx), scope, input.rowIds, input.place, {
-          source: "web",
-        });
+        let change = "";
+        const moved = await moveRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          input.place,
+          { source: "web", changed: (made) => (change = made) },
+          input.since,
+        );
+        return { ...moved, change };
       }),
     ),
   updateMany: asking({ asks: ["rows.write"], also: ["rows.read"] })
@@ -649,26 +696,36 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
+        const updates = input.updates.map((update) => {
+          const row = splitRowFields(scope.engine, update.values);
+          return {
+            rowId: update.rowId,
+            values: row.values,
+            ...(row.links.length > 0 ? { links: row.links } : {}),
+            ...(update.expected !== undefined
+              ? { expected: update.expected }
+              : {}),
+            asOf: update.asOf,
+          };
+        });
+        const written = input.undoes
+          ? await cellsUndone(ctx.db, scope, updates)
+          : { scope, updates };
+        let asOf = null as string | null;
         const ids = await updateRows(
           serviceDeps(ctx),
-          scope,
-          input.updates.map((update) => {
-            const row = splitRowFields(scope.engine, update.values);
-            return {
-              rowId: update.rowId,
-              values: row.values,
-              ...(row.links.length > 0 ? { links: row.links } : {}),
-              ...(update.expected !== undefined
-                ? { expected: update.expected }
-                : {}),
-            };
-          }),
+          written.scope,
+          written.updates,
           {
             reason: input.reason,
             source: "web",
+            // No option is renamed while the write holds the table.
+            also: async (tx) => {
+              asOf = await lastRename(tx, scope.table.id);
+            },
           },
         );
-        return { ids };
+        return { ids, asOf };
       }),
     ),
   deleteMany: asking({ asks: ["rows.delete"] })
@@ -676,11 +733,17 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId, "rows.delete");
-        const ids = await deleteRows(serviceDeps(ctx), scope, input.rowIds, {
-          reason: input.reason,
-          source: "web",
-        });
-        return { ids };
+        const meta = { reason: input.reason, source: "web" };
+        if (input.takesBack) {
+          return takeBackRows(serviceDeps(ctx), scope, input.rowIds, meta);
+        }
+        const ids = await deleteRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          meta,
+        );
+        return { ids, kept: [] };
       }),
     ),
   trash: asking({ asks: ["rows.delete"], also: ["data.export"] })
@@ -739,10 +802,17 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId, "rows.delete");
-        return restoreRows(serviceDeps(ctx), scope, input.rowIds, {
-          reason: input.reason,
-          source: "restore",
-        });
+        const meta = { reason: input.reason, source: "restore" };
+        if (input.takesBack) {
+          return putBackRows(serviceDeps(ctx), scope, input.rowIds, meta);
+        }
+        const back = await restoreRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          meta,
+        );
+        return { ...back, left: [] };
       }),
     ),
   setLinks: asking({ asks: ["rows.write"], also: ["rows.read"] })
@@ -826,7 +896,7 @@ export const rowsRouter = t.router({
         );
       }),
     ),
-  revert: asking({ asks: ["rows.write"] })
+  revert: asking({ asks: ["rows.write"], also: ["rows.read"] })
     .input(revertRowInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
@@ -878,7 +948,13 @@ export const rowsRouter = t.router({
           input.recordId,
           hidden,
           ctx.readBudget,
-          { cursor: input.cursor, field: input.field },
+          {
+            cursor: input.cursor,
+            field: input.field,
+            documents: engine.table.columns
+              .filter((column) => column.fieldType === "json")
+              .map((column) => column.name),
+          },
         );
         // A file by its name, as the row itself says it.
         await enrichAttachments(
@@ -918,7 +994,15 @@ export const rowsRouter = t.router({
         let access: TableAccess;
         let created: string[] | undefined;
         let canManage: boolean;
-        await assertJobCapacity(ctx.db, (await requireUser(ctx)).id);
+        const { id: userId } = await requireUser(ctx);
+        // Sent again because its answer was lost: the import it began.
+        const begun = await jobOfFile(ctx.db, {
+          kind: "import",
+          userId,
+          fileId: input.importId,
+        });
+        if (begun) return importBegun(begun);
+        await assertJobCapacity(ctx.db, userId);
         if (input.target.kind === "new") {
           const { user, role } = await guardBase(
             ctx,
@@ -1038,6 +1122,7 @@ export const rowsRouter = t.router({
             dayOrder: input.dayOrder,
             timeZone: input.timeZone,
             ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
+            asOf: await lastRename(ctx.db, access.table.id),
           },
         });
         if (created) {
@@ -1045,7 +1130,7 @@ export const rowsRouter = t.router({
             logFault(ctx.req, error, "realtime publish failed");
           });
         }
-        return { jobId: job.id, tableId: access.table.id };
+        return importBegun(job);
       }),
     ),
   comments: asking({ asks: ["rows.read"], also: ["data.export"] })
@@ -1072,12 +1157,16 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.read");
+        const { engine } = await engineFor(ctx, access);
         if (input.follow) {
-          const { engine } = await engineFor(ctx, access);
           await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
           await assertRowExists(ctx.db, engine, input.rowId);
         }
-        await followRow(ctx.db, { ...input, userId: access.user.id });
+        await followRow(ctx.db, {
+          ...input,
+          key: engine.table.external?.key,
+          userId: access.user.id,
+        });
         return { ok: true as const };
       }),
     ),
@@ -1240,7 +1329,9 @@ export const rowsRouter = t.router({
           proposedBy: access.user.id,
           values: input.values,
           note: input.note,
-          updatable: access.table.externalUpdate,
+          updatable:
+            access.table.externalUpdate &&
+            (access.table.externalKey ?? []).length > 0,
         });
         await announceComments(commentDeps(ctx), input.tableId);
         await notify(

@@ -54,7 +54,7 @@
     "test:e2e": {
       "dependsOn": ["^typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
-      "env": ["E2E_BROWSER", "E2E_REPEAT_EACH"],
+      "env": ["E2E_BROWSER", "E2E_PART", "E2E_REPEAT_EACH"],
       "passThroughEnv": ["DOCKER_HOST", "CI"]
     }
   }

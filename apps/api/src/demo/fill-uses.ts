@@ -244,6 +244,8 @@ async function walkCircuits(filling: Filling, uses: BaseUses): Promise<void> {
           rowId,
           transitionKey: key,
           ...(meaning === undefined ? {} : { meaning }),
+          // Made up with its base: nobody is asked for theirs.
+          proved: definition.steps.find((step) => step.key === key)?.signature,
           source: SOURCE,
         });
       }

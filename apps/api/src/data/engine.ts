@@ -9,6 +9,7 @@ import {
   type ExternalRelation,
   type SourceEngine,
   type FieldType,
+  givingBack,
   parseColumnConfig,
   parseServerVersion,
   SYNC_SCHEMA,
@@ -210,6 +211,7 @@ function toEngineTable(
           schema: table.externalSchema,
           name: table.externalName,
           key: table.externalKey,
+          ...(table.externalFormerKey ? { held: true as const } : {}),
           // A row without a key is named by its content, keyed by this.
           ...(table.externalKey.length === 0
             ? {
@@ -634,6 +636,21 @@ export async function loadCatalogRows(
         (sync.columns ?? []) as Array<{ name: string; type: string }>,
       ]),
     ),
+  };
+}
+
+/**
+ * A table as it takes values that were already there (`givingBack`): those of
+ * a restore point, of a field copied, of an undo.
+ */
+export function engineGivingBack(engine: EngineCatalog): EngineCatalog {
+  const { table } = engine;
+  return {
+    ...engine,
+    table: {
+      ...table,
+      columns: table.columns.map((column) => givingBack(column)),
+    },
   };
 }
 

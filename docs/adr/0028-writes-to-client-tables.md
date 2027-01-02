@@ -1,6 +1,6 @@
 # 0028 — Writes to client tables: compared under lock, recorded in three steps
 
-- Status: Accepted
+- Status: Accepted; amended by 0314
 - Date: 2026-11-08
 
 ## Context

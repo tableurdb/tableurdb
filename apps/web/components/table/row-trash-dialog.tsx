@@ -53,6 +53,9 @@ export function RowTrashDialog({
     initialPageParam: 0,
     getNextPageParam: (page, _pages, offset) =>
       page.rows.length === pageSize ? offset + pageSize : undefined,
+    // Read each time it opens: a list kept from before lacks the rows deleted
+    // since, and would move under the pointer once they came.
+    gcTime: 0,
   });
   const listed = (trash.data?.pages ?? []).flatMap((page) => page.rows);
   const own = trash.data?.pages[0]?.own;

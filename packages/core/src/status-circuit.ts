@@ -116,6 +116,10 @@ export function stepBetween(
   );
 }
 
+/** Whether a circuit has this step, by its key. */
+export const hasStep = (circuit: StatusCircuit, key: string): boolean =>
+  circuit.transitions.some((step) => step.key === key);
+
 /**
  * A circuit as its editor holds it (`circuitDefinitionSchema`): states and
  * steps in their order, each step with the roles it names. Its name is the
@@ -177,6 +181,30 @@ export function definitionOf(
         ),
         madeRoles: [...step.madeRoleIds],
       })),
+  };
+}
+
+/**
+ * A circuit to compare with another (`sameDocument`): a step's roles come in
+ * no order of their own, and the spaces around a name are not kept.
+ */
+export function circuitToCompare(
+  circuit: ReturnType<typeof definitionOf>,
+): ReturnType<typeof definitionOf> {
+  const sorted = <T extends string>(names: readonly T[]) =>
+    [...names].sort((a, b) => a.localeCompare(b));
+  return {
+    name: circuit.name.trim(),
+    states: circuit.states.map((state) => ({
+      ...state,
+      label: state.label.trim(),
+    })),
+    steps: circuit.steps.map((step) => ({
+      ...step,
+      label: step.label.trim(),
+      roles: sorted(step.roles),
+      madeRoles: sorted(step.madeRoles),
+    })),
   };
 }
 
@@ -249,8 +277,24 @@ export function findAllowedTransition(
 }
 
 /**
+ * Refuses a signed step to whom another proof was asked than its own, or
+ * none: two steps of one key may ask each theirs, and the row may have moved
+ * from the one to the other since.
+ */
+export function assertProved(
+  step: Pick<StatusTransition, "signature">,
+  proved: TransitionSignature = "none",
+): void {
+  if (step.signature !== "none" && step.signature !== proved) {
+    throw new AppError("invalid_status");
+  }
+}
+
+/**
  * Refuses a circuit edit that would leave a row without a state, or remove
- * the only / initial state without a replacement.
+ * the only / initial state without a replacement. `removedKeys` are the
+ * states it takes away, and any that rows are in and the circuit in place has
+ * no longer.
  */
 export function assertCircuitEdit(input: {
   remainingStateKeys: readonly string[];

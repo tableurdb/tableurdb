@@ -3,7 +3,12 @@ import {
   apiValueExample,
   takesApiWrites,
 } from "@tableurdb/core";
-import type { CatalogColumn, CatalogTable, Grant } from "../../lib/types";
+import {
+  type CatalogColumn,
+  type CatalogTable,
+  grants,
+  type Grant,
+} from "../../lib/types";
 import { fieldTakesChanges } from "../table/cell-lets";
 import { tableRights } from "../table/table-rights";
 
@@ -67,6 +72,8 @@ export function apiOffers(table: CatalogTable, role: Grant | null) {
     /** What rows are created or updated by, where a field serves. */
     key,
     removes: rights.canDelete,
+    /** Whether they may say something of a row, besides reading what is said. */
+    comments: grants(role, "rows.comment"),
     /** A client's table changes where TableurDB does not follow it. */
     tellsChanges: !external,
     /** What a call does with a field, as the guide's table says. */

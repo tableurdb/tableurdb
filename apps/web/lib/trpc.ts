@@ -21,10 +21,12 @@ import {
   reserveKeepalive,
   releaseKeepalive,
 } from "./keepalive-budget";
+import { pagePerson } from "./page-person";
 import { namesLink } from "./people";
 import { proofLink } from "./proof";
 import { hearRefusals } from "./reach";
 import { tellingAnswers } from "./server-answers";
+import { sessionOverLink } from "./session-over";
 import { whileUnsent } from "./unsent-changes";
 
 /**
@@ -142,15 +144,24 @@ export function awaitedFetch(
   return (url, init) => send(url, { ...init, priority: "high" });
 }
 
+/** Reads again who is signed in, where the page holds that someone is. */
+function readSession(): void {
+  const queryKey = reads.session.current.queryKey();
+  if (!queryClient.getQueryData(queryKey)) return;
+  // Calls refused together ask it once.
+  void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+}
+
 export function createClient() {
   const send = hearRefusals(
-    tellingAnswers((url, init) => window.fetch(url, init)),
+    tellingAnswers(pagePerson.asking((url, init) => window.fetch(url, init))),
   );
   return createTRPCClient({
     router: routerType<AppRouter>(),
     links: [
       proofLink(),
       namesLink(),
+      sessionOverLink(readSession),
       splitLink({
         condition: isLongRead,
         true: httpLink({

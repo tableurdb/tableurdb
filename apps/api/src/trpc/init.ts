@@ -3,7 +3,9 @@ import { nestsPast } from "./input-depth.js";
 import "@fastify/cookie";
 import {
   AppError,
-  holdsUnwritableText,
+  invalidInputAt,
+  PAGE_PERSON_HEADER,
+  unwritableTextAt,
   UNATTENDED_HEADER,
   type MadeNames,
 } from "@tableurdb/core";
@@ -17,6 +19,7 @@ import {
   type FoundSession,
   SESSION_COOKIE,
   findSession,
+  metByAnother,
   renewSession,
   sessionCookieOptions,
 } from "../auth/session.js";
@@ -71,9 +74,9 @@ export const baseProcedure = t.procedure.use(
   async ({ ctx, next, path, type, getRawInput, meta }) => {
     try {
       const raw = await getRawInput();
-      if (nestsPast(raw) || holdsUnwritableText(raw, READ_BACK)) {
-        throw toTRPCError(new AppError("invalid_input"));
-      }
+      if (nestsPast(raw)) throw toTRPCError(new AppError("invalid_input"));
+      const unwritable = unwritableTextAt(raw, READ_BACK);
+      if (unwritable) throw toTRPCError(invalidInputAt(unwritable));
       // Who calls is read once, here, and held for the call, and for the
       // calls it makes of its own for the same request (a first page's
       // read asks its parts). A caller built without a request (a test of
@@ -82,6 +85,12 @@ export const baseProcedure = t.procedure.use(
       const caller = request
         ? (callerHeld(ctx) ?? (await callerOf(ctx)))
         : null;
+      const met =
+        caller?.session && metByAnother(ctx.req.headers, caller.session.user);
+      if (met) {
+        ctx.res.header(PAGE_PERSON_HEADER, met);
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
       // A token's scope, asked per call: the calls of one request may
       // differ in what they are. A token that no longer works is refused
       // later, by `requireUser`, and a public procedure does not ask.

@@ -11,7 +11,7 @@ import {
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useId, useState, type SubmitEvent } from "react";
-import { readingIn } from "../../lib/cell-reading";
+import { readingInCell } from "../../lib/cell-reading";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { CellUpdate } from "../table/row-writes";
@@ -26,7 +26,9 @@ import {
 } from "./grid-replace";
 
 /** The rows a replacement reads, or why there are none to read. */
-export type RowsToReplace = RowItem[] | "too_many" | "unread";
+export type RowsToReplace = RowItem[] | NoRows;
+/** `moved`: the cells selected are no longer those, or not together. */
+type NoRows = "too_many" | "unread" | "moved";
 
 type ReplaceProps = {
   /** The view's fields, in its order: those it cannot write are counted. */
@@ -85,7 +87,7 @@ function ReplaceForm(props: ReplaceProps) {
   const [answer, setAnswer] = useState<{
     given: Replacement;
     where: string;
-    found: ReplacePlan | "too_many" | "unread";
+    found: ReplacePlan | NoRows;
   }>();
   const found =
     answer?.given === given && answer.where === where
@@ -117,7 +119,7 @@ function ReplaceForm(props: ReplaceProps) {
               columns: columnsThere(),
               replacement: given,
               states: table.states,
-              reading: readingIn(table.locale),
+              reading: readingInCell(table.locale),
             }),
     });
   }
@@ -201,6 +203,9 @@ function ReplaceForm(props: ReplaceProps) {
             })
           : null}
         {found === "unread" ? t`Could not load the rows` : null}
+        {found === "moved"
+          ? t`The rows changed meanwhile: select the cells again.`
+          : null}
         {plan ? <Found plan={plan} /> : null}
       </div>
       <DialogFooter>

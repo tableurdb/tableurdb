@@ -28,6 +28,12 @@ import { loadEngine } from "./data/engine.js";
 import { assertStoredFilter } from "./data/stored-filter.js";
 import { webhookFilterRefusedCounted } from "./observability.js";
 import { hiddenInPast, readPage, type RowRecord } from "./data/rows.js";
+import {
+  type FormulasChanged,
+  formulasChanged,
+  tellsOf,
+  toldTo,
+} from "./data/watched-formulas.js";
 import { readMailVoice } from "./settings.js";
 import { sendMail, type SmtpConfig } from "./mail.js";
 import {
@@ -50,6 +56,7 @@ import {
 } from "./outbound/deliveries.js";
 import { commentTold } from "./services/row-comments.js";
 import { findLiveTable } from "./services/rows.js";
+import { holdKey } from "./sources/row-key.js";
 import { signingSecrets } from "./webhook-secrets.js";
 import {
   goneForGood,
@@ -661,70 +668,70 @@ async function payloadFor(
   event: RowEvent,
   tableName: string,
   deliveryId: string,
+  formulas: FormulasChanged,
 ): Promise<WebhookPayload | null> {
   let row: WebhookPayload["row"] = null;
-  let changed = event.columns ?? null;
+  let changed = event.columns ? changedFor(hook, event, formulas) : null;
   let comment: WebhookPayload["comment"];
-  // What was said is read by its maker's rights, and by nobody else's.
-  if (event.comment && !hook.createdBy) return null;
-  if (hook.createdBy) {
-    // Deletes and imports carry no values, but the creator must still
-    // read the table, and the webhook's filter still read as written.
-    const engine = await creatorEngine(deps.db, hook.createdBy, event.tableId);
-    if (!engine) return null;
-    const filter = hookFilter(engine, hook);
-    // A deleted row is no longer there to be held to a rule of rows: it is
-    // told to nobody whose rule keeps some from them, as an automation of
-    // theirs does not run for it.
-    if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
-      return null;
+  // An account erased reads nothing any more, as one switched off: what is
+  // told is held to its maker's rights, and to conditions read by them.
+  if (!hook.createdBy) return null;
+  // Deletes and imports carry no values, but the creator must still
+  // read the table, and the webhook's filter still read as written.
+  const engine = await creatorEngine(deps.db, hook.createdBy, event.tableId);
+  if (!engine) return null;
+  const filter = hookFilter(engine, hook);
+  // A deleted row is no longer there to be held to a rule of rows: it is
+  // told to nobody whose rule keeps some from them, as an automation of
+  // theirs does not run for it.
+  if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
+    return null;
+  }
+  if (event.rowId !== undefined && ROW_EVENTS.has(event.event)) {
+    const page = await readPage(
+      deps.db,
+      engine,
+      {
+        rowIds: [event.rowId],
+        filter,
+        limit: 1,
+        timeZone: "UTC",
+        me: hook.createdBy,
+      },
+      { total: false },
+    );
+    const found = page.rows[0];
+    if (!found) return null;
+    // A change of nothing they see is not told, nor the name of a field
+    // kept from them, nor that it is one they watch.
+    const hidden = await hiddenInPast(deps.db, engine, event.rowId);
+    if (changed?.length) {
+      changed = changed.filter(toldTo(hidden, formulas));
+      if (changed.length === 0 || !awaits(hook, event, changed)) return null;
     }
-    if (event.rowId && ROW_EVENTS.has(event.event)) {
-      const page = await readPage(
-        deps.db,
-        engine,
-        {
-          rowIds: [event.rowId],
-          filter,
-          limit: 1,
-          timeZone: "UTC",
-          me: hook.createdBy,
-        },
-        { total: false },
-      );
-      const found = page.rows[0];
-      if (!found) return null;
-      // A change of nothing they see is not told, nor the name of a field
-      // kept from them.
-      const hidden = await hiddenInPast(deps.db, engine, event.rowId);
-      if (changed?.length) {
-        changed = changed.filter((name) => !hidden(name));
-        if (changed.length === 0) return null;
-      }
-      if (hook.includeValues) row = payloadRow(found, hidden);
-      if (event.comment) {
-        const told = await commentTold(deps.db, engine, {
-          ...event,
-          rowId: event.rowId,
-        });
-        if (!told) return null;
-        comment = {
-          id: told.id,
-          replyTo: told.replyTo,
-          field: told.field?.name ?? null,
-          ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
-          ...(hook.includeValues && told.files.length > 0
-            ? {
-                files: told.files.map(({ key, filename, mime, size }) => ({
-                  key,
-                  filename,
-                  mime,
-                  size,
-                })),
-              }
-            : {}),
-        };
-      }
+    if (hook.includeValues) row = payloadRow(found, hidden);
+    if (event.comment) {
+      const told = await commentTold(deps.db, engine, {
+        ...event,
+        rowId: event.rowId,
+      });
+      if (!told) return null;
+      comment = {
+        id: told.id,
+        replyTo: told.replyTo,
+        field: told.field?.name ?? null,
+        ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
+        ...(hook.includeValues && told.files.length > 0
+          ? {
+              files: told.files.map(({ key, filename, mime, size }) => ({
+                key,
+                filename,
+                mime,
+                size,
+              })),
+            }
+          : {}),
+      };
     }
   }
   return {
@@ -773,10 +780,7 @@ async function stillTold(
   built: WebhookPayload,
 ): Promise<WebhookPayload | null> {
   const kept = hook.includeValues ? built : withoutValues(built);
-  if (!hook.createdBy) {
-    if (kept.comment || !(await findLiveTable(db, hook.tableId))) return null;
-    return { ...kept, row: null };
-  }
+  if (!hook.createdBy) return null;
   const engine = await creatorEngine(db, hook.createdBy, hook.tableId);
   if (!engine) return null;
   const ruled = Boolean(engine.access?.rowFilter(hook.tableId));
@@ -933,6 +937,27 @@ export function webhookDestination(deps: HookDeps): Destination {
   };
 }
 
+/** The fields an event wrote, and the formulas the webhook watches that it changed. */
+function changedFor(
+  hook: WebhookRow,
+  event: RowEvent,
+  formulas: FormulasChanged,
+): string[] {
+  return [
+    ...(event.columns ?? []),
+    ...(hook.watchColumns ?? []).filter((name) => formulas.has(name)),
+  ];
+}
+
+/** Whether a webhook waits for an event that changed these fields. */
+function awaits(
+  hook: WebhookRow,
+  { event }: RowEvent,
+  changed: readonly string[] | undefined,
+): boolean {
+  return event !== "update" || touchesWatched(hook.watchColumns, changed);
+}
+
 /** Records and sends one event to every active webhook of its table that wants it. */
 export async function handleWebhookEvent(
   deps: HookDeps,
@@ -944,11 +969,14 @@ export async function handleWebhookEvent(
     .where("tableId", "=", event.tableId)
     .where("active", "=", true)
     .execute();
-  const wanted = hooks.filter(
-    (hook) =>
-      hook.events.includes(event.event) &&
-      (event.event !== "update" ||
-        touchesWatched(hook.watchColumns, event.columns)),
+  const listening = hooks.filter((hook) => hook.events.includes(event.event));
+  const formulas = await formulasChanged(
+    deps,
+    event,
+    listening.map((hook) => hook.watchColumns),
+  );
+  const wanted = listening.filter((hook) =>
+    awaits(hook, event, event.columns && changedFor(hook, event, formulas)),
   );
   if (wanted.length === 0) return;
   const table = await findLiveTable(deps.db, event.tableId);
@@ -958,7 +986,7 @@ export async function handleWebhookEvent(
     const id = randomUUID();
     let payload: WebhookPayload | null;
     try {
-      payload = await payloadFor(deps, hook, event, table.name, id);
+      payload = await payloadFor(deps, hook, event, table.name, id, formulas);
     } catch (error) {
       // One webhook's refusal never holds back the table's others.
       if (!(error instanceof AppError)) throw error;
@@ -977,7 +1005,10 @@ export async function handleWebhookEvent(
   }
   // The deliveries and their first attempts exist together, or not at all,
   // so a retried event never sends twice.
-  await deps.db.transaction().execute((tx) => addDeliveries(tx, deliveries));
+  await deps.db.transaction().execute(async (tx) => {
+    await holdKey(tx, event.tableId, event.key);
+    await addDeliveries(tx, deliveries);
+  });
 }
 
 /**
@@ -1019,7 +1050,10 @@ async function sampleFor(
       await hiddenInPast(deps.db, engine, found.id),
     );
     const fields = Object.keys(row?.fields ?? {});
-    const watched = fields.filter((name) => hook.watchColumns?.includes(name));
+    const watched = fields.filter(
+      (name) =>
+        hook.watchColumns?.includes(name) && tellsOf(engine.table, name),
+    );
     const changed = watched.length > 0 ? watched : fields.slice(0, 1);
     return {
       rowId: found.id,

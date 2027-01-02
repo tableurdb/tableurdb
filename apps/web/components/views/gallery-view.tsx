@@ -21,7 +21,7 @@ import { cardColumns } from "./card-fields";
 import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
-import { OPEN_CARD, useCardHeld } from "./open-row";
+import { OPEN_CARD, useCardHeld, useOpenRowInView } from "./open-row";
 import {
   CardFields,
   CardFieldsPicker,
@@ -241,7 +241,7 @@ export function GalleryView(props: ViewProps) {
   // Every row of the view has its place; the card that adds one comes last.
   const { total, canAdd } = props;
   const words = useGroupWords(props.allColumns);
-  const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
+  const { items, levels, collapsed, toggle, unfold, readOn } = useGroupedItems(
     // Without groups, a line is worked out as it is drawn.
     grouped ? props : { ...props, total: 0 },
     groupBy,
@@ -301,15 +301,20 @@ export function GalleryView(props: ViewProps) {
       return true;
     },
   });
+  const goToCard = (place: number, align: "auto" | "start") =>
+    virtualizer.scrollToIndex(layout.lineOf(place), { align });
   useCardHeld({
     lanes: measured,
     read: drawnRead,
     find: props.indexOfRow,
     first: topCard,
-    goTo: (place, align) => {
-      virtualizer.scrollToIndex(layout.lineOf(place), { align });
-    },
+    goTo: goToCard,
   });
+  useOpenRowInView(
+    measured === null ? undefined : props.indexOfRow,
+    (place) => goToCard(place, "auto"),
+    unfold,
+  );
   const leaves = useCardLeft(
     scrollRef,
     (rowId) => props.indexOfRow?.(rowId),

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Additions } from "../../lib/additions";
 import type { CatalogColumn } from "../../lib/types";
 import { namedRow } from "./named-row";
 
@@ -22,9 +23,9 @@ describe("a row added by its title", () => {
       under,
     );
     expect(named?.label).toBe("Name");
-    const keep = vi.fn();
-    await expect(named?.add("Roof", keep)).resolves.toBe("row-1");
-    expect(onAddFilled).toHaveBeenCalledWith({ ...under, name: "Roof" }, keep);
+    const how = { keep: vi.fn(), additions: new Additions() };
+    await expect(named?.add("Roof", how)).resolves.toBe("row-1");
+    expect(onAddFilled).toHaveBeenCalledWith({ ...under, name: "Roof" }, how);
   });
 
   it("is not where a title is not enough, or is not a text to write", () => {

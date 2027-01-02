@@ -3,10 +3,7 @@ import { SIGN_IN_ACTIONS } from "@tableurdb/core";
 import { Button, Label, Loading, Select, SkeletonRows } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useLingui } from "@lingui/react/macro";
-import { Download } from "lucide-react";
 import { useState } from "react";
-import { datedName, downloadCsv } from "../../lib/download";
-import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useWhen } from "../../lib/i18n";
 import { SortHeader } from "../sort-header";
@@ -20,6 +17,7 @@ import { useAdminPageSize } from "./admin-page-size";
 import { useAuthLabels } from "./auth-labels";
 import { useReadsAll } from "./admin-access";
 import { InstantRange } from "./instant-range";
+import { TrailExport } from "./trail-export";
 import {
   nextSignIns,
   toggleSignInDir,
@@ -28,7 +26,6 @@ import {
 } from "./trail-search";
 import { pageTurns } from "../../lib/page-turns";
 import { LoadFailed } from "../shell/load-failed";
-import { sayAndReport } from "../../lib/act";
 
 /** The trail's own purge, as it tells it (ADR 0154). */
 function purgedText(events: number): string {
@@ -48,7 +45,6 @@ export function SignInTrail({
 }) {
   const { t } = useLingui();
   const date = useWhen().instant;
-  const errorText = useErrorText();
   // An auditor exports too: the export is on the trail under their name.
   const readsAll = useReadsAll();
   const api = useTRPC();
@@ -80,20 +76,6 @@ export function SignInTrail({
     (event) => event.userName !== null,
   )?.userName;
   const labels = useAuthLabels();
-  async function exportCsv() {
-    try {
-      const file = await trpc.admin.exportAuthAudit.mutate({
-        userId: search.user,
-        action: search.action,
-        from: search.from,
-        to: search.to,
-        direction: search.dir ?? "desc",
-      });
-      downloadCsv(datedName("tableurdb-sign-ins", "csv"), file.csv);
-    } catch (cause) {
-      sayAndReport(cause, errorText);
-    }
-  }
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -128,15 +110,20 @@ export function SignInTrail({
           onChange={(next) => onSearch((current) => nextSignIns(current, next))}
         />
         {readsAll ? (
-          <Button
-            reads
-            size="sm"
-            variant="outline"
-            onClick={() => void exportCsv()}
-          >
-            <Download className="h-4 w-4" aria-hidden />
-            {t`Export as CSV`}
-          </Button>
+          <TrailExport
+            key={serial}
+            name="tableurdb-sign-ins"
+            read={(cursor) =>
+              trpc.admin.exportAuthAudit.mutate({
+                userId: search.user,
+                action: search.action,
+                from: search.from,
+                to: search.to,
+                direction: search.dir ?? "desc",
+                cursor,
+              })
+            }
+          />
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">

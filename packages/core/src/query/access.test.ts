@@ -347,7 +347,7 @@ describe("a client's value read past its field's read", () => {
   };
   /** Read only on the rows a rule keeps: `(case when <rule> then … end)`. */
   const onRuleRows =
-    /^\(case when (?:cast\()?r\."ID"(?: as \w+\(1000\)\))? in \(select q\."id" from /;
+    /^\(case when (?:(?:cast\()?r\."ID"(?: as \w+\(1000\)\))? in \(select q\."id"|exists \(select 1) from /;
   /**
    * A client's table on `dialect` whose field `value` is stored as
    * `type`: the engine reads a float as stored for its filters, sorts and

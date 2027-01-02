@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { DiskStore } from "../files/index.js";
 import { applicationPool, createTestDatabase } from "../test-database.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
+import { transactionEvents } from "./row-events.js";
 import { runJobs } from "./run-once.test-helpers.js";
 import { taskGroups } from "./tasks.js";
 
@@ -398,6 +399,48 @@ describe("row events in graphile-worker", () => {
       { rowId: null, data: { table: "Cases", column: "Owner", count: "3" } },
       { rowId: one, data: { table: "Cases", column: "Owner" } },
     ]);
+  });
+
+  it("tells of a row changed in the transaction that adds others, in the order written", async () => {
+    const write = { db: database, bus, log: () => undefined };
+    const [there = ""] = await createRows(
+      write,
+      await scope(),
+      [{ values: { title: "there" } }],
+      { source: "web" },
+    );
+    const { table } = await scope();
+    const named = sql.table(table.physicalName);
+    // Twenty in one statement: several fall in one millisecond, which their
+    // entries' ids do not order.
+    const added = await withAudit(
+      database,
+      { userId: owner, tableId, source: "web", events: { depth: 0 } },
+      async (tx) => {
+        const { rows: beside } = await sql<{ id: string }>`
+          insert into ${named} (title)
+          select 'beside ' || n from generate_series(1, 20) n returning id
+        `.execute(tx);
+        await sql`update ${named} set title = 'moved' where id = ${there}`.execute(
+          tx,
+        );
+        return beside.map(({ id }) => id);
+      },
+    );
+    const { rows } = await sql<{ xact: string }>`
+      select xact_id::text as xact from audit_events
+       where record_id = ${there} and action = 'update'
+    `.execute(database);
+    const told = await transactionEvents(
+      database,
+      { xact: rows[0]?.xact ?? "" },
+      0,
+    );
+    expect(told.map(({ event, rowId }) => [event, rowId])).toEqual([
+      ...added.map((id) => ["insert", id]),
+      ["update", there],
+    ]);
+    await pool.query("delete from graphile_worker._private_jobs");
   });
 
   describe("on a cluster that counts its transactions again", () => {

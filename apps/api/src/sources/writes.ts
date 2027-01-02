@@ -18,10 +18,12 @@ import {
   AppError,
   assertCellValue,
   instantDigitsOf,
+  isRowKey,
   rowError,
   buildExternalDelete,
   buildExternalInsert,
   buildExternalLock,
+  buildFormerKeys,
   buildExternalUpdate,
   buildInsertedId,
   buildReadRows,
@@ -30,15 +32,16 @@ import {
   buildSideLock,
   buildSideUpsert,
   buildTriggerCheck,
-  buildUpdatedId,
   buildWatchMarks,
   type CellValue,
+  eachRecord,
   type EngineCatalog,
   type EngineColumn,
   type EngineTable,
   type ExternalValue,
   MAX_READ_LIMIT,
   purgeCutoff,
+  refusedAt,
   type RowEvent,
   sameCell,
   sameFieldValue,
@@ -67,7 +70,7 @@ import {
   lockEnrichmentValues,
   upsertEnrichmentValues,
 } from "./enrichment-values.js";
-import { loadEngine } from "../data/engine.js";
+import { engineGivingBack, loadEngine } from "../data/engine.js";
 import {
   sourcePools,
   wasRolledBack,
@@ -77,6 +80,8 @@ import {
   type WriteBody,
 } from "./pools.js";
 import { watchForWrites } from "./watch.js";
+import { beginAnew, type Arriving } from "./kept-rows.js";
+import { holdKey, keyStands } from "./row-key.js";
 import { assertWritable, forgetStatuses } from "./statuses.js";
 import { changedColumns } from "../queue/row-events.js";
 import { readSettings } from "../settings.js";
@@ -289,13 +294,15 @@ function pick(
   );
 }
 
-/** A link's value is the target's key; anything else is the cell. */
+/**
+ * A link's value is the target's key, of a cell as it is read or of a list
+ * of ids as a page sends it; anything else is the cell.
+ */
 function linkKey(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    const [first] = value as Array<{ id?: unknown }>;
-    return first?.id ?? null;
-  }
-  return value;
+  if (!Array.isArray(value)) return value;
+  const [first] = value as unknown[];
+  if (first === null || typeof first !== "object") return first ?? null;
+  return "id" in first ? first.id : null;
 }
 
 function fieldTypeOf(
@@ -374,33 +381,41 @@ type Intent = {
   restores?: string;
 };
 
-/** Step one: the intent, committed before the client's transaction is. */
+/**
+ * Step one: the intent, committed before the client's transaction is. A table
+ * that takes another key waits for the writes recorded before, which keep
+ * what they have to under the one they were read by; none is recorded after.
+ */
 async function recordIntents(
   db: Database,
   context: ExternalWriteContext,
   sourceId: string,
   intents: readonly Intent[],
 ): Promise<void> {
-  for (const chunk of chunks(intents, CHUNK)) {
-    await db
-      .insertInto("externalWrites")
-      .values(
-        chunk.map((intent) => ({
-          id: intent.id,
-          userId: context.userId,
-          tableId: context.table.id,
-          sourceId,
-          rowId: intent.rowId,
-          action: intent.action,
-          oldValue: intent.oldValue,
-          newValue: intent.newValue,
-          reason: context.reason,
-          source: context.source,
-          restores: intent.restores ?? null,
-        })),
-      )
-      .execute();
-  }
+  const { table } = context.engine;
+  await db.transaction().execute(async (tx) => {
+    await holdKey(tx, table.id, table.external?.key);
+    for (const chunk of chunks(intents, CHUNK)) {
+      await tx
+        .insertInto("externalWrites")
+        .values(
+          chunk.map((intent) => ({
+            id: intent.id,
+            userId: context.userId,
+            tableId: table.id,
+            sourceId,
+            rowId: intent.rowId,
+            action: intent.action,
+            oldValue: intent.oldValue,
+            newValue: intent.newValue,
+            reason: context.reason,
+            source: context.source,
+            restores: intent.restores ?? null,
+          })),
+        )
+        .execute();
+    }
+  });
 }
 
 type Step = "applied" | "confirmed" | "abandoned" | "unverified";
@@ -472,6 +487,7 @@ async function recordApplied(
 ): Promise<void> {
   if (applied.length === 0) return;
   const at = new Date().toISOString();
+  const key = context.engine.table.external?.key;
   await db.transaction().execute(async (tx) => {
     await recordSteps(
       tx,
@@ -500,6 +516,7 @@ async function recordApplied(
       tableId: context.table.id,
       event: item.intent.action,
       rowId: item.rowId,
+      key,
       ...(item.columns ? { columns: item.columns.slice(0, 500) } : {}),
       actorId: context.userId,
       source: context.source.slice(0, 100),
@@ -676,19 +693,92 @@ function assertKeptAsSeen(
 }
 
 /**
- * Changes cells of rows, each compared with what the person saw. Returns what
- * each row goes by from then on, by what it went by: a change of its key
- * gives it another id.
+ * Updates without the key of their rows, where they give it: an import by key
+ * and a program that sends a record whole name it, and change nothing of it.
+ * Another key is refused: all that is kept for a row is kept under its own,
+ * here and wherever else the client's table is shown, and the rows that the
+ * client's database leads to it may go by it too.
  */
+async function withoutKey(
+  db: Database,
+  context: ExternalWriteContext,
+  updates: readonly ExternalUpdate[],
+): Promise<readonly ExternalUpdate[]> {
+  const { table } = context.engine;
+  const key = table.columns.filter(
+    (column) =>
+      isRowKey(table, column) &&
+      updates.some(({ values }) => Object.hasOwn(values, column.name)),
+  );
+  if (key.length === 0) return updates;
+  const names = key.map((column) => column.name);
+  const ids = rowsGiven(updates);
+  const rows = new Map(
+    (await readByIds(db, context.engine, ids, "UTC", names)).map((row) => [
+      row.id,
+      row,
+    ]),
+  );
+  return eachRecord(updates, (update) => {
+    if (Object.keys(update.values).length === 0) return update;
+    const row = rows.get(update.rowId);
+    if (!row) throw new AppError("source_row_missing");
+    assertKeyKept(table, row, update.values);
+    const values = Object.fromEntries(
+      Object.entries(update.values).filter(([name]) => !names.includes(name)),
+    );
+    return { ...update, values };
+  });
+}
+
+/** The rows that updates give a value, each once. */
+function rowsGiven(updates: readonly ExternalUpdate[]): string[] {
+  return [
+    ...new Set(
+      updates
+        .filter(({ values }) => Object.keys(values).length > 0)
+        .map(({ rowId }) => rowId),
+    ),
+  ];
+}
+
+/**
+ * Refuses values that would give a client's row another key than its own.
+ * Spaces around one make no other: a column of a fixed length adds them, and
+ * an import finds its rows without.
+ */
+export function assertKeyKept(
+  table: EngineTable,
+  row: Record<string, unknown>,
+  values: Readonly<Record<string, unknown>>,
+): void {
+  for (const column of table.columns) {
+    const { name, label, fieldType, relation } = column;
+    if (!isRowKey(table, column) || !Object.hasOwn(values, name)) continue;
+    const [held, given] = [ownValue(row, name), ownValue(values, name)].map(
+      (value) => (typeof value === "string" ? value.trim() : value),
+    );
+    const same = relation
+      ? sameCell(linkKey(held), linkKey(given))
+      : sameFieldValue(fieldType, held, given);
+    if (!same) throw new AppError("column_is_read_only", label);
+  }
+}
+
+/** Changes cells of rows, each compared with what the person saw. */
 export async function updateExternalRows(
   db: Database,
   context: ExternalWriteContext,
   updates: readonly ExternalUpdate[],
-): Promise<ReadonlyMap<string, string>> {
+): Promise<string[]> {
+  const given = rowsGiven(updates);
   // One change per row: several for the same row merge, in order.
   const merged = new Map<string, ExternalUpdate>();
-  for (const update of updates) {
+  const places = new Map<string, number>();
+  const unkeyed = await withoutKey(db, context, updates);
+  for (const [place, update] of unkeyed.entries()) {
     if (Object.keys(update.values).length === 0) continue;
+    places.set(update.rowId, place);
     const before = merged.get(update.rowId);
     merged.set(update.rowId, {
       rowId: update.rowId,
@@ -697,10 +787,8 @@ export async function updateExternalRows(
     });
   }
   const work = [...merged.values()];
+  if (work.length === 0) return given;
   const ids = work.map((update) => update.rowId);
-  const now = new Map(ids.map((id) => [id, id]));
-  if (work.length === 0) return now;
-  const idNow = (id: string) => now.get(id) ?? id;
   const fields = [
     ...new Set(work.flatMap((update) => Object.keys(update.values))),
   ];
@@ -726,7 +814,7 @@ export async function updateExternalRows(
   const { table, watched } = await writeTarget(db, context);
   // A row whose state does not let these fields change is refused before
   // anything (ADR 0137).
-  await assertWritable(db, context.table.id, ids, { fields });
+  await assertWritable(db, context.table.id, ids, { fields }, places);
 
   const patches = work.map((update) => {
     const { own, side, controlPlane } = splitSide(
@@ -752,15 +840,15 @@ export async function updateExternalRows(
         (row) => row.id,
       ),
     );
-    if (ids.some((id) => !present.has(id))) {
-      throw new AppError("source_row_missing");
+    const missing = ids.find((id) => !present.has(id));
+    if (missing !== undefined) {
+      throw refusedAt("source_row_missing", places.get(missing));
     }
   }
   const statements = patches.map(({ update, own, side }) => ({
     update,
     own: own.length > 0 ? buildExternalUpdate(table, update.rowId, own) : null,
-    side,
-    renamed: own.length > 0 ? buildUpdatedId(table, update.rowId, own) : null,
+    side: side.length > 0 ? buildSideUpsert(table, update.rowId, side) : null,
   }));
   /** Whether a row holds a value in a field, a link by its key. */
   const sameIn = (
@@ -813,7 +901,7 @@ export async function updateExternalRows(
     intents.push(...planned);
     // Again once the intents are recorded: a step into a sealed state that
     // committed since refuses the write, and one that did not waits for it.
-    await assertWritable(db, context.table.id, ids, { fields });
+    await assertWritable(db, context.table.id, ids, { fields }, places);
   };
   // TableurDB's own values, written once the client's part committed.
   const writeKept = async (tx: Database) => {
@@ -821,7 +909,7 @@ export async function updateExternalRows(
       if (controlPlane.length === 0) continue;
       await upsertEnrichmentValues(tx, {
         tableId: context.table.id,
-        rowId: idNow(update.rowId),
+        rowId: update.rowId,
         userId: context.userId,
         patch: Object.fromEntries(
           controlPlane.map((item) => [item.column.id, item.value]),
@@ -863,7 +951,7 @@ export async function updateExternalRows(
           const current = await readRows(context, run, ids, fields);
           for (const { update } of statements) {
             if (!current.get(update.rowId)) {
-              throw new AppError("source_row_missing");
+              throw refusedAt("source_row_missing", places.get(update.rowId));
             }
           }
           const seen = await loadEnrichmentValues(
@@ -872,23 +960,22 @@ export async function updateExternalRows(
             keptIds,
           );
           await plan(seen, current);
-          for (const { update, own, side, renamed } of statements) {
+          for (const { own, side } of statements) {
             if (own) await changeRow(change, own);
-            const [row] = renamed ? await run(renamed) : [];
-            if (row) now.set(update.rowId, String(row.id));
-            if (side.length > 0) {
-              await change(buildSideUpsert(table, idNow(update.rowId), side));
-            }
+            if (side) await change(side);
           }
-          const after = [...now.values()];
-          await assertRowsStayInRule(run, context.engine, after, fields);
-          if (!sideOnly) marks = await readMarks(run, table, watched, after);
-          const read = await readRows(context, run, after, fields);
+          await assertRowsStayInRule(run, context.engine, ids, fields);
+          if (!sideOnly) marks = await readMarks(run, table, watched, ids);
+          const read = await readRows(context, run, ids, fields);
+          // The client's own rules may make the key of what the row holds.
+          const rekeyed = ids.find((id) => !read.has(id));
+          if (rekeyed !== undefined) {
+            throw refusedAt("source_key_changed", places.get(rekeyed));
+          }
           // A row that reads as it did, though it was asked otherwise.
           await assertNotSetAside(run, table, "update", () =>
             patches.some(({ update: { rowId, values }, own }) => {
-              const before = current.get(rowId);
-              const after = read.get(idNow(rowId));
+              const [before, after] = [current.get(rowId), read.get(rowId)];
               const names = own.map((item) => item.column.name);
               return (
                 names.some((name) => !sameIn(name, before, values[name])) &&
@@ -900,10 +987,7 @@ export async function updateExternalRows(
           );
           assertTextKept(
             context,
-            statements.map(({ update: { rowId, values } }) => ({
-              rowId: idNow(rowId),
-              values,
-            })),
+            statements.map(({ update }) => update),
             read,
           );
           if (keptIds.length > 0) {
@@ -925,16 +1009,12 @@ export async function updateExternalRows(
       return after;
     });
   }
-  const keptAfter = await loadEnrichmentValues(
-    db,
-    context.table.id,
-    keptIds.map(idNow),
-  );
+  const keptAfter = await loadEnrichmentValues(db, context.table.id, keptIds);
   await recordApplied(
     db,
     context,
     intents.map((intent) => {
-      const rowId = idNow(intent.rowId ?? "");
+      const rowId = intent.rowId ?? "";
       const row = pick(
         {
           ...stored.get(rowId),
@@ -951,7 +1031,7 @@ export async function updateExternalRows(
       };
     }),
   );
-  return now;
+  return given;
 }
 
 /** The fields TableurDB keeps for a client's table (ADR 0046). */
@@ -981,13 +1061,110 @@ function withKept(
   );
 }
 
+/**
+ * The same client's table as other bases show it, with what these rows are
+ * called there: by another key, where one has yet to follow the client's.
+ */
+async function shownElsewhere(
+  db: Database,
+  run: Run,
+  table: EngineTable,
+  rowIds: readonly string[],
+): Promise<Array<{ table: EngineTable; called: ReadonlyMap<string, string> }>> {
+  const { external } = table;
+  if (!external) return [];
+  const others = await db
+    .selectFrom("dataTables as o")
+    .innerJoin("dataTables as t", (join) =>
+      join
+        .onRef("t.sourceId", "=", "o.sourceId")
+        .onRef("t.externalSchema", "=", "o.externalSchema")
+        .onRef("t.externalName", "=", "o.externalName"),
+    )
+    .innerJoin("sources as s", "s.id", "o.sourceId")
+    .select(["o.id", "o.externalKey", "o.externalFormerKey", "o.externalSide"])
+    .select("s.sideSchema")
+    .where("t.id", "=", table.id)
+    .where("o.id", "<>", table.id)
+    .execute();
+  const known = new Set(table.columns.map((column) => column.physical?.name));
+  const shown = [];
+  for (const other of others) {
+    const key =
+      other.externalFormerKey?.map(({ name }) => name) ??
+      other.externalKey ??
+      [];
+    // Nothing is kept there, or under a column that is there no more.
+    if (key.length === 0 || key.some((name) => !known.has(name))) continue;
+    const { side: _own, ...relation } = external;
+    const there: EngineTable = {
+      ...table,
+      id: other.id,
+      external: {
+        ...relation,
+        key,
+        ...(other.externalSide && other.sideSchema
+          ? { side: { schema: other.sideSchema, name: other.externalSide } }
+          : {}),
+      },
+    };
+    const called = new Map<string, string>();
+    if (JSON.stringify(key) === JSON.stringify(external.key)) {
+      for (const id of rowIds) called.set(id, id);
+    } else {
+      for (const chunk of chunks(rowIds, CHUNK)) {
+        for (const row of await run(buildFormerKeys(table, there, chunk))) {
+          called.set(String(row.former), String(row.row_id));
+        }
+      }
+    }
+    shown.push({ table: there, called });
+  }
+  return shown;
+}
+
+/**
+ * Has rows just added start with nothing that was kept under their keys,
+ * wherever their client's table is shown. A row put back under its own takes
+ * up what was kept for it until it was deleted, and no more.
+ */
+async function startAnew(
+  db: Database,
+  context: ExternalWriteContext,
+  { run, change }: { run: Run; change: Change },
+  table: EngineTable,
+  rows: readonly Arriving[],
+): Promise<void> {
+  const { userId, source } = context;
+  await beginAnew(db, { userId, tableId: table.id, source, rows });
+  const ids = rows.map(({ rowId }) => rowId);
+  for (const shown of await shownElsewhere(db, run, table, ids)) {
+    const there = rows.flatMap(({ rowId, since }) => {
+      const id = shown.called.get(rowId);
+      return id === undefined ? [] : [{ rowId: id, since }];
+    });
+    const added = there.flatMap(({ rowId, since }) => (since ? [] : [rowId]));
+    if (shown.table.external?.side) {
+      for (const chunk of chunks(added, CHUNK)) {
+        await change(buildSideDelete(shown.table, chunk));
+      }
+    }
+    await beginAnew(db, {
+      userId,
+      tableId: shown.table.id,
+      source,
+      rows: there,
+    });
+  }
+}
+
 /** Adds rows; returns their ids, as the client's keys name them. */
 export async function insertExternalRows(
   db: Database,
   context: ExternalWriteContext,
   rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
   /** Per row, the delete it puts back from the trash. */
-  restores?: readonly string[],
+  restores?: readonly DeletedRow[],
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "insert");
   if (rows.length === 0) return [];
@@ -1020,7 +1197,7 @@ export async function insertExternalRows(
     action: "insert",
     oldValue: null,
     newValue: { ...statement.values },
-    ...(restores?.[index] ? { restores: restores[index] } : {}),
+    ...(restores?.[index] ? { restores: restores[index].id } : {}),
   }));
   const intents: Intent[] = [];
   const result = await written(
@@ -1049,9 +1226,18 @@ export async function insertExternalRows(
           throw new AppError("source_row_key_unknown");
         }
         ids.push(String(id));
-        if (statement.side.length > 0) {
-          await change(buildSideUpsert(table, String(id), statement.side));
+      }
+      // Another program that deletes a row leaves what is kept beside it, and
+      // a new row of that key starts with none of it.
+      if (table.external?.side) {
+        for (const chunk of chunks(ids, CHUNK)) {
+          await change(buildSideDelete(table, chunk));
         }
+      }
+      for (const [index, { side }] of statements.entries()) {
+        const id = ids[index];
+        if (id === undefined || side.length === 0) continue;
+        await change(buildSideUpsert(table, id, side));
       }
       await assertRowsStayInRule(run, context.engine, ids, fields);
       const marks = await readMarks(run, table, watched, ids);
@@ -1067,6 +1253,19 @@ export async function insertExternalRows(
         })),
         read,
       );
+      // Before the client's database keeps the row: stopped in between, no
+      // row is left with what was another's.
+      await startAnew(
+        db,
+        context,
+        { run, change },
+        table,
+        ids.map((rowId, index) => {
+          const deleted = restores?.[index];
+          const own = deleted?.rowId === rowId;
+          return { rowId, since: own ? deleted.requestedAt : undefined };
+        }),
+      );
       await context.committing?.(
         planned.map((intent) => intent.id),
         ids,
@@ -1074,15 +1273,11 @@ export async function insertExternalRows(
       return { ids, read, marks };
     },
   );
-  // What a row of the same key held before is not this one's. A row put
-  // back keeps it: a delete made by an older version left it there.
-  if (!restores) {
-    await forgetEnrichmentValues(db, context.table.id, result.ids);
-  }
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
     const rowId = result.ids[index];
-    if (!statement || !rowId || statement.controlPlane.length === 0) continue;
+    if (!statement || rowId === undefined) continue;
+    if (statement.controlPlane.length === 0) continue;
     const bag: Record<string, unknown> = {};
     for (const item of statement.controlPlane) bag[item.column.id] = item.value;
     await upsertEnrichmentValues(db, {
@@ -1125,10 +1320,11 @@ export async function deleteExternalRows(
   fields: readonly string[],
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "delete");
-  const ids = [...new Set(rowIds)];
+  const places = new Map(rowIds.map((id, place) => [id, place]));
+  const ids = [...places.keys()];
   if (ids.length === 0) return [];
   const { table } = await writeTarget(db, context);
-  await assertWritable(db, context.table.id, ids, { delete: true });
+  await assertWritable(db, context.table.id, ids, { delete: true }, places);
   const statements = ids.map((id) => buildExternalDelete(table, id));
   const kept = keptColumns(context);
   const recorded = [
@@ -1148,7 +1344,9 @@ export async function deleteExternalRows(
         recorded,
       );
       const planned = ids.map((id): Intent => {
-        if (!current.has(id)) throw new AppError("source_row_missing");
+        if (!current.has(id)) {
+          throw refusedAt("source_row_missing", places.get(id));
+        }
         return {
           id: randomUUID(),
           rowId: id,
@@ -1159,7 +1357,7 @@ export async function deleteExternalRows(
       });
       await recordIntents(db, context, sourceId, planned);
       intents.push(...planned);
-      await assertWritable(db, context.table.id, ids, { delete: true });
+      await assertWritable(db, context.table.id, ids, { delete: true }, places);
       for (const statement of statements) await changeRow(change, statement);
       await assertNotSetAside(
         run,
@@ -1169,7 +1367,9 @@ export async function deleteExternalRows(
       );
       // The side values of a deleted row go with it, if it had any.
       if (table.external?.side) {
-        for (const id of ids) await change(buildSideDelete(table, id));
+        for (const chunk of chunks(ids, CHUNK)) {
+          await change(buildSideDelete(table, chunk));
+        }
       }
       if (seen.size > 0) {
         held.tx = await db.startTransaction().execute();
@@ -1185,6 +1385,8 @@ export async function deleteExternalRows(
     });
     if (held.tx) await forgetEnrichmentValues(held.tx, context.table.id, ids);
   });
+  // Before the write is said to be done: nothing of it is left to do then.
+  await forgetStatuses(db, context.table.id, ids);
   await recordApplied(
     db,
     context,
@@ -1194,7 +1396,6 @@ export async function deleteExternalRows(
       row: null,
     })),
   );
-  await forgetStatuses(db, context.table.id, ids);
   return ids;
 }
 
@@ -1230,6 +1431,8 @@ type OpenWrite = {
   newValue: unknown;
   requestedAt: Date;
   applied: unknown;
+  /** The key its table goes by, which its row is named by. */
+  key: string[] | null;
 };
 
 type Later = { rowId: string | null; requestedAt: Date; oldValue: unknown };
@@ -1312,6 +1515,7 @@ export async function settleExternalWrites(
   const now = Date.now();
   const open: OpenWrite[] = await db
     .selectFrom("externalWrites as w")
+    .leftJoin("dataTables as t", "t.id", "w.tableId")
     .leftJoin("externalWriteSteps as a", (join) =>
       join.onRef("a.writeId", "=", "w.id").on("a.step", "=", "applied"),
     )
@@ -1324,8 +1528,11 @@ export async function settleExternalWrites(
       "w.newValue",
       "w.requestedAt",
       "a.detail as applied",
+      "t.externalKey as key",
     ])
     .where("w.requestedAt", ">", new Date(now - SETTLE_WINDOW_MS))
+    // A table held without a key finds none of its rows by theirs.
+    .where("t.externalFormerKey", "is", null)
     .where((eb) =>
       eb.and([
         eb.not(
@@ -1352,10 +1559,10 @@ export async function settleExternalWrites(
   }
   let settled = 0;
   for (const [tableId, writes] of byTable) {
-    // What the row went by once written: a write may have changed its key.
     const rowIdOf = (write: OpenWrite): string | null => {
+      if (write.rowId !== null) return write.rowId;
       const applied = write.applied as { rowId?: unknown } | null;
-      return typeof applied?.rowId === "string" ? applied.rowId : write.rowId;
+      return typeof applied?.rowId === "string" ? applied.rowId : null;
     };
     const ids = [
       ...new Set(writes.map(rowIdOf).filter((id): id is string => id !== null)),
@@ -1409,12 +1616,17 @@ export async function settleExternalWrites(
       return outcome(
         write,
         rowId,
-        rowId ? rows.get(rowId) : undefined,
+        rowId === null ? undefined : rows.get(rowId),
         later.filter((next) => next.rowId === rowId),
       ).map((step) => ({ writeId: write.id, ...step }));
     });
-    await recordSteps(db, steps);
-    settled += writes.length;
+    const key = writes[0]?.key ?? [];
+    settled += await db.transaction().execute(async (tx) => {
+      // Read by another key meanwhile, they wait for the next turn.
+      if (!(await keyStands(tx, tableId, key))) return 0;
+      await recordSteps(tx, steps);
+      return writes.length;
+    });
   }
   return settled;
 }
@@ -1614,7 +1826,7 @@ async function deletedRows(
   if (rowIds) query = query.where("w.rowId", "in", [...rowIds]);
   const rows = await query.execute();
   return rows.flatMap(({ rowId, ...row }) =>
-    rowId ? [{ ...row, rowId }] : [],
+    rowId === null ? [] : [{ ...row, rowId }],
   );
 }
 
@@ -1692,8 +1904,8 @@ export async function restoreExternalRows(
   });
   return insertExternalRows(
     db,
-    context,
+    { ...context, engine: engineGivingBack(context.engine) },
     rows,
-    deleted.map((row) => row.id),
+    deleted,
   );
 }

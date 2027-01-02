@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCALES } from "./locales";
 import { columnNameSchema, labelSchema } from "./names";
 import {
   importIdSchema,
@@ -123,7 +124,10 @@ export const duplicateJobInputSchema = z
     tableId: z.uuid(),
     /** The base the copy goes to, when it is not the table's. */
     baseId: z.uuid().optional(),
-    name: labelSchema,
+    /** Left out, the copy takes the first free name as it is made. */
+    name: labelSchema.optional(),
+    /** The language of that name: whoever asked for the copy's. */
+    locale: z.enum(LOCALES).optional(),
     withData: z.boolean(),
   })
   .strict();
@@ -144,6 +148,11 @@ export const importJobInputSchema = z
     dayOrder: z.enum(["day-first", "month-first"]).optional(),
     timeZone: z.string().max(64).optional(),
     stripTextGuard: z.boolean().optional(),
+    /**
+     * The place, among the writes, of the last rename of the table's options
+     * as it was asked; null before any. The file says the names of then.
+     */
+    asOf: z.string().regex(/^\d+$/).nullable().optional(),
   })
   .strict();
 /** An Airtable base's id, as its address or the API writes it. */
@@ -172,6 +181,8 @@ export const startAirtableImportInputSchema = z
     name: labelSchema.optional(),
     /** Where the base is created, as for `createBase`. */
     workspaceId: z.uuid().optional(),
+    /** Whether the attached files are copied; else their names come. */
+    files: z.boolean().default(true),
   })
   .strict();
 /**
@@ -183,6 +194,7 @@ export const importAirtableJobInputSchema = z
     airtableBaseId: z.string().regex(/^app[A-Za-z0-9]{14}$/),
     name: labelSchema.optional(),
     workspaceId: z.uuid().optional(),
+    files: z.boolean().default(true),
     token: z
       .object({
         ciphertext: z.string().min(1).max(2_000),

@@ -156,6 +156,10 @@ export function useDescribeNotification() {
             ? t`${{ name }} failed in ${table}: ${{ error: errorText(item.data.error) }}`
             : t`${{ name }} failed in ${table}`;
         }
+        if (item.data?.code === "step_gone") {
+          const name = item.data.name ?? t`Automation`;
+          return t`${name} no longer starts: its step was taken out of the circuit of ${table}`;
+        }
         return describeMessage(item, table);
       case "automation":
         return describeMessage(item, table);

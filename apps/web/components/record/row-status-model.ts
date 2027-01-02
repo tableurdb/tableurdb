@@ -60,6 +60,25 @@ export function firstSteps(
     : [];
 }
 
+/**
+ * The step an event of a row's history tells, as its circuit now has it: by
+ * the two states it went between and, for the four the trail keeps under
+ * their own key, by that key. None where more than one could be it.
+ */
+export function stepTaken(
+  circuit: StatusCircuit | undefined,
+  event: { action: string; from?: unknown; to?: unknown },
+): StatusTransition | undefined {
+  const known = event.from !== undefined && event.to !== undefined;
+  const taken = (circuit?.transitions ?? []).filter(
+    (step) =>
+      (event.action === "transition" ? known : step.key === event.action) &&
+      (!known ||
+        (step.fromStateKey === event.from && step.toStateKey === event.to)),
+  );
+  return taken.length === 1 ? taken[0] : undefined;
+}
+
 /** Whether the row's status is a sealed state on its circuit. */
 export function statusSealed(
   circuit: StatusCircuit | null | undefined,

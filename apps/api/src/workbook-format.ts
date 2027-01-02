@@ -40,6 +40,12 @@ const DAY_SECONDS = 86_400;
 const FROM_1900 = Date.UTC(1899, 11, 30);
 const FROM_1904 = Date.UTC(1904, 0, 1);
 /**
+ * Counted from 1900, day 60 is a 29 February there never was: the days from
+ * 1 January to 28 February, 1 to 59, are each one further than the count.
+ */
+const NO_SUCH_DAY = 60;
+const FROM_MARCH_1900 = Date.UTC(1900, 2, 1);
+/**
  * A year, in days. A time shown alone is a time of day or a count of hours
  * up to there, and past it the time of a day whose date its format leaves out.
  */
@@ -48,6 +54,15 @@ const YEAR = 366;
 const LAST_DAY = 2_958_465;
 /** The first instant past them, whichever day the workbook counts from. */
 const PAST_DATES = Date.UTC(10_000, 0, 1);
+
+/**
+ * Whether a cell can hold this day, or the time a clock shows on it, as the
+ * date it is: from March 1900 to the end of 9999. Outside them a spreadsheet
+ * shows another day, or none, and the cell holds the text of the date.
+ */
+export function hasSerial(time: number): boolean {
+  return time >= FROM_MARCH_1900 && time < PAST_DATES;
+}
 
 /**
  * A format's pieces: a text in quotes or after a backslash, the room or the
@@ -301,7 +316,9 @@ export class ShownNumbers {
   }
 
   private day(days: number): { text: string; clock: boolean } | undefined {
-    const time = this.start + Math.round(days * DAY_MS);
+    const early =
+      this.start === FROM_1900 && days >= 1 && days < NO_SUCH_DAY ? 1 : 0;
+    const time = this.start + Math.round((days + early) * DAY_MS);
     if (time >= PAST_DATES) return undefined;
     return { text: dateText(new Date(time)), clock: false };
   }

@@ -12,6 +12,7 @@ import {
   positionOf,
   readPrefix,
   rowFrom,
+  unfoldOver,
   viewItems,
 } from "./group-layout";
 
@@ -499,6 +500,27 @@ describe("the line a row is on, and the row a line holds", () => {
     expect(folded[lineOfRow(folded, 150)]).toEqual({ type: "row", index: 200 });
     expect(lineOfRow(folded, 400)).toBe(folded.length - 1);
     expect(rowFrom([{ type: "add" }], 0)).toBe(0);
+  });
+
+  it("opens the folded groups that hold a row, the outermost first", () => {
+    const bob = groupPath(["Done", "Bob"]);
+    const folded = new Set(["Done", bob, "To do"]);
+    const unfold = (row: number) =>
+      unfoldOver(items([...folded]), row, {
+        has: (key) => folded.has(key),
+        show: (keys) => keys.map((key) => folded.delete(key)).includes(true),
+      });
+    expect(unfold(160)).toBe(true);
+    expect([...folded]).toEqual([bob, "To do"]);
+    expect(unfold(160)).toBe(true);
+    expect([...folded]).toEqual(["To do"]);
+    // It has its line: nothing more is opened, nor for a row of an open group.
+    expect(unfold(160)).toBe(false);
+    expect(unfold(0)).toBe(false);
+    expect([...folded]).toEqual(["To do"]);
+    // Nor for one further down than the folded group.
+    folded.add("Done").delete("To do");
+    expect(unfold(220)).toBe(false);
   });
 });
 

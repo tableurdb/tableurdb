@@ -21,6 +21,7 @@ import { loadEngine } from "./data/engine.js";
 import { insertNativeBatch } from "./services/rows.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { DiskStore, readFile } from "./files/index.js";
+import { makeRestorePoint } from "./data/restore-points.js";
 import { jobRunners } from "./job-runners.js";
 import { jobFileReadableBy, presentJob, type JobRow } from "./jobs.js";
 import { unnoted } from "./jobs.test-helpers.js";
@@ -203,6 +204,63 @@ describe("duplicating a base", () => {
     }
   });
 
+  it("leaves a line on the trail for each way its rows leave, with their number", async () => {
+    const point = await makeRestorePoint(
+      { db, files, maxRows: 1_000 },
+      { userId: owner, baseId },
+    );
+    const trail = async () =>
+      (
+        await db
+          .selectFrom("auditEvents")
+          .select("newValue")
+          .where("action", "=", "export")
+          .orderBy("id")
+          .execute()
+      ).map(({ newValue }) => newValue);
+    const before = (await trail()).length;
+    const run = async (
+      kind: "duplicate_base" | "export_snapshot" | "restore_base",
+      input: object,
+    ) =>
+      runners[kind]({
+        job: { ...job(owner), input },
+        making: unnoted,
+        progress: async () => {},
+      });
+    // Its tables alone are not its rows.
+    await run("duplicate_base", { baseId, name: "Vide", withData: false });
+    expect(await trail()).toHaveLength(before);
+
+    await run("duplicate_base", { baseId, name: "Pleine", withData: true });
+    await run("restore_base", { restorePointId: point.id });
+    await run("export_snapshot", { baseId, withData: true });
+    expect((await trail()).slice(before)).toEqual([
+      { kind: "base", format: "copy", rows: 2, baseId },
+      { kind: "restore_point", format: "copy", rows: 2, baseId },
+      { kind: "base", format: "zip", rows: 2, baseId },
+    ]);
+  });
+
+  it("gives a base's file the base's name, whatever its script", async () => {
+    const { id } = await insertBase(db, owner, { name: "Склад / 库存 été" });
+    await insertTable(db, owner, {
+      baseId: id,
+      name: "مخزون",
+      columns: [{ name: "name", label: "Nom", fieldType: "text" }],
+    });
+    const named = async (withData: boolean) =>
+      (
+        await runners.export_snapshot({
+          job: { ...job(owner), input: { baseId: id, withData } },
+          making: unnoted,
+          progress: async () => {},
+        })
+      ).result?.filename;
+    expect(await named(true)).toBe("Склад - 库存 été.tableurdb.zip");
+    expect(await named(false)).toBe("Склад - 库存 été.tableurdb.json");
+  });
+
   it("refuses an author who does not manage the base", async () => {
     await expect(
       runners.duplicate_base({
@@ -218,6 +276,7 @@ describe("an export job", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
+  let baseId = "";
   let tableId = "";
   let files: DiskStore;
 
@@ -232,7 +291,7 @@ describe("an export job", () => {
         .returning("id")
         .executeTakeFirstOrThrow()
     ).id;
-    const baseId = (await insertBase(db, owner, { name: "Ventes" })).id;
+    baseId = (await insertBase(db, owner, { name: "Ventes" })).id;
     const table = await insertTable(db, owner, {
       baseId,
       name: "Clients",
@@ -270,11 +329,11 @@ describe("an export job", () => {
     await close?.();
   });
 
-  const exportJob = (format: string): JobRow =>
+  const exportJob = (format: string, of = tableId): JobRow =>
     ({
       id: "00000000-0000-4000-8000-000000000002",
       userId: owner,
-      input: { tableId, format },
+      input: { tableId: of, format },
     }) as never;
 
   it("writes every row to its file, page after page, then stores it", async () => {
@@ -312,6 +371,60 @@ describe("an export job", () => {
       tableId,
       newValue: { kind: "view", format: "csv", rows: 2_500 },
     });
+  });
+
+  it("says how many texts a workbook's cells had no room for", async () => {
+    const { id } = await insertTable(db, owner, {
+      baseId,
+      name: "Long",
+      columns: [
+        { name: "word", label: "Word", fieldType: "text" },
+        {
+          name: "many",
+          label: "Many",
+          fieldType: "formula",
+          formulaSource: Array.from(
+            { length: 4 },
+            () => "REPT({Word}, 2000)",
+          ).join(" & "),
+        },
+      ],
+    });
+    const { engine } = await loadEngine(db, id, () => true);
+    const { physicalName } = await db
+      .selectFrom("dataTables")
+      .select("physicalName")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    await insertNativeBatch(
+      db,
+      engine,
+      {
+        userId: owner,
+        tableId: id,
+        physicalName,
+        baseId,
+        reason: null,
+        source: "web",
+      },
+      [{ word: "x" }, { word: "xxxxx" }],
+    );
+    const runners = jobRunners({
+      db,
+      bus: { publish: async () => undefined } as never,
+      files,
+      log: () => undefined,
+    });
+    const exported = async (format: string) =>
+      (
+        await runners.export({
+          job: exportJob(format, id),
+          making: unnoted,
+          progress: async () => undefined,
+        })
+      ).result;
+    expect(await exported("xlsx")).toMatchObject({ rows: 2, cut: 1 });
+    expect(await exported("csv")).not.toHaveProperty("cut");
   });
 
   it("refuses a view past the instance's ceiling before writing anything", async () => {

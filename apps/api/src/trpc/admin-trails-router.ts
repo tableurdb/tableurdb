@@ -45,6 +45,21 @@ const authActionSchema = z.enum(
 
 const exportLimit = z.int().min(1).max(10_000).default(10_000);
 
+/**
+ * What a file left of its trail: where it ends, and the cursor the next one
+ * begins at. An import writes more events in an instant than a file holds,
+ * so no choice of dates gives them all.
+ */
+function leftOf(page: {
+  events: readonly { occurredAt: string }[];
+  next: string | null;
+}) {
+  const last = page.events.at(-1);
+  return page.next !== null && last
+    ? { next: page.next, at: last.occurredAt, events: page.events.length }
+    : null;
+}
+
 export const adminTrailProcedures = {
   audit: asking({ asks: ["trails.read"] })
     .input(withinRange(auditInputSchema))
@@ -85,7 +100,10 @@ export const adminTrailProcedures = {
         return { ...page, total, retentionDays: settings.authRetentionDays };
       }),
     ),
-  /** CSV downloads of both trails, up to 10,000 events, as filtered. */
+  /**
+   * CSV downloads of both trails, as filtered, up to 10,000 events a file:
+   * one that stops before the trail does says so.
+   */
   exportAudit: asking({ asks: ["trails.export"] })
     .input(withinRange(auditInputSchema.extend({ limit: exportLimit })))
     .mutation(({ ctx, input }) =>
@@ -105,7 +123,8 @@ export const adminTrailProcedures = {
           },
         });
         ctx.req.log.info({ actor: admin.id }, "audit exported");
-        return { csv: auditEventsCsv(page.events) };
+        const more = leftOf(page);
+        return { csv: auditEventsCsv(page.events, more !== null), more };
       }),
     ),
   exportAuthAudit: asking({ asks: ["trails.export"] })
@@ -138,7 +157,8 @@ export const adminTrailProcedures = {
           },
         });
         ctx.req.log.info({ actor: admin.id }, "sign-in trail exported");
-        return { csv: authEventsCsv(page.events) };
+        const more = leftOf(page);
+        return { csv: authEventsCsv(page.events, more !== null), more };
       }),
     ),
   accessReport: asking({ asks: ["trails.export"] }).mutation(({ ctx }) =>

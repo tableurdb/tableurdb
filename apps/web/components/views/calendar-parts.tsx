@@ -235,18 +235,19 @@ export function OnWeekends({
   atLeast: boolean;
   onShow: () => void;
 }) {
+  const { t } = useLingui();
   if (rows <= 0) return null;
   return (
     <Button size="xs" variant="ghost" onClick={onShow}>
       {atLeast
-        ? plural(rows, {
+        ? t`${plural(rows, {
             one: "At least # row on a hidden weekend",
             other: "At least # rows on hidden weekends",
-          })
-        : plural(rows, {
+          })}`
+        : t`${plural(rows, {
             one: "# row on a hidden weekend",
             other: "# rows on hidden weekends",
-          })}
+          })}`}
     </Button>
   );
 }
@@ -378,12 +379,13 @@ export function EventChip({
  * chosen day lists them under the month.
  */
 export function DayCount({ total }: { total: number }) {
+  const { t } = useLingui();
   if (total <= 0) return null;
   return (
     <span className="self-center rounded-full bg-accent px-1.5 text-micro text-accent-foreground">
       <span aria-hidden>{total}</span>
       <span className="sr-only">
-        {plural(total, { one: "# row", other: "# rows" })}
+        {t`${plural(total, { one: "# row", other: "# rows" })}`}
       </span>
     </span>
   );
@@ -579,6 +581,7 @@ export function MoreOfDay({
   /** The list the count opens, given the way to close it. */
   children?: ((close: () => void) => ReactNode) | undefined;
 }) {
+  const { t } = useLingui();
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   if (undrawn <= 0) return null;
@@ -593,10 +596,10 @@ export function MoreOfDay({
         <button
           type="button"
           // The name holds the count as it is written (WCAG 2.5.3).
-          aria-label={plural(undrawn, {
+          aria-label={t`${plural(undrawn, {
             one: `+${more} row on ${day}`,
             other: `+${more} rows on ${day}`,
-          })}
+          })}`}
           // As large as a pointer needs, whatever the size of its text.
           className="inline-flex min-h-6 min-w-6 items-center self-start rounded px-1 text-micro text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           // The day under it takes a click to be picked, two to add a row,

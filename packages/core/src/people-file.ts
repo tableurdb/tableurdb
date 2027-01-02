@@ -5,12 +5,12 @@
  * already taken, a base's name) is the server's to say.
  */
 import { ceilingOf } from "./limits";
-import { z } from "zod";
 import { DelimitedReader, detectDelimiter } from "./csv";
 import { AppError } from "./errors";
 import type { Locale } from "./locales";
 import { labelSchema } from "./names";
 import type { Role } from "./rbac";
+import { providedAddress } from "./sign-on-claims";
 
 /** People one file may add. A longer file is refused, never cut short. */
 export const PEOPLE_FILE_MAX = ceilingOf("people.file_rows");
@@ -65,8 +65,6 @@ const NAME_HEADERS = new Set([
 const BASES_HEADERS = new Set(
   Object.values(HEADERS).map((words) => words.bases),
 );
-
-const emailSchema = z.email().max(254);
 
 function column(header: readonly string[], names: Set<string>): number {
   return header.findIndex((cell) => names.has(cell.trim().toLowerCase()));
@@ -175,11 +173,13 @@ export function readPeopleFile(text: string): PeopleFileLine[] {
 
   const seen = new Set<string>();
   return body.map(({ cells, line }): PeopleFileLine => {
-    const email = (cells[emailAt] ?? "").trim().toLowerCase();
+    const sent = (cells[emailAt] ?? "").trim();
+    const address = providedAddress(sent);
+    const email = address ?? sent;
     const displayName = (cells[nameAt] ?? "").trim();
     const bases = basesAt === -1 ? [] : readBases(cells[basesAt] ?? "");
     let problem: PeopleFileProblem | null = null;
-    if (!emailSchema.safeParse(email).success) problem = "invalid_email";
+    if (address === null) problem = "invalid_email";
     else if (!labelSchema.safeParse(displayName).success) {
       problem = "invalid_name";
     } else if (seen.has(email)) problem = "twice";

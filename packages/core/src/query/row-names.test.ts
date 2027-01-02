@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineTable, ExternalRelation } from "./engine";
 import { SqlParams } from "./params";
-import { keyHeldSql, rowsNamedSql } from "./row-names";
+import { keyHeldSql, neverHeld, rowsNamedSql } from "./row-names";
 
 type Dialect = ExternalRelation["dialect"];
 
@@ -49,6 +49,19 @@ describe("the rows of a client's table that ids name", () => {
     expect(named(keyed("mysql", "int unsigned"), ["7"]).sql).toBe(
       `(r."k0" in ($1) and q."id" in ($1))`,
     );
+  });
+
+  it("asks bytes by the hexadecimal an id gives of them", () => {
+    expect(named(keyed("mysql", "binary(2)"), ["0x9F3C"])).toEqual({
+      sql: `(r."k0" in (unhex($2)) and q."id" in ($1))`,
+      values: ["0x9F3C", "9F3C"],
+    });
+    expect(named(keyed("sqlserver", "binary(2)"), ["0x9F3C"])).toEqual({
+      sql: `(r."k0" in (convert(varbinary(8000), $1, 1)) and q."id" in ($1))`,
+      values: ["0x9F3C"],
+    });
+    // A text of theirs that no character set may take is asked as an id.
+    expect(byKey(keyed("mariadb", "varbinary(9)"), ["é"])).toBe(false);
   });
 
   it("binds each value once where an engine counts its parameters", () => {
@@ -147,6 +160,33 @@ describe("the rows of a client's table that ids name", () => {
       false,
     );
     expect(named(table, []).sql).not.toContain(`r."k0"`);
+  });
+});
+
+describe("a text asked for as a row's name", () => {
+  it.each([
+    ["integer", "abc"],
+    ["bigint unsigned", "1.5"],
+    ["int", ""],
+    ["numeric(10,2)", "12,5"],
+    ["uuid", "7"],
+    ["uniqueidentifier", "a0eebc99"],
+  ])("names no row whose key is a %s: %j", (type, value) => {
+    expect(neverHeld(type, value)).toBe(true);
+  });
+
+  it.each([
+    ["integer", "-7"],
+    // Longer than the type holds now: the column may have been a wider one.
+    ["smallint", "70000"],
+    ["numeric(10,2)", "12.50"],
+    ["numeric", "NaN"],
+    ["uuid", "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11"],
+    ["text", ""],
+    ["date", "yesterday"],
+    [null, "abc"],
+  ])("may name one whose key is a %s: %j", (type, value) => {
+    expect(neverHeld(type, value)).toBe(false);
   });
 });
 

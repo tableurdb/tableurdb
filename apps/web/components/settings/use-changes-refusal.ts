@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useErrorText } from "../../lib/errors";
+import { reach } from "../../lib/reach";
 
 /** Asks for the place of now, which the API answers who may follow the table. */
 async function askPlace(tableId: string): Promise<{ refused: unknown }> {
-  const response = await fetch(`/api/v1/tables/${tableId}/changes`, {
-    credentials: "same-origin",
-  });
+  const response = await reach(`/api/v1/tables/${tableId}/changes`);
   return { refused: response.status === 403 ? await response.json() : null };
 }
 

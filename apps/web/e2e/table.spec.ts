@@ -11,6 +11,7 @@ import {
   accessibilityViolations,
   signUpWithTable,
   watchPolicy,
+  uniqueStamp,
 } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
@@ -775,6 +776,84 @@ test.describe("a field's menu", () => {
 // What happens to rows on a table's page, whichever view shows them: a
 // reason asked for, a summary under a field, rows ticked, copied, deleted,
 // brought back, and walked through in the row's panel.
+test("a field says what goes without it before it is deleted", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Una Used");
+  const tableId = tableIdOf(page);
+  const asked = async () => {
+    await fieldMenu(page, "Notes", "Delete field");
+    return page.getByRole("dialog", { name: "Delete the field “Notes”?" });
+  };
+  const dialog = await asked();
+  await expect(dialog).toContainText("Nothing else in the base uses it.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "go",
+    label: "Go",
+    fieldType: "button",
+    config: {
+      button: {
+        label: "Go",
+        action: "open_url",
+        url: "https://example.org/{{notes}}",
+      },
+    },
+  });
+  await send(page, "catalog.createRowTemplate", {
+    tableId,
+    name: "First visit",
+    values: { notes: "To call" },
+  });
+  const state = (key: string, label: string) => ({
+    key,
+    label,
+    initial: key === "draft",
+    writable: key !== "held",
+    writableFields: key === "held" ? ["notes"] : null,
+    delete: true,
+    seal: false,
+  });
+  // One step out of two states, as is usual: its name is said once.
+  const hold = (from: string) => ({
+    key: "hold",
+    label: "Hold",
+    from,
+    to: "held",
+    reason: false,
+    fields: ["notes"],
+    signature: "none",
+    fourEyes: false,
+    roles: ["owner"],
+    madeRoles: [],
+  });
+  await send(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      name: "Visits",
+      states: [
+        state("draft", "Draft"),
+        state("seen", "Seen"),
+        state("held", "Held"),
+      ],
+      steps: [hold("draft"), hold("seen")],
+    },
+  });
+  await page.reload();
+  await asked();
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Buttons whose address it fills in, which will open without it: Go",
+    "Steps that ask for its value, and will go without: Hold",
+    "States in which it can still be changed: Held",
+    "Row templates that fill it in: First visit",
+  ]);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(dialog).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 test.describe("a table's rows", () => {
   test("ask for a reason, add up, go to the trash and come back, and open one after another", async ({
     page,
@@ -1056,10 +1135,26 @@ test.describe("a table's rows", () => {
       page.getByText("1 row restored", { exact: true }),
     ).toBeVisible();
     await expect(trash.getByRole("listitem")).toHaveCount(1);
-    await trash
+    const closeTrash = trash
       .getByRole("button", { name: "Close" })
-      .filter({ hasText: "Close" })
-      .click();
+      .filter({ hasText: "Close" });
+    await closeTrash.click();
+    await expect(names).toHaveCount(5);
+    // Opened again at once, it holds the row deleted in between.
+    const deletedName = await names.first().innerText();
+    await page.getByRole("checkbox", { name: "Select row 1" }).check();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(names).toHaveCount(4);
+    await page.getByRole("button", { name: "Data", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Row trash" }).click();
+    await expect(trash.getByRole("listitem")).toHaveCount(2);
+    await expect(trash.getByRole("listitem").first()).toContainText(
+      deletedName,
+    );
+    await trash.getByRole("listitem").first().getByRole("checkbox").check();
+    await trash.getByRole("button", { name: "Restore" }).click();
+    await expect(trash.getByRole("listitem")).toHaveCount(1);
+    await closeTrash.click();
     await expect(names).toHaveCount(5);
 
     // A field that asks why: without a reason nothing changes; with one,
@@ -1168,10 +1263,7 @@ test.describe("a table's rows", () => {
     await expect(
       page.getByText("1 row restored", { exact: true }).last(),
     ).toBeVisible();
-    await trash
-      .getByRole("button", { name: "Close" })
-      .filter({ hasText: "Close" })
-      .click();
+    await closeTrash.click();
     await expect(names).toHaveCount(5);
 
     expect(blocked).toEqual([]);
@@ -2653,6 +2745,148 @@ test("two options that exchange their names keep their rows, and the view its ow
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
   await page.reload();
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
+});
+
+test("a value another row has is said under its field, wherever the row is filled", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Taken Value");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "code",
+    label: "Code",
+    fieldType: "text",
+    required: true,
+    unique: true,
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Bolt", code: "B-1" }],
+  });
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "part_of",
+    label: "Part of",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const taken =
+    "Another row already holds this value, in a field of unique values: Code";
+  /** Sends a code another row has: said under it, which the keyboard is in. */
+  const refused = async (form: Locator, submit: string) => {
+    const code = form.getByLabel("Code");
+    await code.fill("B-1");
+    await form.getByRole("button", { name: submit }).click();
+    await expect(code).toHaveAttribute("aria-invalid", "true");
+    await expect(code).toHaveAccessibleDescription(new RegExp(taken));
+    await expect(code).toBeFocused();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    // Another is taken, with the rest as it was typed.
+    await code.fill(`B-${uniqueStamp()}`);
+    await form.getByRole("button", { name: submit }).click();
+  };
+  await page.reload();
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  const filling = page.getByRole("dialog", { name: "New row" });
+  await filling.getByLabel("Name", { exact: true }).fill("Nut");
+  await refused(filling, "Add the row");
+  await expect(filling).toHaveCount(0);
+  await expect(cells(page, "name")).toHaveText(["Bolt", "Nut"]);
+
+  // The same for a row made from a link, and in a form.
+  const link = page
+    .locator('[role="gridcell"][data-column^="part_of"]')
+    .first();
+  await link.click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Box");
+  await page.getByRole("option", { name: "Create “Box”" }).click();
+  const linked = page.getByRole("dialog", { name: /^New row in / });
+  await refused(linked, "Add the row");
+  await expect(linked).toHaveCount(0);
+  await expect(link).toContainText("Box");
+
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Ask",
+    viewType: "form",
+    config: { form: { fields: [{ column: "name" }, { column: "code" }] } },
+  });
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await page.goto(`/b/${baseId}/t/${tableId}/${id}`);
+  await refused(page.getByRole("main").locator("form").first(), "Submit");
+  await expect(page.getByText("Thank you")).toBeVisible();
+});
+
+test("a view of many conditions says them on one line, and keeps its rows", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Many Conditions");
+  await threeRows(page);
+  const tableId = tableIdOf(page);
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Sifted",
+    viewType: "grid",
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: Array.from({ length: 60 }, (_, at) => ({
+          column: "name",
+          op: "is_not",
+          value: `Nobody ${String(at + 1)}`,
+        })),
+      },
+    },
+  });
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await page.goto(`/b/${baseId}/t/${tableId}/${id}`);
+  const line = page.getByRole("group", { name: "Active filters" });
+  const chips = line.getByRole("button", { name: /^Name / });
+  const more = line.getByRole("button", { name: /more$/ });
+  const row = page.getByRole("main").getByText("Alpha").first();
+  for (const [width, height] of [
+    [1280, 640],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => (await line.boundingBox())?.height)
+      .toBeLessThan(40);
+    // Those shown and those counted make them all.
+    await expect
+      .poll(
+        async () =>
+          (await chips.count()) + parseInt((await more.textContent()) ?? ""),
+      )
+      .toBe(60);
+    await expect(
+      line.getByRole("button", { name: "Clear filters" }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(await accessibilityViolations(page)).toEqual([]);
+  }
+  await more.click();
+  const filter = page.getByRole("dialog");
+  await expect(filter.getByRole("button", { name: "Apply" })).toBeVisible();
+  await expect(filter.getByLabel("Value", { exact: true })).toHaveCount(60);
+  await page.keyboard.press("Escape");
+  await expect(filter).toHaveCount(0);
+
+  // A few are all said.
+  await send(page, "catalog.updateView", {
+    viewId: id,
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "name", op: "is_not", value: "Nobody" }],
+      },
+    },
+  });
+  await expect(chips).toHaveCount(1);
+  await expect(more).toHaveCount(0);
 });
 
 test.describe("a row's panel", () => {

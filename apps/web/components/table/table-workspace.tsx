@@ -11,6 +11,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { Additions } from "../../lib/additions";
 import { toast } from "sonner";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -38,6 +39,7 @@ import type { ViewProps } from "../views/view-common";
 import { DEFAULT_FROZEN, orderColumns, visibleColumns } from "./column-layout";
 import { fieldTakesChanges } from "./cell-lets";
 import { EmptyTableHint } from "./empty-table-hint";
+import { HiddenReadingNote } from "./hidden-reading";
 import { emptyTableHint, type EmptyStartPlace } from "./empty-table-hint-model";
 import {
   aggregatePatch,
@@ -55,6 +57,7 @@ import { resolveRowTint } from "./row-tint";
 import { RowViews } from "./row-views";
 import { TableContext, type TableContextValue } from "./table-context";
 import { type TableDialog, TableDialogs } from "./table-dialogs";
+import { KeyHeldNote } from "./key-held";
 import { CopyNote, TableHeader } from "./table-header";
 import { managesWebhooks, tableRights } from "./table-rights";
 import { arrangesRows } from "./taken-settings";
@@ -340,6 +343,8 @@ function OpenTable({
   const loaded = rows.loadedRows();
   const loadedById = new Map(loaded.map((row) => [row.id, row]));
   const [order, setOrder] = useState<DrawnOrder | null>(null);
+  // A form keeps its answers until they are taken: sent again, they are the same.
+  const [ofForm] = useState(() => new Additions());
   // Told again with each drawing of the view: the same one changes nothing.
   const tellOrder = useCallback(
     (next: DrawnOrder | null) =>
@@ -371,11 +376,12 @@ function OpenTable({
   };
   // A notice or a mail names the row and its tab in the address: asked
   // once for each address, as a mark of the grid asks.
-  const addressAsks = rowId && rowTab ? `${rowTab} ${rowId}` : null;
+  const addressAsks =
+    rowId !== undefined && rowTab ? `${rowTab} ${rowId}` : null;
   const [addressAsked, setAddressAsked] = useState<string | null>(null);
   if (addressAsks !== addressAsked) {
     setAddressAsked(addressAsks);
-    if (rowId && rowTab) setPanelAsk({ rowId, tab: rowTab });
+    if (rowId !== undefined && rowTab) setPanelAsk({ rowId, tab: rowTab });
   }
   const rowsById =
     record.row && !loadedById.has(record.row.id)
@@ -434,6 +440,7 @@ function OpenTable({
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },
     reason,
+    onRemoved: record.onRemoved,
   });
   const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
   useUndoKeys(writes.undo, writes.redo);
@@ -479,6 +486,8 @@ function OpenTable({
           // not empty for that.
           filtered:
             rows.viewFilterBroken !== undefined ||
+            // Nor is one that compares what they do not see.
+            rows.hiddenReading === "filter" ||
             // Nor for a figure whose rows have gone since.
             figure.state === "found" ||
             (!config.filtersDisabled &&
@@ -679,16 +688,15 @@ function OpenTable({
     canEdit: writable,
     canAdd,
     onPatch: (patch: ViewPatch) => void patchView(patch),
-    // A form fills its own fields; a card or a day added elsewhere opens
-    // the new row with what it already knows.
-    onCreate:
-      viewType === "form"
-        ? (values: Record<string, unknown>) => addRow(values)
-        : newRow.addOne,
+    // A card or a day added opens the new row with what it already knows.
+    onCreate: newRow.addOne,
+    onAnswer: (values, refused) =>
+      addRow(values, { refused, again: false, additions: ofForm }),
     coming: newRow.coming,
     ...(external === null
       ? {
-          onAddFilled: (values, keep) => addRow(values, { keep }),
+          onAddFilled: (values, how) =>
+            addRow(values, { ...how, again: false }),
           needed,
         }
       : {}),
@@ -727,7 +735,10 @@ function OpenTable({
           }
         />
         {table.external ? (
-          <CopyNote external={table.external} locale={locale} />
+          <>
+            <CopyNote external={table.external} locale={locale} />
+            <KeyHeldNote tableId={table.id} held={table.external.keyHeld} />
+          </>
         ) : null}
         {peopleFault ? (
           <div className="border-b border-border px-4 py-2">
@@ -902,6 +913,12 @@ function OpenTable({
             </Button>
           </div>
         ) : null}
+        {viewType === "form" ? null : (
+          <HiddenReadingNote
+            reading={rows.hiddenReading}
+            className="border-b border-border bg-marked px-3 py-2 text-sm"
+          />
+        )}
         {settings.editable &&
         activeView?.config.unreadable?.some((key) => key !== "filter") ? (
           <div
@@ -1042,6 +1059,7 @@ function OpenTable({
                   : undefined
               }
               askReason={reason.ask}
+              asking={asking !== undefined}
               asked={panelAsk?.rowId === openRow.id ? panelAsk : undefined}
               wide={widePanel}
               onWide={(wide) => {
@@ -1100,7 +1118,9 @@ function OpenTable({
             ...newRow.filling,
           }}
           onClose={newRow.stopFilling}
-          onCreate={(values) => addRow(values, { place: newRow.place })}
+          onCreate={(values, how) =>
+            addRow(values, { place: newRow.place, again: false, ...how })
+          }
         />
       ) : null}
     </TableContext.Provider>

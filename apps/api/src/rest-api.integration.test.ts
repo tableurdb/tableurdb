@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiToken } from "./auth/tokens.js";
 import { withAudit } from "./data/audit-context.js";
 import { loadEngine } from "./data/engine.js";
+import { addRelation } from "./data/relations.js";
 import { readTransaction } from "./data/rows.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
@@ -27,6 +28,8 @@ describe("a request its caller got wrong", () => {
   let token = "";
   let baseId = "";
   let tableId = "";
+  /** A table with two links to the first, and labels that hold signs. */
+  let salesId = "";
 
   const call = (
     method: "GET" | "POST" | "PATCH" | "DELETE",
@@ -90,6 +93,26 @@ describe("a request its caller got wrong", () => {
         ],
       })
     ).id;
+    salesId = (
+      await insertTable(db, owner.id, {
+        baseId: base.id,
+        name: "Sales",
+        columns: [
+          { name: "title", label: "Title", fieldType: "text" },
+          { name: "net", label: "Amount, net", fieldType: "number" },
+          { name: "floor", label: "-5 floor", fieldType: "number" },
+        ],
+      })
+    ).id;
+    for (const name of ["seller", "buyer"]) {
+      await addRelation(db, owner.id, {
+        tableId: salesId,
+        name,
+        label: name,
+        kind: "one_to_many",
+        targetTableId: tableId,
+      });
+    }
     // The first account is an administrator, and a token needs its second
     // factor: the API is called by an editor of the base.
     const editor = await db
@@ -148,9 +171,9 @@ describe("a request its caller got wrong", () => {
     expect(
       await refusal(call("PATCH", "/tables/not-a-uuid/records", { body: {} })),
     ).toEqual([400, "invalid_input"]);
-    // A control character, and more than an id holds.
+    // The character no key's text has, and more than an id holds.
     expect(
-      await refusal(call("GET", `/tables/${tableId}/records/a%07b`)),
+      await refusal(call("GET", `/tables/${tableId}/records/a%00b`)),
     ).toEqual([400, "invalid_record_id"]);
     expect(
       await refusal(
@@ -314,6 +337,145 @@ describe("a request its caller got wrong", () => {
       await refusal(call("POST", `${list}?limit=5`, { body: {} })),
     ).toEqual([400, "invalid_query"]);
     expect((await call("POST", list, { body: {} })).statusCode).toBe(200);
+  });
+
+  it("names the part of a body that is at fault, and a key as it was sent", async () => {
+    const list = `/tables/${tableId}/records`;
+    const named = async (path: string, body: unknown) => {
+      const got = await call("POST", path, { body });
+      return [
+        got.statusCode,
+        ...Object.values(got.json<Record<string, string>>()).slice(1),
+      ];
+    };
+    expect(await named(`${list}/query`, { filter: 3 })).toEqual([
+      400,
+      "invalid_query",
+      "filter",
+    ]);
+    expect(
+      await named(`/tables/${tableId}/summary/query`, { filter: 3 }),
+    ).toEqual([400, "invalid_query", "filter"]);
+    expect(
+      await named(`${list}/matching/delete`, { filter: 3, expected: 0 }),
+    ).toEqual([400, "invalid_body", "filter"]);
+    expect(await named(list, { Records: [] })).toEqual([
+      400,
+      "invalid_body",
+      "Records",
+    ]);
+  });
+
+  it("names the link it refuses, as any other value", async () => {
+    const [one, two] = [await create("one"), await create("two")];
+    const refused = async (fields: Record<string, unknown>, id?: string) => {
+      const answer = await call(
+        id ? "PATCH" : "POST",
+        `/tables/${salesId}/records`,
+        {
+          body: {
+            records: [
+              { ...(id ? { id } : {}), fields: { title: "fine" } },
+              { ...(id ? { id } : {}), fields },
+            ],
+          },
+        },
+      );
+      const { code, field, record } = answer.json<{
+        code?: string;
+        field?: string;
+        record?: number;
+      }>();
+      return [answer.statusCode, code, record, field];
+    };
+    const gone = randomUUID();
+    const sale = (
+      await call("POST", `/tables/${salesId}/records`, {
+        body: { records: [{ fields: { title: "sale", seller: [one] } }] },
+      })
+    ).json<{ records: Array<{ id: string }> }>().records[0]?.id;
+    for (const id of [undefined, sale]) {
+      expect(await refused({ seller: [one], buyer: [gone] }, id)).toEqual([
+        400,
+        "unknown_row",
+        1,
+        "buyer",
+      ]);
+      expect(await refused({ seller: ["Ada"], buyer: [one] }, id)).toEqual([
+        400,
+        "invalid_row_id",
+        1,
+        "seller",
+      ]);
+      expect(await refused({ seller: [one], buyer: [one, two] }, id)).toEqual([
+        400,
+        "invalid_link_count",
+        1,
+        "buyer",
+      ]);
+    }
+  });
+
+  it("takes a label back as it gave it, a comma or a sign in it included", async () => {
+    const made = await call("POST", `/tables/${salesId}/records`, {
+      body: {
+        fieldKey: "label",
+        records: [
+          { fields: { Title: "low", "Amount, net": 1, "-5 floor": 9 } },
+          { fields: { Title: "high", "Amount, net": 2, "-5 floor": 3 } },
+        ],
+      },
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    const ordered = async (sort: string) => {
+      const filter = JSON.stringify({
+        conjunction: "and",
+        conditions: [{ column: "net", op: "gt", value: 0 }],
+      });
+      const answer = await call(
+        "GET",
+        `/tables/${salesId}/records?${new URLSearchParams({
+          fieldKey: "label",
+          fields: 'Title,"Amount, net"',
+          sort,
+          filter,
+        }).toString()}`,
+      );
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer
+        .json<{ records: Array<{ fields: object }> }>()
+        .records.map(({ fields }) => fields);
+    };
+    const [low, high] = [
+      { Title: "low", "Amount, net": "1" },
+      { Title: "high", "Amount, net": "2" },
+    ];
+    expect(await ordered('"Amount, net"')).toEqual([low, high]);
+    expect(await ordered('"-Amount, net:empty_first",Title')).toEqual([
+      high,
+      low,
+    ]);
+    expect(await ordered("-5 floor")).toEqual([high, low]);
+    expect(await ordered("--5 floor")).toEqual([low, high]);
+    const summary = (query: Record<string, string>) =>
+      call(
+        "GET",
+        `/tables/${salesId}/summary?${new URLSearchParams({ fieldKey: "label", ...query }).toString()}`,
+      );
+    const told = await summary({
+      groupBy: '"Amount, net"',
+      measures: '"max:Amount, net"',
+      sort: '"-max:Amount, net"',
+      limit: "1",
+    });
+    expect(told.statusCode, told.body).toBe(200);
+    expect(told.json<{ groups: unknown[] }>().groups).toEqual([
+      { by: { "Amount, net": "2" }, measures: { "max:Amount, net": "2" } },
+    ]);
+    const wrong = await summary({ measures: '"sum:Amount, net"', sort: "x" });
+    expect(wrong.json<{ detail: string }>().detail).toContain(
+      'one of "sum:Amount, net"',
+    );
   });
 
   it("keeps a reason as it was sent when it does not decode", async () => {

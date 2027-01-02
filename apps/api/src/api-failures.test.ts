@@ -30,11 +30,14 @@ vi.mock("./auth/admin-tokens.js", async (original) => ({
 const db = {} as unknown as Database;
 const lost = () => new DatabaseUnreachable(new Error("connect ECONNREFUSED"));
 const full = () => Object.assign(new Error("no space"), { code: "53100" });
+const held = () => Object.assign(new Error("lock timeout"), { code: "55P03" });
 
-async function answers(failure: unknown) {
+async function answers(failure: unknown, lines: string[] = []) {
   vi.mocked(requestActor).mockRejectedValue(failure);
   vi.mocked(adminTokenActor).mockRejectedValue(failure);
-  const app = Fastify();
+  const app = Fastify({
+    logger: { level: "error", stream: { write: (line) => lines.push(line) } },
+  });
   await app.register(cookie);
   registerRestApi(app, {
     db,
@@ -59,11 +62,17 @@ async function answers(failure: unknown) {
 describe("a failure that is not the caller's, on the REST and administration APIs", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("says the database could not be reached, or has no room left", async () => {
+  it("says the database could not be reached, is busy, or has no room left", async () => {
     for (const answer of await answers(lost())) {
       expect(answer).toEqual({
         status: 503,
         body: { error: "Database unreachable", code: "database_unreachable" },
+      });
+    }
+    for (const answer of await answers(held())) {
+      expect(answer).toEqual({
+        status: 503,
+        body: { error: "Database busy", code: "database_busy" },
       });
     }
     for (const answer of await answers(full())) {
@@ -72,6 +81,17 @@ describe("a failure that is not the caller's, on the REST and administration API
         body: { error: "Database full", code: "database_full" },
       });
     }
+  });
+
+  it("is a fault in the log, but for the maintenance its operator chose", async () => {
+    const logged = async (failure: unknown) => {
+      const lines: string[] = [];
+      await answers(failure, lines);
+      return lines.length;
+    };
+    expect(await logged(lost())).toBe(2);
+    expect(await logged(held())).toBe(2);
+    expect(await logged(new AppError("instance_maintenance"))).toBe(0);
   });
 
   it("keeps a refusal's own code, and says nothing of any other failure", async () => {

@@ -219,7 +219,6 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
     return async () => {
       letGo();
       await expect.poll(() => allSent(page)).toBe(true);
-      await page.waitForLoadState("networkidle");
       await page.unrouteAll();
     };
   };
@@ -238,7 +237,11 @@ test("a row is added to a group, and carried to another", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(names).toEqual([...before, "Fresh"]);
   letGo = await holdWrites();
-  const fifth = grid.locator('[role="gridcell"][data-column="name"]').nth(3);
+  // By what it holds, not by its place: the order the move above went through
+  // may still be read, and drawn, once more.
+  const fifth = grid
+    .locator('[role="gridcell"][data-column="name"]')
+    .filter({ hasText: /^(Row 5|Wrong|Right)$/ });
   for (const typed of ["Wrong", "Right"]) {
     await fifth.click();
     await page.keyboard.type(typed);

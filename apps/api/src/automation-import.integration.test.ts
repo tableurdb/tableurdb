@@ -6,6 +6,7 @@
 import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { setTimeout } from "node:timers/promises";
 import {
   dayInZone,
   type ImportFileAction,
@@ -25,9 +26,12 @@ import {
 } from "./automations.js";
 import { mappingByHeader } from "./automation-import.js";
 import { withAudit } from "./data/audit-context.js";
+import { whileHeld } from "./data/held-lock.js";
 import { setMemberRole } from "./data/members.js";
 import { readPage } from "./data/rows.js";
-import { insertBase, insertTable } from "./data/schema-ops.js";
+import { setTableAcl } from "./data/acl.js";
+import { insertBase, insertTable, updateColumn } from "./data/schema-ops.js";
+import { setTableRole } from "./data/sharing.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import {
   changeStatus,
@@ -454,6 +458,54 @@ describe("an automation that follows a file at an address", () => {
       });
     });
 
+    it("keeps the rows of a file whose key is a moment, however it writes it", async () => {
+      const { id: shifts } = await insertTable(db, owner, {
+        baseId,
+        name: "Shifts",
+        columns: [
+          { name: "starts", label: "Starts", fieldType: "datetime" },
+          { name: "name", label: "Name", fieldType: "text" },
+        ],
+      });
+      const saved = await saveAutomation(db, {
+        tableId: shifts,
+        createdBy: owner,
+        name: "Follow the shifts",
+        enabled: true,
+        trigger: { type: "webhook" },
+        actions: [
+          {
+            ...FOLLOW,
+            fields: [
+              { header: "Starts", column: "starts" },
+              { header: "Name", column: "name" },
+            ],
+            key: "starts",
+            timeZone: "Europe/Paris",
+            gone: "trash",
+          },
+        ],
+      });
+      const automation = await db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", saved.id)
+        .executeTakeFirstOrThrow();
+      served.file =
+        "Starts,Name\n2027-01-04 08:00,Early\n2027-01-04 09:00,Late\n";
+      expect(await run(automation)).toEqual({ status: "success" });
+      for (const file of [
+        served.file,
+        "Starts,Name\n2027-01-04T07:00:00Z,Early\n2027-01-04T09:00:00+01:00,Late\n",
+      ]) {
+        served.file = file;
+        expect(await run(automation)).toEqual({ status: "success" });
+        expect(await lastStep(automation)).toMatchObject({
+          report: { inserted: 0, unchanged: 2, trashed: 0, kept: 0 },
+        });
+      }
+    });
+
     it("finds the one sealed row among many in a few deletions", async () => {
       const before = await refs();
       const table = await findLiveTable(db, tableId);
@@ -622,6 +674,194 @@ describe("an automation that follows a file at an address", () => {
     expect(both).toContainEqual({
       status: "failed",
       error: "The import before this one is not finished",
+    });
+  });
+
+  it("waits for another import by key into its table, and tells who runs it by hand", async () => {
+    const automation = await follow();
+    served.file = "Ref,Name,Left\nW,Wine,2\n";
+    let waiting: ReturnType<typeof run> | undefined;
+    await whileHeld(db, `tableurdb_import:${tableId}`, async () => {
+      expect(
+        await runAutomation(deps, automation, { depth: 0, trigger: "manual" }),
+      ).toEqual({
+        status: "failed",
+        error: "The import before this one is not finished",
+      });
+      served.asked.length = 0;
+      waiting = run(automation);
+      await vi.waitFor(() => expect(served.asked).toHaveLength(1));
+      await setTimeout(500);
+      expect((await rows()).map(([ref]) => ref)).not.toContain("W");
+    });
+    expect(await waiting).toEqual({ status: "success" });
+    expect((await rows()).map(([ref]) => ref)).toContain("W");
+  });
+
+  describe("an option renamed while it waits for its turn", () => {
+    const named = (...names: string[]) => ({
+      options: names.map((name) => ({ name, color: "gray" as const })),
+    });
+
+    /** Runs it behind another import, the option "Secret" renamed meanwhile. */
+    const renamedUnder = async (own: string, automation: AutomationRow) => {
+      const table = await findLiveTable(db, own);
+      if (!table) throw new Error("no table");
+      let waiting: ReturnType<typeof run> | undefined;
+      await whileHeld(db, `tableurdb_import:${own}`, async () => {
+        served.asked.length = 0;
+        waiting = run(automation);
+        await vi.waitFor(() => expect(served.asked).toHaveLength(1));
+        await updateColumn(db, owner, table, {
+          name: "state",
+          config: named("Open", "Private"),
+          optionRenames: [{ from: "Secret", to: "Private" }],
+        });
+      });
+      expect(await waiting).toEqual({ status: "success" });
+    };
+
+    async function shelf(name: string, held: readonly string[][]) {
+      const { id } = await insertTable(db, owner, {
+        baseId,
+        name,
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          {
+            name: "state",
+            label: "State",
+            fieldType: "single_select",
+            config: named("Open", "Secret"),
+          },
+        ],
+      });
+      const table = await findLiveTable(db, id);
+      if (!table) throw new Error("no table");
+      const scope = async () =>
+        loadRowScope(
+          db,
+          { userId: owner, bindings: await loadBindings(db, owner) },
+          table,
+        );
+      await createRows(
+        deps,
+        await scope(),
+        held.map(([ref = "", state = ""]) => ({ values: { ref, state } })),
+        { source: "web" },
+      );
+      const read = async () =>
+        (
+          await readPage(
+            db,
+            (await scope()).engine,
+            { limit: 100, timeZone: "UTC", me: owner },
+            { total: false },
+          )
+        ).rows
+          .map((row) => [row.ref, row.state])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+      return { id, read };
+    }
+
+    /** One that follows the two fields of such a table. */
+    async function followStates(
+      own: string,
+      action: Partial<ImportFileAction>,
+      createdBy = owner,
+    ) {
+      const saved = await saveAutomation(db, {
+        tableId: own,
+        createdBy,
+        name: "Follow the states",
+        enabled: true,
+        trigger: { type: "webhook" },
+        actions: [
+          {
+            ...FOLLOW,
+            fields: [
+              { header: "Ref", column: "ref" },
+              { header: "State", column: "state" },
+            ],
+            ...action,
+          },
+        ],
+      });
+      return db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", saved.id)
+        .executeTakeFirstOrThrow();
+    }
+
+    it("writes each line under the name its option has now", async () => {
+      const { id, read } = await shelf("Renamed", [["A", "Open"]]);
+      served.file = "Ref,State\nA,Secret\nB,Secret\nC,Late\n";
+      await renamedUnder(id, await followStates(id, { addOptions: true }));
+      expect(await read()).toEqual([
+        ["A", "Private"],
+        ["B", "Private"],
+        ["C", "Late"],
+      ]);
+      const { config } = await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", id)
+        .where("name", "=", "state")
+        .executeTakeFirstOrThrow();
+      expect(
+        (config?.options as Array<{ name: string }>).map(({ name }) => name),
+      ).toEqual(["Open", "Private", "Late"]);
+    });
+
+    it("takes out no row its author's rule keeps from them", async () => {
+      const { id, read } = await shelf("Ruled", [
+        ["A", "Open"],
+        ["B", "Open"],
+        ["S", "Secret"],
+      ]);
+      const member = (
+        await db
+          .insertInto("users")
+          .values({ email: `ruled-${suffix}@example.com`, displayName: "Rule" })
+          .returning("id")
+          .executeTakeFirstOrThrow()
+      ).id;
+      const groupId = await withAudit(
+        db,
+        { userId: owner, source: "web" },
+        async (tx) => {
+          const group = await tx
+            .insertInto("groups")
+            .values({ displayName: `Keepers ${suffix}` })
+            .returning("id")
+            .executeTakeFirstOrThrow();
+          await tx
+            .insertInto("groupMembers")
+            .values({ groupId: group.id, userId: member })
+            .execute();
+          return group.id;
+        },
+      );
+      await setTableRole(db, owner, { id, baseId }, { groupId }, "editor");
+      await setTableAcl(db, owner, {
+        tableId: id,
+        groupId,
+        rowFilter: {
+          conjunction: "and",
+          conditions: [{ column: "state", op: "is_not", value: "Secret" }],
+        },
+        columns: [],
+      });
+      const trashing = await followStates(id, { gone: "trash" }, member);
+      served.file = "Ref,State\nA,Open\n";
+      await renamedUnder(id, trashing);
+      expect(await read()).toEqual([
+        ["A", "Open"],
+        ["S", "Private"],
+      ]);
+      expect(await lastStep(trashing)).toMatchObject({
+        report: { trashed: 1, kept: 1 },
+      });
     });
   });
 

@@ -7,6 +7,7 @@
 import { Button, Input, Label, Select, Textarea } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
+import { reach } from "../../lib/reach";
 import { RuledSection } from "../shell/notebook-page";
 import {
   apiBody,
@@ -117,9 +118,8 @@ export function ApiConsole(props: {
     setBusy(true);
     const started = performance.now();
     try {
-      const response = await fetch(request.path, {
+      const response = await reach(request.path, {
         method: request.verb,
-        credentials: "same-origin",
         headers: request.body ? { "content-type": "application/json" } : {},
         ...(request.body ? { body: request.body } : {}),
       });

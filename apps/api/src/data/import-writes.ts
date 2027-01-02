@@ -9,7 +9,11 @@ import {
   updateExternalRows,
 } from "../sources/writes.js";
 import type { AuditTx } from "./audit-context.js";
-import type { ImportColumns } from "./import-columns.js";
+import {
+  followFields,
+  type ImportColumns,
+  namedNow,
+} from "./import-columns.js";
 import type { ImportCheckpoint, ImportReport } from "./import-report.js";
 import type { ImportRequest } from "./import-request.js";
 import type { ImportRows } from "./import-rows.js";
@@ -143,7 +147,6 @@ export async function writeToTable(
   report: ImportReport,
 ): Promise<Array<string | undefined>> {
   const { checkpoint, table } = input;
-  const { writer } = columns;
   const context = (more: number, state: ImportCheckpoint): WriteContext => ({
     userId: input.userId,
     tableId: table.id,
@@ -155,11 +158,23 @@ export async function writeToTable(
     events: { summary: eventAfter(input, report, more) },
     ...(checkpoint ? { also: (tx: AuditTx) => checkpoint(tx, state) } : {}),
   });
-  /** A write whose refusal names the field another row's value is in. */
-  const taken = (write: Promise<string[]>) =>
-    write.catch((error: unknown) => {
-      throw valueTaken(writer.table, error);
-    });
+  /**
+   * A write whose refusal names the field another row's value is in, made
+   * again with the fields as they are now when one changed meanwhile.
+   */
+  const written = async (write: () => Promise<string[]>): Promise<string[]> => {
+    for (;;) {
+      try {
+        return await write();
+      } catch (error) {
+        const changed =
+          error instanceof AppError && error.code === "field_changed";
+        if (!changed || !(await followFields(db, input, columns))) {
+          throw valueTaken(columns.writer.table, error);
+        }
+      }
+    }
+  };
   const ids = await writeKeepingRest(
     rows.inserts,
     halves,
@@ -169,16 +184,16 @@ export async function writeToTable(
       const end = part.at(-1);
       const line = !end || end === rows.inserts.at(-1) ? lastLine : end.line;
       const state = report.stateAt(line, report.inserted + part.length);
-      const written = await taken(
+      const added = await written(() =>
         insertNativeBatch(
           db,
-          writer,
+          columns.writer,
           context(part.length, state),
-          part.map((item) => item.values),
+          part.map((item) => namedNow(columns, item.values)),
         ),
       );
-      countWritten(input, report, { inserted: written.length });
-      return written;
+      countWritten(input, report, { inserted: added.length });
+      return added;
     },
     report,
   );
@@ -186,17 +201,24 @@ export async function writeToTable(
     rows.updates,
     halves,
     async (part) => {
-      const state = report.stateAt(lastLine, report.inserted);
-      const written = await taken(
+      const state = report.stateAt(
+        lastLine,
+        report.inserted,
+        report.updated + part.length,
+      );
+      const changed = await written(() =>
         updateNativeBatch(
           db,
-          writer,
+          columns.writer,
           context(part.length, state),
-          part.map(({ rowId, values }) => ({ rowId, values })),
+          part.map(({ rowId, values }) => ({
+            rowId,
+            values: namedNow(columns, values),
+          })),
         ),
       );
-      countWritten(input, report, { updated: written.length });
-      return written;
+      countWritten(input, report, { updated: changed.length });
+      return changed;
     },
     report,
   );
@@ -299,8 +321,8 @@ export async function writeToClientTable(
           context(items.length),
           items.map(({ rowId, values }) => ({ rowId, values })),
         );
-        countWritten(input, report, { updated: changed.size });
-        return [...changed.values()];
+        countWritten(input, report, { updated: changed.length });
+        return changed;
       },
       report,
     );

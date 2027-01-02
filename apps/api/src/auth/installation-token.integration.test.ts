@@ -76,7 +76,7 @@ describe("the token the first account is made with", () => {
             issuer: "https://idp.example.org",
             subject: "first",
           },
-          first.email,
+          [first.email],
           "Fay First",
           undefined,
           { proved: true },

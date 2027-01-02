@@ -32,7 +32,7 @@ import {
   updateSource,
   type SourceDeps,
 } from "../sources/sources.js";
-import { publishCatalog } from "../realtime/channels.js";
+import { publishCatalog, publishRows } from "../realtime/channels.js";
 import { relaxationAllows } from "../relaxations.js";
 import { loadBindings } from "../auth/access.js";
 import type { Context } from "./context.js";
@@ -299,6 +299,12 @@ export const sourcesRouter = t.router({
         await publishCatalog(ctx.bus, result.baseId, (error) => {
           logFault(ctx.req, error, "catalog publish failed");
         });
+        // The pages open on it hold rows by a key they no longer have.
+        if (result.key) {
+          await publishRows(ctx.bus, input.tableId, "refresh", [], (error) => {
+            logFault(ctx.req, error, "realtime publish failed");
+          });
+        }
         return result;
       }),
     ),

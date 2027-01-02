@@ -10,26 +10,40 @@ import { join } from "node:path";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { carriesGuard, type ImportFormat, madeNames } from "@tableurdb/core";
+import {
+  carriesGuard,
+  IMPORTED_TYPES,
+  type ImportFormat,
+  isListType,
+  madeNames,
+  peopleByName,
+} from "@tableurdb/core";
 import ExcelJS from "exceljs";
 import { exportWriter } from "../data-transfer.js";
 import { readImportFile, scanImportFile } from "../import-file.js";
 import { onDisk } from "../import-file.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
-import { withAudit } from "./audit-context.js";
+import { type AuditTx, withAudit } from "./audit-context.js";
+import { lockColumnPositions } from "./column-lock.js";
 import type { TableRow } from "./engine.js";
+import { addOptions } from "./field-options.js";
 import { importIntoTable } from "./import-commit.js";
 import { newTableColumns } from "./import-options.js";
 import { rowsSource, type ImportSource } from "./import-request.js";
+import { openStep, settledOrWaiting } from "./races.test-helpers.js";
 import { transitionRow } from "./rows.js";
-import { insertBase, insertTable } from "./schema-ops.js";
+import { setMemberRole } from "./members.js";
+import { insertBase, insertTable, updateColumn } from "./schema-ops.js";
 
 const suffix = randomBytes(6).toString("hex");
+
+type KeyType = (typeof IMPORTED_TYPES)[number];
 
 describe("an import read as it is written", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
+  let member = "";
   let baseId = "";
 
   beforeAll(async () => {
@@ -43,6 +57,13 @@ describe("an import read as it is written", () => {
       .executeTakeFirstOrThrow();
     owner = person.id;
     baseId = (await insertBase(db, owner, { name: "Imports" })).id;
+    const other = await db
+      .insertInto("users")
+      .values({ email: `member-${suffix}@example.com`, displayName: "Member" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    member = other.id;
+    await setMemberRole(db, owner, { baseId, userId: member, role: "editor" });
   }, 120_000);
 
   afterAll(async () => {
@@ -175,6 +196,7 @@ describe("an import read as it is written", () => {
       upsertSource?: number;
       stripTextGuard?: boolean;
       batch?: number;
+      people?: ReturnType<typeof peopleByName>;
     },
   ) {
     return onDisk(bytes, async (path) => {
@@ -199,6 +221,8 @@ describe("an import read as it is written", () => {
           ? {}
           : { upsertSource: options.upsertSource }),
         ...(options.stripTextGuard ? { stripTextGuard: true } : {}),
+        ...(options.people ? { people: options.people } : {}),
+        timeZone: "Europe/Paris",
         addOptions: true,
         canManage: true,
         eventKey: `import:faithful-${randomBytes(4).toString("hex")}`,
@@ -304,6 +328,53 @@ describe("an import read as it is written", () => {
       "stage",
       ["Open", "Closed"],
     ]);
+  });
+
+  it("keeps the option somebody added while its file was read", async () => {
+    const target = await table("Shared list");
+    const source = rowsSource(
+      ["Code", "Stage"],
+      [
+        ["A", "Open"],
+        ["B", "Closed"],
+      ],
+    );
+    let read = 0;
+    await importIntoTable(db, {
+      userId: owner,
+      table: target,
+      source: {
+        ...source,
+        batches: async function* () {
+          read += 1;
+          if (read === 1) {
+            await addOptions(db, owner, target, {
+              name: "stage",
+              options: ["Waiting"],
+            });
+          }
+          yield* source.batches();
+        },
+      },
+      mapping: [
+        { source: 0, column: "code" },
+        { source: 1, column: "stage" },
+      ],
+      addOptions: true,
+      canManage: true,
+      eventKey: `import:shared-${suffix}`,
+    });
+    const { config } = await db
+      .selectFrom("dataColumns")
+      .select("config")
+      .where("tableId", "=", target.id)
+      .where("name", "=", "stage")
+      .executeTakeFirstOrThrow();
+    expect(
+      (config as { options: Array<{ name: string }> }).options.map(
+        (option) => option.name,
+      ),
+    ).toEqual(["Open", "Waiting", "Closed"]);
   });
 
   it("makes a select from the file's values, in a table that exists and in one made for the file", async () => {
@@ -416,6 +487,159 @@ describe("an import read as it is written", () => {
     expect(
       await cells(made.physicalName, created[0] ?? "", created[1] ?? ""),
     ).toEqual(expected);
+  });
+
+  describe("a list made for the file, used before the file was read", () => {
+    /** Imports into a table made for the file; `meanwhile`, as it is read. */
+    const importedInto = async (
+      name: string,
+      meanwhile: (made: TableRow) => Promise<unknown>,
+    ) => {
+      const mapping = [
+        { source: 0, create: { label: "Code", fieldType: "text" } },
+        { source: 1, create: { label: "Stage", fieldType: "single_select" } },
+      ] as const;
+      const { id } = await insertTable(db, owner, {
+        baseId,
+        name,
+        columns: newTableColumns([...mapping]),
+      });
+      const made = await db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+      const source = rowsSource(
+        ["Code", "Stage"],
+        [
+          ["A", "Open"],
+          ["B", "Shut"],
+        ],
+      );
+      let read = 0;
+      const result = await importIntoTable(db, {
+        userId: owner,
+        table: made,
+        source: {
+          ...source,
+          batches: async function* () {
+            read += 1;
+            yield* source.batches();
+            if (read === 1) await meanwhile(made);
+          },
+        },
+        mapping: [...mapping],
+        addOptions: false,
+        canManage: true,
+        created: ["code", "stage"],
+        eventKey: `import:${name}-${suffix}`,
+      });
+      const { config } = await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", id)
+        .where("name", "=", "stage")
+        .executeTakeFirstOrThrow();
+      const { rows } = await sql<{ code: string; stage: string | null }>`
+        select code, stage from ${sql.table(made.physicalName)} order by code
+      `.execute(db);
+      return {
+        failed: result.failed,
+        options: (config as { options: Array<{ name: string }> }).options.map(
+          (option) => option.name,
+        ),
+        rows: rows.map((row) => [row.code, row.stage]),
+      };
+    };
+    const byHand = (made: TableRow, stage: string) => (tx: AuditTx) =>
+      sql`insert into ${sql.table(made.physicalName)} (code, stage)
+          values ('0', ${stage})`.execute(tx);
+    /** A change not ended yet, which ends once the import waits for it. */
+    const underWay = async (
+      made: TableRow,
+      work: (tx: AuditTx) => Promise<unknown>,
+    ) => {
+      const context = { userId: owner, tableId: made.id };
+      const { release } = await openStep(db, context, work);
+      const never = new Promise(() => undefined);
+      void settledOrWaiting(db, never).then(release, release);
+    };
+    const lines = [
+      ["A", "Open"],
+      ["B", "Shut"],
+    ];
+
+    it("keeps the option somebody added, and the row that holds it", async () => {
+      expect(
+        await importedInto("Added to", async (made) => {
+          await addOptions(db, owner, made, {
+            name: "stage",
+            options: ["Theirs"],
+          });
+          await withAudit(
+            db,
+            { userId: owner, tableId: made.id },
+            byHand(made, "Theirs"),
+          );
+        }),
+      ).toEqual({
+        failed: 0,
+        options: ["Option", "Theirs", "Open", "Shut"],
+        rows: [["0", "Theirs"], ...lines],
+      });
+    });
+
+    it("keeps the one saved just ahead of those of the file", async () => {
+      const theirs = { options: [{ name: "Theirs", color: "blue" }] };
+      expect(
+        await importedInto("Just ahead", (made) =>
+          underWay(made, async (tx) => {
+            await lockColumnPositions(tx, made.id);
+            await tx
+              .updateTable("dataColumns")
+              .set({ config: theirs })
+              .where("tableId", "=", made.id)
+              .where("name", "=", "stage")
+              .execute();
+          }),
+        ),
+      ).toEqual({
+        failed: 0,
+        options: ["Theirs", "Open", "Shut"],
+        rows: lines,
+      });
+    });
+
+    it("keeps the first one where a row was given it, or the list a default", async () => {
+      expect(
+        await importedInto("Given", (made) =>
+          underWay(made, byHand(made, "Option")),
+        ),
+      ).toEqual({
+        failed: 0,
+        options: ["Option", "Open", "Shut"],
+        rows: [["0", "Option"], ...lines],
+      });
+      const first = { name: "Option", color: "gray" };
+      expect(
+        await importedInto("By default", (made) =>
+          updateColumn(db, owner, made, {
+            name: "stage",
+            config: { options: [first], defaultValue: "Option" },
+          }),
+        ),
+      ).toEqual({
+        failed: 0,
+        options: ["Option", "Open", "Shut"],
+        rows: lines,
+      });
+    });
+
+    it("goes without the first one where nobody used it", async () => {
+      expect(await importedInto("Left alone", () => Promise.resolve())).toEqual(
+        { failed: 0, options: ["Open", "Shut"], rows: lines },
+      );
+    });
   });
 
   /**
@@ -665,6 +889,179 @@ describe("an import read as it is written", () => {
     expect(
       rows.map(({ code, qty }) => `${String(code)}=${String(qty)}`).sort(),
     ).toEqual(["A=1", "A=2", "B=4", "C=5"]);
+  });
+
+  async function keyedBy(name: string, fieldType: KeyType) {
+    const { id } = await insertTable(db, owner, {
+      baseId,
+      name,
+      columns: [
+        {
+          label: "Key",
+          fieldType,
+          ...(isListType(fieldType)
+            ? {
+                config: {
+                  options: ["Open", "Shut", "Red", "Blue"].map((option) => ({
+                    name: option,
+                    color: "gray",
+                  })),
+                },
+              }
+            : {}),
+        },
+        { label: "Qty", fieldType: "number" },
+      ],
+    });
+    return db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** Two values of each type a key may have, written one way then another. */
+  const SPELLED: Record<
+    KeyType,
+    [first: [string, string], again: [string, string]]
+  > = {
+    text: [
+      ["A-1", "007"],
+      ["A-1", "007"],
+    ],
+    long_text: [
+      ["one", "two"],
+      ["one", "two"],
+    ],
+    number: [
+      ["12.50", "1000"],
+      ["12.5", "1e3"],
+    ],
+    boolean: [
+      ["yes", "no"],
+      ["true", "0"],
+    ],
+    date: [
+      ["2027-01-04", "1850-05-05"],
+      ["2027-01-04", "1850-05-05"],
+    ],
+    datetime: [
+      ["2027-01-04 08:00", "2027-01-04T08:00:00.5Z"],
+      ["2027-01-04T07:00:00Z", "2027-01-04T09:00:00.500+01:00"],
+    ],
+    single_select: [
+      ["Open", "Shut"],
+      ["open", "Shut"],
+    ],
+    multi_select: [
+      ["Red, Blue", "Red"],
+      ["red,blue", "Red"],
+    ],
+    email: [
+      ["a@example.org", "b@example.org"],
+      ["a@example.org", "b@example.org"],
+    ],
+    url: [
+      ["https://example.org/a", "https://example.org/b"],
+      ["https://example.org/a", "https://example.org/b"],
+    ],
+    phone: [
+      ["01 23", "0000"],
+      ["01 23", "0000"],
+    ],
+    color: [
+      ["#ff0000", "#00ff00"],
+      ["#F00", "#00FF00"],
+    ],
+    place: [
+      ["48.85,2.35", "0,0"],
+      ["48.850000, 2.350000", "0.0, 0.0"],
+    ],
+    json: [
+      ['{"a": 1, "b": [2]}', "[1]"],
+      ['{"b":[2.0],"a":1}', "[1.0]"],
+    ],
+    rating: [
+      ["3", "5"],
+      ["★★★", "5"],
+    ],
+    duration: [
+      ["1:30", "0:45"],
+      ["1:30:00", "0:45:00"],
+    ],
+    user: [
+      ["Owner", "Member"],
+      ["owner", " MEMBER "],
+    ],
+  };
+
+  it.each(IMPORTED_TYPES)(
+    "finds a row by its %s, however the file writes it",
+    async (fieldType) => {
+      const [first, again] = SPELLED[fieldType];
+      const people = peopleByName([
+        { id: owner, displayName: "Owner" },
+        { id: member, displayName: "Member" },
+      ]);
+      const quoted = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
+      const bring = (
+        target: Awaited<ReturnType<typeof table>>,
+        cells: readonly string[],
+      ) =>
+        importFile(
+          target,
+          "csv",
+          `Key,Qty\n${cells.map((cell) => `${quoted(cell)},1`).join("\n")}\n`,
+          {
+            mapping: [
+              { source: 0, column: "key" },
+              { source: 1, column: "qty" },
+            ],
+            upsertSource: 0,
+            batch: 3,
+            people,
+          },
+        );
+      // A file against the rows another one added.
+      const target = await keyedBy(`Found by ${fieldType}`, fieldType);
+      expect(await bring(target, first)).toMatchObject({
+        inserted: 2,
+        failed: 0,
+      });
+      expect(await bring(target, again)).toMatchObject({
+        inserted: 0,
+        updated: 0,
+        unchanged: 2,
+        failed: 0,
+      });
+      // A file against itself, in a batch and across two.
+      const once = await keyedBy(`Once by ${fieldType}`, fieldType);
+      expect(await bring(once, [...first, ...again])).toMatchObject({
+        inserted: 2,
+        replaced: 2,
+        failed: 0,
+      });
+      expect(await stored(once, ["id"])).toHaveLength(2);
+    },
+  );
+
+  it("finds a number that a program sent with a zero at its end", async () => {
+    const target = await table("Programs");
+    await importFile(target, "csv", "Code,Qty\n,0\n", { mapping: CODE_QTY });
+    await withAudit(
+      db,
+      { userId: owner, tableId: target.id, source: "test" },
+      (tx) =>
+        sql`update ${sql.table(target.physicalName)} set qty = 12.50`.execute(
+          tx,
+        ),
+    );
+    expect(
+      await importFile(target, "csv", "Code,Qty\nA,12.5\n", {
+        mapping: CODE_QTY,
+        upsertSource: 1,
+      }),
+    ).toMatchObject({ inserted: 0, updated: 1 });
   });
 
   it("leaves alone the rows that hold what the file says", async () => {

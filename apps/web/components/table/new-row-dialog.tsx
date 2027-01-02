@@ -11,6 +11,7 @@ import {
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState, type SubmitEvent } from "react";
+import { Additions } from "../../lib/additions";
 import { useSession } from "../../lib/session";
 import type { CatalogColumn } from "../../lib/types";
 import {
@@ -19,6 +20,7 @@ import {
   newRowDefaults,
   newRowFields,
 } from "./new-row-fields";
+import type { HowAdded } from "./row-writes";
 import { useTableLinks } from "./table-links";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
@@ -28,18 +30,24 @@ import { useAnswers } from "../views/use-answers";
  * A new row filled before it is sent: a client's database checks it as a
  * whole (a required value, a linked row), and a table of TableurDB's own
  * with a required field refuses an empty row. A row either would refuse
- * is never tried. What is refused is said in a message, and the values
- * stay for another try.
+ * is never tried. What is refused is said under the field it names, or in a
+ * message, and the values stay for another try.
  */
 export function NewRowDialog(props: {
   open: boolean;
   columns: readonly CatalogColumn[];
   /** A client's table, whose database decides what a new row needs. */
   external: boolean;
+  /** Names the table, where it is another than the one in view. */
+  title?: string;
   /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
-  onCreate: (values: Record<string, unknown>) => Promise<string | undefined>;
+  /** `additions` names what it adds, sent again from the dialog too. */
+  onCreate: (
+    values: Record<string, unknown>,
+    how: Pick<HowAdded, "refused" | "additions">,
+  ) => Promise<string | undefined>;
 }) {
   const { t } = useLingui();
   const { people, peopleFailed, locale, table } = useTable();
@@ -73,6 +81,7 @@ export function NewRowDialog(props: {
   });
   const links = useTableLinks();
   const [busy, setBusy] = useState(false);
+  const [additions] = useState(() => new Additions());
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -84,7 +93,10 @@ export function NewRowDialog(props: {
     });
     setBusy(true);
     try {
-      const id = await props.onCreate(out);
+      const id = await props.onCreate(out, {
+        refused: (cause) => answers.refusedIn(asked, cause),
+        additions,
+      });
       if (id) {
         // The row appears in the grid: that is the confirmation.
         answers.clear();
@@ -104,7 +116,7 @@ export function NewRowDialog(props: {
     >
       <DialogContent
         fullOnPhone
-        title={t`New row`}
+        title={props.title ?? t`New row`}
         description={
           props.external
             ? t`The row is added in the client's database, which checks the values. A field left empty takes the database's default.`

@@ -128,6 +128,7 @@ describe("unreadable", () => {
 
   it("keeps a figure through what passes, where its page says so", async () => {
     for (const code of [
+      "database_busy",
       "database_unreachable",
       "rate_limited",
       "instance_maintenance",
@@ -143,6 +144,13 @@ describe("unreadable", () => {
     expect(await readAgain("figure", gone, answersLater)).toBe(true);
     const slow = new RefusedBeforeCall("source_timeout");
     expect(await readAgain("figure", slow, answersLater)).toBe(true);
+  });
+
+  it("keeps the page that leaves for the sign-in, its session over", async () => {
+    const over = new RefusedBeforeCall("unauthenticated");
+    expect(await readAgain("page", over)).toBe(false);
+    expect(await readAgain("figure", over, answersLater)).toBe(false);
+    expect(await readAgain(undefined, over)).toBe(true);
   });
 
   // `if (read.isError) return <LoadFailed …/>` takes a whole page away for

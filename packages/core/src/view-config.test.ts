@@ -2122,6 +2122,27 @@ describe("a view's settings under a reader's field rules", () => {
     ]);
   });
 
+  it("leaves out folded values that nothing says the field of, and keeps them stored", () => {
+    const config = normalizeViewConfig({ collapsedStacks: ["91234"] });
+    const seen = viewConfigForReader(config, hidden);
+    expect(seen).toEqual({});
+    expect(viewConfigForReader(config, new Set()).collapsedStacks).toEqual([
+      "91234",
+    ]);
+    expect(keepUnseenParts(config, seen, unseen, "all")).toEqual(config);
+    // Folded by that reader, with the field they see: theirs from then on.
+    const folded = applyViewConfigPatch(config, {
+      stackColumn: "team",
+      collapsedStacks: ["North"],
+    });
+    expect(
+      keepUnseenParts(config, folded, unseen, [
+        "stackColumn",
+        "collapsedStacks",
+      ]),
+    ).toEqual({ stackColumn: "team", collapsedStacks: ["North"] });
+  });
+
   it("loses nothing when a reader saves back what they saw", () => {
     const seen = viewConfigForReader(stored, hidden);
     expect(keepUnseenParts(stored, seen, unseen, "all")).toEqual(stored);

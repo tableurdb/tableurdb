@@ -4,6 +4,21 @@ import { Paperclip, X } from "lucide-react";
 import { useFormatBytes } from "../../lib/format-bytes";
 import type { SentFile } from "../../lib/send-file";
 
+/**
+ * What became of the files that were not kept, one a line. Drawn once all are
+ * known, so that it is read out once.
+ */
+export function FilesLeftOut({ lines }: { lines: readonly string[] }) {
+  return lines.length > 0 ? (
+    <div role="alert" className="text-xs text-danger">
+      {lines.map((line, index) => (
+        // Two files may have one name.
+        <p key={index}>{line}</p>
+      ))}
+    </div>
+  ) : null;
+}
+
 /** One file sent ahead of what will name it, which may still go without it. */
 export function FileToSend({
   file,

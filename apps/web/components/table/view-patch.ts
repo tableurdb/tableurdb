@@ -27,6 +27,29 @@ export function patchOf(change: ViewPatch, shown: ViewConfig): ViewConfigPatch {
   );
 }
 
+/** The texts of a form its author types, by the name of their setting. */
+const FORM_TEXTS = new Set([
+  "title",
+  "description",
+  "label",
+  "text",
+  "submitLabel",
+  "successMessage",
+  "redirectUrl",
+]);
+
+/** What was typed of a change to a form, wherever in it, to be given back. */
+export function textsOf(change: unknown): string[] {
+  if (!change || typeof change !== "object") return [];
+  return Object.entries(change).flatMap(([setting, value]) =>
+    typeof value === "string"
+      ? FORM_TEXTS.has(setting)
+        ? [value]
+        : []
+      : textsOf(value),
+  );
+}
+
 /** One change after another, as one. */
 export const joined = (one: ViewConfigPatch, next: ViewConfigPatch) =>
   partsJoined(VIEW_SETTINGS, one, next) as ViewConfigPatch;

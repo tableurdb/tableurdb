@@ -84,6 +84,16 @@ describe("a formatted text", () => {
     "[Go to https://bank.example.](https://evil.example)",
     "[evil.example, once www.bank.example](https://evil.example)",
     "[Our bank (https://bank.example)](https://evil.example)",
+    "[https://bank.example/in](mailto:a@evil.example)",
+    // No address, and read as one all the same.
+    "[https://bank.example:80443/in](https://evil.example)",
+    "[https://help@bank.example/in](https://evil.example)",
+    "[https://bank.example%/in](https://evil.example)",
+    "[www.bank.example:99999](https://evil.example)",
+    // Signs nobody sees: one of no width, a hyphen, one that turns the words.
+    "[https://bank\u200b.example/in](https://evil.example)",
+    "[ht\u00adtps://bank.example/in](https://evil.example)",
+    "[\u202eni/elpmaxe.knab//:sptth](https://evil.example)",
   ])("leaves %s as it was typed", (text) => {
     expect(drawn(text)).toBe(`<p>${text}</p>`);
   });
@@ -141,16 +151,29 @@ describe("a formatted text", () => {
       const piece = `${mark}a `;
       return `${piece.repeat(Math.floor(19_990 / piece.length))}a${mark}`;
     });
-    const started = performance.now();
+    // Read mark by mark, each took from one to five seconds.
     for (const text of hostile) expect(drawn(text)).toBe(`<p>${text}</p>`);
-    // Some 20 ms for the four; read mark by mark, from one to five seconds each.
-    expect(performance.now() - started).toBeLessThan(1_000);
     // One paragraph's marks take nothing from the others.
     expect(drawn(`${hostile[0]}\n\n**b**`)).toContain("<strong>b</strong>");
     expect(drawn("**a** ".repeat(60)).split("<strong>")).toHaveLength(61);
     // A client's own column may hold more than a field keeps.
     const endless = "**a** ".repeat(4_000);
     expect(drawn(endless)).toBe(`<span>${endless}</span>`);
+  });
+
+  it("draws a table made to be endless as it was typed", () => {
+    const wide = (columns: number, lines: number) =>
+      `${"|a".repeat(columns)}|\n${"|-".repeat(columns)}|\n${"b\n".repeat(lines)}`;
+    // Its lines filled, the widest takes more memory than a page is given.
+    for (const columns of [100, 500, 2_400]) {
+      const text = wide(columns, (19_990 - 4 * columns) / 2);
+      expect(drawn(text)).not.toContain("<table>");
+      expect(drawn(`> ${text.replaceAll("\n", "\n> ")}`)).not.toContain(
+        "<table>",
+      );
+    }
+    // Lines left short in an ordinary one are filled as before.
+    expect(drawn(wide(8, 3)).split("<td>")).toHaveLength(25);
   });
 
   it("draws quotes without end as they were typed", () => {

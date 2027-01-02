@@ -19,6 +19,7 @@ import { listTrash, readPage } from "../data/rows.js";
 import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { TASKS } from "../queue/jobs.js";
+import { transactionEvents } from "../queue/row-events.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -376,10 +377,24 @@ describe("a row rule on what is written", () => {
   });
 
   it("tells of a new row and its links once, together", async () => {
+    /** What the row's latest write is told as, outside. */
+    const told = async (rowId: string) => {
+      const { xactId } = await db
+        .selectFrom("auditEvents")
+        .select("xactId")
+        .where("recordId", "=", rowId)
+        .orderBy("writeOrder", "desc")
+        .executeTakeFirstOrThrow();
+      const events = await transactionEvents(db, { xact: String(xactId) }, 0);
+      return events
+        .filter((event) => event.rowId === rowId)
+        .map(({ event, columns }) => [event, ...(columns ?? [])]);
+    };
     const before = await rowEventsQueued();
-    await createRows(
+    const scope = await scopeOf(linkTable);
+    const [rowId = ""] = await createRows(
       deps(),
-      await scopeOf(linkTable),
+      scope,
       [
         {
           values: { title: "told once" },
@@ -389,6 +404,16 @@ describe("a row rule on what is written", () => {
       META,
     );
     expect(await rowEventsQueued()).toBe(before + 1);
+    expect(await told(rowId)).toEqual([["insert"]]);
+    // Linked later, it is changed.
+    await replaceLinks(
+      deps(),
+      await scopeOf(linkTable, owner),
+      rowId,
+      { column: "lien", targetIds: [] },
+      META,
+    );
+    expect(await told(rowId)).toEqual([["update", "lien"]]);
   });
 
   it("refuses to remove the link a rule depends on, and keeps it", async () => {
@@ -527,7 +552,7 @@ describe("a row rule on what is written", () => {
         addOptions: false,
         canManage: false,
         eventKey: `test:${randomBytes(4).toString("hex")}`,
-        rowScope: scope.engine,
+        rowScope: () => Promise.resolve(scope.engine),
       });
     };
     /** What an edit of the row titled `title` answers the same person. */
@@ -597,6 +622,34 @@ describe("a row rule on what is written", () => {
       await expect(edit(region, "theirs", { region: "EU" })).rejects.toThrow(
         expect.objectContaining({ code: "access_denied" }),
       );
+      // Sent with others, it is named by its place, changed or deleted.
+      const { rows } = await readPage(
+        db,
+        (await scopeOf(region, owner)).engine,
+        { limit: 10 },
+        { total: false },
+      );
+      const both = ["mine", "theirs"].map(
+        (title) => rows.find((row) => row.title === title)?.id ?? "",
+      );
+      const scope = await scopeOf(region, reader);
+      for (const sent of [both, [...both].reverse()]) {
+        const named = {
+          code: "access_denied",
+          record: sent.indexOf(both[1] ?? ""),
+        };
+        await expect(
+          updateRows(
+            deps(),
+            scope,
+            sent.map((rowId) => ({ rowId, values: { note: "x" } })),
+            META,
+          ),
+        ).rejects.toMatchObject(named);
+        await expect(
+          deleteRows(deps(), scope, sent, META),
+        ).rejects.toMatchObject(named);
+      }
       const result = await importByTitle(
         region,
         ["title", "region", "note"],
@@ -670,7 +723,7 @@ describe("a row rule on what is written", () => {
         addOptions: false,
         canManage: false,
         eventKey: `test:${randomBytes(4).toString("hex")}`,
-        rowScope: scope.engine,
+        rowScope: () => Promise.resolve(scope.engine),
       });
     };
     const titled = async (title: string) => {

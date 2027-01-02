@@ -95,9 +95,11 @@ import {
 import {
   type Actor,
   changesQuerySchema,
+  fieldTerms,
   listQuerySchema,
   readQuery,
   MAX_RECORDS,
+  sortTerm,
   summaryQuerySchema,
   type PublicApiDeps,
 } from "./types.js";
@@ -163,7 +165,6 @@ export type WriteOrigin = {
   depth?: number;
   /** Where it reads the day; UTC for a program that calls. */
   timeZone?: string;
-  moved?: WriteMeta["moved"];
 };
 
 /** What a create and an update share, once their bodies are read. */
@@ -345,21 +346,25 @@ function parseSort(
   fromKey: Map<string, string>,
 ): RowSort[] | undefined {
   if (!raw) return undefined;
-  const parts = raw
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
+  const parts = fieldTerms(raw);
   // Never cut: rows in another order than the one asked would not say so.
   if (parts.length > MAX_VIEW_SORTS)
     throw new AppError("invalid_query", "sort");
-  return parts.map((part) => {
-    const direction: "asc" | "desc" = part.startsWith("-") ? "desc" : "asc";
-    const term = part.replace(/^[-+]/, "");
-    // A label may hold a colon of its own: the whole term first.
+  // A label may hold a colon of its own: the whole term first.
+  const placed = (term: string) => {
     const emptyFirst = !fromKey.has(term) && term.endsWith(EMPTY_FIRST);
-    const key = emptyFirst ? term.slice(0, -EMPTY_FIRST.length) : term;
-    const column = fromKey.get(key);
-    if (!column) throw new AppError("unknown_column", key);
+    return {
+      emptyFirst,
+      field: emptyFirst ? term.slice(0, -EMPTY_FIRST.length) : term,
+    };
+  };
+  return parts.map((part) => {
+    const { key, direction } = sortTerm(part, (term) =>
+      fromKey.has(placed(term).field),
+    );
+    const { emptyFirst, field } = placed(key);
+    const column = fromKey.get(field);
+    if (!column) throw new AppError("unknown_column", field);
     return { column, direction, ...(emptyFirst ? { emptyFirst } : {}) };
   });
 }
@@ -824,15 +829,12 @@ export async function listRecords(
     table,
     query,
   );
-  const fields = query.fields
-    ?.split(",")
-    .map((key) => key.trim())
-    .filter(Boolean)
-    .map((key) => {
-      const name = fromKey.get(key);
-      if (!name) throw new AppError("unknown_column", key);
-      return name;
-    });
+  const named = fieldTerms(query.fields).map((key) => {
+    const name = fromKey.get(key);
+    if (!name) throw new AppError("unknown_column", key);
+    return name;
+  });
+  const fields = query.fields === undefined ? undefined : named;
   const sort = parseSort(query.sort, fromKey) ?? viewSort;
   const firsts = readFirstOfGroups(engine, fromKey, query);
   const grouped = firsts.groupBy !== undefined;
@@ -1172,30 +1174,19 @@ export async function scopeFor(
 
 /**
  * How a write is recorded, and what its answer says of it: the change a
- * caller may ask to undo, and what each record goes by from then on. A
- * script's writes are its automation's.
+ * caller may ask to undo. A script's writes are its automation's.
  */
 export function writeOf(reason: string | undefined, origin?: WriteOrigin) {
   let change: string | undefined;
-  const now = new Map<string, string>();
-  const meta: WriteMeta = origin ?? {
-    reason,
-    source: "api",
-    changed: (made: string) => {
-      change = made;
-    },
-  };
   return {
-    meta: {
-      ...meta,
-      moved: (tableId: string, before: string, after: string) => {
-        now.set(before, after);
-        meta.moved?.(tableId, before, after);
+    meta: origin ?? {
+      reason,
+      source: "api",
+      changed: (made: string) => {
+        change = made;
       },
     },
     told: () => (change === undefined ? {} : { change }),
-    records: (ids: readonly string[]) =>
-      ids.map((id) => ({ id: now.get(id) ?? id })),
   };
 }
 
@@ -1269,7 +1260,7 @@ export async function updateRecords(
     body.data,
     origin?.timeZone,
   );
-  const { meta, told, records } = writeOf(reason, origin);
+  const { meta, told } = writeOf(reason, origin);
   const rows = prepared.map((record) => ({
     values: record.values,
     links: record.links.map((link) => ({
@@ -1284,7 +1275,7 @@ export async function updateRecords(
   });
   await updateRows(serviceDeps(deps), scope, updates, meta);
   return {
-    records: records(updates.map(({ rowId }) => rowId)),
+    records: updates.map((update) => ({ id: update.rowId })),
     ...told(),
   };
 }

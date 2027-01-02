@@ -6,6 +6,7 @@ import {
   cutBetween,
   cutTo,
   holdsUnwritableText,
+  unwritableTextAt,
   trimEndRun,
   trimRuns,
   withoutGroups,
@@ -117,6 +118,18 @@ describe("holdsUnwritableText", () => {
     }
   });
 
+  it("says where the first one is", () => {
+    const record = (note: string) => ({ fields: { name: "a", note } });
+    const body = {
+      records: [record("plain"), record("old\u0000text"), record("\ud800")],
+    };
+    expect(unwritableTextAt(body)).toEqual(["records", 1, "fields", "note"]);
+    expect(unwritableTextAt("\u0000")).toEqual([]);
+    // A key nothing can keep is said by what holds it.
+    expect(unwritableTextAt({ a: [{ "b\u0000": 1 }] })).toEqual(["a", 0]);
+    expect(unwritableTextAt(body.records[0])).toBeUndefined();
+  });
+
   it("reads the bare object a query string is parsed into", () => {
     const bare = Object.create(Object.create(null) as object) as object;
     const query = Object.assign(bare, { filter: "a\u0000b" });
@@ -125,14 +138,12 @@ describe("holdsUnwritableText", () => {
 
   it("leaves what the caller read and sends back to compare", () => {
     const update = { values: { a: "new" }, expected: { a: "held\u0000" } };
-    expect(holdsUnwritableText(update, new Set(["expected"]))).toBe(false);
-    expect(holdsUnwritableText(update)).toBe(true);
+    const echoed = new Set(["expected"]);
+    expect(unwritableTextAt(update, echoed)).toBeUndefined();
+    expect(unwritableTextAt(update)).toEqual(["expected", "a"]);
     expect(
-      holdsUnwritableText(
-        { values: { a: "\u0000" }, expected: {} },
-        new Set(["expected"]),
-      ),
-    ).toBe(true);
+      unwritableTextAt({ values: { a: "\u0000" }, expected: {} }, echoed),
+    ).toEqual(["values", "a"]);
   });
 
   it("walks a body nested deeper than a call stack", () => {

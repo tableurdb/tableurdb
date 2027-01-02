@@ -4,6 +4,15 @@ import type { RouterHistory } from "@tanstack/react-router";
 export const WRITTEN_IN =
   "input:focus, textarea:focus, [contenteditable]:focus";
 
+/** Ends the edit under way, as a click elsewhere does; gives its field. */
+export function endEdit(
+  page: Pick<Document, "querySelector">,
+): HTMLElement | null {
+  const field = page.querySelector<HTMLElement>(WRITTEN_IN);
+  field?.blur();
+  return field;
+}
+
 /**
  * Has the browser's Back and Forward end the edit under way, as a click
  * elsewhere does. They take the keyboard from nothing: the page is drawn
@@ -20,6 +29,6 @@ export function endEditsOnBack(
 ): void {
   history.subscribe(({ action }) => {
     if (action.type === "PUSH" || action.type === "REPLACE") return;
-    page.querySelector<HTMLElement>(WRITTEN_IN)?.blur();
+    endEdit(page);
   });
 }

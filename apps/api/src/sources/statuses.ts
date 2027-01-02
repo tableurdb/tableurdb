@@ -19,7 +19,9 @@ import { holdersOf } from "../data/attributions.js";
 import { createHash } from "node:crypto";
 import {
   AppError,
+  assertProved,
   findAllowedTransition,
+  type TransitionSignature,
   initialState,
   isBlankCell,
   stateAllows,
@@ -39,9 +41,11 @@ import {
   shownSealValue,
   ceilingOf,
   ownValue,
+  refusedAt,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import type { AuditTx } from "../data/audit-context.js";
 import { loadEngine, type TableRow } from "../data/engine.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { readByIds, type RowRecord } from "../data/rows.js";
@@ -49,6 +53,8 @@ import { chunks } from "../chunks.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
 import { HISTORY_PAGE } from "../trail-cursor.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
+import { replacedSince } from "./kept-rows.js";
+import { holdKey, keyStands, REKEYED, REPLACED } from "./row-key.js";
 import { sealFingerprintShown } from "./seal-fingerprint.js";
 import type { NotificationInput } from "../notifications.js";
 
@@ -150,6 +156,8 @@ export async function assertWritable(
   tableId: string,
   rowIds: readonly string[],
   act: { delete: true } | { fields: readonly string[] },
+  /** Where the batch names each row, for the refusal to say which one. */
+  places?: ReadonlyMap<string, number>,
 ): Promise<void> {
   const states = await statesOf(db, tableId);
   const refused = states
@@ -167,12 +175,15 @@ export async function assertWritable(
         .where("rowId", "in", chunk)
         .execute();
       for (const row of found) {
-        if (refused.includes(row.status)) throw new AppError("row_locked");
+        if (refused.includes(row.status)) {
+          throw refusedAt("row_locked", places?.get(row.rowId));
+        }
         entered.add(row.rowId);
       }
     }
-    if (rowIds.some((id) => !entered.has(id))) {
-      throw new AppError("row_locked");
+    const unmoved = rowIds.find((id) => !entered.has(id));
+    if (unmoved !== undefined) {
+      throw refusedAt("row_locked", places?.get(unmoved));
     }
     return;
   }
@@ -184,7 +195,7 @@ export async function assertWritable(
       .where("rowId", "in", chunk)
       .where("status", "in", refused)
       .executeTakeFirst();
-    if (held) throw new AppError("row_locked");
+    if (held) throw refusedAt("row_locked", places?.get(held.rowId));
   }
 }
 
@@ -396,6 +407,8 @@ async function renewSeals(
     sealed: Record<string, unknown> | null;
   }>,
   reading: EarlierFormat,
+  /** The key the rows were read by. */
+  key: readonly string[] | null,
 ): Promise<void> {
   const renewed = rows.flatMap((row) => {
     const first = reading.first.get(row.rowId);
@@ -406,6 +419,7 @@ async function renewSeals(
   });
   if (renewed.length === 0) return;
   await db.transaction().execute(async (tx) => {
+    if (!(await keyStands(tx, tableId, key ?? []))) return;
     for (const { row, values, fingerprint } of renewed) {
       const done = await tx
         .updateTable("externalStatuses")
@@ -447,6 +461,7 @@ async function queueStatusEvent(
     tableId: input.table.id,
     event: "status",
     rowId: input.rowId,
+    key: input.table.externalKey ?? undefined,
     columns: ["tableurdb_status"],
     actorId: input.userId,
     source: input.source.slice(0, 100),
@@ -456,34 +471,65 @@ async function queueStatusEvent(
   await addJob(executor, TASKS.rowEvents, { event });
 }
 
+/** Whether `open` says there is nothing under way, waited for a while. */
+async function drained(open: () => Promise<unknown>): Promise<boolean> {
+  const until = Date.now() + DRAIN_MS;
+  while ((await open()) !== undefined) {
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, DRAIN_STEP_MS));
+  }
+  return true;
+}
+
+/** A write recorded on these rows of which nothing says how it ended. */
+function openWrite(db: Database, tableId: string) {
+  return db
+    .selectFrom("externalWrites as w")
+    .select("w.id")
+    .where("w.tableId", "=", tableId)
+    .where("w.requestedAt", ">", new Date(Date.now() - STALE_INTENT_MS))
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("externalWriteSteps as s")
+            .select("s.writeId")
+            .whereRef("s.writeId", "=", "w.id"),
+        ),
+      ),
+    );
+}
+
 /** Waits until no write recorded on the row is still under way. */
 async function drainWrites(
   db: Database,
   tableId: string,
   rowId: string,
 ): Promise<void> {
-  const until = Date.now() + DRAIN_MS;
-  for (;;) {
-    const open = await db
-      .selectFrom("externalWrites as w")
-      .select("w.id")
-      .where("w.tableId", "=", tableId)
-      .where("w.rowId", "=", rowId)
-      .where("w.requestedAt", ">", new Date(Date.now() - STALE_INTENT_MS))
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom("externalWriteSteps as s")
-              .select("s.writeId")
-              .whereRef("s.writeId", "=", "w.id"),
-          ),
-        ),
-      )
-      .executeTakeFirst();
-    if (!open || Date.now() >= until) return;
-    await new Promise((resolve) => setTimeout(resolve, DRAIN_STEP_MS));
-  }
+  await drained(() =>
+    openWrite(db, tableId).where("w.rowId", "=", rowId).executeTakeFirst(),
+  );
+}
+
+/**
+ * Waits until nothing begun on the rows of a table is still under way: no
+ * write, nor a step that seals one. False where something still is.
+ */
+export async function drainTable(
+  db: Database,
+  tableId: string,
+): Promise<boolean> {
+  return drained(
+    async () =>
+      (await openWrite(db, tableId).executeTakeFirst()) ??
+      (await db
+        .selectFrom("externalStatuses")
+        .select("rowId")
+        .where("tableId", "=", tableId)
+        .where("fencedFrom", "is not", null)
+        .where("updatedAt", ">", new Date(Date.now() - FENCE_TIMEOUT_MS))
+        .executeTakeFirst()),
+  );
 }
 
 /** A step's input: who takes which step of the circuit on which row. */
@@ -492,6 +538,10 @@ type StepInput = StatusInput & {
   transitionKey: string;
   reason?: string;
   meaning?: string;
+  /** The fields whoever takes the step may be told are empty; none unsaid. */
+  names?: (field: string) => boolean;
+  /** What whoever takes the step was asked to prove; absent, nothing. */
+  proved?: TransitionSignature;
 };
 
 type Moved = { from: string; to: string; transitionKey: string };
@@ -503,6 +553,33 @@ async function circuitOf(
 ): Promise<StatusCircuit> {
   const { loadTableCircuit } = await import("../data/status-circuits.js");
   return loadTableCircuit(db, tableId);
+}
+
+/** The state of a client's row: with no entry, the circuit's first one. */
+export async function externalState(
+  db: Database,
+  circuit: StatusCircuit,
+  tableId: string,
+  rowId: string,
+): Promise<string> {
+  const state = await readState(db, tableId, rowId);
+  if (state?.fencedFrom) throw new AppError("source_row_busy");
+  return state?.status ?? initialState(circuit).key;
+}
+
+/**
+ * Holds the circuit a step was read in until the step is kept: a circuit
+ * saved meanwhile waits for it, and one saved since takes another place, its
+ * states perhaps gone, which refuses the step.
+ */
+async function holdCircuit(tx: AuditTx, circuit: StatusCircuit): Promise<void> {
+  await sql`lock table external_statuses in row exclusive mode`.execute(tx);
+  const there = await tx
+    .selectFrom("statusCircuits")
+    .select("id")
+    .where("id", "=", circuit.id)
+    .executeTakeFirst();
+  if (!there) throw new AppError("invalid_status");
 }
 
 /** What the trail names a step: the four of compliance, any other a step. */
@@ -551,11 +628,12 @@ export async function transitionExternalRow(
   if (step.signature !== "none" && !input.meaning?.trim()) {
     throw new AppError("meaning_required");
   }
+  assertProved(step, input.proved);
   if (step.fourEyes) await assertOtherHand(db, input);
   const moved = { from, to: entering.key, transitionKey: step.key };
   const sealedBefore = leaving.seal && state?.fingerprint ? state : undefined;
   if (entering.seal && !sealedBefore) {
-    await sealInto(db, input, state, step, moved);
+    await sealInto(db, input, circuit, state, step, moved);
     return moved;
   }
   if (!entering.isInitial || step.requireFields.length > 0) {
@@ -566,6 +644,10 @@ export async function transitionExternalRow(
   }
   const fingerprint = sealedBefore ? (state?.fingerprint ?? null) : null;
   await db.transaction().execute(async (tx) => {
+    // The table's line first, then its states: the order of whoever saves a
+    // circuit or gives the table another key.
+    await holdKey(tx, table.id, table.externalKey);
+    await holdCircuit(tx, circuit);
     const done = await moveEntry(tx, input, state, entering);
     if (!done) throw new AppError("invalid_status");
     if (step.signature !== "none") {
@@ -600,24 +682,38 @@ async function assertRowHolds(
   const names = fields.map((field) => field.name);
   const [row] = await readByIds(db, engine, [input.rowId], "UTC", names);
   if (!row) throw new AppError("source_row_missing");
-  const blank = fields.find((field) => isBlankCell(ownValue(row, field.name)));
-  if (blank) throw new AppError("value_required", blank.label);
+  const blank = fields.filter((field) =>
+    isBlankCell(ownValue(row, field.name)),
+  );
+  if (blank.length > 0) {
+    const told = blank.find(({ name }) => input.names?.(name));
+    throw new AppError("value_required", told?.label);
+  }
 }
 
 /** A step that asks two people refuses the one who took the step before. */
 async function assertOtherHand(db: Database, input: StepInput): Promise<void> {
   const last = await db
     .selectFrom("externalStatusEvents")
-    .select("userId")
+    .select(["userId", "action"])
     .where("tableId", "=", input.table.id)
     .where("rowId", "=", input.rowId)
     .where("userId", "is not", null)
-    // A check's findings, and a circuit's change, are no one's step.
-    .where("action", "not in", ["changed", "restored", "resealed", "remapped"])
+    // A check's findings, a circuit's change and another key are no one's
+    // step.
+    .where("action", "not in", [
+      "changed",
+      "restored",
+      "resealed",
+      "remapped",
+      REKEYED,
+    ])
     .orderBy("at", "desc")
     .orderBy("id", "desc")
     .executeTakeFirst();
-  if (last?.userId === input.userId) throw new AppError("four_eyes");
+  // The steps before are of a row that had its key.
+  if (!last || last.action === REPLACED) return;
+  if (last.userId === input.userId) throw new AppError("four_eyes");
 }
 
 /**
@@ -694,6 +790,7 @@ async function signedBy(
 async function sealInto(
   db: Database,
   input: StepInput,
+  circuit: StatusCircuit,
   state: State | undefined,
   step: StatusTransition,
   moved: Moved,
@@ -701,7 +798,7 @@ async function sealInto(
   const { table, rowId } = input;
   const fenced = (state?.version ?? -1) + 1;
   const fence = state
-    ? await sql`
+    ? sql`
         update external_statuses
            set status = ${moved.to}, sealed = null, fingerprint = null,
                sealed_at = null, drift = null, drift_at = null,
@@ -709,8 +806,8 @@ async function sealInto(
                updated_by = ${input.userId}, updated_at = now()
          where table_id = ${table.id} and row_id = ${rowId}
            and version = ${state.version}
-      `.execute(db)
-    : await sql`
+      `
+    : sql`
         insert into external_statuses
           (table_id, row_id, status, fenced_from, version, updated_by)
         values (
@@ -718,8 +815,14 @@ async function sealInto(
           ${input.userId}
         )
         on conflict do nothing
-      `.execute(db);
-  if (fence.numAffectedRows !== 1n) throw new AppError("invalid_status");
+      `;
+  // A table that takes another key waits for the seal begun before it.
+  await db.transaction().execute(async (tx) => {
+    await holdKey(tx, table.id, table.externalKey);
+    await holdCircuit(tx, circuit);
+    const { numAffectedRows } = await fence.execute(tx);
+    if (numAffectedRows !== 1n) throw new AppError("invalid_status");
+  });
   let sealed: Record<string, unknown> | null;
   try {
     if (step.requireFields.length > 0) {
@@ -808,7 +911,13 @@ async function sealStillHolds(
     holds =
       first !== undefined && sealDrift(read.sealed ?? {}, first).length === 0;
     if (holds) {
-      await renewSeals(db, table.id, [{ ...read, rowId }], reading);
+      await renewSeals(
+        db,
+        table.id,
+        [{ ...read, rowId }],
+        reading,
+        table.externalKey,
+      );
       const renewed = await readState(db, table.id, rowId);
       if (renewed?.status !== read.status || !renewed.fingerprint) {
         throw new AppError("invalid_status");
@@ -905,6 +1014,8 @@ export type SealDeps = {
 };
 
 type Sealed = {
+  /** The key its table goes by, which its row is named by. */
+  key: string[] | null;
   tableId: string;
   rowId: string;
   status: ExternalStatus;
@@ -946,10 +1057,13 @@ export async function checkSeals(
       "s.drift",
       "s.fingerprint",
       "s.sealFormat",
+      "t.externalKey as key",
     ])
     .where("s.fingerprint", "is not", null)
-    // A table in the trash waits there: its rows are compared once back.
+    // A table in the trash waits there: its rows are compared once back. So
+    // do those of one that goes by no key until they are found again.
     .where(liveTable("t"))
+    .where("t.externalFormerKey", "is", null)
     .where(liveBase("b"));
   if (only) {
     if (only.rowIds.length === 0) return 0;
@@ -1009,7 +1123,7 @@ export async function checkSeals(
     const moved = await recordFindings(deps, tableId, sealedNow, current);
     for (const { rows: held, reading } of earlier) {
       moved.push(...(await recordFindings(deps, tableId, held, reading.first)));
-      await renewSeals(deps.db, tableId, held, reading);
+      await renewSeals(deps.db, tableId, held, reading, held[0]?.key ?? null);
     }
     checked += rows.length;
     if (moved.length > 0 && deps.announce) {
@@ -1081,6 +1195,8 @@ async function recordFindings(
   }
   const recorded: typeof moved = [];
   await deps.db.transaction().execute(async (tx) => {
+    // Read by another key meanwhile, they wait for the next check.
+    if (!(await keyStands(tx, tableId, rows[0]?.key ?? []))) return;
     await markChecked(tx, tableId, rows);
     for (const { row, drift } of moved) {
       // A status that changed since it was read, or a finding another
@@ -1157,10 +1273,11 @@ async function recipients(
     .where("rowId", "in", ids)
     .execute();
   const signers = await db
-    .selectFrom("rowSignatures")
-    .select(["recordId", "userId"])
-    .where("tableId", "=", tableId)
-    .where("recordId", "in", ids)
+    .selectFrom("rowSignatures as s")
+    .select(["s.recordId", "s.userId"])
+    .where("s.tableId", "=", tableId)
+    .where("s.recordId", "in", ids)
+    .where(sql<boolean>`not ${replacedSince("s")}`)
     .execute();
   const items: NotificationInput[] = [];
   for (const row of rows) {
@@ -1198,6 +1315,7 @@ export async function readStatusEvents(
     .selectFrom("externalStatusEvents as e")
     .leftJoin("users as u", "u.id", "e.userId")
     .select([
+      "e.id",
       "e.at",
       "e.userId",
       "u.displayName",
@@ -1232,6 +1350,7 @@ export async function readStatusEvents(
       event?.detail as { values?: Record<string, unknown> } | null
     )?.values;
     if (event && event.action !== "changed" && values) sealed = values;
+    if (event?.action === REPLACED) sealed = {};
     sealedBefore.set(index, sealed);
   }
   return events.map((event, index) => {
@@ -1241,6 +1360,8 @@ export async function readStatusEvents(
     const before = sealedBefore.get(index) ?? {};
     return {
       id: null as string | null,
+      // What was said of the row that had its key is kept under this entry.
+      replaced: event.action === REPLACED ? event.id : null,
       occurredAt: event.at.toISOString(),
       userId: event.userId,
       displayName: event.displayName,

@@ -9,7 +9,6 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import multipart, { type MultipartFile } from "@fastify/multipart";
 import {
-  cutTo,
   AppError,
   ATTACHMENT_HEAD_BYTES,
   ATTACHMENT_KEY,
@@ -28,6 +27,7 @@ import {
   NOT_IN_A_NAME,
   resolveAttachmentMaxBytes,
   ownValue,
+  shortFilename,
   takesFile,
 } from "@tableurdb/core";
 import { type Database, runStatement } from "@tableurdb/db";
@@ -43,10 +43,11 @@ import { readerEngine } from "./data/acl.js";
 import { readsCommentFile } from "./data/comment-files.js";
 import { fileFieldsIndexed } from "./data/file-indexes.js";
 import { filesShown } from "./data/rows.js";
-import { publicErrorBody, logFault } from "./http.js";
+import { answerOnceFreed, publicErrorBody, logFault } from "./http.js";
 import { readGateSettings } from "./settings.js";
 import {
   cutIdleUpload,
+  sentFile,
   uploadRefusal,
   type UploadSlots,
 } from "./upload-slots.js";
@@ -113,17 +114,6 @@ function newKey(): string {
 
 const NOT_IN_A_FILENAME = new RegExp(`[${NOT_IN_A_NAME}"<>|*?:]`, "gu");
 
-/** The most characters a file's name keeps, its extension included. */
-const FILENAME_LENGTH = 200;
-
-/** Cuts a name too long before its extension, never inside a character. */
-function shortened(name: string): string {
-  if (name.length <= FILENAME_LENGTH) return name;
-  const extension = /\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
-  const kept = cutTo(name, FILENAME_LENGTH - extension.length);
-  return `${kept.replace(/[\uD800-\uDBFF]$/, "").trim()}${extension}`;
-}
-
 /**
  * Keeps a printable, bounded file name: path separators go, and what no
  * name holds (`NOT_IN_A_NAME`), so that a file reads as what it is.
@@ -131,7 +121,7 @@ function shortened(name: string): string {
 export function cleanFilename(raw: string | undefined): string {
   const base = (raw ?? "").split(/[\\/]/).pop() ?? "";
   const cleaned = base.replace(NOT_IN_A_FILENAME, "").trim();
-  return shortened(cleaned) || "file";
+  return shortFilename(cleaned) || "file";
 }
 
 /**
@@ -721,20 +711,24 @@ async function receiveAttachment(
     await readGateSettings(deps.db),
     deps.envMaxBytes,
   );
-  const release = deps.uploads.take(
-    owner.stagedShareId
-      ? `share:${owner.stagedShareId}`
-      : `user:${owner.userId}`,
-  );
-  if (!release) return denyBusy(reply);
-  const received = cutIdleUpload(request.raw, reply.raw);
-  const folder = await localFolder("upload");
-  try {
+  return answerOnceFreed(request, async (hold) => {
+    const release = deps.uploads.take(
+      owner.stagedShareId
+        ? `share:${owner.stagedShareId}`
+        : `user:${owner.userId}`,
+      owner.stagedShareId !== undefined,
+    );
+    if (!release) return () => denyBusy(reply);
+    hold(release);
+    const received = cutIdleUpload(request.raw, reply.raw);
+    hold(received);
+    const folder = await localFolder("upload");
+    hold(folder.remove);
     const path = join(folder.path, "upload");
     let file: MultipartFile | undefined;
     try {
-      file = await request.file({ limits: { fileSize: maxBytes } });
-      if (!file) return await deny(reply, 400);
+      file = await sentFile(request, { fileSize: maxBytes });
+      if (!file) return () => deny(reply, 400);
       await pipeline(
         file.file,
         createWriteStream(path, { flags: "wx", mode: 0o600 }),
@@ -743,12 +737,11 @@ async function receiveAttachment(
       const status = uploadRefusal(error);
       if (status === 500) logFault(request, error, "attachment upload failed");
       else request.log.warn({ err: error }, "attachment upload refused");
-      return await deny(reply, status);
+      return () => deny(reply, status);
     }
     received();
     const { size } = await stat(path);
-    if (file.file.truncated) return await deny(reply, 413);
-    if (size === 0) return await deny(reply, 400, "attachment_empty");
+    if (size === 0) return () => deny(reply, 400, "attachment_empty");
     let meta: AttachmentMeta;
     try {
       meta = await storeAttachment(deps.db, deps.files, {
@@ -764,14 +757,10 @@ async function receiveAttachment(
       if (failure.status >= 500) {
         logFault(request, error, "attachment upload failed");
       }
-      return await deny(reply, failure.status, failure.code);
+      return () => deny(reply, failure.status, failure.code);
     }
-    return await reply.send(answer(meta));
-  } finally {
-    received();
-    await folder.remove();
-    release();
-  }
+    return () => reply.send(answer(meta));
+  });
 }
 
 const keyParams = z.object({ key: z.string().regex(ATTACHMENT_KEY) });

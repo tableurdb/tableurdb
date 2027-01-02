@@ -513,19 +513,6 @@ function projectColumn(
       : choices === "states"
         ? table.states?.map(({ key }) => key)
         : undefined;
-  if (isRelationType(column.fieldType)) {
-    return {
-      name: column.name,
-      kind: "links",
-      column,
-      sql: linksJsonSql(ctx, table, "r", column, []),
-      // On a client's table what `q` holds of the link says it (`prepare`):
-      // its row is not found again by its id for each candidate.
-      ...(isLive(table)
-        ? {}
-        : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
-    };
-  }
   const mark = ctx.params.values.length;
   const linked = ctx.linked;
   const stamp = linked?.stamp ?? 0;
@@ -535,6 +522,19 @@ function projectColumn(
   const limits = new Map<string, SourceLimit>();
   ctx.limits = limits;
   try {
+    if (isRelationType(column.fieldType)) {
+      return {
+        name: column.name,
+        kind: "links",
+        column,
+        sql: linksJsonSql(ctx, table, "r", column, []),
+        // On a client's table what `q` holds of the link says it (`prepare`):
+        // its row is not found again by its id for each candidate.
+        ...(isLive(table)
+          ? {}
+          : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
+      };
+    }
     const typed = compileColumn(ctx, table, "r", column, []);
     const errorSql = columnError(ctx, table, "r", column);
     // An error's value is blank (ADR 0036): what else the formula wrote,
@@ -778,7 +778,13 @@ function rulePredicate(
       ),
     ];
     const fields = select.join(", ");
-    return `${idSql(table, alias, params)} in (select q."id" from (select ${fields} from ${readTableSql(table, { alias: "r", sql: fields })} r) q where ${where})`;
+    const id = idSql(table, alias, params);
+    const rows = `(select ${fields} from ${readTableSql(table, { alias: "r", sql: fields })} r) q`;
+    // Oracle answers yes on every row to this IN where a formula reads the
+    // value in a row made of it.
+    return ctx.d.name === "oracle"
+      ? `exists (select 1 from ${rows} where q."id" = ${id} and ${where})`
+      : `${id} in (select q."id" from ${rows} where ${where})`;
   };
   // A dry run on throwaway parameters: a rule that fails must not leave
   // half its bound values (or the time zone) in the statement.
@@ -996,7 +1002,13 @@ function prepare(
   // row holds: its filters no longer make every row's list of links first.
   [...columns.values()].forEach((projected, index) => {
     const { column } = projected;
-    if (!isLive(table) || !column.relation?.fkColumn) return;
+    if (
+      !isLive(table) ||
+      !column.relation?.fkColumn ||
+      projected.error !== undefined
+    ) {
+      return;
+    }
     const held = asShown(column, linkNearSql(table, "r", column.relation));
     if (held === undefined) return;
     items.push([linkColumn(index), held]);
@@ -2363,7 +2375,8 @@ function groupKeyEntries(
  * live (a pivot table's cells and totals): `k0`, `k1`, and `a0` per group.
  * The median, which reads each group's rows again, is not one of them.
  * They come in the order of their keys, the latest dates first: past the
- * limit, a table by month lacks its oldest months.
+ * limit, a table by month lacks its oldest months. One more than `MAX_GROUPS`
+ * may be asked for, which says whether there are others.
  */
 export function buildGroupAggregates(
   catalog: EngineCatalog,
@@ -2387,7 +2400,7 @@ export function buildGroupAggregates(
       ? `(case when ${by} is null then 0 else 1 end), ${by} desc`
       : by;
   });
-  const limit = Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS);
+  const limit = Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS + 1);
   return finish(
     prepared,
     `select ${d.row([

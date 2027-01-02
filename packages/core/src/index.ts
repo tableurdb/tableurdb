@@ -6,10 +6,14 @@ export { isMask, maskExample, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
 export {
   AppError,
   aboutField,
+  ofField,
   eachRecord,
+  namingRecords,
+  refusedAt,
   ofRecord,
   ERROR_CODES,
   ERRORS,
+  invalidInputAt,
   invalidInputFromZod,
   isErrorCode,
   namedRefusal,
@@ -26,6 +30,7 @@ export {
   cutBetween,
   cutTo,
   holdsUnwritableText,
+  unwritableTextAt,
   trimEndRun,
   writableText,
 } from "./plain-text";
@@ -72,6 +77,7 @@ export { linkChange, readLongList } from "./link-trail";
 
 export { COMPARING_OPERATORS, type FilterCheck } from "./query/filter-sql";
 export { buildKeptRows } from "./query/kept-fields";
+export { buildFormulasChanged } from "./query/formula-changes";
 
 export {
   embedOriginsInputSchema,
@@ -126,6 +132,7 @@ export {
   coerceCellValue,
   fieldZone,
   formatPlace,
+  givingBack,
   isColor,
   isEmail,
   isHttpUrl,
@@ -144,6 +151,7 @@ export {
 export {
   type DayOrder,
   type DecimalMark,
+  hasPointDecimals,
   instantAtWall,
   isAmbiguousDate,
   isAmbiguousNumber,
@@ -151,6 +159,7 @@ export {
   readInstantText,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "./typed-text";
 
 export {
@@ -178,7 +187,7 @@ export {
   sharesOf,
 } from "./aggregate-display";
 export { jsonCellText, prettyJson } from "./json-text";
-export { sameAsSeen, sameFieldValue } from "./seen-cell";
+export { keySpelling, sameAsSeen, sameFieldValue } from "./seen-cell";
 
 export {
   carriesGuard,
@@ -339,6 +348,12 @@ export {
   linksAbove,
   stackField,
 } from "./field-roles";
+export {
+  parentField,
+  placeFields,
+  placingFields,
+  type MapPlaces,
+} from "./placing-fields";
 export { MCP_TOOLS } from "./mcp-tools";
 
 export {
@@ -668,6 +683,7 @@ export {
   NOT_IN_A_NAME,
   onOneLine,
   PASSWORD_CHARS,
+  shortFilename,
   tidyLabel,
   FIELD_LABEL_CHARS,
 } from "./names";
@@ -721,9 +737,12 @@ export {
 export {
   SHIPPED_CIRCUIT_KEYS,
   assertCircuitEdit,
+  assertProved,
   findAllowedTransition,
   takesTransition,
   stepBetween,
+  hasStep,
+  circuitToCompare,
   definitionOf,
   initialState,
   stateAllows,
@@ -892,6 +911,10 @@ export {
   canKeepValue,
   type KeptValues,
   keptOptionRenamed,
+  keptOptionsSince,
+  readUnderNamesNow,
+  type RenamesSince,
+  renamesBack,
   keptValuesSchema,
 } from "./kept-values";
 
@@ -923,6 +946,7 @@ export {
 } from "./row-proposal";
 
 export { type CheckedField, checkReads, rowChecks } from "./row-check";
+export { toldByFields, watchedFields } from "./watched-fields";
 
 export {
   BASE_TEMPLATES,
@@ -1046,7 +1070,11 @@ export {
 } from "./ical";
 
 export {
+  airtableFilesIn,
   airtableToSnapshot,
+  type AirtableFile,
+  type AirtableFileNote,
+  type AirtableFilePlace,
   type AirtableNote,
   type AirtableRecord,
   type AirtableTable,
@@ -1119,6 +1147,7 @@ export {
   fieldsSeenWhole,
   fieldsKept,
   fieldsShown,
+  readsAll,
 } from "./query/seen-whole";
 
 export {
@@ -1129,6 +1158,9 @@ export {
   type EngineTable,
   type ExternalRelation,
 } from "./query/engine";
+
+export { neverHeld } from "./query/row-names";
+export { isRowKey } from "./query/storage";
 
 export {
   parseServerVersion,
@@ -1141,14 +1173,15 @@ export {
   buildExternalInsert,
   buildExternalLock,
   buildExternalUpdate,
+  buildFormerKeys,
   buildSideColumn,
+  buildSideCopy,
   buildSideDelete,
   buildSideEnsure,
   buildSideLock,
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
-  buildUpdatedId,
   buildTriggerCheck,
   keyValues,
   sameCell,
@@ -1221,6 +1254,8 @@ export {
   ALERT_CHOICES,
   alertMailDue,
   dueAlerts,
+  sourceTrouble,
+  unreadCode,
   type AlertChoice,
   type AlertFacts,
   type AlertKind,
@@ -1362,6 +1397,7 @@ export {
   buildNonNullValues,
   buildReadJunction,
   buildReadFileHolders,
+  buildReadCellsHeld,
   buildReadFilesHeld,
   buildReadHolders,
   buildReadJunctionRows,
@@ -1374,6 +1410,8 @@ export {
   buildReadStatuses,
   buildRenameOptions,
   buildFindLaterWrite,
+  buildFindOthersMoves,
+  buildFindOthersWork,
   buildReadHeldCells,
   buildReadWrites,
   CHANGE_ID,
@@ -1381,6 +1419,7 @@ export {
   buildSetLink,
   buildSetStatus,
   buildUpdate,
+  type NamedBy,
   type WriteColumn,
 } from "./query/write";
 
@@ -1444,7 +1483,6 @@ export {
   snapshotFileRefSchema,
   duplicateBaseInputSchema,
   duplicateBaseJobInputSchema,
-  snapshotFilename,
   snapshotLineCells,
   snapshotLineField,
   snapshotLineSchema,
@@ -1701,6 +1739,8 @@ export {
 export {
   attributeValueSchema,
   claimValues,
+  plainLowerCase,
+  providedAddress,
   signOnClaimSchema,
 } from "./sign-on-claims";
 
@@ -1728,6 +1768,11 @@ export {
   type LimitValues,
   type SettableLimitId,
 } from "./limits";
+export {
+  PAGE_PERSON_HEADER,
+  personOfSession,
+  sameAccount,
+} from "./page-person";
 export { UNATTENDED_HEADER } from "./unattended";
 export { currentZone, formerZones } from "./time-zones";
 

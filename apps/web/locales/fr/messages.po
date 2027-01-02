@@ -149,6 +149,14 @@ msgid "“{name}” could not be sent right now. Try again in a moment."
 msgstr "« {name} » n’a pas pu être envoyé pour l’instant. Réessayez dans un instant."
 
 #: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files are being sent right now. Try again in a moment."
+msgstr "« {name} » n’a pas pu être envoyé : trop de fichiers sont en cours d’envoi. Réessayez dans un instant."
+
+#: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files were sent in a short time. Wait a minute, then try again."
+msgstr "« {name} » n’a pas pu être envoyé : trop de fichiers ont été envoyés en peu de temps. Attendez une minute, puis réessayez."
+
+#: lib/file-refusal.ts
 msgid "“{name}” is too large"
 msgstr "« {name} » est trop volumineux"
 
@@ -569,6 +577,11 @@ msgstr "{0, plural, one {# tâche, envoi ou exécution d’automatisation a éch
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# ligne} other {# lignes}}"
 
+#. placeholder {0}: result.unlinked.length
+#: components/admin/refresh-fields.tsx
+msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
+msgstr "{0, plural, one {# lien devenu un champ simple : {unlinked}} other {# liens devenus des champs simples : {unlinked}}}"
+
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
@@ -841,9 +854,11 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Un rôle sur # table seulement} other {Un rôle sur # tables seulement}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: files.more
 #. placeholder {0}: names.length - SHOWN
 #: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
+#: components/shell/airtable-report.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {et # autre} other {et # autres}}"
 
@@ -1199,6 +1214,18 @@ msgstr "{count, plural, one {# valeur lue sur {of} n’est pas un nombre : « 
 msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rôle} other {# rôles}}"
 
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
+msgstr "{count, plural, one {# ligne n’est pas revenue : quelqu’un d’autre l’a supprimée depuis, ou elle n’est plus dans la corbeille.} other {# lignes ne sont pas revenues : quelqu’un d’autre les a supprimées depuis, ou elles ne sont plus dans la corbeille.}}"
+
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row keeps its place: someone else has moved it since.} other {# rows keep their places: someone else has moved them since.}}"
+msgstr "{count, plural, one {# ligne garde sa place : quelqu’un d’autre l’a déplacée depuis.} other {# lignes gardent leur place : quelqu’un d’autre les a déplacées depuis.}}"
+
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
+msgstr "{count, plural, one {# ligne reste : quelqu’un d’autre y a travaillé depuis.} other {# lignes restent : quelqu’un d’autre y a travaillé depuis.}}"
+
 #: components/shell/base-activity.tsx
 #: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
@@ -1251,6 +1278,10 @@ msgstr "{count, plural, one {Remplacer dans # cellule} other {Remplacer dans # c
 #: components/settings/webhooks-panel.tsx
 msgid "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
 msgstr "{count, plural, one {Renvoyer l’envoi en échec} other {Renvoyer les # en échec}}"
+
+#: lib/jobs.tsx
+msgid "{cut, plural, one {# text was cut at 32,767 characters, the most a workbook's cell holds} other {# texts were cut at 32,767 characters, the most a workbook's cell holds}}"
+msgstr "{cut, plural, one {# texte a été coupé à 32 767 caractères, le maximum d’une cellule de classeur} other {# textes ont été coupés à 32 767 caractères, le maximum d’une cellule de classeur}}"
 
 #: components/shell/new-base-page.tsx
 msgid "{dashboards, plural, one {# dashboard} other {# dashboards}}"
@@ -1369,6 +1400,10 @@ msgstr "{field} : « {date} » doit avoir une année à quatre chiffres. Rien
 #: components/views/row-says.tsx
 msgid "{field}: {value}"
 msgstr "{field} : {value}"
+
+#: components/fields/watched-fields.tsx
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields} : non proposé, car une modification qui vient d’autres lignes, de la date du jour ou de l’instance ne déclenche rien."
 
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
@@ -1561,11 +1596,16 @@ msgstr "{more, plural, one {# autre dans vos notifications} other {# autres dans
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {# autre table} other {# autres tables}}"
 
+#: components/table/view-tools.tsx
+msgid "{more, plural, one {# more} other {# more}}"
+msgstr "{more, plural, one {# de plus} other {# de plus}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# autre champ} other {# autres champs}}"
 
 #: components/admin/attributes-tab.tsx
+#: components/table/use-row-writes.ts
 msgid "{more, plural, one {# other} other {# others}}"
 msgstr "{more, plural, one {# autre} other {# autres}}"
 
@@ -1718,6 +1758,10 @@ msgstr "Menu du champ {name}"
 msgid "{name} fields"
 msgstr "Champs de {name}"
 
+#: components/grid/grid-cell.tsx
+msgid "{name} is on this cell"
+msgstr "{name} est sur cette cellule"
+
 #: components/shell/base-activity.tsx
 msgid "{name} locked “{row}” in {table}"
 msgstr "{name} a verrouillé « {row} » dans {table}"
@@ -1741,6 +1785,10 @@ msgstr "{name} a déplacé {rows} dans {table}"
 #: components/shell/base-activity.tsx
 msgid "{name} moved a row in {table}"
 msgstr "{name} a déplacé une ligne dans {table}"
+
+#: components/shell/notification-items.ts
+msgid "{name} no longer starts: its step was taken out of the circuit of {table}"
+msgstr "{name} ne démarre plus : son étape a été retirée du circuit de {table}"
 
 #: components/shell/base-activity.tsx
 msgid "{name} opened {table}"
@@ -1861,6 +1909,10 @@ msgstr "Compte de {name} verrouillé après des connexions manquées"
 #: components/settings/table-rules-panel.tsx
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "Le rôle de {name} permet de modifier les champs de cette table : pas tant qu’une règle lui cache des lignes, des champs ou des vues de celle-ci."
+
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# autre fichier n’a pas été conservé} other {# autres fichiers n’ont pas été conservés}}"
 
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
@@ -2443,8 +2495,16 @@ msgid "A change made in Administration asks for your password or second factor a
 msgstr "Une modification faite dans l’Administration redemande votre mot de passe ou votre second facteur. La preuve reste valable cinq minutes."
 
 #: lib/errors.ts
+msgid "A change of “{detail}” starts nothing: watch the fields it is made from."
+msgstr "Une modification de « {detail} » ne déclenche rien : surveillez les champs dont il est fait."
+
+#: lib/errors.ts
 msgid "A change of this field cannot be proposed: it is computed, a link or a file"
 msgstr "On ne peut pas proposer de modifier ce champ : il est calculé, ou c’est un lien ou un fichier"
+
+#: lib/errors.ts
+msgid "A change of this field starts nothing: watch the fields it is made from"
+msgstr "Une modification de ce champ ne déclenche rien : surveillez les champs dont il est fait"
 
 #: components/admin/limits-tab.tsx
 msgid "A channel"
@@ -2667,6 +2727,10 @@ msgstr "Un fichier s’envoie d’abord. La réponse donne sa clé, qu’une éc
 #: components/record/row-history.tsx
 msgid "a file no longer kept"
 msgstr "un fichier qui n’est plus conservé"
+
+#: components/admin/limits-tab.tsx
+msgid "A file of an import from another product, for each MiB, beside the wait for a file read from a link"
+msgstr "Un fichier d’un import depuis un autre produit, pour chaque Mio, en plus de l’attente d’un fichier lu depuis un lien"
 
 #: components/admin/limits-tab.tsx
 msgid "A file of people"
@@ -3012,6 +3076,10 @@ msgstr "Un point de restauration"
 msgid "A restore point of the base, kept on the instance"
 msgstr "Un point de restauration de la base, gardé sur l’instance"
 
+#: components/admin/trails.tsx
+msgid "A restore point of the base, restored as a new base"
+msgstr "Un point de restauration de la base, restauré dans une nouvelle base"
+
 #: components/admin/reviews-tab.tsx
 msgid "A review lists every role held when it starts. Whoever manages each base's members keeps each role or removes it, by the review's last day; you answer the roles of Administration, and any other. Closed, it is kept with who answered what and when, to export."
 msgstr "Une revue liste chaque rôle détenu à son lancement. Qui gère les membres de chaque base garde ou retire chaque rôle d’ici le dernier jour de la revue ; vous répondez pour les rôles de l’Administration, et pour tout autre. Close, elle est conservée avec qui a répondu quoi et quand, à exporter."
@@ -3329,13 +3397,14 @@ msgstr "Archive d’un instantané, décompressée"
 msgid "A source already has this name"
 msgstr "Une source porte déjà ce nom"
 
+#: components/admin/alerts-section.tsx
 #: components/admin/notify-common.tsx
-msgid "A source is reachable again"
-msgstr "Une source est de nouveau joignable"
+msgid "A source cannot be read"
+msgstr "Une source ne peut pas être lue"
 
 #: components/admin/notify-common.tsx
-msgid "A source is unreachable"
-msgstr "Une source est injoignable"
+msgid "A source is read again"
+msgstr "Une source est de nouveau lue"
 
 #: components/admin/auth-labels.ts
 msgid "A source without TLS"
@@ -3380,6 +3449,10 @@ msgstr "Une table qui vit dans une source externe n’est pas dupliquée. Ajoute
 #: lib/errors.ts
 msgid "A table this page reads is no longer in the client's database, or the source's account may no longer read it"
 msgstr "Une table lue par cette page n’est plus dans la base du client, ou le compte de la source n’a plus le droit de la lire"
+
+#: components/admin/refresh-fields.tsx
+msgid "A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: {shown}."
+msgstr "La clé d’une table est montrée à quiconque lit la table, et ces champs, qu’une règle masque, en font désormais partie : {shown}."
 
 #: components/admin/limits-tab.tsx
 msgid "A table's opening, written once"
@@ -3873,9 +3946,7 @@ msgstr "Ajouter une description"
 msgid "Add a field"
 msgstr "Ajouter un champ"
 
-#: components/fields/cell-editor.tsx
-#: components/record/comment-box.tsx
-#: components/views/form-files.tsx
+#: components/fields/add-files.tsx
 msgid "Add a file"
 msgstr "Ajouter un fichier"
 
@@ -4136,6 +4207,10 @@ msgstr "Ajouter la ligne"
 #: components/settings/webhooks-panel.tsx
 msgid "Add webhook"
 msgstr "Ajouter le webhook"
+
+#: components/record/row-history.tsx
+msgid "added the row under the key of one that was gone: what was kept for that one ends here"
+msgstr "a ajouté la ligne sous la clé d’une autre, disparue : ce qui était gardé pour celle-là s’arrête ici"
 
 #: components/admin/identity-tab.tsx
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
@@ -5465,6 +5540,10 @@ msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, pl
 msgstr "Base créée : {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# ligne} other {# lignes}}, {failed, plural, one {# laissée de côté} other {# laissées de côté}}."
 
 #: components/shell/jobs-menu.tsx
+msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}, {files, plural, one {# file} other {# files}}."
+msgstr "Base créée : {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# ligne} other {# lignes}}, {files, plural, one {# fichier} other {# fichiers}}."
+
+#: components/shell/jobs-menu.tsx
 msgid "Base created: {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# row} other {# rows}}."
 msgstr "Base créée : {tables, plural, one {# table} other {# tables}}, {rows, plural, one {# ligne} other {# lignes}}."
 
@@ -5703,6 +5782,10 @@ msgstr "bouton non repris"
 #: components/history/setting-words.ts
 msgid "Button text"
 msgstr "Texte du bouton"
+
+#: components/table/delete-field-dialog.tsx
+msgid "Buttons whose address it fills in, which will open without it: {names}"
+msgstr "Boutons dont il remplit l’adresse, qui s’ouvrira sans lui : {names}"
 
 #: components/table/delete-field-dialog.tsx
 msgid "Buttons whose condition names it, which will act on no row: {names}"
@@ -6812,6 +6895,10 @@ msgstr "Commentaires qu’une ligne montre"
 msgid "Comments of a snapshot"
 msgstr "Commentaires d’un instantané"
 
+#: components/record/row-history.tsx
+msgid "Comments of the row that had this key"
+msgstr "Commentaires de la ligne qui avait cette clé"
+
 #: components/grid/grid-menu.tsx
 msgid "Comments on this cell ({count})"
 msgstr "Commentaires sur cette cellule ({count})"
@@ -7092,6 +7179,10 @@ msgstr "Copier l’adresse"
 msgid "Copy the address of the API"
 msgstr "Copier l’adresse de l’API"
 
+#: components/shell/new-base-page.tsx
+msgid "Copy the attached files"
+msgstr "Copier les fichiers joints"
+
 #: components/admin/integrations-tab.tsx
 msgid "Copy the back-channel logout URL"
 msgstr "Copier l’URL de déconnexion par canal arrière"
@@ -7296,8 +7387,8 @@ msgid "Create field"
 msgstr "Créer le champ"
 
 #: components/shell/new-base-page.tsx
-msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. Attachments, view filters, and rollup calculations do not come over: the report will say so."
-msgstr "Créez-le dans Airtable avec les droits data.records:read et schema.bases:read sur cette base. TableurDB l’utilise le temps de l’import, chiffré, puis l’oublie. Les pièces jointes, les filtres des vues et les calculs des cumuls ne passent pas : le rapport le dira."
+msgid "Create it in Airtable with data.records:read and schema.bases:read on this base. TableurDB uses it, encrypted, for the import only, then forgets it. View filters and rollup calculations do not come over: the report will say so."
+msgstr "Créez-le dans Airtable avec les droits data.records:read et schema.bases:read sur cette base. TableurDB l’utilise le temps de l’import, chiffré, puis l’oublie. Les filtres des vues et les calculs des cumuls ne passent pas : le rapport le dira."
 
 #: components/auth/confirm-signup-page.tsx
 msgid "Create my account"
@@ -7896,6 +7987,7 @@ msgstr "Les bases, tables, champs, vues et tableaux de bord supprimés y attende
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
+#: components/fields/watched-fields.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
@@ -9154,8 +9246,7 @@ msgid "Export account data"
 msgstr "Exporter les données du compte"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Exporter en CSV"
 
@@ -9190,6 +9281,10 @@ msgstr "Exporter la vue en Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Exporter la vue en JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Exporter la suite"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -9588,6 +9683,26 @@ msgstr "Fichiers dans un commentaire"
 msgid "Files into a table, and a workbook as new tables."
 msgstr "Des fichiers dans une table, et un classeur en nouvelles tables."
 
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a cell holds 20 at most here"
+msgstr "fichiers restés dans Airtable : une cellule en contient ici 20 au plus"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: a storage quota has no room for them"
+msgstr "fichiers restés dans Airtable : un quota de stockage n’a plus de place pour eux"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: larger than this instance takes"
+msgstr "fichiers restés dans Airtable : plus lourds que ce que cette instance accepte"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: of a kind this instance refuses"
+msgstr "fichiers restés dans Airtable : d’un type que cette instance refuse"
+
+#: components/shell/airtable-report.tsx
+msgid "files left in Airtable: they could not be read"
+msgstr "fichiers restés dans Airtable : ils n’ont pas pu être lus"
+
 #: components/shell/jobs-menu.tsx
 msgid "Files of {table}"
 msgstr "Fichiers de {table}"
@@ -9599,6 +9714,10 @@ msgstr "Fichiers d’un instantané"
 #: components/admin/limits-tab.tsx
 msgid "Files of an automation's mail, in all"
 msgstr "Fichiers de l’email d’une automatisation, en tout"
+
+#: components/admin/limits-tab.tsx
+msgid "Files of an import from another product read at the same time"
+msgstr "Fichiers d’un import depuis un autre produit lus en même temps"
 
 #: components/admin/limits-tab.tsx
 msgid "Files read at once"
@@ -9857,6 +9976,10 @@ msgstr "Suivre {host}"
 msgid "Follow this address"
 msgstr "Suivre cette adresse"
 
+#: components/record/row-history.tsx
+msgid "followed the row to its new key, the client's table having taken another"
+msgstr "a suivi la ligne vers sa nouvelle clé, la table du client en ayant pris une autre"
+
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "For"
@@ -9987,8 +10110,8 @@ msgid "Formula"
 msgstr "Formule"
 
 #: components/shell/airtable-report.tsx
-msgid "formula carried over as values: it reads a field or a function TableurDB does not have"
-msgstr "formule reprise en valeurs : elle lit un champ ou une fonction que TableurDB n’a pas"
+msgid "formula carried over as values: it reads a field or a function that does not work the same here"
+msgstr "formule reprise en valeurs : elle lit un champ ou une fonction qui ne fonctionne pas de la même façon ici"
 
 #: components/fields/cell-value.tsx
 msgid "Formula error"
@@ -11711,6 +11834,10 @@ msgstr "Il s’arrête tout de suite et garde ses réglages : une personne qui 
 msgid "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
 msgstr "Il cesse de fonctionner dès maintenant, pour qui le détient. Ce qu’il atteint reste tel quel ; son auteur peut en créer un nouveau."
 
+#: components/fields/watched-fields.tsx
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "En attente d’une modification de {fields}, or une modification qui vient d’autres lignes, de la date du jour ou de l’instance ne déclenche rien : surveillez les champs dont il est fait."
+
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
 msgstr "Elle a été supprimée, ou elle appartient à une autre table."
@@ -13294,12 +13421,20 @@ msgid "moved the row from {from} to {to}"
 msgstr "a fait passer la ligne de {from} à {to}"
 
 #: components/record/row-history.tsx
+msgid "moved the row from {from} to {to}: {step}"
+msgstr "a fait passer la ligne de {from} à {to} : {step}"
+
+#: components/record/row-history.tsx
 msgid "moved the row to another state"
 msgstr "a changé l’état de la ligne"
 
 #: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "a changé l’état de la ligne en modifiant le circuit d’état de la table"
+
+#: components/record/row-history.tsx
+msgid "moved the row to another state: {step}"
+msgstr "a changé l’état de la ligne : {step}"
 
 #: components/views/use-card-moves.ts
 msgid "Moved to {name}"
@@ -13577,6 +13712,10 @@ msgstr "Nouveau rôle"
 #: components/views/list-view.tsx
 msgid "New row"
 msgstr "Nouvelle ligne"
+
+#: components/table/linked-row-dialog.tsx
+msgid "New row in {table}"
+msgstr "Nouvelle ligne dans {table}"
 
 #: components/table/row-templates.tsx
 msgid "New row template"
@@ -14287,6 +14426,10 @@ msgstr "Aucune planification"
 msgid "No second factor"
 msgstr "Aucun second facteur"
 
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "Aucune connexion sécurisée n’a pu être établie avec la source {name} : ses tables surveillées n’ont pas pu être lues. Vérifiez son certificat, et qu’elle propose TLS."
+
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
 msgid "No session open right now."
@@ -14791,6 +14934,10 @@ msgstr "Plus rien à revoir."
 #: components/admin/trails.tsx
 msgid "Nothing matches. Every write to a base, its fields, and its roles shows here, and every export, with who made it."
 msgstr "Rien ne correspond. Chaque écriture dans une base, ses champs et ses rôles apparaît ici, ainsi que chaque export, avec son auteur."
+
+#: components/shell/forget-page.ts
+msgid "Nothing more can be saved on this page."
+msgstr "Plus rien ne peut être enregistré sur cette page."
 
 #: components/settings/notification-preferences.tsx
 msgid "Nothing muted. A base's settings mute it, or one of its tables."
@@ -16446,6 +16593,10 @@ msgstr "Lu comme {read}."
 msgid "Read only"
 msgstr "Lecture seule"
 
+#: components/table/import-page.tsx
+msgid "Read only: not imported"
+msgstr "Lecture seule : non importé"
+
 #: components/admin/source-page.tsx
 msgid "Read replica (optional)"
 msgstr "Réplique de lecture (facultative)"
@@ -16479,6 +16630,34 @@ msgstr "lecture seule"
 #: components/settings/base-links.tsx
 msgid "Read-only link"
 msgstr "Lien en lecture seule"
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
+msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et le compte de la source n’a pas pu recréer pour elle la table qui garde les champs ajoutés par TableurDB. Autorisez ce compte à créer des tables dans le schéma latéral de la source, puis actualisez ses champs."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
+msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et ce que TableurDB garde pour ses lignes ne l’a pas encore suivie. Actualisez ses champs."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
+msgstr "Lecture seule : cette table a une autre clé primaire, et rien ne dit plus par laquelle TableurDB gardait ce qu’il garde pour ses lignes. Pour y écrire de nouveau, supprimez-la ici, ses lignes restant dans sa base de données, puis exposez-la de nouveau : ce qui était gardé pour elles est perdu."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, qu’elle n’a plus. Remettez cette colonne avec ses valeurs dans sa base de données, puis actualisez ses champs."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, que plusieurs lignes partagent désormais. Rendez-la de nouveau différente sur chaque ligne dans sa base de données, puis actualisez ses champs."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, dont le type a changé : certaines lignes ne se retrouvent plus par elle. Rendez-lui son ancien type dans sa base de données, puis actualisez ses champs."
+
+#: components/table/key-held-text.ts
+msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
+msgstr "Lecture seule : cette table n’a plus de clé primaire, et ce que TableurDB garde pour ses lignes va par {key}. Redonnez-lui une clé primaire dans sa base de données, puis actualisez ses champs."
 
 #: components/settings/role-label.ts
 msgid "Reader"
@@ -16730,6 +16909,7 @@ msgstr "Exigences assouplies"
 msgid "Relaxed: listed with the instance's other relaxed requirements, under"
 msgstr "Assoupli : listé avec les autres exigences assouplies de l’instance, sous"
 
+#: components/shell/forget-page.ts
 #: components/shell/page-crashed.tsx
 msgid "Reload the page"
 msgstr "Recharger la page"
@@ -17654,6 +17834,10 @@ msgstr "Modèles de ligne"
 msgid "Row templates of a table"
 msgstr "Modèles de ligne d’une table"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Row templates that fill it in: {names}"
+msgstr "Modèles de ligne qui le remplissent : {names}"
+
 #: components/table/row-template-menu.tsx
 msgid "Row templates…"
 msgstr "Modèles de ligne…"
@@ -17738,6 +17922,10 @@ msgid "Rows are deleted"
 msgstr "Lignes supprimables"
 
 #: lib/errors.ts
+msgid "Rows are in a state their table's status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it"
+msgstr "Des lignes sont dans un état que le circuit d’état de leur table n’a plus : elles ne peuvent pas être copiées. Ouvrez le circuit, dites où elles vont, et enregistrez-le"
+
+#: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Les lignes ne se retrouvent que par un champ à valeurs uniques"
 
@@ -17761,6 +17949,10 @@ msgstr "Les lignes n’ont pas pu être cherchées."
 msgid "Rows exported at once"
 msgstr "Lignes exportées en une fois"
 
+#: components/admin/refresh-fields.tsx
+msgid "rows followed to their new key, {key}"
+msgstr "lignes suivies vers leur nouvelle clé, {key}"
+
 #: components/admin/limits-tab.tsx
 msgid "Rows found in a search"
 msgstr "Lignes trouvées par une recherche"
@@ -17777,6 +17969,10 @@ msgstr "Lignes importées en une fois"
 #: components/table/circuit-editor.tsx
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Les lignes de « {state} » ({count}) vont vers"
+
+#: lib/errors.ts
+msgid "Rows of “{detail}” are in a state its status circuit no longer has: they cannot be copied. Open the circuit, say where they go, and save it. Then start again."
+msgstr "Des lignes de « {detail} » sont dans un état que son circuit d’état n’a plus : elles ne peuvent pas être copiées. Ouvrez le circuit, dites où elles vont, et enregistrez-le. Puis recommencez."
 
 #: components/table/figure-bar.tsx
 msgid "Rows of a figure"
@@ -17822,6 +18018,10 @@ msgstr "Lignes qu’un changement écrit"
 #: components/admin/limits-tab.tsx
 msgid "Rows one request presses a button on"
 msgstr "Lignes pour lesquelles une requête appuie sur un bouton"
+
+#: components/grid/selection-lost.tsx
+msgid "Rows or fields moved within the selection: one cell is left selected."
+msgstr "Des lignes ou des champs ont bougé dans la sélection : une seule cellule reste sélectionnée."
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -19430,6 +19630,10 @@ msgstr "Certains chiffres n’ont pas été relus depuis le {moment}."
 msgid "Some figures have not been read again since {time}."
 msgstr "Certains chiffres n’ont pas été relus depuis {time}."
 
+#: components/shell/new-base-page.tsx
+msgid "Some files stayed in Airtable: see why in Tasks"
+msgstr "Des fichiers sont restés dans Airtable : la raison est dans Tâches"
+
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
 msgstr "Des liens sont restés tels quels"
@@ -19495,6 +19699,10 @@ msgstr "Quelqu’un détient ce rôle, ou une invitation l’attend : donnez-lu
 #: components/settings/person-event-labels.ts
 msgid "Someone made an owner"
 msgstr "Quelqu’un a été nommé propriétaire"
+
+#: components/record/take-step.tsx
+msgid "Someone moved this row on meanwhile: it is now “{state}”."
+msgstr "Quelqu’un a fait avancer cette ligne entre-temps : elle est maintenant dans l’état « {state} »."
 
 #: lib/errors.ts
 msgid "Someone other than whoever took the last step must take this one"
@@ -19574,10 +19782,6 @@ msgstr "Rôle de gestionnaire des sources retiré"
 #: lib/errors.ts
 msgid "Source not found"
 msgstr "Source introuvable"
-
-#: components/admin/alerts-section.tsx
-msgid "Source out of reach"
-msgstr "Source injoignable"
 
 #: components/admin/sources-tab.tsx
 msgid "Source type"
@@ -19728,6 +19932,10 @@ msgstr "État"
 msgid "States"
 msgstr "États"
 
+#: components/table/delete-field-dialog.tsx
+msgid "States in which it can still be changed: {names}"
+msgstr "États dans lesquels il peut encore être modifié : {names}"
+
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
 #: components/admin/people-file-dialog.tsx
@@ -19771,6 +19979,10 @@ msgstr "Étape"
 msgid "Step {step} of {steps}"
 msgstr "Étape {step} sur {steps}"
 
+#: components/table/automations-page.tsx
+msgid "Step no longer in the circuit"
+msgstr "Étape absente du circuit"
+
 #: components/admin/change-labels.ts
 msgid "Step taken"
 msgstr "Étape franchie"
@@ -19800,6 +20012,10 @@ msgstr "Étapes de l’essai"
 #: components/table/automation-runs.tsx
 msgid "Steps of this run"
 msgstr "Étapes de cette exécution"
+
+#: components/table/delete-field-dialog.tsx
+msgid "Steps that ask for its value, and will go without: {names}"
+msgstr "Étapes qui demandent sa valeur, et s’en passeront : {names}"
 
 #: components/admin/limits-tab.tsx
 msgid "Steps the trial of an automation tells"
@@ -20654,6 +20870,10 @@ msgstr "L’automatisation s’est exécutée"
 msgid "The automation ran as far as its wait. The rest comes later."
 msgstr "L’automatisation a été exécutée jusqu’à son attente. La suite viendra plus tard."
 
+#: lib/known-text.ts
+msgid "The automation’s script gave a reason that may quote data you cannot read: ask an owner of the base"
+msgstr "Le script de l’automatisation a donné une raison qui peut citer des données que vous ne pouvez pas lire : demandez à un propriétaire de la base"
+
 #: lib/errors.ts
 msgid "The backup service does not answer: no backup was asked for"
 msgstr "Le service de sauvegarde ne répond pas : aucune sauvegarde n’a été demandée"
@@ -20729,6 +20949,10 @@ msgstr "Le fichier de la base, en {format}"
 #: lib/errors.ts
 msgid "The base's files would take it, or your files, past the storage an administrator allows: a restore, a copy or a base brought from a file counts its files as sent by whoever makes it. Ask an administrator to raise the quota in Limits and usage"
 msgstr "Les fichiers de la base la feraient passer, ou feraient passer vos fichiers, au-delà du stockage qu’un administrateur permet : une restauration, une copie ou une base apportée d’un fichier compte ses fichiers comme envoyés par qui la fait. Demandez à un administrateur de relever le quota dans Limites et usage"
+
+#: components/admin/trails.tsx
+msgid "The base's rows, copied into a new base"
+msgstr "Les lignes de la base, copiées dans une nouvelle base"
 
 #: components/admin/reviews-tab.tsx
 msgid "The bases chosen"
@@ -20828,6 +21052,10 @@ msgstr "La base du client ne peut pas garder ces caractères dans ce champ : ri
 #: lib/errors.ts
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "La base du client ne donne pas la clé de la nouvelle ligne : renseignez-la"
+
+#: lib/errors.ts
+msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
+msgstr "La base du client donne une autre clé à cette ligne quand elle est enregistrée, et ce que TableurDB garde pour la ligne l’est sous celle qu’elle a : rien n’a changé"
 
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
@@ -20944,6 +21172,10 @@ msgstr "Le jour où la ligne est ajoutée"
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "Le jour : 03/04/2026 est le 3 avril"
 
+#: lib/errors.ts
+msgid "The email address your identity provider gives is one no account can have here. Change it there to your mailbox's address if you can, or ask an administrator."
+msgstr "L’adresse email que donne votre fournisseur d’identité ne peut être celle d’aucun compte ici. Remplacez-la chez lui par celle de votre messagerie si vous le pouvez, ou demandez à un administrateur."
+
 #: components/admin/limits-tab.tsx
 msgid "The end of a request refused"
 msgstr "Fin d’une requête refusée"
@@ -21047,6 +21279,10 @@ msgstr "Les chiffres ont été relus."
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "Le fichier à cette adresse est trop volumineux pour être importé (256 Mo, 64 Mo pour Excel, 20 Mo pour JSON)."
+
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "Le fichier s’arrête après {count} événements, à celui du {date} : ce n’est pas tout le journal."
 
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
@@ -21230,6 +21466,10 @@ msgstr "L’en-tête porte le HMAC-SHA256 du corps, en hexadécimal ou en base64
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "L’en-tête porte le secret tel que vous le tapez ici, y compris le mot qui le précède, comme « Bearer » ou « Basic »."
 
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "L’hôte de la source {name} n’est pas autorisé : ses tables surveillées n’ont pas pu être lues. L’opérateur doit l’autoriser."
+
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
 msgstr "L’heure, de 0 à 23."
@@ -21316,6 +21556,10 @@ msgid "The instance's database has no room left: nothing was saved. Tell its adm
 msgstr "La base de données de l’instance n’a plus de place : rien n’a été enregistré. Prévenez son administrateur."
 
 #: lib/errors.ts
+msgid "The instance's database is busy with another change: nothing was done. Try again in a moment."
+msgstr "La base de données de l’instance est occupée par une autre modification : rien n’a été fait. Réessayez dans un instant."
+
+#: lib/errors.ts
 msgid "The instance's environment sets this: its operator changes it where the instance is installed"
 msgstr "L’environnement de l’instance fixe ce réglage : son opérateur le change là où l’instance est installée"
 
@@ -21370,6 +21614,10 @@ msgstr "Les derniers caractères."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "La dernière erreur est une raison courte, jamais un secret. Envoyer un essai interroge un battement une fois, sans attendre sa planification."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "Le dernier fichier contient ce qui restait : tout le journal est exporté."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."
@@ -21654,6 +21902,10 @@ msgid "The provider does not say the address is verified"
 msgstr "Le fournisseur ne dit pas que l’adresse est vérifiée"
 
 #: components/admin/auth-labels.ts
+msgid "The provider gives an address no account can have"
+msgstr "Le fournisseur donne une adresse qu’aucun compte ne peut avoir"
+
+#: components/admin/auth-labels.ts
 msgid "The provider refuses this application"
 msgstr "Le fournisseur refuse cette application"
 
@@ -21769,6 +22021,10 @@ msgstr "la ligne remplit la condition"
 msgid "The row names more people than one action notifies"
 msgstr "La ligne nomme plus de personnes qu’une action n’en notifie"
 
+#: components/grid/selection-lost.tsx
+msgid "The row or the field selected is no longer shown: no cell is selected."
+msgstr "La ligne ou le champ sélectionné n’est plus affiché : aucune cellule n’est sélectionnée."
+
 #: components/table/automations-page.tsx
 msgid "The row the run is about, with its id and its fields; none when the trigger has no row."
 msgstr "La ligne concernée par l’exécution, avec son identifiant et ses champs ; aucune quand le déclencheur n’a pas de ligne."
@@ -21796,6 +22052,14 @@ msgstr "le statut de la ligne"
 #: components/table/row-templates.tsx
 msgid "The rows already added from it stay as they are."
 msgstr "Les lignes déjà ajoutées à partir de ce modèle restent telles quelles."
+
+#: components/grid/replace-dialog.tsx
+msgid "The rows changed meanwhile: select the cells again."
+msgstr "Les lignes ont changé entre-temps : sélectionnez à nouveau les cellules."
+
+#: components/grid/use-range-edits.ts
+msgid "The rows changed meanwhile. Nothing was filled."
+msgstr "Les lignes ont changé entre-temps. Rien n’a été rempli."
 
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
@@ -21882,6 +22146,10 @@ msgstr "Les secondes."
 msgid "The secret it has"
 msgstr "Le secret actuel"
 
+#: components/table/automations-page.tsx
+msgid "The secrets typed before your session ended were not kept: type them again."
+msgstr "Les secrets saisis avant la fin de votre session n’ont pas été gardés : saisissez-les à nouveau."
+
 #: lib/errors.ts
 msgid "The server could not be reached. Check your connection, then try again."
 msgstr "Le serveur n’a pas pu être joint. Vérifiez votre connexion, puis réessayez."
@@ -21935,8 +22203,16 @@ msgid "The sort, the filters and the fields you choose here are shown to you alo
 msgstr "Le tri, les filtres et les champs que vous choisissez ici ne s’affichent que pour vous, jusqu’à ce que vous les enregistriez pour tous ou quittiez la table."
 
 #: components/admin/alerts-section.tsx
+msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
+msgstr "La source {name} répond, mais la base qu’elle lit n’y est plus : ses tables surveillées n’ont pas pu être lues."
+
+#: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."
 msgstr "La source {name} ne répond pas : ses tables surveillées n’ont pas pu être lues."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
+msgstr "La source {name} refuse la connexion : ses tables surveillées n’ont pas pu être lues. Vérifiez le compte, son mot de passe et les adresses d’où il peut se connecter."
 
 #: components/admin/relaxations-tab.tsx
 msgid "The source connects over verified TLS again. If its database offers none, its tables stop answering until it does."
@@ -21969,6 +22245,10 @@ msgstr "Le début est après la fin."
 #: components/table/table-pages.tsx
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Les états par lesquels passe une ligne et les étapes entre eux : ce que demande chaque étape, et qui la franchit."
+
+#: components/table/automations-page.tsx
+msgid "The step it starts on is no longer in the circuit: it does not start until another is chosen."
+msgstr "L’étape qui la déclenche n’est plus dans le circuit : elle ne démarre plus tant qu’une autre n’est pas choisie."
 
 #: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
@@ -22308,6 +22588,10 @@ msgstr "Ils sont déconnectés aussitôt et leurs jetons d’API ne fonctionnent
 #: components/admin/account-actions.tsx
 msgid "They connect client databases, and bring their tables into the bases they own. They open no account, no setting, and no base they are not a member of."
 msgstr "La personne connecte des bases de données de clients et en amène les tables dans les bases dont elle est propriétaire. Elle n’ouvre aucun compte, aucun réglage, et aucune base dont elle n’est pas membre."
+
+#: components/shell/new-base-page.tsx
+msgid "They count toward the storage quotas, and many of them take time. Without them, attachment fields come as text, with the files' names."
+msgstr "Ils comptent dans les quotas de stockage, et un grand nombre prend du temps. Sans eux, les champs de pièces jointes arrivent en texte, avec les noms des fichiers."
 
 #: components/admin/accounts-tab.tsx
 msgid "They get a link by email to choose their password, valid a week."
@@ -22691,8 +22975,8 @@ msgid "This field does not take that kind of file."
 msgstr "Ce champ n’accepte pas ce type de fichier."
 
 #: lib/errors.ts
-msgid "This field has just changed type: nothing was written, read it again"
-msgstr "Ce champ vient de changer de type : rien n’a été écrit, relisez-le"
+msgid "This field has just changed: nothing was written, read it again"
+msgstr "Ce champ vient de changer : rien n’a été écrit, relisez-le"
 
 #: lib/errors.ts
 msgid "This field has no steps a funnel can draw: choose a single select, or the row state"
@@ -23336,6 +23620,10 @@ msgstr "Cette table vit dans la base du client : l’état de chaque ligne est 
 msgid "This table was created in the external source. The field is a column of that table, and the values you type are written there."
 msgstr "Cette table a été créée dans la source externe. Le champ est une colonne de cette table, et les valeurs saisies y sont écrites."
 
+#: lib/errors.ts
+msgid "This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again"
+msgstr "Cette table a reçu une autre clé primaire dans sa base de données depuis que vous avez lu cette ligne, et rien n’a été modifié : rechargez la page, puis refaites votre modification"
+
 #: components/fields/field-settings.tsx
 msgid "This text does not follow the field’s own rules."
 msgstr "Ce texte ne suit pas les règles du champ."
@@ -23388,6 +23676,10 @@ msgstr "Cette valeur ne convient pas à la colonne de la base du client"
 msgid "This value holds more digits than a field can be given back: it was left as it is"
 msgstr "Cette valeur a plus de chiffres qu’un champ ne peut en reprendre : elle est restée telle quelle"
 
+#: components/table/hidden-reading.tsx
+msgid "This view filters on a field hidden from you, which reads as empty: the rows here may not be those others see."
+msgstr "Cette vue filtre sur un champ qui vous est masqué, lu comme vide : les lignes affichées ici ne sont peut-être pas celles que voient les autres."
+
 #: components/table/table-workspace.tsx
 msgid "This view filters on a field that was deleted: it shows no rows until its filter is saved without it."
 msgstr "Cette vue filtre sur un champ supprimé : elle n’affiche aucune ligne tant que son filtre n’est pas enregistré sans lui."
@@ -23411,6 +23703,14 @@ msgstr "Cette vue n’est pas de celles que vous pouvez ouvrir, ou n’est plus 
 #: components/table/view-actions.tsx
 msgid "This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table."
 msgstr "Vous ne pouvez pas modifier cette vue : le tri, les filtres et les champs que vous choisissez ici ne s’affichent que pour vous, jusqu’à ce que vous quittiez la table."
+
+#: components/table/hidden-reading.tsx
+msgid "This view places its rows by a field hidden from you: they may not be where others see them."
+msgstr "Cette vue place ses lignes selon un champ qui vous est masqué : elles ne sont peut-être pas là où les autres les voient."
+
+#: components/table/hidden-reading.tsx
+msgid "This view sorts or groups by a field hidden from you, which reads as empty: the order here may not be the one others see."
+msgstr "Cette vue trie ou regroupe selon un champ qui vous est masqué, lu comme vide : l’ordre affiché ici n’est peut-être pas celui que voient les autres."
 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
@@ -23779,13 +24079,8 @@ msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Trop de fichiers sont en cours de lecture. Réessayez dans un instant."
 
 #: lib/errors.ts
-#: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."
 msgstr "Trop de fichiers sont en cours d’envoi. Réessayez dans un instant."
-
-#: lib/file-refusal.ts
-msgid "Too many files were sent in a short time. Wait a minute, then try again."
-msgstr "Trop de fichiers ont été envoyés en peu de temps. Attendez une minute, puis réessayez."
 
 #: lib/errors.ts
 msgid "Too many jobs running: wait for one to finish"
@@ -24596,17 +24891,17 @@ msgstr "Avertissements"
 msgid "Watched fields"
 msgstr "Champs surveillés"
 
-#: components/settings/webhooks-panel.tsx
+#: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
-msgstr "Modifications surveillées (aucune case : toutes)"
-
-#: components/table/automations-page.tsx
-msgid "Watched fields (none: all)"
-msgstr "Champs surveillés (aucun : tous)"
+msgstr "Champs surveillés (aucun coché : tous)"
 
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Table surveillée"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Des tables surveillées de la source {name} n’ont pas pu être lues : la page de la source dit pourquoi pour chacune."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"
@@ -24786,6 +25081,10 @@ msgstr "Ce qui est supprimé, dans la corbeille"
 #: components/admin/limits-tab.tsx
 msgid "What is read of the answer to an automation's call"
 msgstr "Ce qui est lu de la réponse à l’appel d’une automatisation"
+
+#: components/settings/api-docs.tsx
+msgid "What is said of a row, 500 comments at most."
+msgstr "Ce qui est dit d’une ligne, 500 commentaires au plus."
 
 #: components/settings/api-docs.tsx
 msgid "What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread."
@@ -25353,6 +25652,10 @@ msgid "Write a comment… (@ to mention)"
 msgstr "Écrire un commentaire… (@ pour mentionner)"
 
 #: components/fields/field-settings.tsx
+msgid "Write a currency's three letters, such as EUR."
+msgstr "Écrivez les trois lettres d’une devise, par exemple EUR."
+
+#: components/fields/field-settings.tsx
 msgid "Write a day as YYYY-MM-DD, or leave it empty."
 msgstr "Écrivez un jour sous la forme YYYY-MM-DD, ou laissez vide."
 
@@ -25593,6 +25896,10 @@ msgstr "Vous lisez l’Administration en tant qu’auditeur : toutes les pages 
 #: components/settings/own-address.tsx
 msgid "You sign in with it, and it receives what the app mails you."
 msgstr "Vous vous connectez avec cette adresse, qui reçoit les emails de l’application."
+
+#: components/shell/forget-page.ts
+msgid "You started or stopped acting as someone. Copy what you typed here, then reload the page."
+msgstr "Vous avez commencé ou cessé d’agir en tant que quelqu’un d’autre. Copiez ce que vous avez écrit ici, puis rechargez la page."
 
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."

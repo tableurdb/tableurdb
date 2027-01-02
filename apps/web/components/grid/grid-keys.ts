@@ -1,3 +1,4 @@
+import type { EditDirection } from "./grid-cell";
 import type { Cell } from "./selection";
 
 /** What a key press holds, as a keyboard event gives it. */
@@ -55,6 +56,8 @@ export function gridKeyAction(
   state: {
     /** The active cell, if any: with it, a range is selected. */
     active: Cell | null;
+    /** Where it was, when its row or its field went from under it. */
+    left?: Cell | undefined;
     /** How many rows and fields the sheet shows. */
     rows: number;
     columns: number;
@@ -69,10 +72,12 @@ export function gridKeyAction(
   if (mod && press.key.toLowerCase() === "h") return { kind: "replace" };
   if (!active) {
     if (!press.key.startsWith("Arrow")) return null;
-    // The first arrow enters the sheet at its first cell, and Down goes
-    // to the line that adds a row where there is none yet.
+    // The first arrow enters the sheet at its first cell, or where the last
+    // one chosen was; Down goes to the line that adds a row where there is
+    // none yet.
     if (state.rows > 0) {
-      return { kind: "move", cell: { r: 0, c: 0 }, extend: false };
+      const cell = state.left ?? { r: 0, c: 0 };
+      return { kind: "move", cell, extend: false };
     }
     return state.adds && press.key === "ArrowDown" ? { kind: "addLine" } : null;
   }
@@ -158,6 +163,21 @@ export function gridKeyAction(
     return { kind: "edit", text: press.key };
   }
   return null;
+}
+
+/**
+ * Where the keyboard goes as an edit ends: on from the active cell, which
+ * went with the row edited; nowhere once the view leaves that row out, for
+ * another stands at its place.
+ */
+export function cellAfterEdit(
+  active: Cell | null,
+  direction: EditDirection,
+): Cell | null {
+  if (!active || !direction) return null;
+  const { r, c } = active;
+  if (direction === "down") return { r: r + 1, c };
+  return { r, c: direction === "right" ? c + 1 : c - 1 };
 }
 
 /**

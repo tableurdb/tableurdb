@@ -49,6 +49,13 @@ function indexName(
   return kept.join("") + end;
 }
 
+/**
+ * Whether a name may stand in a statement given to copy. What an
+ * administrator pastes it into may act on a line of its own, were it in the
+ * middle of a name; TableurDB reads no such name either.
+ */
+const printable = (name: string) => !/\p{Cc}/u.test(name);
+
 /** Whether an index begins with these columns, in their order. */
 const begins = (index: readonly string[], columns: readonly string[]) =>
   columns.every((column, at) => index[at] === column);
@@ -58,8 +65,8 @@ const begins = (index: readonly string[], columns: readonly string[]) =>
  * reading the whole table without them, and for the sorts of its views, which
  * sort it whole at each page (`clientSortIndexOf`). Nothing for a small table,
  * nor for a key that makes no link (one of several columns, or one `linked`
- * refuses). TableurDB never makes one: it is the client's database, and its
- * administrator's choice.
+ * refuses), nor for a name with a control character. TableurDB never makes
+ * one: it is the client's database, and its administrator's choice.
  */
 export function indexAdvice(
   engine: SourceEngine,
@@ -70,6 +77,7 @@ export function indexAdvice(
     sorted?: readonly string[][];
   },
 ): IndexAdvice[] {
+  if (![table.schema, table.name].every(printable)) return [];
   const { quote, longest: atMost } = NAMES[engine];
   // Without statistics nothing says it is small.
   const rows = table.estimatedRows ?? Infinity;
@@ -93,6 +101,7 @@ export function indexAdvice(
   if (!firstIsEnough) needs.sort(longest);
   const lacking: Need[] = [];
   for (const need of needs) {
+    if (!need.columns.every(printable)) continue;
     const enough = firstIsEnough ? need.columns.slice(0, 1) : need.columns;
     if (table.indexes.some((index) => begins(index, enough))) continue;
     const one = lacking.find((other) => begins(other.columns, enough));

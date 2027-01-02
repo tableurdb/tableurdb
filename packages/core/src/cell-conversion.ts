@@ -2,6 +2,7 @@ import {
   assertCellValue,
   type CellColumn,
   type CellValue,
+  givingBack,
   readCellValue,
 } from "./cell-values";
 import { numberToDecimal, toDecimalString } from "./decimal";
@@ -265,14 +266,16 @@ function heldList(
 /**
  * A value of a row in the trash, as the trail holds it, in the field as it
  * is now. The field may have been converted since: what no longer fits
- * does not come back. A text keeps its length and a list its names, even
- * ones its options lost since: nothing is taken from a row that can come
- * back whole. An instant has no one day without a zone, and is not guessed.
+ * does not come back. It is held to the type alone (`givingBack`), whatever
+ * limits and options the field has now: nothing is taken from a row that can
+ * come back whole. An instant has no one day without a zone, and is not
+ * guessed.
  */
 export function restoredCell(
-  column: CellColumn,
+  into: CellColumn,
   held: HeldCell,
 ): CellValue | undefined {
+  const column = givingBack(into);
   const { restore } = conversionOf(column.fieldType);
   if (restore) return restore(column, held);
   return typeof held === "boolean"

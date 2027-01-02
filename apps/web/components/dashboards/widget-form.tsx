@@ -32,6 +32,7 @@ import type { CatalogColumn } from "../../lib/types";
 import { raw } from "../../lib/known-text";
 import { useRefusedText } from "../../lib/cell-reading";
 import { useLocale } from "../../lib/i18n";
+import { useBegunForm, useKeptForm } from "../../lib/kept-form";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import { SavedMeanwhile, useAsking } from "../shell/dialogs";
@@ -67,6 +68,12 @@ const OFFERED_MEASURES = new Set([
 
 type Choose = (change: Partial<WidgetChoice>) => void;
 
+/** What a widget's form held when the session ended under it. */
+type BegunWidget = {
+  opened: { widget: WidgetDraft | null; choice: WidgetChoice };
+  choice: WidgetChoice;
+};
+
 export function WidgetForm(props: {
   baseId: string;
   mode: "add" | "edit";
@@ -75,6 +82,10 @@ export function WidgetForm(props: {
   onSubmit: (draft: WidgetDraft, opened: WidgetDraft | null) => Promise<void>;
   /** The widget as it is now, whoever saved it. */
   onRead: () => Promise<WidgetDraft | null>;
+  /** Which form it is, for what the session ends under (`useKeptForm`). */
+  form: string;
+  /** The widget it is open on, which that keeps with it. */
+  of: unknown;
 }) {
   const { t } = useLingui();
   const { refusal, busy, ask } = useAsking();
@@ -97,8 +108,16 @@ export function WidgetForm(props: {
       );
     }),
   });
-  const [opened, setOpened] = useState(() => startOn(props.initial));
-  const [choice, setChoice] = useState(opened.choice);
+  const begun = useBegunForm(props.form) as BegunWidget | undefined;
+  const [opened, setOpened] = useState(
+    () => begun?.opened ?? startOn(props.initial),
+  );
+  const [choice, setChoice] = useState(begun?.choice ?? opened.choice);
+  const changed = !sameDocument(choice, opened.choice);
+  useKeptForm(
+    props.form,
+    changed ? { of: props.of, opened, choice } : undefined,
+  );
   const choose: Choose = (change) =>
     setChoice((current) => ({ ...current, ...change }));
   const { kind, tableId } = choice;
@@ -169,7 +188,7 @@ export function WidgetForm(props: {
         submit();
       }}
     >
-      <DialogDraft changed={!sameDocument(choice, opened.choice)} />
+      <DialogDraft changed={changed} />
       <div className="flex flex-col gap-1 sm:col-span-2">
         <Label htmlFor="widget-title">{t`Title`}</Label>
         <Input

@@ -32,6 +32,7 @@ import { trpc } from "../../lib/trpc";
 import { unsentWords } from "../../lib/unsent-words";
 import { openAbout } from "./about-dialog";
 import { forgetPage } from "./forget-page";
+import { leaveGuards } from "./leave-guard-model";
 import { openShortcuts } from "./shortcuts-dialog";
 import { useLingui } from "@lingui/react/macro";
 
@@ -136,10 +137,16 @@ export function UserMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={async () => {
+            // Asked about while it can still be saved, as by any way out.
+            if (!(await leaveGuards.letGo())) return;
             await trpc.auth.logout.mutate();
             unsentWords.forget();
             forgetPage(queryClient);
-            void navigate({ to: "/login", replace: true });
+            void navigate({
+              to: "/login",
+              replace: true,
+              ignoreBlocker: true,
+            });
           }}
         >
           <LogOut className="h-4 w-4" aria-hidden />

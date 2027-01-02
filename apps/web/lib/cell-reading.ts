@@ -21,6 +21,8 @@ export type Reading = {
   decimalMark?: DecimalMark;
   dayOrder?: DayOrder;
   timeZone: string;
+  /** The language the cells it is read for are shown in. */
+  shownIn?: Locale;
 };
 
 /** The decimal mark `Intl` uses for this language. */
@@ -60,6 +62,14 @@ export function readingIn(locale: Locale): Reading {
     ...(dayOrder ? { dayOrder } : {}),
     timeZone: getLocalTimeZone(),
   };
+}
+
+/**
+ * The same for a cell of a grid, where a number is taken as the field shows
+ * it: `1.000`, which a German reads there as a thousand.
+ */
+export function readingInCell(locale: Locale): Reading {
+  return { ...readingIn(locale), shownIn: locale };
 }
 
 /**

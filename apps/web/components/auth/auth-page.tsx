@@ -24,7 +24,12 @@ import { useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { signInWithPasskey } from "../../lib/webauthn";
 import { useLingui } from "@lingui/react/macro";
-import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
+import {
+  codeSentBefore,
+  reasonOf,
+  refusedAs,
+  useErrorText,
+} from "../../lib/errors";
 import { looksLikeAddress, useNeeds } from "../../lib/form-needs";
 import { LoadFailed } from "../shell/load-failed";
 import { AuthFrame } from "./auth-frame";
@@ -644,10 +649,15 @@ export function AuthPage({
                   onClick={() => {
                     needs.clear();
                     void run(async () => {
-                      await trpc.auth.email.send.mutate();
+                      try {
+                        await trpc.auth.email.send.mutate();
+                      } catch (cause) {
+                        if (codeSentBefore(cause)) setEmailSent(true);
+                        throw cause;
+                      }
                       setEmailSent(true);
                       setMailCode("");
-                    });
+                    }, "email-otp");
                   }}
                 >
                   <Mail className="h-4 w-4" aria-hidden />
@@ -700,7 +710,7 @@ export function AuthPage({
             <p role="status" className={notice("text-xs")}>
               {t`The instance is under maintenance: only administrators can sign in for now.`}
               {instance.data.banner ? (
-                <span className="mt-1 block whitespace-pre-line">
+                <span className="mt-1 block wrap-anywhere whitespace-pre-line">
                   {instance.data.banner}
                 </span>
               ) : null}

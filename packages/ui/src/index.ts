@@ -77,5 +77,6 @@ export {
 } from "./overlays";
 export { ScrollArea } from "./scroll-area";
 export { keepKeyboard } from "./kept-keyboard";
+export { dialogOpen, holdDialog, onDialogsClosed } from "./open-dialogs";
 // Accessible drag and drop, by mouse, touch, keyboard, and screen reader.
 export { isTextDropItem, useDrag, useDrop } from "react-aria-components";

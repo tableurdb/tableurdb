@@ -32,6 +32,7 @@ import { accountActor, quietDeps } from "./callers.test-helpers.js";
 import { deleteMatching, updateMatching } from "./matching.js";
 import {
   createRecords,
+  deleteRecords,
   listRecords,
   transitionRecord,
   undoChange,
@@ -323,8 +324,8 @@ describe("records written by the filter that matches them", () => {
         }),
       ),
     ).toBe(`row_locked record ${ids["b"] ?? ""}`);
-    expect(await refusal(deleteMatching(deps, owner, own, asked))).toContain(
-      "row_locked",
+    expect(await refusal(deleteMatching(deps, owner, own, asked))).toBe(
+      `row_locked record ${ids["b"] ?? ""}`,
     );
     expect(await states()).toEqual(ALL);
   });
@@ -492,19 +493,63 @@ describe("records written by the filter that matches them", () => {
     ]);
   });
 
-  it("answers by its new key for a client's record whose key it writes", async () => {
-    await client.query("insert into invoices values (70, 'k', 'moved')");
-    const changed = await updateMatching(deps, owner, theirs, {
-      filter: text(is("state", "moved")),
-      expected: 1,
-      fields: { f_id: 71 },
-    });
-    expect(changed.records).toEqual([{ id: "71" }]);
-    const updated = await updateRecords(deps, owner, theirs, {
-      records: [{ id: "71", fields: { f_id: 72 } }],
-    });
-    expect(updated.records).toEqual([{ id: "72" }]);
-    await client.query("delete from invoices where id = 72");
+  it("says which of a client's records refuses a change, or a deletion", async () => {
+    await client.query(
+      "truncate invoices; insert into invoices values (81, 'a', 'late'), (82, 'b', 'late')",
+    );
+    const place = async (work: Promise<unknown>) =>
+      work.then(
+        () => "ok",
+        (error: unknown) =>
+          error instanceof AppError ? [error.code, error.record] : error,
+      );
+    const change = (...given: Array<[string, Record<string, unknown>]>) =>
+      place(
+        updateRecords(deps, owner, theirs, {
+          records: given.map(([id, fields]) => ({ id, fields })),
+        }),
+      );
+    const sent = { state: "sent" };
+    // One with nothing to write keeps its place among those sent.
+    expect(await change(["81", {}], ["81", sent], ["83", sent])).toEqual([
+      "source_row_missing",
+      2,
+    ]);
+    // A program that sends a record whole gives its key with the rest.
+    const whole = { ...sent, f_id: 81 };
+    expect(
+      await change(["81", whole], ["82", sent], ["83", { ...sent, f_id: 83 }]),
+    ).toEqual(["source_row_missing", 2]);
+    expect(await change(["81", whole], ["83", sent])).toEqual([
+      "source_row_missing",
+      1,
+    ]);
+    expect(
+      await change(["81", {}], ["81", whole], ["82", { ...sent, f_id: 99 }]),
+    ).toEqual(["column_is_read_only", 2]);
+    // The one that gives another key, not the last to name the row.
+    expect(
+      await change(["81", whole], ["82", { f_id: 99 }], ["82", sent]),
+    ).toEqual(["column_is_read_only", 1]);
+    expect(
+      await place(deleteRecords(deps, owner, theirs, ["81", "83"])),
+    ).toEqual(["source_row_missing", 1]);
+    for (const transition of ["submit", "lock"]) {
+      await transitionRecord(deps, owner, theirs, "82", { transition });
+    }
+    expect(await change(["81", {}], ["81", sent], ["82", sent])).toEqual([
+      "row_locked",
+      2,
+    ]);
+    expect(
+      await place(deleteRecords(deps, owner, theirs, ["81", "82"])),
+    ).toEqual(["row_locked", 1]);
+    expect(
+      await refusal(
+        deleteMatching(deps, owner, theirs, { filter: LATE, expected: 2 }),
+      ),
+    ).toBe("row_locked record 82");
+    expect(await states(theirs)).toEqual({ a: "late", b: "late" });
   });
 
   it.each([

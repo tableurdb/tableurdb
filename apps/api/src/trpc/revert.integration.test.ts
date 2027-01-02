@@ -229,7 +229,7 @@ describe("putting a value back", () => {
       label: "Document",
       fieldType: "json",
     });
-    const write = (value: string) =>
+    const write = (value: string | null) =>
       owner.call().rows.updateMany({
         tableId,
         updates: [{ rowId, values: { [field.name]: value } }],
@@ -248,6 +248,12 @@ describe("putting a value back", () => {
     const { events } = await owner
       .call()
       .rows.audit({ tableId, recordId: rowId });
+    // Read beside its "Put back" as the cell reads it, its digits whole.
+    const [last] = events;
+    expect(last?.oldValue).toMatchObject({
+      [field.name]: '{"exact": 12345678901234567890.123}',
+    });
+    expect(last?.newValue).toMatchObject({ [field.name]: '{"exact": 1}' });
     await owner.call().rows.revert({
       tableId,
       recordId: rowId,
@@ -256,6 +262,102 @@ describe("putting a value back", () => {
       seen: await row(),
     });
     expect(await stored()).toBe('{"exact": 12345678901234567890.123}');
+    // A change of the last digits alone is a change of two texts.
+    await write('{"exact": 12345678901234567890.124}');
+    await write(null);
+    const since = await owner
+      .call()
+      .rows.audit({ tableId, recordId: rowId, field: field.name });
+    expect(
+      since.events
+        .slice(0, 2)
+        .map((event) =>
+          [event.oldValue, event.newValue].map(
+            (side) => (side as Record<string, unknown>)[field.name],
+          ),
+        ),
+    ).toEqual([
+      ['{"exact": 12345678901234567890.124}', null],
+      [
+        '{"exact": 12345678901234567890.123}',
+        '{"exact": 12345678901234567890.124}',
+      ],
+    ]);
+  });
+
+  it("puts a row back whole, its links with its values, or not at all", async () => {
+    const call = owner.call();
+    const clients = (
+      await call.catalog.createTable({
+        baseId,
+        name: "Clients",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      })
+    ).id;
+    await call.catalog.addRelation({
+      tableId,
+      targetTableId: clients,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+    });
+    const { ids } = await call.rows.insertMany({
+      tableId: clients,
+      rows: [{ name: "North" }, { name: "South" }],
+    });
+    const [north = "", south = ""] = ids;
+    const { id } = await call.rows.insert({
+      tableId,
+      values: { title: "before", client: [north] },
+    });
+    const write = (values: Record<string, unknown>) =>
+      call.rows.updateMany({
+        tableId,
+        updates: [{ rowId: id, values: values as never }],
+      });
+    // A write is kept with the whole row it changed, its links included.
+    await write({ title: "after" });
+    const { events } = await call.rows.audit({ tableId, recordId: id });
+    await write({ client: [south] });
+    const held = async () => {
+      const { rows } = await call.rows.read({ tableId, limit: 100 });
+      const found = rows.find((item) => item.id === id);
+      if (!found) throw new Error("row missing");
+      const links = found.client as Array<{ label: string }>;
+      return { found, as: [found.title, ...links.map(({ label }) => label)] };
+    };
+    const putBack = async (seen: Record<string, unknown>, field?: string) =>
+      errorCode(
+        owner.call().rows.revert({
+          tableId,
+          recordId: id,
+          eventId: events[0]?.id ?? "",
+          seen,
+          ...(field ? { field } : {}),
+        }),
+      );
+    expect((await held()).as).toEqual(["after", "South"]);
+
+    // The row it named is in the trash: nothing of the row is written.
+    await call.rows.deleteMany({ tableId: clients, rowIds: [north] });
+    expect(await putBack((await held()).found)).toBe("unknown_row");
+    expect((await held()).as).toEqual(["after", "South"]);
+    await call.rows.restore({ tableId: clients, rowIds: [north] });
+
+    // Linked elsewhere since the screen was read: nothing is, either.
+    const { found } = await held();
+    expect(await putBack({ ...found, client: [] })).toBe("revert_stale");
+    expect((await held()).as).toEqual(["after", "South"]);
+
+    expect(await putBack(found)).toBe("ok");
+    expect((await held()).as).toEqual(["before", "North"]);
+
+    // What the row holds already is not written again.
+    const written = async () =>
+      (await call.rows.audit({ tableId, recordId: id })).events.length;
+    const before = await written();
+    expect(await putBack((await held()).found, "client")).toBe("ok");
+    expect(await written()).toBe(before);
   });
 
   it("refuses a hidden field and a locked row", async () => {

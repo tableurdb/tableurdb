@@ -29,7 +29,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   downloadJobFile,
-  filesMissing,
+  exportLacks,
   isFinished,
   resultNumber,
   shownJobs,
@@ -101,14 +101,15 @@ function resultText(job: Job, key: string): string | undefined {
 
 /** Gaps from a finished snapshot import or base copy. */
 function SnapshotGapsReport({ gaps }: { gaps: string[] }) {
+  const { t } = useLingui();
   if (gaps.length === 0) return null;
   return (
     <details className="mt-1 text-xs">
       <summary className="cursor-pointer text-muted-foreground">
-        {plural(gaps.length, {
+        {t`${plural(gaps.length, {
           one: "# point to check",
           other: "# points to check",
-        })}
+        })}`}
       </summary>
       <ul className="mt-1 max-h-48 list-disc overflow-y-auto pl-4">
         {gaps.map((gap) => (
@@ -233,20 +234,20 @@ export function JobsMenu() {
           .filter(Boolean)
           .join(" ");
       }
-      case "export":
-        if (job.download && job.result?.format === "zip") {
-          const held = plural(resultNumber(job, "files"), {
-            one: `# file, available until ${until}`,
-            other: `# files, available until ${until}`,
-          });
-          return [held, filesMissing(job)].filter(Boolean).join(". ");
-        }
-        return job.download
-          ? plural(resultNumber(job, "rows"), {
-              one: `# row, file available until ${until}`,
-              other: `# rows, file available until ${until}`,
-            })
-          : t`File expired`;
+      case "export": {
+        if (!job.download) return t`File expired`;
+        const held =
+          job.result?.format === "zip"
+            ? plural(resultNumber(job, "files"), {
+                one: `# file, available until ${until}`,
+                other: `# files, available until ${until}`,
+              })
+            : plural(resultNumber(job, "rows"), {
+                one: `# row, file available until ${until}`,
+                other: `# rows, file available until ${until}`,
+              });
+        return [held, exportLacks(job)].filter(Boolean).join(". ");
+      }
       case "duplicate_table":
         return snapshotGaps(job.result).length > 0
           ? t`Table created, with gaps`
@@ -268,7 +269,10 @@ export function JobsMenu() {
       case "import_airtable": {
         const tables = resultNumber(job, "tables");
         const rows = resultNumber(job, "rows");
-        return t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}.`;
+        const files = resultNumber(job, "files");
+        return files > 0
+          ? t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}, ${plural(files, { one: "# file", other: "# files" })}.`
+          : t`Base created: ${plural(tables, { one: "# table", other: "# tables" })}, ${plural(rows, { one: "# row", other: "# rows" })}.`;
       }
       case "duplicate_base":
       case "restore_base":

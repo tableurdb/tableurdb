@@ -3,7 +3,7 @@ import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { byName } from "../../lib/format";
-import { useFolds } from "../../lib/kept-folds";
+import { useFolds, useVisit } from "../../lib/kept-folds";
 import { atGesture } from "../../lib/gestures";
 import { useKeptPlace } from "../../lib/kept-places";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
@@ -148,6 +148,28 @@ export function KanbanBoard({
   const [awaited] = useState(awaitedStacks);
   useAwaitedStack(scroller, (section) => holdLane(laneAround(section)));
   const laneFolds = useFolds(props.placeOf?.view, `lanes ${lane?.name ?? ""}`);
+  const kept = new Set(props.config.collapsedStacks);
+  /**
+   * The columns folded, kept with the field they are the values of: an option
+   * renamed is then renamed here, and another field first in the view does
+   * not take them for its own.
+   */
+  const keepFolded = (ids: readonly string[]) =>
+    props.onPatch({
+      collapsedStacks: ids.length > 0 ? [...ids] : null,
+      stackColumn: stack.name,
+    });
+  const stackFolds = useVisit(
+    {
+      has: (id) => kept.has(id),
+      toggle: (id) =>
+        keepFolded(
+          kept.has(id) ? [...kept].filter((one) => one !== id) : [...kept, id],
+        ),
+      only: keepFolded,
+    },
+    stack.name,
+  );
   const stacksOf = useStacksOf(props.allColumns);
 
   const { groups, cut: untold } = laned
@@ -166,12 +188,28 @@ export function KanbanBoard({
     : [];
   const moves = useCardMoves(props, { ...board, stacks, lanes, places: read });
   const { placed, rowAt, indexOfRow } = moves;
-  useOpenRowInView(props.indexOfRow && indexOfRow, (place, rowId) => {
-    const at = [...placed].find(
+  const stackAt = (place: number) =>
+    [...placed].find(
       ([, { start, count }]) => place >= start && place < start + count,
-    );
-    setSought(at && { rowId, place, stack: at[0], scrolls: new OwnScrolls() });
-  });
+    )?.[0];
+  useOpenRowInView(
+    props.indexOfRow && indexOfRow,
+    (place, rowId) => {
+      const at = stackAt(place);
+      setSought(
+        at === undefined
+          ? undefined
+          : { rowId, place, stack: at, scrolls: new OwnScrolls() },
+      );
+    },
+    (place) => {
+      const at = stackAt(place);
+      if (at === undefined) return false;
+      const held = partsOf(at, laned);
+      const inLane = laneFolds.show(held.lane === undefined ? [] : [held.lane]);
+      return stackFolds.show([held.stack]) || inLane;
+    },
+  );
   // Put elsewhere since, it is not followed there.
   if (
     sought &&
@@ -294,23 +332,6 @@ export function KanbanBoard({
     });
   }
 
-  const folded = new Set(props.config.collapsedStacks);
-  /**
-   * The columns folded, kept with the field they are the values of: an option
-   * renamed is then renamed here, and another field first in the view does
-   * not take them for its own.
-   */
-  function foldTo(ids: readonly string[]) {
-    props.onPatch({
-      collapsedStacks: ids.length > 0 ? [...ids] : null,
-      stackColumn: stack.name,
-    });
-  }
-  function toggle(id: string) {
-    const next = new Set(folded);
-    if (!next.delete(id)) next.add(id);
-    foldTo([...next]);
-  }
   const folding = laned
     ? {
         ids: across.map(({ id }) => id),
@@ -319,8 +340,8 @@ export function KanbanBoard({
       }
     : {
         ids: visible.map(({ id }) => id),
-        has: (id: string) => folded.has(id),
-        only: foldTo,
+        has: stackFolds.has,
+        only: stackFolds.only,
       };
   const allFolded =
     folding.ids.length > 0 && folding.ids.every((id) => folding.has(id));
@@ -365,7 +386,7 @@ export function KanbanBoard({
           mayChange={props.canEdit}
           canEdit={moves.mayCarry}
           movable={moves.movable}
-          collapsed={folded.has(item.id)}
+          collapsed={stackFolds.has(item.id)}
           titleColumn={props.config.titleColumn}
           cover={cards.cover}
           tintOf={props.tintOf}
@@ -402,7 +423,7 @@ export function KanbanBoard({
               failed={props.figures?.groups.failed === true}
             />
           }
-          onToggle={() => toggle(item.id)}
+          onToggle={() => stackFolds.toggle(item.id)}
           {...(added
             ? {
                 onAdd: () => void props.onCreate(added),
@@ -448,7 +469,7 @@ export function KanbanBoard({
                 start: run?.start ?? 0,
                 count: run?.count ?? 0,
                 folded:
-                  folded.has(item.id) ||
+                  stackFolds.has(item.id) ||
                   (inLane !== undefined && laneFolds.has(inLane.id)),
               };
             }),
@@ -486,7 +507,7 @@ export function KanbanBoard({
               // Folded all, they have nothing across to go to.
               minWidth: allFolded
                 ? undefined
-                : `max(100%, ${String(lanesWidth(visible.map(({ id }) => folded.has(id))))}rem)`,
+                : `max(100%, ${String(lanesWidth(visible.map(({ id }) => stackFolds.has(id))))}rem)`,
             }}
           >
             {across.map((item) => (
@@ -497,7 +518,7 @@ export function KanbanBoard({
                 tallest={Math.max(
                   0,
                   ...visible.map(({ id }) =>
-                    folded.has(id)
+                    stackFolds.has(id)
                       ? 0
                       : (placed.get(stackIn(item.id, id))?.count ?? 0),
                   ),

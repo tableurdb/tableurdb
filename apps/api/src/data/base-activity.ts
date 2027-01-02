@@ -569,6 +569,6 @@ async function withRowNames(
   }
   return events.map((event) => ({
     ...event,
-    row: event.rowId ? (names.get(event.rowId) ?? null) : null,
+    row: event.rowId === null ? null : (names.get(event.rowId) ?? null),
   }));
 }

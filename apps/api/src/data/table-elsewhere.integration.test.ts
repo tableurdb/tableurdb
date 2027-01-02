@@ -76,6 +76,7 @@ describe("a table copied into another base", () => {
     userId?: string;
     tableId?: string;
     baseId?: string;
+    name?: string | undefined;
     withData?: boolean;
     progress?: (done: number) => Promise<void>;
   }) {
@@ -92,8 +93,8 @@ describe("a table copied into another base", () => {
         input: {
           tableId: input.tableId ?? ids.orders,
           ...(input.baseId ? { baseId: input.baseId } : {}),
-          // No two tables of a base share a name.
-          name: `Orders ${randomUUID()}`,
+          ...(input.name ? { name: input.name } : {}),
+          locale: "fr",
           withData: input.withData ?? true,
         },
       } as unknown as JobRow,
@@ -766,27 +767,20 @@ describe("a table copied into another base", () => {
     const call = owner.call().catalog;
     const { id: baseId } = await call.createBase({ name: "Names" });
     const nameOf = async (name?: string) => {
-      const { jobId } = await call.duplicateTable({
-        tableId: ids.orders,
-        baseId,
-        ...(name ? { name } : {}),
-      });
-      const { input } = await db
-        .deleteFrom("jobs")
-        .where("id", "=", jobId)
-        .returning("input")
-        .executeTakeFirstOrThrow();
-      return (input as { name: string }).name;
+      const { tableId } = await copied({ baseId, name, withData: false });
+      return (await tableOf(tableId)).name;
     };
     expect(await nameOf()).toBe("Orders");
-    await call.createTable({
-      baseId,
-      name: "Orders",
-      columns: [{ name: "title", label: "Title", fieldType: "text" }],
-    });
-    expect(await nameOf()).toBe("Orders (copy)");
+    // Found as the copy is made, in the language of whoever asked for it.
+    expect(await nameOf()).toBe("Orders (copie)");
     expect(await nameOf("Mine")).toBe("Mine");
-    expect(await errorCode(nameOf("Orders"))).toBe("table_already_exists");
+    for (const asked of [
+      () => nameOf("Orders"),
+      () =>
+        call.duplicateTable({ tableId: ids.orders, baseId, name: "Orders" }),
+    ]) {
+      expect(await errorCode(asked())).toBe("table_already_exists");
+    }
   });
 
   it("goes to no base in the trash", async () => {

@@ -15,6 +15,7 @@ import {
   groupLevels,
   hasStarts,
   readPrefix,
+  unfoldOver,
   viewItems,
 } from "../grid/group-layout";
 import type { ViewProps } from "./view-common";
@@ -44,6 +45,8 @@ export function useGroupedItems(
   /** Whether every group is folded, and what folds or opens them all. */
   allFolded: boolean;
   foldAll: () => void;
+  /** Opens the folded group that holds the row at a place, if one does. */
+  unfold: (place: number) => boolean;
   readOn: number | undefined;
 } {
   const collapsed = useFolds(
@@ -86,6 +89,7 @@ export function useGroupedItems(
     collapsed,
     allFolded,
     foldAll: () => collapsed.only(allFolded ? [] : outermost),
+    unfold: (place) => unfoldOver(items, place, collapsed),
     toggle: collapsed.toggle,
     readOn:
       grouped && !placed && readSoFar.length < total

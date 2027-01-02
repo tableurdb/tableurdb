@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "./errors.js";
 import { assertCircuitDefinition } from "./schemas.js";
+import { sameDocument } from "./canonical-json.js";
 import {
   assertCircuitEdit,
+  circuitToCompare,
   definitionOf,
+  assertProved,
   findAllowedTransition,
+  hasStep,
   initialState,
   stateAllows,
   stateByKey,
@@ -63,6 +67,29 @@ const compliance: StatusCircuit = {
 };
 
 describe("status circuit", () => {
+  it("knows the steps it has by their key", () => {
+    expect(hasStep(compliance, "submit")).toBe(true);
+    expect(hasStep(compliance, "submitted")).toBe(false);
+    expect(hasStep({ ...compliance, transitions: [] }, "submit")).toBe(false);
+  });
+
+  it("is the same whatever the order of a step's roles, and nothing else", () => {
+    const own = definitionOf(compliance);
+    const same = (other: typeof own) =>
+      sameDocument(circuitToCompare(own), circuitToCompare(other));
+    const first = (change: Partial<(typeof own)["steps"][number]>) => ({
+      ...own,
+      steps: own.steps.map((step, at) =>
+        at === 0 ? { ...step, ...change } : step,
+      ),
+    });
+    expect(same({ ...own, name: " Compliance " })).toBe(true);
+    expect(same(first({ roles: ["owner", "editor"] }))).toBe(true);
+    expect(same(first({ roles: ["owner"] }))).toBe(false);
+    expect(same(first({ label: "Send" }))).toBe(false);
+    expect(same({ ...own, steps: [...own.steps].reverse() })).toBe(false);
+  });
+
   it("names the compliance transition for each former setStatus target", () => {
     expect(transitionKeyForStatus("submitted")).toBe("submit");
     expect(transitionKeyForStatus("locked")).toBe("lock");
@@ -94,6 +121,23 @@ describe("status circuit", () => {
     expect(
       findAllowedTransition(compliance, "locked", "unlock", "owner").key,
     ).toBe("unlock");
+  });
+
+  it("takes a signed step from who proved what it asks, and nothing else", () => {
+    const codeOf = (...given: Parameters<typeof assertProved>) => {
+      try {
+        assertProved(...given);
+        return "ok";
+      } catch (error) {
+        return error instanceof AppError ? error.code : "other";
+      }
+    };
+    expect(codeOf({ signature: "none" })).toBe("ok");
+    expect(codeOf({ signature: "none" }, "password")).toBe("ok");
+    expect(codeOf({ signature: "password" }, "password")).toBe("ok");
+    expect(codeOf({ signature: "password" })).toBe("invalid_status");
+    expect(codeOf({ signature: "password" }, "step_up")).toBe("invalid_status");
+    expect(codeOf({ signature: "step_up" }, "password")).toBe("invalid_status");
   });
 
   it("names the initial state", () => {

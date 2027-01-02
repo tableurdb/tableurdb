@@ -102,6 +102,7 @@ export function useAuthLabels() {
     github_not_member: t`Not a member of the GitHub organization asked for`,
     github_address_unverified: t`GitHub does not say the main address is verified`,
     sso_address_unproved: t`The provider does not say the address is verified`,
+    sso_address_invalid: t`The provider gives an address no account can have`,
     sso_answer_invalid: t`The provider's answer could not be verified`,
     sso_cancelled: t`Cancelled or not allowed at the provider`,
     sso_client_refused: t`The provider refuses this application`,

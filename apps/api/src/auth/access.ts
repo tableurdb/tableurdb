@@ -14,7 +14,6 @@ import {
 import { granted } from "../access/declaration.js";
 import type { Database } from "@tableurdb/db";
 import { readGateSettings } from "../settings.js";
-import type { Acting } from "../data/acting-context.js";
 import {
   findSession,
   findSessionUser,
@@ -546,17 +545,16 @@ export function readingBindings(
   return scope ? takingOut(bindings) : bindings;
 }
 
-/** Who a request acts as: a session may, an API token never does (ADR 0091). */
-export async function actingOf(
+/**
+ * Whose session a request comes with, none beside an API token: a token is no
+ * page's, and never acts as someone (ADR 0091).
+ */
+export async function sessionCalling(
   db: Database,
   authorization: string | undefined,
   cookie: string | undefined,
-): Promise<Acting | null> {
-  if (namesApiToken(authorization)) return null;
-  const user = await findSessionUser(db, cookie);
-  return user?.actingAs
-    ? { actorId: user.id, personId: user.actingAs.id }
-    : null;
+): Promise<SessionUser | null> {
+  return namesApiToken(authorization) ? null : findSessionUser(db, cookie);
 }
 
 /** User and effective bindings of a plain HTTP request (cookie or bearer token), MFA gate included. */

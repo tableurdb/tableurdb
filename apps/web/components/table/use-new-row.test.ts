@@ -8,12 +8,12 @@ import { addInTurn } from "./use-new-row";
 function page() {
   const coming: { rows: readonly Record<string, unknown>[] } = { rows: [] };
   const answers: Array<(id: string | undefined) => void> = [];
-  const asked: Array<{ values: unknown; again: (() => void) | undefined }> = [];
+  const asked: Array<{ values: unknown } & Omit<HowAdded, "keep">> = [];
   const reads: Array<() => void> = [];
   const undone = new UndoStack(() => undefined);
   const adding = {
     add: (values?: Record<string, unknown>, how: HowAdded = {}) => {
-      asked.push({ values, again: how.again });
+      asked.push({ values, again: how.again, additions: how.additions });
       return new Promise<string | undefined>((resolve) => {
         answers.push(resolve);
       });
@@ -71,13 +71,21 @@ describe("a row added to be opened", () => {
     await settled();
     expect(coming.rows).toEqual([]);
     expect(adding.open).not.toHaveBeenCalled();
-    asked[0]?.again?.();
+    const { again } = asked[0] ?? {};
+    if (again) again();
     await settled();
     expect(coming.rows).toEqual([first]);
     answers[1]?.("one");
     await settled();
     expect(asked[1]?.values).toBe(first);
     expect(adding.open.mock.calls).toEqual([["one"]]);
+    // By the name it had, which a row asked for anew does not take.
+    void addInTurn(first, adding);
+    await settled();
+    const [lostOne, sameOne, another] = asked.map((one) => one.additions);
+    expect(lostOne).toBeDefined();
+    expect(sameOne).toBe(lostOne);
+    expect(another).not.toBe(lostOne);
   });
 
   it("is what undo takes back, though it waits for the one before", async () => {

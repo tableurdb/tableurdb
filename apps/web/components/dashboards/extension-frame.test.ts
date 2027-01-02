@@ -79,6 +79,8 @@ describe("a frame heard to be ready", () => {
 describe("a row a frame asks to open", () => {
   it("is the one it names", () => {
     expect(rowAsked(open)).toBe(open.rowId);
+    // A client's key may be an empty text.
+    expect(rowAsked({ ...open, rowId: "" })).toBe("");
   });
 
   it("is none when it says anything else", () => {
@@ -90,7 +92,6 @@ describe("a row a frame asks to open", () => {
       { tableurdb: 2, type: "open", rowId: "x" },
       { tableurdb: EXTENSION_PROTOCOL, type: "write", rowId: "x" },
       { tableurdb: EXTENSION_PROTOCOL, type: "open" },
-      { tableurdb: EXTENSION_PROTOCOL, type: "open", rowId: "" },
       { tableurdb: EXTENSION_PROTOCOL, type: "open", rowId: 5 },
       { tableurdb: EXTENSION_PROTOCOL, type: "open", rowId: "r".repeat(1_001) },
       { tableurdb: EXTENSION_PROTOCOL, type: "open", rowId: "x", more: 1 },

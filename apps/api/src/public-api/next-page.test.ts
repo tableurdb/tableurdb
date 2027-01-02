@@ -17,6 +17,8 @@ describe("where a list goes on from", () => {
       { given: 12, order, after: "1024.5:87" },
       { given: 3, order, after: "clé:à\nrallonge 🗝" },
       { given: 3, order, after: "x".repeat(1000) },
+      // A client's key may be an empty text.
+      { given: 1, order, after: "" },
       {
         given: 20,
         order,
@@ -58,7 +60,6 @@ describe("where a list goes on from", () => {
       coded("5"),
       coded("5@0011:a"),
       coded(`-5@${order}`),
-      coded(`5@${order}:`),
       coded(`5@${order}:a\0b`),
       coded(`5@${order}:${"x".repeat(1001)}`),
       coded(`5@${order};12=0123456789abcde`),

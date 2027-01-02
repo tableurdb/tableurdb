@@ -15,6 +15,7 @@ import {
   type WriteColumn,
   isListType,
 } from "@tableurdb/core";
+import { isDeepStrictEqual } from "node:util";
 import type { ImportSource } from "./import-request.js";
 
 const MAX_OPTIONS = ceilingOf("import.options_added");
@@ -140,6 +141,14 @@ export function missingOptions(
   return finder.added;
 }
 
+/** What a list made for an import holds until the file's values are known. */
+const FIRST_OPTION: SelectOption = { name: "Option", color: "gray" };
+
+/** Whether a list made for an import still waits for the file's values. */
+export function isFirstOption(options: readonly SelectOption[]): boolean {
+  return isDeepStrictEqual(options, [FIRST_OPTION]);
+}
+
 /**
  * Column definitions for the mapped source columns to create. A select
  * takes the options found in the file, or one to start from: the import
@@ -158,10 +167,7 @@ export function newTableColumns(
     if (isListType(entry.create.fieldType)) {
       const options = found.get(entry.source) ?? [];
       definition.config = {
-        options:
-          options.length > 0
-            ? [...options]
-            : [{ name: "Option", color: "gray" }],
+        options: options.length > 0 ? [...options] : [FIRST_OPTION],
       };
     }
     return [definition];

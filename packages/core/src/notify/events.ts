@@ -184,13 +184,13 @@ function eventSentence(event: ToldEvent): { title: string; body: string } {
       };
     case "datasource.unreachable":
       return {
-        title: "A source is unreachable",
-        body: `Source ${event.subject} could not be reached.`,
+        title: "A source cannot be read",
+        body: `The watched tables of source ${event.subject} could not be read${code ? `: ${code}` : ""}.`,
       };
     case "datasource.recovered":
       return {
-        title: "A source is reachable again",
-        body: `Source ${event.subject} can be reached again.`,
+        title: "A source is read again",
+        body: `The watched tables of source ${event.subject} are read again.`,
       };
     case "migration.failed": {
       // The subject is the start; the migration, when one failed as it

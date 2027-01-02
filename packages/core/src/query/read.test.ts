@@ -2374,7 +2374,7 @@ describe("buildGroupAggregates", () => {
     );
   });
 
-  it("returns as many groups as asked, never more than the ceiling", () => {
+  it("returns as many groups as asked, never more than one past the ceiling", () => {
     const limitOf = (limit?: number) =>
       buildGroupAggregates(
         catalogFor(),
@@ -2387,7 +2387,8 @@ describe("buildGroupAggregates", () => {
       ).values.at(-2);
     expect(limitOf(10)).toBe(10);
     expect(limitOf(MAX_GROUPS)).toBe(MAX_GROUPS);
-    expect(limitOf(MAX_GROUPS + 1)).toBe(MAX_GROUPS);
+    expect(limitOf(MAX_GROUPS + 1)).toBe(MAX_GROUPS + 1);
+    expect(limitOf(MAX_GROUPS + 2)).toBe(MAX_GROUPS + 1);
     expect(limitOf()).toBe(MAX_GROUPS);
   });
 
