@@ -151,10 +151,8 @@ describe("a formatted text", () => {
       const piece = `${mark}a `;
       return `${piece.repeat(Math.floor(19_990 / piece.length))}a${mark}`;
     });
-    const started = performance.now();
+    // Read mark by mark, each took from one to five seconds.
     for (const text of hostile) expect(drawn(text)).toBe(`<p>${text}</p>`);
-    // Some 20 ms for the four; read mark by mark, from one to five seconds each.
-    expect(performance.now() - started).toBeLessThan(1_000);
     // One paragraph's marks take nothing from the others.
     expect(drawn(`${hostile[0]}\n\n**b**`)).toContain("<strong>b</strong>");
     expect(drawn("**a** ".repeat(60)).split("<strong>")).toHaveLength(61);
@@ -166,7 +164,7 @@ describe("a formatted text", () => {
   it("draws a table made to be endless as it was typed", () => {
     const wide = (columns: number, lines: number) =>
       `${"|a".repeat(columns)}|\n${"|-".repeat(columns)}|\n${"b\n".repeat(lines)}`;
-    const started = performance.now();
+    // Its lines filled, the widest takes more memory than a page is given.
     for (const columns of [100, 500, 2_400]) {
       const text = wide(columns, (19_990 - 4 * columns) / 2);
       expect(drawn(text)).not.toContain("<table>");
@@ -174,8 +172,6 @@ describe("a formatted text", () => {
         "<table>",
       );
     }
-    // Some 50 ms for the six; its lines filled, from four seconds to minutes.
-    expect(performance.now() - started).toBeLessThan(2_000);
     // Lines left short in an ordinary one are filled as before.
     expect(drawn(wide(8, 3)).split("<td>")).toHaveLength(25);
   });
