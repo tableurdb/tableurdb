@@ -81,6 +81,7 @@ import { SaveState } from "../shell/save-state";
 import { useCopy } from "../../lib/clipboard";
 import { useErrorText } from "../../lib/errors";
 import { useLocale, useWhen } from "../../lib/i18n";
+import { useBegunForm, useKeptForm } from "../../lib/kept-form";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import {
   automationProblems,
@@ -1607,8 +1608,20 @@ function toName(): void {
   );
 }
 
+/** What the editor held when the session ended under it, but its secrets. */
+type BegunAutomation = Pick<Automation, "name" | "trigger" | "actions"> & {
+  newId: string;
+  opened: string | undefined;
+  description: string;
+  secrets: SecretDraft[];
+  /** Whether the value of one had been typed, which is then asked again. */
+  untyped: boolean;
+};
+
 function AutomationEditor(props: {
   initial: Automation | null;
+  /** Which one it is, for what the session ends under (`useKeptForm`). */
+  form: string;
   /** The one a new automation is copied from, under the copy's name. */
   copied?: Automation | undefined;
   /** Once it is saved: what it is now called by. */
@@ -1628,11 +1641,15 @@ function AutomationEditor(props: {
   const copy = useCopy();
   const table = useTableFrame();
   const labels = useLabels();
-  const start = props.initial ?? props.copied;
+  const begun = useBegunForm(props.form) as BegunAutomation | undefined;
+  const source = props.initial ?? props.copied;
+  const start = begun ?? source;
   // A new one is named here: saved again, its answer lost, it is the same.
-  const [newId] = useState(() => crypto.randomUUID());
+  const [newId] = useState(() => begun?.newId ?? crypto.randomUUID());
   /** When the one on screen was last saved, as it was read or saved here. */
-  const [opened, setOpened] = useState(props.initial?.updatedAt);
+  const [opened, setOpened] = useState(
+    begun ? begun.opened : props.initial?.updatedAt,
+  );
   const [name, setName] = useState(start?.name ?? "");
   const [description, setDescription] = useState(start?.description ?? "");
   const [trigger, setTrigger] = useState<AutomationTrigger>(
@@ -1645,15 +1662,17 @@ function AutomationEditor(props: {
   // back, so a kept one shows empty and stays unless it is typed again. A
   // copy has none of them: each is typed for it.
   const proving = start && callProofOf(start.trigger)?.secret;
-  const [secrets, setSecrets] = useState<SecretDraft[]>(() =>
-    (start?.secrets ?? [])
-      .filter((secret) => secret.name !== proving)
-      .map((secret) => ({
-        name: secret.name,
-        host: secret.host,
-        value: "",
-        kept: props.initial !== null,
-      })),
+  const [secrets, setSecrets] = useState<SecretDraft[]>(
+    () =>
+      begun?.secrets ??
+      (source?.secrets ?? [])
+        .filter((secret) => secret.name !== proving)
+        .map((secret) => ({
+          name: secret.name,
+          host: secret.host,
+          value: "",
+          kept: props.initial !== null,
+        })),
   );
   // The one a call proves itself with is given where the proof is chosen.
   const [proofValue, setProofValue] = useState("");
@@ -1691,8 +1710,19 @@ function AutomationEditor(props: {
     secrets,
     proofValue,
   });
-  const [kept, setKept] = useState(draft);
+  const [kept, setKept] = useState(begun ? undefined : draft);
   const leave = useLeaveGuard(draft !== kept);
+  const held: BegunAutomation = {
+    newId,
+    opened,
+    name,
+    description,
+    trigger,
+    actions,
+    secrets: secrets.map((secret) => ({ ...secret, value: "" })),
+    untyped: proofValue !== "" || secrets.some(({ value }) => value !== ""),
+  };
+  useKeptForm(props.form, draft === kept ? undefined : held);
   /** The triggers this table's fields allow, and the one already chosen. */
   const triggers = TRIGGERS.filter((type) => {
     if (type === trigger.type) return true;
@@ -1912,6 +1942,11 @@ function AutomationEditor(props: {
                 : null}
             </p>
           ) : null}
+          {begun?.untyped && !savedAt ? (
+            <p role="status" className="text-warning">
+              {t`The secrets typed before your session ended were not kept: type them again.`}
+            </p>
+          ) : null}
           <NameField
             name={name}
             first={props.initial === null}
@@ -1924,7 +1959,7 @@ function AutomationEditor(props: {
           {props.initial ? (
             <AuthorGoneNotice automation={props.initial} />
           ) : null}
-          {start ? <FieldsGoneNotice automation={start} /> : null}
+          {source ? <FieldsGoneNotice automation={source} /> : null}
           <UntoldFieldsNotice trigger={trigger} />
           <StepGoneNotice trigger={trigger} />
           {props.initial ? (
@@ -2311,6 +2346,7 @@ export function AutomationsPage(props: {
         </h2>
         <AutomationEditor
           key={`new:${props.from ?? ""}`}
+          form={`automation:${table.table.id}:${props.from ?? ""}`}
           initial={null}
           copied={copied}
           onSaved={async (automationId) => {
@@ -2359,6 +2395,7 @@ export function AutomationsPage(props: {
         ) : (
           <AutomationEditor
             key={`${opened.id}:${version}`}
+            form={`automation:${opened.id}`}
             initial={opened}
             onSaved={() => refresh()}
             readNow={() => readNow(opened.id)}

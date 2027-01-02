@@ -1,10 +1,9 @@
 import { cutBetween } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useCopy } from "./clipboard";
-import { useTRPC } from "./trpc";
+import { useSessionEnded } from "./session";
 import { unsentWords } from "./unsent-words";
 
 /** The most characters of a text given back that its notice shows. */
@@ -19,12 +18,11 @@ const MOST_SHOWN = 200;
 export function useGiveBack(): (text: string) => void {
   const { t } = useLingui();
   const copy = useCopy();
-  const queryClient = useQueryClient();
-  const api = useTRPC();
+  const sessionEnded = useSessionEnded();
   return useCallback(
     (text: string) => {
       if (!text.trim()) return;
-      if (!queryClient.getQueryData(api.session.current.queryKey())) {
+      if (sessionEnded()) {
         unsentWords.keepText(text);
         return;
       }
@@ -36,6 +34,6 @@ export function useGiveBack(): (text: string) => void {
         action: { label: t`Copy`, onClick: () => copy(text) },
       });
     },
-    [t, copy, queryClient, api],
+    [t, copy, sessionEnded],
   );
 }

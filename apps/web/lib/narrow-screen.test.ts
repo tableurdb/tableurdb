@@ -65,4 +65,15 @@ describe("watched", () => {
     stop();
     expect(listeners.size).toBe(0);
   });
+
+  it("lets what is written end before the page is drawn anew", () => {
+    const listeners = windowOf(390);
+    const said: string[] = [];
+    const media = watched("(max-width: 767px)", () => said.push("ended"));
+    const stop = media.subscribe(() => said.push("drawn"));
+    for (const turned of listeners) turned();
+    expect(said).toEqual(["ended", "drawn"]);
+    stop();
+    expect(listeners.size).toBe(0);
+  });
 });

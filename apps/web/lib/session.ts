@@ -19,6 +19,14 @@ export function useSession() {
   return useQuery(sessionRead(useTRPC()));
 }
 
+/** Tells whether the session is over, for what leaves the page to ask. */
+export function useSessionEnded(): () => boolean {
+  const queryClient = useQueryClient();
+  const api = useTRPC();
+  const key = api.session.current.queryKey();
+  return () => !queryClient.getQueryData(key);
+}
+
 /**
  * The language to tell the server without being asked (ADR 0241): the one
  * shown, for an account that keeps none yet. Nothing while signed out or

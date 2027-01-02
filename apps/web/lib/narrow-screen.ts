@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { endEdit } from "./edit-ends-on-back";
 
 /** Under this width a page holds one thing at a time: a phone. */
 const NARROW_SCREEN = "(max-width: 767px)";
@@ -19,18 +20,24 @@ export const FOLDED_NAVIGATION = "(max-width: 1023px)";
 export const FOLDED_TOOLS = "(max-width: 1279px)";
 
 /** A media query, to follow with `useSyncExternalStore`. */
-export function watched(query: string) {
+export function watched(query: string, before?: () => void) {
   return {
     subscribe: (onChange: () => void): (() => void) => {
       const media = window.matchMedia(query);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
+      const changed = () => {
+        before?.();
+        onChange();
+      };
+      media.addEventListener("change", changed);
+      return () => media.removeEventListener("change", changed);
     },
     matches: () => window.matchMedia(query).matches,
   };
 }
 
-const narrowScreen = watched(NARROW_SCREEN);
+// A phone turned on its side is a wide screen: what is drawn there is drawn
+// anew, and the field one was writing in went without having saved its words.
+const narrowScreen = watched(NARROW_SCREEN, () => endEdit(document));
 const foldedNavigation = watched(FOLDED_NAVIGATION);
 const foldedTools = watched(FOLDED_TOOLS);
 

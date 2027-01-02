@@ -19602,6 +19602,10 @@ msgstr "Someone holds this role, or an invitation waits with it: give them anoth
 msgid "Someone made an owner"
 msgstr "Someone made an owner"
 
+#: components/record/take-step.tsx
+msgid "Someone moved this row on meanwhile: it is now “{state}”."
+msgstr "Someone moved this row on meanwhile: it is now “{state}”."
+
 #: lib/errors.ts
 msgid "Someone other than whoever took the last step must take this one"
 msgstr "Someone other than whoever took the last step must take this one"
@@ -22015,6 +22019,10 @@ msgstr "The seconds."
 #: components/settings/webhooks-panel.tsx
 msgid "The secret it has"
 msgstr "The secret it has"
+
+#: components/table/automations-page.tsx
+msgid "The secrets typed before your session ended were not kept: type them again."
+msgstr "The secrets typed before your session ended were not kept: type them again."
 
 #: lib/errors.ts
 msgid "The server could not be reached. Check your connection, then try again."

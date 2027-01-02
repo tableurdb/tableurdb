@@ -41,6 +41,24 @@ function answersAfter(
   return last;
 }
 
+describe("what was answered", () => {
+  it("is what differs from what the form opened on, and no more", () => {
+    const opens = { code: "FR-01", step: "Asked", lead: ["u1"] };
+    const answers = answersAfter([
+      { opens, answer: ["code", ""] },
+      { opens, answer: ["note", "Seen twice"] },
+      { opens, answer: ["lead", ["u1"]] },
+      { opens },
+    ]);
+    expect(answers.answered()).toEqual({
+      begun: { code: "", note: "Seen twice" },
+      sent: {},
+      linked: {},
+    });
+    expect(answersAfter([{ opens }]).answered().begun).toEqual({});
+  });
+});
+
 describe("a field emptied", () => {
   it("opened on a value, and holds none", () => {
     const opens = { code: "FR-01", step: "Asked" };

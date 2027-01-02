@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { useAct } from "../../lib/act";
 import { cellDisplay, formatInstant } from "../../lib/format";
+import { useBegunForm, useKeptForm } from "../../lib/kept-form";
 import { useSession } from "../../lib/session";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
@@ -27,14 +28,24 @@ import { useTable } from "../table/table-context";
 import type { ReasonAnswer } from "../table/use-reason";
 import { AnswerFields } from "../views/answer-fields";
 import { valuesChanged } from "../views/form-answers";
-import { useAnswers } from "../views/use-answers";
+import { type Answers, useAnswers } from "../views/use-answers";
 import {
   mayPropose,
   proposalAnswer,
   proposalFields,
 } from "./row-proposal-model";
 
-type Proposal = RouterOutputs["rows"]["proposals"]["proposals"][number];
+export type Proposal = RouterOutputs["rows"]["proposals"]["proposals"][number];
+
+/** A proposal as its session ended under it. */
+type BegunProposal = ReturnType<Answers["answered"]> & { note: string };
+
+const proposalForm = (rowId: string) => `proposal:${rowId}`;
+
+/** Whether the session ended under a change being proposed to this row. */
+export function useBegunProposal(rowId: string | undefined): boolean {
+  return useBegunForm(proposalForm(rowId ?? "")) !== undefined;
+}
 
 /** Whoever may propose a change to rows of this table (ADR 0237). */
 export function useMayPropose(): boolean {
@@ -78,8 +89,15 @@ export function ProposeDialog(props: {
     required: false,
   }));
   const opens = answersHolding(fields, props.row, locale);
-  const answers = useAnswers({ given: {}, opens, locale });
-  const [note, setNote] = useState("");
+  const begun = useBegunForm(proposalForm(props.row.id)) as
+    BegunProposal | undefined;
+  const answers = useAnswers({ given: {}, opens, locale, ...begun });
+  const [note, setNote] = useState(begun?.note ?? "");
+  const changed = answers.changed || note.trim() !== "";
+  useKeptForm(
+    proposalForm(props.row.id),
+    changed ? { ...answers.answered(), note } : undefined,
+  );
   const [nothing, setNothing] = useState(false);
   const { busy, run } = useAct(readAgain);
 
@@ -117,7 +135,7 @@ export function ProposeDialog(props: {
         title={t`Propose a change`}
         description={t`Change the fields as they should be. Nothing is written in the row until someone who may edit it accepts.`}
       >
-        <DialogDraft changed={answers.changed || note.trim() !== ""} />
+        <DialogDraft changed={changed} />
         <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
           <AnswerFields
             asked={asked}
@@ -172,10 +190,15 @@ export function RowProposals(props: {
   row: RowItem;
   /** Asks why, when a field touched wants a reason for every change. */
   askReason: (touched: readonly string[]) => Promise<ReasonAnswer>;
+  /** Opens the form of a change to propose. */
+  onPropose: () => void;
+  /** The one being declined, and a word on why typed: the panel holds it. */
+  declining: Proposal | null;
+  onDeclining: (proposal: Proposal | null) => void;
   /** Told once its list is drawn: the panel then shows it whole. */
   onRead?: () => void;
 }) {
-  const { row, onRead } = props;
+  const { row, onRead, declining, onDeclining: setDeclining } = props;
   const { t } = useLingui();
   const api = useTRPC();
   const context = useTable();
@@ -190,8 +213,6 @@ export function RowProposals(props: {
   }, [read, onRead]);
   const refresh = useProposalsRead(table.id);
   const { busy, run } = useAct(refresh);
-  const [proposing, setProposing] = useState(false);
-  const [declining, setDeclining] = useState<Proposal | null>(null);
   const byName = new Map(table.columns.map((column) => [column.name, column]));
   const show = (name: string, value: unknown) => {
     const column = byName.get(name);
@@ -261,7 +282,7 @@ export function RowProposals(props: {
           size="sm"
           variant="outline"
           className="self-start"
-          onClick={() => setProposing(true)}
+          onClick={props.onPropose}
         >
           {t`Propose a change`}
         </Button>
@@ -381,9 +402,6 @@ export function RowProposals(props: {
           </li>
         ) : null}
       </ul>
-      {proposing ? (
-        <ProposeDialog row={row} onClose={() => setProposing(false)} />
-      ) : null}
       {declining ? (
         <PromptDialog
           open

@@ -77,9 +77,9 @@ function asks(step: Step): "reason" | "sign" | "confirm" | null {
  * the row has taken it; `dialogs` draws what it asks, where the caller puts
  * it. Only another step takes one back: undoing it says so, and changes
  * nothing. It is a gesture of its own, or part of the one whose `keep` it is
- * given.
+ * given. `shown` is the row of a panel, which the view may not have.
  */
-export function useTakeStep(): {
+export function useTakeStep(shown?: RowItem): {
   take: (
     row: RowItem,
     circuit: StatusCircuit,
@@ -87,10 +87,13 @@ export function useTakeStep(): {
     keep?: Keep,
   ) => Promise<boolean>;
   busy: boolean;
+  /** Whether a dialog of it is there, which what is under it waits for. */
+  asking: boolean;
   dialogs: ReactNode;
 } {
   const { t, i18n } = useLingui();
   const table = useTable();
+  const { rowsById } = table;
   const errorText = useErrorText();
   const [step, setStep] = useState<Step | null>(null);
   const [asking, setAsking] = useState<ReturnType<typeof asks>>(null);
@@ -208,6 +211,21 @@ export function useTakeStep(): {
     : step.row.tableurdb_status === "signed"
       ? t`The row goes back to a writable state and can be changed again. Its signature stays in the history.`
       : t`The row goes back to a writable state and can be changed again.`;
+  // Someone else may take a step of the row while this one's is being written:
+  // what was typed stays, and the dialog says where the row now is.
+  const now =
+    step && (shown?.id === step.row.id ? shown : rowsById.get(step.row.id));
+  const moved =
+    now && !busy && now.tableurdb_status !== step.row.tableurdb_status
+      ? step.circuit.states.find(({ key }) => key === now.tableurdb_status)
+      : undefined;
+  const movedOn = (
+    <p role="status" className="text-sm text-warning empty:hidden">
+      {moved
+        ? t`Someone moved this row on meanwhile: it is now “${{ state: circuitWord(i18n, "state", moved) }}”.`
+        : null}
+    </p>
+  );
   const dialogs = step ? (
     <>
       <PromptDialog
@@ -222,13 +240,16 @@ export function useTakeStep(): {
         {reopens(step) ? (
           <p className="text-sm text-muted-foreground">{reopening}</p>
         ) : null}
+        {movedOn}
       </PromptDialog>
       <SignDialog
         open={asking === "sign"}
         onOpenChange={close}
         transition={step.transition}
         onConfirm={(signed) => confirm(step, signed)}
-      />
+      >
+        {movedOn}
+      </SignDialog>
       <ConfirmDialog
         open={asking === "confirm"}
         onOpenChange={close}
@@ -236,10 +257,12 @@ export function useTakeStep(): {
         description={reopening}
         confirmLabel={label}
         onConfirm={() => confirm(step)}
-      />
+      >
+        {movedOn}
+      </ConfirmDialog>
     </>
   ) : null;
-  return { take, busy, dialogs };
+  return { take, busy, asking: asking !== null, dialogs };
 }
 
 /** What a signed step sends: its meaning, its proof, and its reason. */
@@ -255,6 +278,8 @@ function SignDialog(props: {
   onOpenChange: (open: boolean) => void;
   transition: StatusTransition;
   onConfirm: (signed: Signed) => Promise<void>;
+  /** What to show over its buttons. */
+  children: ReactNode;
 }) {
   const { t, i18n } = useLingui();
   const account = useSession().data;
@@ -280,7 +305,9 @@ function SignDialog(props: {
             asks={asks}
             onOpenChange={props.onOpenChange}
             onConfirm={props.onConfirm}
-          />
+          >
+            {props.children}
+          </SignForm>
         ) : null}
       </DialogContent>
     </Dialog>
@@ -292,6 +319,7 @@ function SignForm(props: {
   asks: SignatureAsks;
   onOpenChange: (open: boolean) => void;
   onConfirm: (signed: Signed) => Promise<void>;
+  children: ReactNode;
 }) {
   const { t } = useLingui();
   const [meaning, setMeaning] = useState("");
@@ -392,6 +420,7 @@ function SignForm(props: {
           />
         </>
       ) : null}
+      {props.children}
       <Refusal text={refusal.text} />
       <DialogFooter>
         <Button variant="ghost" onClick={() => props.onOpenChange(false)}>

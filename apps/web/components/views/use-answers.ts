@@ -1,4 +1,9 @@
-import { isBlankCell, sameDocument, type Locale } from "@tableurdb/core";
+import {
+  isBlankCell,
+  ownValue,
+  sameDocument,
+  type Locale,
+} from "@tableurdb/core";
 import { useState } from "react";
 import { readingIn } from "../../lib/cell-reading";
 import type { LinkValue } from "../../lib/format";
@@ -102,6 +107,16 @@ export function useAnswers(options: {
       answersToSend(columns, values, { reading: readingIn(locale), given }),
     /** Something was answered since it opened, or a file is on its way. */
     changed: sending.size > 0 || !sameDocument(values, opened),
+    /** What was answered since it opened, for another opening to go on from. */
+    answered: () => ({
+      begun: Object.fromEntries(
+        Object.entries(values).filter(
+          ([name, value]) => !sameDocument(value, ownValue(opened, name)),
+        ),
+      ),
+      sent: files,
+      linked,
+    }),
     /**
      * Whether this field opened on a value that was taken away since. What it
      * would open on now says nothing of that: a default may have come since.
