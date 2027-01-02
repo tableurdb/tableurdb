@@ -1039,7 +1039,8 @@ docker compose up -d
 The rows an import holds and an export writes are set in Administration ›
 Instance › Limits and usage. `IMPORT_MAX_ROWS` and `EXPORT_MAX_ROWS` fix
 them instead, within the same range: the page then shows the environment's
-value and offers no field.
+value and offers no field. How long the file of an export, of a view's files or
+of a snapshot is kept is set there too, from 1 hour to 7 days.
 
 Imported snapshot history is not trusted: rows come back as drafts; claimed
 status/date refused. Restore points / base&table copies keep dates, authors,
