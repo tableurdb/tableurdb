@@ -116,6 +116,9 @@ first.
   table there, in place of lines of words. Its dates are written year first, with the time the
   cell shows, so that no spreadsheet takes the day for the month. "Copy with the field
   names", in a cell's menu, puts the names of the fields over them.
+- **A comment of the API is sent again without fear:** `Idempotency-Key` on
+  `POST …/records/{recordId}/comments`, as for records. The same request under the same key is
+  answered the comment of the first, and whoever it names is told once.
 
 ### Changed
 
@@ -132,6 +135,21 @@ first.
   `section:` and the section's name, the ending), and `order`. Send `opened`, the `updatedAt`
   that `automations.list` now gives, to have a save refused (409, `saved_meanwhile`) once
   someone else has saved the automation.
+- **What someone else set since you opened a page is not undone by what you save there:** the
+  permissions of a table for a person or a group, a connection, a channel of notices and a
+  client database say that someone else saved them meanwhile, and you choose, as for an
+  automation, beside the button you pressed. The limits, the lists of addresses and domains, the
+  permissions of a made role, your own notices, an account, a group, a model of row, a webhook,
+  and how often a client database's table is copied or watched, are saved by what you changed
+  alone.
+- **For whoever calls the API of the application:** in `admin.updateSettings` a limit, a list or
+  a text that is not sent stays as it is, and `null` puts a limit back to the value it ships with.
+  A webhook that is gone is refused with `unknown_webhook`, where it was `no_row`. An access
+  revoked twice, and a base put twice in the trash, answer as done. `catalog.createWebhook`,
+  `createView` and `createBase` take an `id` of your choosing: asked again under it, they make
+  nothing twice. `admin.sources.setSync` and `setWatch` take only what changes: what the first
+  was not sent, as `fullEvery`, went back to its first value, and now stays. Its `opened`
+  (`live` or `copy`) says how the table was read on the page.
 - **Answers to public forms have a limit of their own:** 60 a minute from one address,
   where they counted with what a link shows, 240. A program that fills a form writes
   fewer rows before it is stopped, and a class may still answer together. Set it in
@@ -418,6 +436,26 @@ first.
 - **A refused save gives the keyboard back to the button it came from:** in a dialog, when the
   answer took more than a moment, it went to the top of the dialog, and one had to go through
   every field again.
+- **Permissions taken off or given from a page opened earlier no longer take away those given
+  since:** a field just hidden from someone could be shown to them again, and a permission just
+  added to a role was lost, by a colleague who saved something else.
+- **A webhook changed from a page opened earlier keeps the address, the events and the condition
+  someone else gave it since:** once the page had read it again under the form, they went back to
+  what they were.
+- **The copy of a client database's table keeps what someone else set of it:** changing how often
+  it is copied, from a page opened earlier, put back its mode, its column and its whole copies,
+  and copied again a table just put back to live reading.
+- **A view, a webhook, a base or a row made from a link's list is there once** when the answer
+  was lost on the way and you ask again. A webhook made twice sent everything twice. Its signing
+  secret, lost with that answer, is given anew.
+- **What someone else has just deleted is said by its name:** a role or a group given at the
+  moment it is deleted ended in "Internal error", and a webhook or an access already taken away
+  in "Row not found". What is already as you ask is done, and the page shows what is left.
+- **A dashboard is still arranged once a colleague has deleted one of its widgets:** every move
+  and every "Undo" was refused with "Widget not found", and the widget stayed drawn. It goes, and
+  the others move.
+- **The bell lets go of what is no longer so:** notices read in one tab are read in the others,
+  and those of a table you no longer reach leave an open page at once.
 - **An account created or an invitation accepted by its link goes straight on.** The page
   said for an instant that the link no longer worked, to the person who had just used it.
 - **A notice's close button is named in the language the app is read in,** and so is the
