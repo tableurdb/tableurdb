@@ -173,7 +173,7 @@ export async function exerciseHostedBase(input: {
           ? "made"
           : String((one.reason as { code?: string }).code),
       )
-      .sort();
+      .sort((left, right) => left.localeCompare(right));
   };
   const once = ["column_already_exists", "made"];
   expect(await twins("Twin", ["twin_a", "twin_b"])).toEqual(once);
