@@ -1020,6 +1020,39 @@ export async function ofRecord<Result>(
   }
 }
 
+/** A refusal about the record a batch names at this place, when it does. */
+export function refusedAt(code: ErrorCode, place: number | undefined) {
+  const refusal = new AppError(code);
+  refusal.record = place;
+  return refusal;
+}
+
+/**
+ * A refusal of one of these records names it by its id, for a caller who
+ * sent no list to count from: those a filter matched, those an undo takes
+ * back.
+ */
+export async function namingRecords<Result>(
+  ids: readonly string[],
+  write: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!(error instanceof AppError) || error.record === undefined) throw error;
+    const id = ids[error.record];
+    const named = new AppError(
+      error.code,
+      [error.detail, id === undefined ? undefined : `record ${id}`]
+        .filter((part) => part !== undefined)
+        .join(", ") || undefined,
+      { cause: error },
+    );
+    named.field = error.field;
+    throw named;
+  }
+}
+
 /**
  * Runs a check of one field's value, and has its refusal say which field:
  * the detail of a field's rule is the rule (its bounds, its length), which

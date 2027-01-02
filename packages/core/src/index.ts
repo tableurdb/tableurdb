@@ -8,6 +8,8 @@ export {
   aboutField,
   ofField,
   eachRecord,
+  namingRecords,
+  refusedAt,
   ofRecord,
   ERROR_CODES,
   ERRORS,

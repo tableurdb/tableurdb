@@ -39,6 +39,7 @@ import {
   type ExternalValue,
   MAX_READ_LIMIT,
   purgeCutoff,
+  refusedAt,
   type RowEvent,
   sameCell,
   sameFieldValue,
@@ -687,8 +688,10 @@ export async function updateExternalRows(
 ): Promise<ReadonlyMap<string, string>> {
   // One change per row: several for the same row merge, in order.
   const merged = new Map<string, ExternalUpdate>();
-  for (const update of updates) {
+  const places = new Map<string, number>();
+  for (const [place, update] of updates.entries()) {
     if (Object.keys(update.values).length === 0) continue;
+    places.set(update.rowId, place);
     const before = merged.get(update.rowId);
     merged.set(update.rowId, {
       rowId: update.rowId,
@@ -726,7 +729,7 @@ export async function updateExternalRows(
   const { table, watched } = await writeTarget(db, context);
   // A row whose state does not let these fields change is refused before
   // anything (ADR 0137).
-  await assertWritable(db, context.table.id, ids, { fields });
+  await assertWritable(db, context.table.id, ids, { fields }, places);
 
   const patches = work.map((update) => {
     const { own, side, controlPlane } = splitSide(
@@ -752,8 +755,9 @@ export async function updateExternalRows(
         (row) => row.id,
       ),
     );
-    if (ids.some((id) => !present.has(id))) {
-      throw new AppError("source_row_missing");
+    const missing = ids.find((id) => !present.has(id));
+    if (missing !== undefined) {
+      throw refusedAt("source_row_missing", places.get(missing));
     }
   }
   const statements = patches.map(({ update, own, side }) => ({
@@ -813,7 +817,7 @@ export async function updateExternalRows(
     intents.push(...planned);
     // Again once the intents are recorded: a step into a sealed state that
     // committed since refuses the write, and one that did not waits for it.
-    await assertWritable(db, context.table.id, ids, { fields });
+    await assertWritable(db, context.table.id, ids, { fields }, places);
   };
   // TableurDB's own values, written once the client's part committed.
   const writeKept = async (tx: Database) => {
@@ -863,7 +867,7 @@ export async function updateExternalRows(
           const current = await readRows(context, run, ids, fields);
           for (const { update } of statements) {
             if (!current.get(update.rowId)) {
-              throw new AppError("source_row_missing");
+              throw refusedAt("source_row_missing", places.get(update.rowId));
             }
           }
           const seen = await loadEnrichmentValues(
@@ -1125,10 +1129,11 @@ export async function deleteExternalRows(
   fields: readonly string[],
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "delete");
-  const ids = [...new Set(rowIds)];
+  const places = new Map(rowIds.map((id, place) => [id, place]));
+  const ids = [...places.keys()];
   if (ids.length === 0) return [];
   const { table } = await writeTarget(db, context);
-  await assertWritable(db, context.table.id, ids, { delete: true });
+  await assertWritable(db, context.table.id, ids, { delete: true }, places);
   const statements = ids.map((id) => buildExternalDelete(table, id));
   const kept = keptColumns(context);
   const recorded = [
@@ -1148,7 +1153,9 @@ export async function deleteExternalRows(
         recorded,
       );
       const planned = ids.map((id): Intent => {
-        if (!current.has(id)) throw new AppError("source_row_missing");
+        if (!current.has(id)) {
+          throw refusedAt("source_row_missing", places.get(id));
+        }
         return {
           id: randomUUID(),
           rowId: id,
@@ -1159,7 +1166,7 @@ export async function deleteExternalRows(
       });
       await recordIntents(db, context, sourceId, planned);
       intents.push(...planned);
-      await assertWritable(db, context.table.id, ids, { delete: true });
+      await assertWritable(db, context.table.id, ids, { delete: true }, places);
       for (const statement of statements) await changeRow(change, statement);
       await assertNotSetAside(
         run,

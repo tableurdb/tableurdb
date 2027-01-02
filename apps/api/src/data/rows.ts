@@ -41,6 +41,7 @@ import {
   type CellValue,
   compareCodeUnits,
   eachRecord,
+  ofRecord,
   type EngineCatalog,
   type EngineColumn,
   hasLiveDefault,
@@ -1282,6 +1283,29 @@ export async function rowsInScope(
   if (!scoped.access?.rowFilter(scoped.table.id)) return rowIds;
   const rows = await readByIds(db, scoped, [...new Set(rowIds)], "UTC", []);
   return rows.map((row) => row.id);
+}
+
+/**
+ * `assertRowsInScope` for the records a batch names: the refusal says which
+ * one is out of their reach, and only then are they read one by one.
+ */
+export async function assertRecordsInScope(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+  act: Permission,
+): Promise<void> {
+  try {
+    await assertRowsInScope(db, engine, rowIds, act);
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    const reached = new Set(await rowsInScope(db, engine, rowIds, act));
+    const place = rowIds.findIndex(
+      (id) => !reached.has(id) && !reached.has(id.toLowerCase()),
+    );
+    if (place >= 0) error.record = place;
+    throw error;
+  }
 }
 
 /**
@@ -2660,16 +2684,19 @@ export async function deleteRowsIn(
   const closed = await closedStates(tx, context.tableId, { delete: true });
   // A row that many of these list loses them in one event.
   const lists = new LinkLists();
-  for (const rowId of rowIds) {
-    assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
-    const detached = await detachLinks(tx, context, map, rowId, lists);
+  for (const [place, rowId] of rowIds.entries()) {
+    const detached = await ofRecord(place, async () => {
+      assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
+      const links = await detachLinks(tx, context, map, rowId, lists);
+      readId(
+        await runRows(
+          tx,
+          buildDelete({ table: context.physicalName, id: rowId }),
+        ),
+      );
+      return links;
+    });
     for (const id of detached.touched) touched.add(id);
-    readId(
-      await runRows(
-        tx,
-        buildDelete({ table: context.physicalName, id: rowId }),
-      ),
-    );
     // In the same transaction, so the event shares the delete's timestamp.
     if (hasLinks(detached.kept)) {
       await tx

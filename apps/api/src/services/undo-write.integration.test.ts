@@ -15,7 +15,7 @@ import { loadBindings } from "../auth/access.js";
 import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "../data/audit-context.js";
 import { addRelation } from "../data/relations.js";
-import { readByIds } from "../data/rows.js";
+import { readByIds, setRowStatus } from "../data/rows.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { DiskStore } from "../files/disk.js";
 import {
@@ -354,7 +354,7 @@ describe("undoing a write of the API", () => {
     await byHand("Mine");
     await expect(undo(things, made)).rejects.toMatchObject({
       code: "row_conflict",
-      detail: "Name",
+      detail: `Name, record ${two}`,
     });
     expect((await read(things, one))?.name).toBe("1");
     expect((await read(things, two))?.name).toBe("Mine");
@@ -481,6 +481,60 @@ describe("undoing a write of the API", () => {
       seat: "1",
     });
     expect(await read(things, made)).toBeUndefined();
+  });
+
+  it("names by its id the row that stands in the way", async () => {
+    const table = await findLiveTable(db, things);
+    if (!table) throw new Error("no table");
+    const lock = async (rowId: string) => {
+      for (const status of ["submitted", "locked"] as const) {
+        await setRowStatus(db, {
+          userId: owner,
+          role: "owner",
+          table,
+          rowId,
+          status,
+        });
+      }
+    };
+    const refused = async (change: string, rowId: string) => {
+      await lock(rowId);
+      await expect(undo(things, change)).rejects.toMatchObject({
+        code: "row_locked",
+        record: undefined,
+        detail: `record ${rowId}`,
+      });
+    };
+    const { ids } = await add(things, { name: "1" }, { name: "2" });
+    const [first = "", second = ""] = ids;
+    const changed = await change(
+      things,
+      { id: first, fields: { name: "1b" } },
+      { id: second, fields: { name: "2b" } },
+    );
+    await refused(changed, second);
+    const added = await add(things, { name: "3" }, { name: "4" });
+    await refused(added.change, added.ids[1] ?? "");
+    // What a write by key created goes before what it changed comes back.
+    const save = async (code: string) => {
+      const { ids: kept } = await add(things, { name: "Old", code });
+      const saved = await saveRecords(deps, await as(owner), things, {
+        key: "code",
+        records: [
+          { fields: { code, name: "New" } },
+          { fields: { code: `${code}-2`, name: "New" } },
+        ],
+      });
+      return {
+        change: saved.change ?? "",
+        kept: kept[0] ?? "",
+        made: saved.records.find(({ created }) => created)?.id ?? "",
+      };
+    };
+    const one = await save("L1");
+    await refused(one.change, one.made);
+    const other = await save("L2");
+    await refused(other.change, other.kept);
   });
 
   it("hands unique values back in the order they were given up", async () => {
