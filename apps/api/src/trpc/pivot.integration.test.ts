@@ -269,6 +269,48 @@ describe("a pivot table on a dashboard", () => {
     expect(past.omitted).toEqual({ rows: 1, columns: 0, more: false });
   });
 
+  it("shows the lines, or the columns, of a field of more values than it reads", async () => {
+    const codes = (
+      await world.owner.call().catalog.createTable({
+        baseId: world.baseId,
+        name: "Parcels",
+        columns: [
+          { name: "code", label: "Code", fieldType: "text" },
+          { name: "team", label: "Team", fieldType: "text" },
+        ],
+      })
+    ).id;
+    const code = (index: number) => `P${String(index).padStart(4, "0")}`;
+    const add = (from: number, to: number) =>
+      world.owner.call().rows.insertMany({
+        tableId: codes,
+        rows: Array.from({ length: to - from }, (_, index) => ({
+          code: code(from + index),
+          team: "Blue",
+        })),
+      });
+    for (const from of [0, 500, 1000, 1500]) await add(from, from + 500);
+    const byCode = { tableId: codes, rowsBy: "code", columnsBy: "team" };
+    const byTeam = { tableId: codes, rowsBy: "team", columnsBy: "code" };
+    // 2,000 lines of one cell: all it reads, and all there are.
+    const all = await pivot(byCode);
+    expect(all.rows).toHaveLength(2000);
+    expect(all.omitted).toEqual({ rows: 0, columns: 0, more: false });
+    await add(2000, 2001);
+    const lines = await pivot(byCode);
+    expect(lines.rows).toHaveLength(2000);
+    expect((lines.rows as string[]).at(-1)).toBe(code(1999));
+    expect((lines.cells as unknown[]).at(-1)).toEqual([1]);
+    expect(lines.total).toBe(2001);
+    expect(lines.omitted).toEqual({ rows: 1, columns: 0, more: true });
+    const across = await pivot(byTeam);
+    expect(across.rows).toEqual(["Blue"]);
+    expect(across.columns).toEqual(
+      Array.from({ length: 50 }, (_, index) => code(index)),
+    );
+    expect(across.omitted).toEqual({ rows: 0, columns: 1951, more: true });
+  });
+
   it("groups by the month of a formula that gives a date, told as a date", async () => {
     await world.owner.call().catalog.addColumn({
       tableId,
