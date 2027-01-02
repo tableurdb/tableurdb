@@ -68,13 +68,13 @@ describe("what an import reports", () => {
     report.startBatch([row(2), row(3), row(4)]);
     report.refuse(4, bad("Code"));
     report.settleKeys([
-      { key: "a", line: 3, earlier: [2] },
-      { key: "b", line: 4, earlier: [] },
+      { key: "a", said: "a", line: 3, earlier: [2] },
+      { key: "b", said: "b", line: 4, earlier: [] },
     ]);
     report.startBatch([row(5), row(6)]);
     report.settleKeys([
-      { key: "a", line: 5, earlier: [] },
-      { key: "b", line: 6, earlier: [] },
+      { key: "a", said: "a", line: 5, earlier: [] },
+      { key: "b", said: "b", line: 6, earlier: [] },
     ]);
     expect(report.counts()).toMatchObject({
       replaced: 2,

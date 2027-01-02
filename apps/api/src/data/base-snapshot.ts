@@ -50,7 +50,6 @@ import {
   type SnapshotFile,
   type SnapshotFileRef,
   snapshotFileRefSchema,
-  snapshotFilename,
   type SnapshotComment,
   snapshotCommentSchema,
   snapshotCommentsEntry,
@@ -87,6 +86,7 @@ import {
 } from "./made-roles.js";
 import {
   cleanFilename,
+  filenameOf,
   loadAttachmentMeta,
   storeAttachment,
 } from "../attachments.js";
@@ -1269,7 +1269,7 @@ async function readBaseSnapshot(
         packed: {
           kind: "json",
           bytes: snapshotBytes(snapshot),
-          filename: snapshotFilename(described.base.name),
+          filename: `${filenameOf(described.base.name)}.tableurdb.json`,
         },
         rows: 0,
         files: 0,
@@ -1457,7 +1457,7 @@ async function packSnapshot(
         kind: "zip",
         path: read.path,
         size,
-        filename: snapshotFilename(read.baseName, true),
+        filename: `${filenameOf(read.baseName)}.tableurdb.zip`,
       },
       rows: read.written,
       files: attachments.size,

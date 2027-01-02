@@ -149,6 +149,14 @@ msgid "“{name}” could not be sent right now. Try again in a moment."
 msgstr "“{name}” could not be sent right now. Try again in a moment."
 
 #: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files are being sent right now. Try again in a moment."
+msgstr "“{name}” could not be sent: too many files are being sent right now. Try again in a moment."
+
+#: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files were sent in a short time. Wait a minute, then try again."
+msgstr "“{name}” could not be sent: too many files were sent in a short time. Wait a minute, then try again."
+
+#: lib/file-refusal.ts
 msgid "“{name}” is too large"
 msgstr "“{name}” is too large"
 
@@ -1254,6 +1262,10 @@ msgstr "{count, plural, one {Replace in # cell} other {Replace in # cells}}"
 msgid "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
 msgstr "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
 
+#: lib/jobs.tsx
+msgid "{cut, plural, one {# text was cut at 32,767 characters, the most a workbook's cell holds} other {# texts were cut at 32,767 characters, the most a workbook's cell holds}}"
+msgstr "{cut, plural, one {# text was cut at 32,767 characters, the most a workbook's cell holds} other {# texts were cut at 32,767 characters, the most a workbook's cell holds}}"
+
 #: components/shell/new-base-page.tsx
 msgid "{dashboards, plural, one {# dashboard} other {# dashboards}}"
 msgstr "{dashboards, plural, one {# dashboard} other {# dashboards}}"
@@ -1871,6 +1883,10 @@ msgstr "{name}'s account locked after failed sign-ins"
 #: components/settings/table-rules-panel.tsx
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
+
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
 
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
@@ -3034,6 +3050,10 @@ msgstr "A restore point"
 msgid "A restore point of the base, kept on the instance"
 msgstr "A restore point of the base, kept on the instance"
 
+#: components/admin/trails.tsx
+msgid "A restore point of the base, restored as a new base"
+msgstr "A restore point of the base, restored as a new base"
+
 #: components/admin/reviews-tab.tsx
 msgid "A review lists every role held when it starts. Whoever manages each base's members keeps each role or removes it, by the review's last day; you answer the roles of Administration, and any other. Closed, it is kept with who answered what and when, to export."
 msgstr "A review lists every role held when it starts. Whoever manages each base's members keeps each role or removes it, by the review's last day; you answer the roles of Administration, and any other. Closed, it is kept with who answered what and when, to export."
@@ -3896,9 +3916,7 @@ msgstr "Add a description"
 msgid "Add a field"
 msgstr "Add a field"
 
-#: components/fields/cell-editor.tsx
-#: components/record/comment-box.tsx
-#: components/views/form-files.tsx
+#: components/fields/add-files.tsx
 msgid "Add a file"
 msgstr "Add a file"
 
@@ -16517,6 +16535,10 @@ msgstr "Read as {read}."
 msgid "Read only"
 msgstr "Read only"
 
+#: components/table/import-page.tsx
+msgid "Read only: not imported"
+msgstr "Read only: not imported"
+
 #: components/admin/source-page.tsx
 msgid "Read replica (optional)"
 msgstr "Read replica (optional)"
@@ -20805,6 +20827,10 @@ msgstr "The base's file, as {format}"
 msgid "The base's files would take it, or your files, past the storage an administrator allows: a restore, a copy or a base brought from a file counts its files as sent by whoever makes it. Ask an administrator to raise the quota in Limits and usage"
 msgstr "The base's files would take it, or your files, past the storage an administrator allows: a restore, a copy or a base brought from a file counts its files as sent by whoever makes it. Ask an administrator to raise the quota in Limits and usage"
 
+#: components/admin/trails.tsx
+msgid "The base's rows, copied into a new base"
+msgstr "The base's rows, copied into a new base"
+
 #: components/admin/reviews-tab.tsx
 msgid "The bases chosen"
 msgstr "The bases chosen"
@@ -23882,13 +23908,8 @@ msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Too many files are being read right now. Try again in a moment."
 
 #: lib/errors.ts
-#: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."
 msgstr "Too many files are being sent right now. Try again in a moment."
-
-#: lib/file-refusal.ts
-msgid "Too many files were sent in a short time. Wait a minute, then try again."
-msgstr "Too many files were sent in a short time. Wait a minute, then try again."
 
 #: lib/errors.ts
 msgid "Too many jobs running: wait for one to finish"

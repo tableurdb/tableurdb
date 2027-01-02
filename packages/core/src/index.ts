@@ -152,6 +152,7 @@ export {
   readInstantText,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "./typed-text";
 
 export {
@@ -179,7 +180,7 @@ export {
   sharesOf,
 } from "./aggregate-display";
 export { jsonCellText, prettyJson } from "./json-text";
-export { sameAsSeen, sameFieldValue } from "./seen-cell";
+export { keySpelling, sameAsSeen, sameFieldValue } from "./seen-cell";
 
 export {
   carriesGuard,
@@ -1454,7 +1455,6 @@ export {
   snapshotFileRefSchema,
   duplicateBaseInputSchema,
   duplicateBaseJobInputSchema,
-  snapshotFilename,
   snapshotLineCells,
   snapshotLineField,
   snapshotLineSchema,

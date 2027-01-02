@@ -254,7 +254,10 @@ describe("an import job taken up where it stood", () => {
   it("by key, starts over, and each line finds the row it wrote", async () => {
     const { job, physical } = await importOf("Keyed", titles(), true);
     const after = await stopAfterTwo(job);
-    expect(after.checkpoint).toEqual({ resumable: true });
+    expect(after.checkpoint).toEqual({
+      resumable: true,
+      written: { inserted: 1_000, updated: 0 },
+    });
     expect(jobCanRetry({ ...after, status: "failed" })).toBe(true);
 
     const outcome = await runners.import({
@@ -302,7 +305,7 @@ describe("an import job taken up where it stood", () => {
   it("by key, is not tried again once a line with no key added a row", async () => {
     const { job } = await importOf("Unkeyed", titles(7), true);
     const after = await stopAfterTwo(job);
-    expect(after.checkpoint).toEqual({ resumable: false });
+    expect(after.checkpoint).toMatchObject({ resumable: false });
     expect(jobCanRetry({ ...after, status: "failed" })).toBe(false);
   });
 });

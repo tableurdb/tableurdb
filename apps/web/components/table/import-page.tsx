@@ -51,6 +51,7 @@ import {
   type Choice,
   initialChoices,
   initialKey,
+  keyKept,
   leftOut,
   namesTaken,
   wholeDayZone,
@@ -237,7 +238,7 @@ export function ImportPage(props: {
   const [noHeader, setNoHeader] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [tableName, setTableName] = useState("");
-  const [upsertSource, setUpsertSource] = useState("");
+  const [keyChosen, setKeyChosen] = useState("");
   const [addOptions, setAddOptions] = useState(true);
   const [stripTextGuard, setStripTextGuard] = useState(false);
   const [decimalMark, setDecimalMark] = useState<"" | "." | ",">("");
@@ -283,6 +284,7 @@ export function ImportPage(props: {
   const mapped = choices.flatMap((choice, source) =>
     choice.target ? [{ choice, source }] : [],
   );
+  const upsertSource = keyKept(keyChosen, choices);
   const fieldTypeOf = (choice: Choice) =>
     choice.target === "new"
       ? choice.fieldType
@@ -330,7 +332,7 @@ export function ImportPage(props: {
     setChoices([]);
     setResult(null);
     setRunning(null);
-    setUpsertSource("");
+    setKeyChosen("");
     setDecimalMark("");
     setDayOrder("");
     setStripTextGuard(false);
@@ -389,7 +391,13 @@ export function ImportPage(props: {
         refusal.show(
           response.status === 413
             ? t`File too large (256 MB, 64 MB for Excel, 20 MB for JSON or a calendar).`
-            : unreadable !== undefined && refusedAs(json, "invalid_import")
+            : unreadable !== undefined &&
+                refusedAs(
+                  json,
+                  "invalid_import",
+                  "import_file_empty",
+                  "import_too_many_columns",
+                )
               ? unreadable
               : errorText(json),
         );
@@ -411,9 +419,7 @@ export function ImportPage(props: {
       target.kind === "existing" ? writable : null,
     );
     setPreview(parsed);
-    setUpsertSource(
-      target.kind === "existing" ? initialKey(parsed, first) : "",
-    );
+    setKeyChosen(target.kind === "existing" ? initialKey(parsed, first) : "");
     setChoices(first);
     // An export puts the apostrophe before every such text, so a file
     // where none goes without came from one: its texts are given back.
@@ -570,7 +576,9 @@ export function ImportPage(props: {
         ? t`Links: not imported`
         : named === "file"
           ? t`Files: not imported`
-          : undefined;
+          : named === "read"
+            ? t`Read only: not imported`
+            : undefined;
   };
   const title = target.kind === "new" ? t`Import a new table` : t`Import rows`;
   const reachable = (step: ImportStep) =>
@@ -1160,7 +1168,7 @@ export function ImportPage(props: {
                 <Select
                   id="import-upsert"
                   value={upsertSource}
-                  onChange={(event) => setUpsertSource(event.target.value)}
+                  onChange={(event) => setKeyChosen(event.target.value)}
                 >
                   <option value="">{t`Add every row`}</option>
                   {mapped.map(({ source }) => (

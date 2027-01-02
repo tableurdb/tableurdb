@@ -84,7 +84,10 @@ describe("a new base made", () => {
   } as unknown as Env;
 
   /** Runs a queued job to its end, as the worker does. */
-  async function run(jobId: string) {
+  async function run(
+    jobId: string,
+    stopping: AbortSignal = new AbortController().signal,
+  ) {
     const job = await claimJob(world.db, jobId);
     if (!job) throw new Error("the job is not queued");
     const deps = {
@@ -95,12 +98,13 @@ describe("a new base made", () => {
       key: env.AUTH_ENCRYPTION_KEY,
       airtableFetch: airtable,
     };
-    return runJob(
-      deps,
-      job,
-      jobRunners(deps)[job.kind],
-      new AbortController().signal,
-    );
+    return runJob(deps, job, jobRunners(deps)[job.kind], stopping);
+  }
+
+  /** The same, by a worker told to stop meanwhile, as at a restart. */
+  async function interrupted(jobId: string) {
+    const ended = await run(jobId, AbortSignal.abort());
+    expect(ended).toMatchObject({ status: "failed", errorCode: "interrupted" });
   }
 
   /** The base a finished job made, as its author's catalog lists it. */
@@ -329,6 +333,26 @@ describe("a new base made", () => {
       ]);
     });
 
+    it("makes one base of a workbook asked for again", async () => {
+      const asked = { importId: await staged(world.ownerId), sheets: [0] };
+      const first = await owner.call().catalog.importWorkbook(asked);
+      expect(await owner.call().catalog.importWorkbook(asked)).toEqual(first);
+      await madeBy(first.jobId);
+      // The workbook went once its base was made.
+      expect(await owner.call().catalog.importWorkbook(asked)).toEqual(first);
+    });
+
+    it("makes it at last when asked for again after an import that failed", async () => {
+      const asked = { importId: await staged(world.ownerId), sheets: [0] };
+      const failed = await owner.call().catalog.importWorkbook(asked);
+      await interrupted(failed.jobId);
+      const again = await owner.call().catalog.importWorkbook(asked);
+      expect(again.jobId).not.toBe(failed.jobId);
+      const base = await madeBy(again.jobId);
+      expect(base.tables.map((table) => table.name)).toEqual(["Clients"]);
+      expect(await owner.call().catalog.importWorkbook(asked)).toEqual(again);
+    });
+
     it("reads the times of its sheets in the zone its importer is in", async () => {
       const importId = await staged(world.ownerId);
       const { jobId } = await owner.call().catalog.importWorkbook({
@@ -394,6 +418,23 @@ describe("a new base made", () => {
         "Power",
         "Rent",
       ]);
+    });
+
+    it("makes one base of a snapshot asked for again", async () => {
+      const asked = { snapshotId: await stagedSnapshot(world.ownerId) };
+      const first = await owner.call().catalog.importSnapshot(asked);
+      await madeBy(first.jobId);
+      expect(await owner.call().catalog.importSnapshot(asked)).toEqual(first);
+    });
+
+    it("makes it at last when asked for again after an import that failed", async () => {
+      const asked = { snapshotId: await stagedSnapshot(world.ownerId) };
+      const failed = await owner.call().catalog.importSnapshot(asked);
+      await interrupted(failed.jobId);
+      const again = await owner.call().catalog.importSnapshot(asked);
+      expect(again.jobId).not.toBe(failed.jobId);
+      const base = await madeBy(again.jobId);
+      expect(base.tables.map((table) => table.name)).toContain("Entries");
     });
 
     it("makes nothing of a snapshot someone else uploaded", async () => {

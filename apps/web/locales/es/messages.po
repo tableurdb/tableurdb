@@ -149,6 +149,14 @@ msgid "“{name}” could not be sent right now. Try again in a moment."
 msgstr "No se ha podido enviar «{name}» en este momento. Vuelva a intentarlo dentro de un momento."
 
 #: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files are being sent right now. Try again in a moment."
+msgstr "No se ha podido enviar «{name}»: se están enviando demasiados archivos en este momento. Vuelva a intentarlo dentro de un momento."
+
+#: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files were sent in a short time. Wait a minute, then try again."
+msgstr "No se ha podido enviar «{name}»: se han enviado demasiados archivos en poco tiempo. Espere un minuto y vuelva a intentarlo."
+
+#: lib/file-refusal.ts
 msgid "“{name}” is too large"
 msgstr "«{name}» es demasiado grande"
 
@@ -1254,6 +1262,10 @@ msgstr "{count, plural, one {Reemplazar en # celda} other {Reemplazar en # celda
 msgid "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
 msgstr "{count, plural, one {Enviar de nuevo la fallida} other {Enviar de nuevo las # fallidas}}"
 
+#: lib/jobs.tsx
+msgid "{cut, plural, one {# text was cut at 32,767 characters, the most a workbook's cell holds} other {# texts were cut at 32,767 characters, the most a workbook's cell holds}}"
+msgstr "{cut, plural, one {# texto se ha recortado a 32 767 caracteres, el máximo de una celda de un libro} other {# textos se han recortado a 32 767 caracteres, el máximo de una celda de un libro}}"
+
 #: components/shell/new-base-page.tsx
 msgid "{dashboards, plural, one {# dashboard} other {# dashboards}}"
 msgstr "{dashboards, plural, one {# panel} other {# paneles}}"
@@ -1871,6 +1883,10 @@ msgstr "Cuenta de {name} bloqueada tras varios inicios de sesión fallidos"
 #: components/settings/table-rules-panel.tsx
 msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
 msgstr "El rol de {name} permite cambiar los campos de esta tabla: no mientras una regla le oculte filas, campos o vistas de ella."
+
+#: components/table/cell-files.ts
+msgid "{others, plural, one {# other file was not kept} other {# other files were not kept}}"
+msgstr "{others, plural, one {# archivo más no se ha guardado} other {# archivos más no se han guardado}}"
 
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
@@ -3034,6 +3050,10 @@ msgstr "Un punto de restauración"
 msgid "A restore point of the base, kept on the instance"
 msgstr "Un punto de restauración de la base, conservado en la instancia"
 
+#: components/admin/trails.tsx
+msgid "A restore point of the base, restored as a new base"
+msgstr "Un punto de restauración de la base, restaurado como base nueva"
+
 #: components/admin/reviews-tab.tsx
 msgid "A review lists every role held when it starts. Whoever manages each base's members keeps each role or removes it, by the review's last day; you answer the roles of Administration, and any other. Closed, it is kept with who answered what and when, to export."
 msgstr "Una revisión enumera todos los roles vigentes cuando se inicia. Quien gestiona los miembros de cada base conserva cada rol o lo quita, a más tardar el último día de la revisión; usted responde por los roles de Administración y por cualquier otro. Una vez cerrada, se conserva con quién respondió qué y cuándo, para exportarla."
@@ -3896,9 +3916,7 @@ msgstr "Añadir una descripción"
 msgid "Add a field"
 msgstr "Añadir un campo"
 
-#: components/fields/cell-editor.tsx
-#: components/record/comment-box.tsx
-#: components/views/form-files.tsx
+#: components/fields/add-files.tsx
 msgid "Add a file"
 msgstr "Añadir un archivo"
 
@@ -16517,6 +16535,10 @@ msgstr "Leído como {read}."
 msgid "Read only"
 msgstr "Solo lectura"
 
+#: components/table/import-page.tsx
+msgid "Read only: not imported"
+msgstr "Solo lectura: no se importa"
+
 #: components/admin/source-page.tsx
 msgid "Read replica (optional)"
 msgstr "Réplica de lectura (opcional)"
@@ -20805,6 +20827,10 @@ msgstr "El archivo de la base, en {format}"
 msgid "The base's files would take it, or your files, past the storage an administrator allows: a restore, a copy or a base brought from a file counts its files as sent by whoever makes it. Ask an administrator to raise the quota in Limits and usage"
 msgstr "Los archivos de la base harían que esta, o los archivos de usted, superasen el almacenamiento que permite un administrador: una restauración, una copia o una base traída de un archivo cuenta sus archivos como enviados por quien la hace. Pida a un administrador que aumente la cuota en Límites y uso"
 
+#: components/admin/trails.tsx
+msgid "The base's rows, copied into a new base"
+msgstr "Las filas de la base, copiadas en una base nueva"
+
 #: components/admin/reviews-tab.tsx
 msgid "The bases chosen"
 msgstr "Las bases elegidas"
@@ -23882,13 +23908,8 @@ msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Se están leyendo demasiados archivos en este momento. Vuelva a intentarlo dentro de un momento."
 
 #: lib/errors.ts
-#: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."
 msgstr "Se están enviando demasiados archivos en este momento. Vuelva a intentarlo dentro de un momento."
-
-#: lib/file-refusal.ts
-msgid "Too many files were sent in a short time. Wait a minute, then try again."
-msgstr "Se han enviado demasiados archivos en poco tiempo. Espere un minuto y vuelva a intentarlo."
 
 #: lib/errors.ts
 msgid "Too many jobs running: wait for one to finish"

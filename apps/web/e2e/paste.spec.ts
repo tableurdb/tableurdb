@@ -309,11 +309,38 @@ test("files pasted or dropped on a cell join those it holds", async ({
     });
   });
   await cell(page, 1, "papers").click();
-  await paste(page, { files: ["tool.bin", "last.txt"] });
-  await expect(page.getByText(/“tool.bin” was not kept/)).toBeVisible();
+  const tools = ["1", "2", "3", "4"].map((at) => `${at} tool.bin`);
+  await paste(page, { files: [...tools, "last.txt"] });
+  // All of them at once, one a line: one after the other, the first were gone.
+  await expect(page.getByText(/“1 tool.bin” was not kept/)).toContainText(
+    new RegExp(
+      tools.map((name) => `“${name}” was not kept.*`).join("\\n"),
+      "u",
+    ),
+  );
   await expect
     .poll(async () => (await names())[1])
     .toEqual(["south.txt", "low.txt", "last.txt"]);
+
+  // Of many it names a few and counts the others: its close button stays in
+  // the window, and nothing else puts such a notice away.
+  const closes = async (said: string) => {
+    const notice = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: said });
+    await notice.getByRole("button", { name: "Close the notice" }).click();
+    await expect(notice).toHaveCount(0);
+  };
+  await closes("“4 tool.bin” was not kept");
+  const many = Array.from(
+    { length: 17 },
+    (_, at) => `a picture of the workshop, number ${String(at + 1)} tool.bin`,
+  );
+  await paste(page, { files: many });
+  await expect(page.getByText(/number 4 tool.bin” was not kept/)).toHaveText(
+    /\n13 other files were not kept$/,
+  );
+  await closes("13 other files were not kept");
 
   // On a phone, in the editor of the row's panel, and by its keyboard alone.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -327,6 +354,34 @@ test("files pasted or dropped on a cell join those it holds", async ({
   await expect.poll(async () => (await names())[1]).toContain("phone.txt");
   await expect(panel.getByText("phone.txt").first()).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // One chosen leaves the keyboard on what asked for it, while it is sent and
+  // once it is there or refused, and Escape closes the editor.
+  const ask = panel.getByRole("button", { name: "Add a file" }).first();
+  for (const [name, comes] of [
+    ["chosen.txt", true],
+    ["5 tool.bin", false],
+  ] as const) {
+    const answer = page.waitForResponse("**/api/attachments?**");
+    const chooser = page.waitForEvent("filechooser");
+    await ask.focus();
+    await page.keyboard.press("Enter");
+    await (
+      await chooser
+    ).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(name) });
+    await expect(ask).toBeFocused();
+    await answer;
+    await expect(
+      comes
+        ? panel.getByRole("button", { name, exact: true })
+        : page.getByText(`“${name}” was not kept`),
+    ).toBeVisible();
+    await expect(ask).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(
+    panel.getByRole("button", { name: "Edit Papers" }),
+  ).toBeFocused();
   expect(page.context().pages()).toHaveLength(1);
 });
 

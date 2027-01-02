@@ -3,7 +3,7 @@ import {
   isComputedType,
   isRelationType,
   isSystemType,
-  WRITABLE_TYPES,
+  IMPORTED_TYPES,
 } from "@tableurdb/core";
 import { dateFormatOf, editZone } from "../../lib/dates";
 import type { CatalogColumn } from "../../lib/types";
@@ -16,6 +16,10 @@ export type Choice = {
   fieldType: string;
 };
 
+/** One its reader sees and fills in no row, new or not. */
+const onlyRead = (column: CatalogColumn) =>
+  !column.insertable && column.access === "read";
+
 /** The fields of a table an import writes: the list its columns choose from. */
 export function writableColumns(
   columns: readonly CatalogColumn[],
@@ -23,7 +27,8 @@ export function writableColumns(
 ): CatalogColumn[] {
   return columns.filter(
     (column) =>
-      (WRITABLE_TYPES as readonly string[]).includes(column.fieldType) ||
+      ((IMPORTED_TYPES as readonly string[]).includes(column.fieldType) &&
+        !onlyRead(column)) ||
       // A client's table: its foreign keys import as the key they hold.
       (external &&
         column.fieldType === "relation_one_to_many" &&
@@ -60,11 +65,7 @@ export function initialChoices(
     const fieldType = preview.inferred[index]?.fieldType ?? "text";
     if (!into) return { target: "new", label, fieldType };
     const match = namedAfter(label, into);
-    return {
-      target: match && match.fieldType !== "attachment" ? match.name : "",
-      label,
-      fieldType,
-    };
+    return { target: match?.name ?? "", label, fieldType };
   });
 }
 
@@ -108,18 +109,29 @@ export function initialKey(
 }
 
 /**
+ * The column rows are found by, as chosen, while it goes to a field: one
+ * skipped since finds none, and every row is added.
+ */
+export function keyKept(chosen: string, choices: readonly Choice[]): string {
+  return chosen !== "" && choices[Number(chosen)]?.target ? chosen : "";
+}
+
+/**
  * Why a column named after a field of the table is left out: its values are
- * calculated, they are links or files, which a file of values cannot give.
+ * calculated, they are links or files, which a file of values cannot give,
+ * or the field is only to be read.
  */
 export function leftOut(
   header: string,
   columns: readonly CatalogColumn[],
-): "calculated" | "link" | "file" | undefined {
-  const type = namedAfter(header, columns)?.fieldType;
-  if (!type) return undefined;
+): "calculated" | "link" | "file" | "read" | undefined {
+  const field = namedAfter(header, columns);
+  if (!field) return undefined;
+  const type = field.fieldType;
   if (type === "attachment") return "file";
   if (isRelationType(type)) return "link";
-  return isComputedType(type) || isSystemType(type) ? "calculated" : undefined;
+  if (isComputedType(type) || isSystemType(type)) return "calculated";
+  return onlyRead(field) ? "read" : undefined;
 }
 
 /**

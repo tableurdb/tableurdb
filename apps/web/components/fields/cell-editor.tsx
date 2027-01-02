@@ -80,6 +80,7 @@ import {
   ratingVisual,
   singleSelectAppearance,
 } from "./field-appearance";
+import { AddFiles } from "./add-files";
 import { RatingControl } from "./rating-control";
 import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
@@ -1260,9 +1261,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const { updateCells, addFiles } = useTable();
   const files = attachmentList(row[column.name as keyof RowItem]);
   const [sending, setSending] = useState(0);
-  const busy = sending > 0;
   const [preview, setPreview] = useState<number | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   async function add(chosen: readonly File[]) {
     setSending((count) => count + 1);
     await addFiles(row, column, chosen);
@@ -1283,26 +1282,12 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
               onClose={() => setPreview(null)}
             />
           ) : null}
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept={offeredFiles(accepts)}
-            className="hidden"
-            onChange={(event) => {
-              if (event.target.files?.length) void add([...event.target.files]);
-              event.target.value = "";
-            }}
-          />
-          <Button
-            size="sm"
+          <AddFiles
             variant="outline"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
-            {t`Add a file`}
-          </Button>
+            accept={offeredFiles(accepts)}
+            busy={sending > 0}
+            onFiles={(chosen) => void add(chosen)}
+          />
           {taken ? (
             <p className="mt-2 text-xs text-muted-foreground">{taken}</p>
           ) : null}

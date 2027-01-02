@@ -186,7 +186,11 @@ export async function writeToTable(
     rows.updates,
     halves,
     async (part) => {
-      const state = report.stateAt(lastLine, report.inserted);
+      const state = report.stateAt(
+        lastLine,
+        report.inserted,
+        report.updated + part.length,
+      );
       const written = await taken(
         updateNativeBatch(
           db,

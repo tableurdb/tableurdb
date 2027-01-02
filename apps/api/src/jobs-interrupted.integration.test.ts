@@ -401,13 +401,13 @@ describe("a job whose process died", () => {
     expect((await jobOf(job.id)).checkpoint).not.toHaveProperty("making");
   }, 60_000);
 
-  it("an import that lost its job adds no row to what the next one adds", async () => {
+  /** An import of `ROWS` titles into a table of its own, by key or not. */
+  async function titlesInto(name: string, keyed: boolean) {
     const table = await insertTable(db, owner, {
       baseId,
-      name: "Imported",
+      name,
       columns: [{ name: "title", label: "Title", fieldType: "text" }],
     });
-    const physical = await physicalOf(table.id);
     const path = join(
       await mkdtemp(join(tmpdir(), "jobs-interrupted-file-")),
       "books.csv",
@@ -436,8 +436,49 @@ describe("a job whose process died", () => {
         tableId: table.id,
         mapping: [{ source: 0, column: "title" }],
         addOptions: false,
+        ...(keyed ? { upsertSource: 0 } : {}),
       },
     });
+    return { job, physical: await physicalOf(table.id) };
+  }
+
+  it.each([
+    ["adds its rows", false],
+    ["finds them by a key", true],
+  ])(
+    "an import that %s says how many are in once it is given up",
+    async (name, keyed) => {
+      const { job, physical } = await titlesInto(name, keyed);
+      // Cut dead at its first batch, then at its second, on its last run.
+      for (const [run, rows] of [
+        [1, 500],
+        [JOB_RUNS, 1_000],
+      ] as const) {
+        if (run > 1) await onItsLastRun(job.id);
+        const dies = frozen(
+          runners.import,
+          async () => (await countIn(physical)) === rows,
+        );
+        const last = runJob(deps(), await claim(job.id), dies.runner, signal);
+        await dies.stopped;
+        await lapse(job.id);
+        expect(await recoverJobs(deps())).toBe(1);
+        // Gone, it holds nothing: here, its table's turn.
+        dies.wake();
+        await last;
+      }
+      const given = await jobOf(job.id);
+      expect(given).toMatchObject({
+        status: "failed",
+        errorCode: "interrupted",
+        result: { inserted: 1_000 },
+      });
+    },
+    60_000,
+  );
+
+  it("an import that lost its job adds no row to what the next one adds", async () => {
+    const { job, physical } = await titlesInto("Imported", false);
     const first = frozen(
       runners.import,
       async () => (await countIn(physical)) === 500,

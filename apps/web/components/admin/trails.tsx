@@ -1,4 +1,5 @@
-import { plural } from "@lingui/core/macro";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
 import { CHANGE_ACTIONS, CHANGE_SOURCES } from "@tableurdb/core";
 import { Button, Label, Loading, Select, SkeletonRows } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -34,6 +35,41 @@ function purgedText(events: number, before: string): string {
     one: `# event from before ${before} deleted: the trail is kept for a time`,
     other: `# events from before ${before} deleted: the trail is kept for a time`,
   });
+}
+
+type ExportedItem = {
+  kind: string;
+  format: string;
+  rows: number | null;
+  into: string | null;
+};
+
+/** What an export took out: never a value, its kind and its format. */
+function exportedWord({
+  kind,
+  format: written,
+  into,
+}: ExportedItem): MessageDescriptor | undefined {
+  const format = written.toUpperCase();
+  const copied = written === "copy";
+  return {
+    view: msg`A view's rows, as ${{ format }}`,
+    print: msg`A view's rows, printed`,
+    files: msg`A view's files, as ${{ format }}`,
+    table: into
+      ? msg`The table's rows, copied into ${{ base: into }}`
+      : msg`The table's rows, copied into another base`,
+    base: copied
+      ? msg`The base's rows, copied into a new base`
+      : msg`The base's file, as ${{ format }}`,
+    access_report: msg`Who has access, as ${{ format }}`,
+    access_review: msg`An access review, as ${{ format }}`,
+    change_trail: msg`The change trail, as ${{ format }}`,
+    sign_in_trail: msg`The sign-in trail, as ${{ format }}`,
+    restore_point: copied
+      ? msg`A restore point of the base, restored as a new base`
+      : msg`A restore point of the base, kept on the instance`,
+  }[kind];
 }
 
 /** The change trail: what was written, by whom, from where. */
@@ -74,29 +110,9 @@ export function ChangesTrail({
     enabled: !invalid,
     placeholderData: invalid ? undefined : (previous) => previous,
   });
-  /** What an export took out: never a value, its kind, format, and rows. */
-  const exported = (item: {
-    kind: string;
-    format: string;
-    rows: number | null;
-    into: string | null;
-  }) => {
-    const format = item.format.toUpperCase();
-    const what =
-      {
-        view: t`A view's rows, as ${{ format }}`,
-        print: t`A view's rows, printed`,
-        files: t`A view's files, as ${{ format }}`,
-        table: item.into
-          ? t`The table's rows, copied into ${{ base: item.into }}`
-          : t`The table's rows, copied into another base`,
-        base: t`The base's file, as ${{ format }}`,
-        access_report: t`Who has access, as ${{ format }}`,
-        access_review: t`An access review, as ${{ format }}`,
-        change_trail: t`The change trail, as ${{ format }}`,
-        sign_in_trail: t`The sign-in trail, as ${{ format }}`,
-        restore_point: t`A restore point of the base, kept on the instance`,
-      }[item.kind] ?? item.kind;
+  const exported = (item: ExportedItem) => {
+    const word = exportedWord(item);
+    const what = word ? t(word) : item.kind;
     return item.rows === null
       ? what
       : `${what} · ${plural(item.rows, { one: "# row", other: "# rows" })}`;

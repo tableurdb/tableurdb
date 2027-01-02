@@ -122,21 +122,42 @@ test("a row is completed by someone without an account, through a form that hold
   ).toHaveAccessibleDescription(
     "Files taken: PDF and Text documents Each file weighs 20.0 MiB at most",
   );
-  await visitor.locator('input[type="file"]').setInputFiles({
-    name: "contract.zip",
-    mimeType: "application/zip",
-    buffer: Buffer.from("PK"),
-  });
-  await expect(visitor.getByRole("alert")).toHaveText(
+  const add = visitor.getByRole("button", { name: "Add a file" });
+  const choose = async (files: Array<[name: string, words: string]>) => {
+    const chooser = visitor.waitForEvent("filechooser");
+    await add.focus();
+    await visitor.keyboard.press("Enter");
+    await (
+      await chooser
+    ).setFiles(
+      files.map(([name, words]) => ({
+        name,
+        mimeType: name.endsWith(".zip") ? "application/zip" : "text/plain",
+        buffer: Buffer.from(words),
+      })),
+    );
+  };
+  await choose([
+    ["contract.zip", "PK"],
+    ["none.txt", ""],
+  ]);
+  await expect(visitor.getByRole("alert").locator("p")).toHaveText([
     "“contract.zip” was not kept. This field does not take that kind of file.",
-  );
+    "“none.txt” was not kept. This file is empty.",
+  ]);
+  // The keyboard stays on what asked for the files, and comes back to it from
+  // what takes one out.
+  await expect(add).toBeFocused();
   expect(await accessibilityViolations(visitor)).toEqual([]);
-  await visitor.locator('input[type="file"]').setInputFiles({
-    name: "contract.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("signed"),
-  });
+  await choose([["contract.txt", "signed"]]);
   await expect(visitor.getByText("contract.txt")).toBeVisible();
+  await expect(visitor.getByRole("alert")).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await choose([["draft.txt", "not signed"]]);
+  await visitor.getByRole("button", { name: "Remove draft.txt" }).focus();
+  await visitor.keyboard.press("Enter");
+  await expect(visitor.getByText("draft.txt")).toHaveCount(0);
+  await expect(add).toBeFocused();
   const submit = visitor.getByRole("button", { name: "Submit" });
   await submit.click();
   await expect(visitor.getByRole("alert")).toContainText(

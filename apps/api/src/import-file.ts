@@ -1078,8 +1078,8 @@ function rowCounter(maxRows: number): () => void {
   };
 }
 
-/** The worksheets a workbook shows, as its tabs order them. */
-function shownSheets(reader: object): string[] {
+/** A workbook's worksheets, as its tabs order them, those it hides too. */
+function sheetTabs(reader: object): Array<{ name: string; hidden: boolean }> {
   const { model, workbookRels } = reader as {
     model?: {
       sheets?: Array<{ name?: unknown; rId?: unknown; state?: unknown }>;
@@ -1092,15 +1092,16 @@ function shownSheets(reader: object): string[] {
       .filter(({ Target }) => /^worksheets\//.test(String(Target)))
       .map(({ Id }) => Id),
   );
-  return (model?.sheets ?? []).flatMap(({ name, rId, state }) =>
-    typeof name === "string" &&
-    ofRows.has(rId) &&
-    state !== "hidden" &&
-    state !== "veryHidden"
-      ? [name]
+  return (model?.sheets ?? []).flatMap((sheet) =>
+    typeof sheet.name === "string" && ofRows.has(sheet.rId)
+      ? [aboutSheet(sheet)]
       : [],
   );
 }
+
+/** Those it shows. */
+const shownSheets = (reader: object): string[] =>
+  sheetTabs(reader).flatMap(({ name, hidden }) => (hidden ? [] : [name]));
 
 type SheetRead = {
   found: Found;
@@ -1318,8 +1319,9 @@ const WORKBOOK_SAMPLE = 200;
 /**
  * Reads a workbook once, each worksheet in turn (ADR 0078): for each one
  * that holds a header, its name, its columns, how many rows and formulas
- * it holds, and a sample. Each field's type is guessed from every row of
- * its sheet, not from the sample: the rows of a new base must all fit it.
+ * it holds, and a sample, in the order of its tabs. Each field's type is
+ * guessed from every row of its sheet, not from the sample: the rows of a
+ * new base must all fit it.
  * Refuses a workbook past `maxRows` rows in all, one with more sheets
  * than a base takes tables, or one with none.
  */
@@ -1331,11 +1333,16 @@ export async function scanWorkbook(
 ): Promise<WorkbookSheet[]> {
   const count = rowCounter(maxRows);
   const sheets: WorkbookSheet[] = [];
+  /** The name of each in its tab, by its place in the file. */
+  const named = new Map<number, string>();
+  let tabs: string[] = [];
   const stream = createReadStream(path);
   try {
     let index = 0;
-    for await (const worksheet of workbookReader(stream, inflated)) {
+    const reader = workbookReader(stream, inflated);
+    for await (const worksheet of reader) {
       const about = aboutSheet(worksheet);
+      named.set(index, about.name);
       const guesses: FieldGuess[] = [];
       const found = await scanSheet(
         sheetRecords(worksheet),
@@ -1370,6 +1377,7 @@ export async function scanWorkbook(
       }
       index += 1;
     }
+    tabs = sheetTabs(reader).map(({ name }) => name);
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError("invalid_import", { cause: error });
@@ -1377,7 +1385,10 @@ export async function scanWorkbook(
     stream.destroy();
   }
   if (sheets.length === 0) throw new AppError("import_file_empty");
-  return sheets;
+  // The archive holds its sheets in the order they were made.
+  const tab = ({ sheet }: WorkbookSheet) =>
+    tabs.indexOf(named.get(sheet) ?? "");
+  return sheets.sort((a, b) => tab(a) - tab(b));
 }
 
 /* ------------------------------------------------------------------ */

@@ -3,6 +3,7 @@ import type { CatalogColumn } from "../../lib/types";
 import {
   initialChoices,
   initialKey,
+  keyKept,
   leftOut,
   namesTaken,
   wholeDayZone,
@@ -14,6 +15,8 @@ const field = (name: string, fieldType: string, extra = {}) =>
     name,
     label: name.toUpperCase(),
     fieldType,
+    access: "write",
+    insertable: true,
     ...extra,
   }) as unknown as CatalogColumn;
 
@@ -25,6 +28,7 @@ const FIELDS = [
   field("owner", "relation_one_to_many", { insertable: true }),
   field("papers", "attachment"),
   field("made", "created_time"),
+  field("sealed", "text", { access: "read", insertable: false }),
 ];
 
 /** What a file of these headers gives, each read as text. */
@@ -45,6 +49,19 @@ describe("where a file's columns go", () => {
     expect(
       chosen(["title", "total", "supplier", "papers", "made", "other"], into),
     ).toEqual(["title", "", "", "", "", ""]);
+  });
+
+  it("offers no field of files, nor one its reader may only read", () => {
+    const offered = (fields: CatalogColumn[]) =>
+      writableColumns(fields, false).map((column) => column.name);
+    expect(offered(FIELDS)).toEqual(["title", "amount"]);
+    // A client's account may add rows, or change them, and not the other.
+    expect(
+      offered([
+        field("added", "text", { access: "read", insertable: true }),
+        field("changed", "text", { access: "write", insertable: false }),
+      ]),
+    ).toEqual(["added", "changed"]);
   });
 
   it("writes the key of a client's table, and makes a field in a new one", () => {
@@ -82,6 +99,7 @@ describe("why a column is left out", () => {
     expect(leftOut("made", FIELDS)).toBe("calculated");
     expect(leftOut("Supplier", FIELDS)).toBe("link");
     expect(leftOut("papers", FIELDS)).toBe("file");
+    expect(leftOut("sealed", FIELDS)).toBe("read");
   });
 
   it("says nothing of a field an import writes, nor of an unknown name", () => {
@@ -115,6 +133,25 @@ describe("the column an import starts matched on", () => {
     expect(initialKey({ format: "csv", headers }, choices("identifier"))).toBe(
       "",
     );
+  });
+});
+
+describe("the column rows are found by", () => {
+  const choices = ["title", "", "new"].map((target) => ({
+    target,
+    label: target,
+    fieldType: "text",
+  }));
+
+  it("is the one chosen, while it goes to a field", () => {
+    expect(keyKept("0", choices)).toBe("0");
+    expect(keyKept("2", choices)).toBe("2");
+  });
+
+  it("is none once that column is skipped, or for a shorter file", () => {
+    expect(keyKept("1", choices)).toBe("");
+    expect(keyKept("7", choices)).toBe("");
+    expect(keyKept("", choices)).toBe("");
   });
 });
 

@@ -394,15 +394,24 @@ export function repeatedWallText(
   if (before <= offset || zoneOffset(timeZone, wall - before) !== before) {
     return undefined;
   }
-  // An offset of old that counts seconds has no such writing.
-  if (offset % 60_000 !== 0) return new Date(at).toISOString();
+  return zonedWallText(at, timeZone);
+}
+
+/**
+ * What a zone's clocks show at an instant, with its offset: `2026-10-25
+ * 02:30 +01:00`. An offset of old that counts seconds has no such writing,
+ * nor a year of more than four digits: the instant is then given in UTC.
+ */
+export function zonedWallText(at: number, timeZone: string): string {
+  const offset = zoneOffset(timeZone, at);
+  const clock = new Date(at + offset).toISOString();
+  if (offset % 60_000 !== 0 || !/^\d{4}-/.test(clock)) {
+    return new Date(at).toISOString();
+  }
   const minutes = Math.abs(offset) / 60_000;
   const two = (value: number) => String(value).padStart(2, "0");
-  const clock = new Date(wall)
-    .toISOString()
-    .replace("T", " ")
-    .replace(/(?::00)?\.000Z$|Z$/, "");
-  return `${clock} ${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+  const shown = clock.replace("T", " ").replace(/(?::00)?\.000Z$|Z$/, "");
+  return `${shown} ${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
 /**

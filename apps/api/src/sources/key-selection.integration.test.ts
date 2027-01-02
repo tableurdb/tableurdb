@@ -262,4 +262,23 @@ describe("a client's foreign key limited to a selection", () => {
     expect((await invoice("import-ada")).customer).toBe(1);
     expect((await invoice("held")).customer).toBe(2);
   });
+
+  it("finds an imported line's row by the key it holds, not by the label that key shows", async () => {
+    const result = await importIntoTable(source.db, {
+      userId: source.actor,
+      table: invoices,
+      source: rowsSource(["label", "customer"], [["found-by-cy", "3"]]),
+      mapping: [
+        { source: 0, column: label },
+        { source: 1, column: customer },
+      ],
+      upsertSource: 1,
+      addOptions: false,
+      canManage: true,
+      eventKey: "key-as-key",
+      bindings: owner(),
+    });
+    expect(result).toMatchObject({ inserted: 0, updated: 1, failed: 0 });
+    expect((await invoice("found-by-cy")).customer).toBe(3);
+  });
 });

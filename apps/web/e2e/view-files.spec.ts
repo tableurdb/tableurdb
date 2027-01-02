@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "./journey";
-import { downloadedBytes, signUpWithTable } from "./setup.ts";
+import {
+  accessibilityViolations,
+  downloadedBytes,
+  signUpWithTable,
+} from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send(page: Page, path: string, data: unknown): Promise<void> {
@@ -65,4 +69,27 @@ test("the files of a view are downloaded in one archive, named after their rows"
   // The tasks say what it held.
   await page.getByRole("button", { name: /^Tasks/ }).click();
   await expect(page.getByText(/^2 files, available until /)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A text longer than a workbook's cell is cut there: the export says how
+  // many were, and so do the tasks.
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "long",
+    label: "Long",
+    fieldType: "formula",
+    formulaSource: Array(4).fill("REPT({name}, 1000)").join(" & "),
+  });
+  await page.reload();
+  const cut =
+    "2 texts were cut at 32,767 characters, the most a workbook's cell holds";
+  await data.click();
+  const workbook = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export view to Excel" }).click();
+  expect((await workbook).suggestedFilename()).toMatch(/\.xlsx$/);
+  await expect(page.getByText(`Export ready. ${cut}`)).toBeVisible();
+  await page.getByRole("button", { name: /^Tasks/ }).click();
+  const tasks = page.getByRole("dialog", { name: "Tasks" });
+  await expect(tasks.getByText(cut)).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

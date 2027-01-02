@@ -10,6 +10,8 @@
  * that a person changing a cell twice in a row is not refused for the form
  * of their own write.
  */
+import { cellText } from "./csv";
+import { toDecimalString } from "./decimal";
 import { comparedAs } from "./field-types";
 import { canonicalDecimal, sameCell } from "./query/external-write";
 import { compareCodeUnits } from "./text-order";
@@ -69,6 +71,34 @@ export function sameFieldValue(
   }
 }
 
+/**
+ * A value as the key its row is found by, when a file's lines are matched
+ * with a table's rows: one spelling for each value its field tells apart,
+ * whoever wrote it, and nothing for an empty cell. A text is taken without
+ * the spaces around it, which a file's cells often carry.
+ */
+export function keySpelling(fieldType: string, value: unknown): string {
+  const text = cellText(value).trim();
+  switch (comparedAs(fieldType)) {
+    case "instant":
+      return instantOf(value) ?? text;
+    case "document":
+      return (value ?? "") === "" ? "" : documentOf(value);
+    case "links":
+      return (value ?? "") === "" ? "" : linkIds(value).join("\n");
+    case "value":
+      // Its items apart: "a, b" is one option, or two.
+      if (Array.isArray(value)) {
+        return value.length === 0 ? "" : JSON.stringify(value);
+      }
+      return toDecimalString(text) ?? text;
+    case "text":
+    case "checkbox":
+    case "files":
+      return text;
+  }
+}
+
 function textOf(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
@@ -94,16 +124,21 @@ function kept(fieldType: string, value: unknown): unknown {
   return value;
 }
 
-/** The rows a link cell leads to, in one order: none is before another. */
-function linkedIds(value: unknown): string[] {
+/** The ids a link cell holds, read with their rows' labels or alone. */
+function linkIds(value: unknown): string[] {
   const links: unknown[] = Array.isArray(value) ? value : [value];
-  const ids = links.map((link) =>
+  return links.map((link) =>
     String(
       link !== null && typeof link === "object" && "id" in link
         ? link.id
         : link,
-    ).toLowerCase(),
+    ),
   );
+}
+
+/** The rows a link cell leads to, in one order: none is before another. */
+function linkedIds(value: unknown): string[] {
+  const ids = linkIds(value).map((id) => id.toLowerCase());
   return [...new Set(ids)].sort(compareCodeUnits);
 }
 
