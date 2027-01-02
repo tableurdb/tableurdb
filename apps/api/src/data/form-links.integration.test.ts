@@ -238,7 +238,8 @@ describe("the rows a form asks for", () => {
   it("refuses a row it does not offer, naming the field", async () => {
     const token = await formLink(ALL);
     const gone = "00000000-0000-4000-8000-000000000000";
-    for (const wrong of [id("Bolt"), gone]) {
+    // A client's key may hold a line break: it is looked for, and not found.
+    for (const wrong of [id("Bolt"), gone, "no row\n"]) {
       const refusal = await send(token, {
         title: "Wrong",
         client: [wrong],
@@ -253,14 +254,12 @@ describe("the rows a form asks for", () => {
         send(token, { title: "Wrong", client: [id("Élan"), id("Fjord")] }),
       ),
     ).toBe("invalid_link_count");
-    expect(
-      await errorCode(
-        send(token, {
-          title: "Wrong",
-          products: ["no row\n"],
-        }),
-      ),
-    ).toBe("invalid_relation");
+    // One that no row can have goes no further than the door.
+    for (const wrong of ["no row\0", "long ".repeat(201)]) {
+      await expect(
+        send(token, { title: "Wrong", products: [wrong] }),
+      ).rejects.toThrow();
+    }
     expect(await linked("Wrong")).toBeUndefined();
   });
 
