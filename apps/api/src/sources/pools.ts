@@ -835,6 +835,10 @@ function oracleReadError(raised: unknown, log: Log): AppError {
   if (number === 904) {
     return new AppError("source_schema_changed", { cause: raised });
   }
+  // 1792: more columns than a query gives.
+  if (number === 1792) {
+    return new AppError("external_table_too_wide", { cause: raised });
+  }
   // 1426: numeric overflow; 1438, 1455: a value past its column's type.
   if (number === 1426 || number === 1438 || number === 1455) {
     return new AppError("source_number_overflow", { cause: raised });

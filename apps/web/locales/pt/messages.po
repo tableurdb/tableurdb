@@ -1215,6 +1215,10 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# papel} other {# papéis}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, its key has been given to another, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, their keys have been given to others, or they have left the trash.}}"
+msgstr "{count, plural, one {# linha não voltou: outra pessoa eliminou-a entretanto, outra linha ficou com a sua chave, ou já não está no lixo.} other {# linhas não voltaram: outra pessoa eliminou-as entretanto, outras linhas ficaram com as suas chaves, ou já não estão no lixo.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
 msgstr "{count, plural, one {# linha não voltou: outra pessoa eliminou-a entretanto, ou já não está no lixo.} other {# linhas não voltaram: outra pessoa eliminou-as entretanto, ou já não estão no lixo.}}"
 
@@ -1240,6 +1244,10 @@ msgid "{count, plural, one {# table added to {base}} other {# tables added to {b
 msgstr "{count, plural, one {# tabela adicionada a {base}} other {# tabelas adicionadas a {base}}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# value came back empty: it was not read whole when the row was deleted, or its column takes none from here.} other {# values came back empty: they were not read whole when the rows were deleted, or their columns take none from here.}}"
+msgstr "{count, plural, one {# valor voltou vazio: não foi lido por inteiro ao eliminar a linha, ou a sua coluna não aceita nenhum a partir daqui.} other {# valores voltaram vazios: não foram lidos por inteiro ao eliminar as linhas, ou as suas colunas não aceitam nenhum a partir daqui.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# value no longer fits its field, converted since: it came back empty, and stays in the row's history.} other {# values no longer fit their fields, converted since: they came back empty, and stay in the rows' history.}}"
 msgstr "{count, plural, one {# valor já não se ajusta ao seu campo, entretanto convertido: voltou vazio e fica no histórico da linha.} other {# valores já não se ajustam aos seus campos, entretanto convertidos: voltaram vazios e ficam no histórico das linhas.}}"
 
@@ -1254,6 +1262,10 @@ msgstr "{count, plural, one {Alterar # linha} other {Alterar # linhas}}"
 #: components/grid/new-options-dialog.tsx
 msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
 msgstr "{count, plural, one {Criar # opção e colar} other {Criar # opções e colar}}"
+
+#: components/table/for-good-dialog.tsx
+msgid "{count, plural, one {Delete # row for good?} other {Delete # rows for good?}}"
+msgstr "{count, plural, one {Eliminar definitivamente # linha?} other {Eliminar definitivamente # linhas?}}"
 
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
@@ -7850,6 +7862,10 @@ msgstr "Eliminar o campo"
 #: components/shell/sidebar.tsx
 msgid "Delete folder"
 msgstr "Eliminar a pasta"
+
+#: components/table/for-good-dialog.tsx
+msgid "Delete for good"
+msgstr "Eliminar definitivamente"
 
 #: components/shell/trash-dialog.tsx
 #: components/shell/trashed-bases.tsx
@@ -22065,6 +22081,10 @@ msgstr "As linhas mudaram entretanto. Nada foi preenchido."
 msgid "The rows could not be read: {reason}"
 msgstr "Não foi possível ler as linhas: {reason}"
 
+#: components/table/row-trash-dialog.tsx
+msgid "The rows deleted from here go back to the connected database as drafts. It may give one another key."
+msgstr "As linhas eliminadas a partir daqui voltam como rascunhos à base de dados ligada. Esta pode dar outra chave a uma linha."
+
 #: lib/errors.ts
 msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
 msgstr "As linhas da tabela de um cliente mantêm a opção que têm: adicione uma opção com o novo nome, altere as linhas e depois remova a antiga"
@@ -22628,6 +22648,10 @@ msgstr "A pessoa mantém o seu papel em cada tabela que a base tem agora e deixa
 #: components/shell/workspace-members.tsx
 msgid "They leave its teams, and lose at once what a team gave them. The roles of their own on its bases stay."
 msgstr "A pessoa sai das equipas do espaço e perde de imediato o que uma equipa lhe dava. Os seus próprios papéis nas bases do espaço mantêm-se."
+
+#: components/table/for-good-dialog.tsx
+msgid "They leave the connected database at once, and you cannot put them back from here."
+msgstr "Saem de imediato da base de dados ligada, e não as pode repor a partir daqui."
 
 #: components/admin/group-page.tsx
 #: components/shell/workspace-teams.tsx
@@ -23578,6 +23602,10 @@ msgstr "Esta tabela não tem nenhuma seleção única nem estado da linha de ond
 #: lib/errors.ts
 msgid "This table has over a million rows: read it live rather than from a copy"
 msgstr "Esta tabela tem mais de um milhão de linhas: leia-a em direto e não a partir de uma cópia"
+
+#: lib/errors.ts
+msgid "This table has too many columns for a page to read in Oracle. Show a view of it in the database that holds fewer."
+msgstr "Esta tabela tem demasiadas colunas para que uma página as leia no Oracle. Mostre uma vista da base de dados que contenha menos."
 
 #: lib/errors.ts
 msgid "This table holds too many rows for an import to match them by a field (100,000 at most)"

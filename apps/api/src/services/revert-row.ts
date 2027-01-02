@@ -12,6 +12,7 @@ import {
   isWritableType,
   ownValue,
   readUnderNamesNow,
+  type DialectName,
   type RenamesSince,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -61,7 +62,12 @@ export async function revertRow(
     }
     if (!isWritableType(column.fieldType))
       throw new AppError("revert_unavailable");
-    values[field] = pastCell(column, raw, renames(input.eventId, field));
+    values[field] = pastCell(
+      column,
+      raw,
+      renames(input.eventId, field),
+      scope.engine.table.external?.dialect,
+    );
   }
   if (input.field) {
     if (!Object.hasOwn(input.seen, input.field)) {
@@ -146,8 +152,13 @@ export function pastCell(
   column: EngineColumn,
   raw: unknown,
   since: RenamesSince,
+  /** The engine of a client's table. */
+  dialect?: DialectName,
 ): CellValue {
-  const into = { ...column, instantDigits: instantDigitsOf(column.physical) };
+  const into = {
+    ...column,
+    instantDigits: instantDigitsOf(column.physical, dialect),
+  };
   const cell = readUnderNamesNow(column, raw, since, (held) =>
     cellFromAudit(into, held),
   );

@@ -1467,6 +1467,7 @@ refusal source_home_field_type 400
 refusal external_insert_off 400
 refusal external_delete_off 400
 refusal external_table_no_key 400
+refusal external_table_too_wide 400
 refusal external_action_unavailable 400
 refusal external_table_synced 400
 refusal source_sync_too_large 400

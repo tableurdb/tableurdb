@@ -127,6 +127,14 @@ const SYSTEM_FIELDS = [
   "tableurdb_updated_by",
 ] as const;
 
+/**
+ * The columns a page of a table reads at the least: its own, the row's id and
+ * state, those above, and the key its rows are in the order of. A date, a
+ * number the engine rounds and a link each take more.
+ */
+export const leastPageColumns = (columns: number, key: number): number =>
+  columns + 2 + SYSTEM_FIELDS.length + key;
+
 export type ReadSpec = {
   filter?: FilterGroup;
   /** What `filter` may hold that its fields cannot use (`FilterCheck`). */

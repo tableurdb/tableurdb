@@ -59,10 +59,12 @@ import { TableContext, type TableContextValue } from "./table-context";
 import { type TableDialog, TableDialogs } from "./table-dialogs";
 import { KeyHeldNote } from "./key-held";
 import { CopyNote, TableHeader } from "./table-header";
+import { ForGoodDialog } from "./for-good-dialog";
 import { managesWebhooks, tableRights } from "./table-rights";
 import { arrangesRows } from "./taken-settings";
 import { useAggregates } from "./use-aggregates";
 import { useDuplicateView } from "./use-duplicate-view";
+import { useForGood } from "./use-for-good";
 import { useFieldChanges } from "./use-field-changes";
 import { useNewRow } from "./use-new-row";
 import { useAddOptions } from "./use-add-options";
@@ -428,6 +430,8 @@ function OpenTable({
   };
   const reason = useReason(allColumns);
   const { asking } = reason;
+  const forGood = useForGood();
+  const { asking: leaving } = forGood;
   const addOptions = useAddOptions(tableId);
   const writes = useRowWrites({
     tableId,
@@ -436,6 +440,8 @@ function OpenTable({
     rowsById,
     people,
     external: external !== null,
+    givesBack: external === null || external.givesBack,
+    askForGood: forGood.ask,
     byHand,
     filter: asked,
     linked: { ...linkedPrefill(scope, allColumns), ...grouped },
@@ -1088,6 +1094,7 @@ function OpenTable({
         tables={base.tables}
         removeField={fields.remove}
         refreshRows={rows.refresh}
+        followKeys={writes.followKeys}
         askReason={() => reason.ask(reason.everyField)}
         taking={taking}
         onPatch={(patch) => void patchView(patch)}
@@ -1097,6 +1104,12 @@ function OpenTable({
         <ReasonDialog
           key={asking.key}
           onAnswer={(why) => reason.answer(asking, why)}
+        />
+      ) : null}
+      {leaving ? (
+        <ForGoodDialog
+          count={leaving.count}
+          onAnswer={(yes) => forGood.answer(leaving, yes)}
         />
       ) : null}
       {viewPrint.printed ? (

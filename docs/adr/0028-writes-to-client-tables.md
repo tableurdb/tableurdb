@@ -88,6 +88,25 @@ it a new key, as a SQL Server identity does. A column the engine fills
 itself takes no value on a new row: a generated or computed column, an
 identity that refuses one, a `rowversion`.
 
+Since 2027-01-02 a value of a type TableurDB only reads goes back too, from
+the text the trail holds, where that text is the whole of it: bound, and
+made the column's own type by the engine. What a field shows a part of (an
+Oracle date's time of day, an era before ours, an offset, the 5 under a
+ticked box, a number past what a field holds) is kept whole beside the row
+by the delete, as the engine writes it. A column the account may not fill is
+left out. What cannot go back is counted in the answer, as on TableurDB's own
+tables, with the fields that a rule hid from whoever deleted the row, kept by
+their names alone. The screens offer the trash and the undo where the table
+takes new rows and no rule keeps the person from a part of it; elsewhere a
+deletion is asked first.
+
+Undone, a row added goes only if nobody has worked on it since: no other
+account through TableurDB, and no other program. Each write leaves in the
+trail the fingerprint of the whole row as it read it back; the undo compares
+it with the row, and once more under the row's lock, and passes over one that
+differs. A row deleted from here is nobody's any more: what another program
+then adds under its key is never taken for it.
+
 An import goes through this same write path, in batches of 100 rows with
 one import event. A batch the client refuses is written again row by row:
 the refused lines are reported with what the database said, and the

@@ -13,9 +13,23 @@ export function sayLinksLeft(count: number): void {
   );
 }
 
-/** Says that some values no longer fit a field converted since the delete. */
-export function sayValuesCleared(count: number): void {
+/**
+ * Says that some values did not come back: they no longer fit a field
+ * converted since the delete or, in a client's table, were not read whole when
+ * the row was deleted, or are of a column the source's account may not fill.
+ */
+export function sayValuesCleared(count: number, external: boolean): void {
   if (count === 0) return;
+  if (external) {
+    toast.warning(
+      plural(count, {
+        one: "# value came back empty: it was not read whole when the row was deleted, or its column takes none from here.",
+        other:
+          "# values came back empty: they were not read whole when the rows were deleted, or their columns take none from here.",
+      }),
+    );
+    return;
+  }
   toast.warning(
     plural(count, {
       one: "# value no longer fits its field, converted since: it came back empty, and stays in the row's history.",
@@ -50,8 +64,18 @@ export function sayPlacesKept(count: number, names: string | undefined): void {
 }
 
 /** Says that rows an undo was to bring back stay deleted. */
-export function sayRowsLeft(count: number): void {
+export function sayRowsLeft(count: number, external: boolean): void {
   if (count === 0) return;
+  if (external) {
+    toast.warning(
+      plural(count, {
+        one: "# row did not come back: someone else has deleted it since, its key has been given to another, or it has left the trash.",
+        other:
+          "# rows did not come back: someone else has deleted them since, their keys have been given to others, or they have left the trash.",
+      }),
+    );
+    return;
+  }
   toast.warning(
     plural(count, {
       one: "# row did not come back: someone else has deleted it since, or it has left the trash.",

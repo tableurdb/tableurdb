@@ -93,8 +93,12 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
       );
       insert into rounds values
         (1, 'Monday', 1), (2, 'Tuesday', 3), (3, 'Friday', 1);
-      grant select, insert, update on orders, parcels, codes, vans, rounds
-        to ${account};
+      create table visits (
+        id int generated always as identity primary key, place varchar(20)
+      );
+      grant select, insert, update on orders, parcels, codes, vans, rounds,
+        visits to ${account};
+      grant delete on orders, visits to ${account};
     `);
 
     // An administrator declares the source and shows the table in a base.
@@ -130,6 +134,7 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
           { schema: "public", name: "codes" },
           { schema: "public", name: "vans" },
           { schema: "public", name: "rounds" },
+          { schema: "public", name: "visits" },
         ],
       }),
     ) as { tableIds: string[] };
@@ -176,6 +181,46 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await undo.click();
     await expect(changed).toHaveCount(1);
     expect(await vans()).toEqual([null, 3, 1]);
+
+    // Where the client's database numbers the rows, one put back has another
+    // number: every step made before goes on with it, back and forth.
+    const visitsId = exposed.tableIds[5] ?? "";
+    ok(
+      await call(page, "admin.sources.setWrites", {
+        tableId: visitsId,
+        update: true,
+        insert: true,
+        delete: true,
+      }),
+    );
+    const visits = async () =>
+      (await outside("select id, place from visits")).rows.map(
+        ({ id, place }) => `${String(id)} ${String(place)}`,
+      );
+    const redo = bar.getByLabel("Redo", { exact: true });
+    await page.goto(`/b/${baseId ?? ""}/t/${visitsId}`);
+    await page.getByRole("button", { name: "Add a row", exact: true }).click();
+    const visit = page.getByRole("dialog", { name: "New row" });
+    await visit.getByLabel("place", { exact: true }).fill("Port");
+    await visit.getByRole("button", { name: "Add the row" }).click();
+    await expect.poll(visits).toEqual(["1 Port"]);
+    await page.getByRole("gridcell", { name: "place: Port" }).click();
+    await page.keyboard.type("Station");
+    await page.keyboard.press("Enter");
+    await expect.poll(visits).toEqual(["1 Station"]);
+    await page
+      .getByRole("gridcell", { name: "place: Station" })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete row" }).click();
+    await expect.poll(visits).toEqual([]);
+    for (const held of [["2 Station"], ["2 Port"], []]) {
+      await undo.click();
+      await expect.poll(visits).toEqual(held);
+    }
+    for (const held of [["3 Port"], ["3 Station"], []]) {
+      await redo.click();
+      await expect.poll(visits).toEqual(held);
+    }
 
     // So is a card carried on a board by that link.
     const board = ok(
@@ -406,6 +451,71 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
       "added the row under the key of one that was gone",
     );
     await expect(history).toContainText("Di pays late");
+
+    // Deleted from here, the row leaves the client's database, and comes back
+    // by the undo of its notice, then from the table's trash.
+    const allowed = async (insert: boolean, remove: boolean) => {
+      ok(
+        await call(page, "admin.sources.setWrites", {
+          tableId,
+          update: true,
+          insert,
+          delete: remove,
+        }),
+      );
+      await page.goto(`/b/${baseId ?? ""}/t/${tableId}`);
+    };
+    const atClient = async () =>
+      (await outside("select customer, amount from orders where id = 4")).rows;
+    const flo = cells.getByRole("gridcell", {
+      name: "customer: Flo",
+      exact: true,
+    });
+    const deleteFlo = async () => {
+      await flo.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Delete row" }).click();
+    };
+    const gone = page
+      .getByRole("listitem")
+      .filter({ hasText: "1 row deleted from the client's database" });
+    await allowed(true, true);
+    await deleteFlo();
+    await expect(flo).toHaveCount(0);
+    expect(await atClient()).toEqual([]);
+    await gone.getByRole("button", { name: "Undo" }).click();
+    await expect(flo).toBeVisible();
+    expect(await atClient()).toEqual([{ customer: "Flo", amount: "45.25" }]);
+    await deleteFlo();
+    await expect(flo).toHaveCount(0);
+    await page.getByRole("button", { name: "Data", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Row trash" }).click();
+    const trash = page.getByRole("dialog", { name: "Row trash" });
+    await expect(trash).toContainText("go back to the connected database");
+    await trash.getByRole("listitem").getByRole("checkbox").check();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await trash.getByRole("button", { name: "Restore" }).click();
+    await expect(trash).toContainText("The trash is empty.");
+    await trash
+      .getByRole("button", { name: "Close" })
+      .filter({ hasText: "Close" })
+      .click();
+    await expect(flo).toBeVisible();
+    expect(await atClient()).toEqual([{ customer: "Flo", amount: "45.25" }]);
+
+    // Where the table takes no new row, nothing would bring it back: asked
+    // first, and left where it is on a no.
+    await allowed(false, true);
+    await expect(flo).toBeVisible();
+    await deleteFlo();
+    const forGood = page.getByRole("dialog", {
+      name: "Delete 1 row for good?",
+    });
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await forGood.getByRole("button", { name: "Cancel" }).click();
+    await expect(forGood).toBeHidden();
+    await expect(flo).toBeVisible();
+    expect(await atClient()).toHaveLength(1);
+    await allowed(true, false);
 
     // The DBA takes that key away: the table is read, and says why and what
     // to do above its rows, on a phone too, until they have another.

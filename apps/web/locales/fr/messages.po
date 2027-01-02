@@ -1215,6 +1215,10 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rôle} other {# rôles}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, its key has been given to another, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, their keys have been given to others, or they have left the trash.}}"
+msgstr "{count, plural, one {# ligne n’est pas revenue : quelqu’un d’autre l’a supprimée depuis, une autre a pris sa clé, ou elle n’est plus dans la corbeille.} other {# lignes ne sont pas revenues : quelqu’un d’autre les a supprimées depuis, d’autres ont pris leurs clés, ou elles ne sont plus dans la corbeille.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
 msgstr "{count, plural, one {# ligne n’est pas revenue : quelqu’un d’autre l’a supprimée depuis, ou elle n’est plus dans la corbeille.} other {# lignes ne sont pas revenues : quelqu’un d’autre les a supprimées depuis, ou elles ne sont plus dans la corbeille.}}"
 
@@ -1240,6 +1244,10 @@ msgid "{count, plural, one {# table added to {base}} other {# tables added to {b
 msgstr "{count, plural, one {# table ajoutée à {base}} other {# tables ajoutées à {base}}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# value came back empty: it was not read whole when the row was deleted, or its column takes none from here.} other {# values came back empty: they were not read whole when the rows were deleted, or their columns take none from here.}}"
+msgstr "{count, plural, one {# valeur est revenue vide : elle n’a pas été lue en entier à la suppression de la ligne, ou sa colonne n’en accepte aucune d’ici.} other {# valeurs sont revenues vides : elles n’ont pas été lues en entier à la suppression des lignes, ou leurs colonnes n’en acceptent aucune d’ici.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# value no longer fits its field, converted since: it came back empty, and stays in the row's history.} other {# values no longer fit their fields, converted since: they came back empty, and stay in the rows' history.}}"
 msgstr "{count, plural, one {# valeur ne convient plus à son champ, converti depuis : elle revient vide et reste dans l’historique de la ligne.} other {# valeurs ne conviennent plus à leurs champs, convertis depuis : elles reviennent vides et restent dans l’historique des lignes.}}"
 
@@ -1254,6 +1262,10 @@ msgstr "{count, plural, one {Modifier # ligne} other {Modifier # lignes}}"
 #: components/grid/new-options-dialog.tsx
 msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
 msgstr "{count, plural, one {Créer # option et coller} other {Créer # options et coller}}"
+
+#: components/table/for-good-dialog.tsx
+msgid "{count, plural, one {Delete # row for good?} other {Delete # rows for good?}}"
+msgstr "{count, plural, one {Supprimer définitivement # ligne ?} other {Supprimer définitivement # lignes ?}}"
 
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
@@ -7850,6 +7862,10 @@ msgstr "Supprimer le champ"
 #: components/shell/sidebar.tsx
 msgid "Delete folder"
 msgstr "Supprimer le dossier"
+
+#: components/table/for-good-dialog.tsx
+msgid "Delete for good"
+msgstr "Supprimer définitivement"
 
 #: components/shell/trash-dialog.tsx
 #: components/shell/trashed-bases.tsx
@@ -22065,6 +22081,10 @@ msgstr "Les lignes ont changé entre-temps. Rien n’a été rempli."
 msgid "The rows could not be read: {reason}"
 msgstr "Les lignes n’ont pas pu être lues : {reason}"
 
+#: components/table/row-trash-dialog.tsx
+msgid "The rows deleted from here go back to the connected database as drafts. It may give one another key."
+msgstr "Les lignes supprimées d’ici retournent en brouillon dans la base de données connectée. Elle peut donner à une ligne une autre clé."
+
 #: lib/errors.ts
 msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
 msgstr "Les lignes de la table d’un client gardent l’option qu’elles portent : ajoutez une option sous le nouveau nom, modifiez les lignes, puis retirez l’ancienne"
@@ -22628,6 +22648,10 @@ msgstr "Cette personne garde son rôle sur chaque table que la base contient auj
 #: components/shell/workspace-members.tsx
 msgid "They leave its teams, and lose at once what a team gave them. The roles of their own on its bases stay."
 msgstr "La personne quitte ses équipes et perd aussitôt ce qu’une équipe lui donnait. Ses propres rôles sur les bases de l’espace restent."
+
+#: components/table/for-good-dialog.tsx
+msgid "They leave the connected database at once, and you cannot put them back from here."
+msgstr "Elles quittent aussitôt la base de données connectée, et vous ne pouvez pas les y remettre d’ici."
 
 #: components/admin/group-page.tsx
 #: components/shell/workspace-teams.tsx
@@ -23578,6 +23602,10 @@ msgstr "Cette table n’a ni choix unique ni état de la ligne d’où tirer des
 #: lib/errors.ts
 msgid "This table has over a million rows: read it live rather than from a copy"
 msgstr "Cette table dépasse un million de lignes : lisez-la en direct plutôt qu’en copie"
+
+#: lib/errors.ts
+msgid "This table has too many columns for a page to read in Oracle. Show a view of it in the database that holds fewer."
+msgstr "Cette table a trop de colonnes pour qu’une page les lise dans Oracle. Affichez-en une vue de la base de données qui en contient moins."
 
 #: lib/errors.ts
 msgid "This table holds too many rows for an import to match them by a field (100,000 at most)"

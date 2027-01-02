@@ -35,6 +35,8 @@ export type ClientSource = {
   scope: RowScope;
   /** The client's database, as its own administrator sees it. */
   client: pg.Client;
+  /** The account the source signs in with. */
+  role: string;
   /** The replica's, when the source has one. */
   replica: pg.Client | undefined;
   /** A field of the exposed table, by its column's name in the client's. */
@@ -167,6 +169,7 @@ export async function clientSource(options: {
     tableId,
     scope,
     client,
+    role,
     replica,
     kept,
     field: (physical) =>

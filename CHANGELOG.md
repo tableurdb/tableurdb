@@ -8,6 +8,30 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A row deleted in a connected table comes back:** where the table takes new rows too, the
+  notice of the deletion has its **Undo**, Ctrl+Z works, for rows added as well, and the
+  table's menu has its **Row trash**. The row is added again in the connected database, under
+  the same key unless that database numbers its rows itself. Where the table takes no new row,
+  or for someone a rule keeps from a part of it, who could not bring the row back, TableurDB
+  asks before it deletes.
+
+### Fixed
+
+- **A row put back in a connected table has what its read-only columns held:** an identifier,
+  a time of day, an interval, a document or bytes came back empty, or with another value where
+  the database gives one of its own, and nothing said so. What TableurDB reads in part only
+  still comes back empty, and is counted in the answer. For the rows deleted from this version
+  on, a value that its field shows a part of, or would not take (an Oracle date's time of day,
+  an offset, an infinite date, a very long text), comes back whole, where it was lost or kept
+  every row chosen from coming back. A table of more than 500 columns is put back too.
+- **A SQL Server `datetime` is taken back as it is read:** two values of three were refused by
+  an undo, a paste, a copy of the row and its history ("Invalid value").
+- **An Oracle table that no page can read says so when it is shown in a base:** close to 1,000
+  columns, Oracle's own limit, each of its pages failed without a word of why. Show a view of
+  it that holds fewer.
+
 ## 0.44.0 - 2027-01-02
 
 **To do before upgrading from 0.43.0, in one case:** a table of a connected database that was

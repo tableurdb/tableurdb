@@ -37,13 +37,17 @@ export function managesWebhooks(role: Grant | null | undefined): boolean {
  * administrator enabled it: editing, adding and deleting apart. A field
  * TableurDB keeps beside it, or a link another table holds, is edited even
  * when the client's own are read-only (ADR 0006, 0032): its fields say so.
- * The row trash and automations stay with TableurDB's own tables. An import writes a client's table only as its
- * inserts or its updates are enabled.
+ * Its row trash is there where a row deleted can be added again. Automations
+ * stay with TableurDB's own tables. An import writes a client's table only as
+ * its inserts or its updates are enabled.
  */
 export function tableRights(input: {
   role: Grant | null;
   /** A client's table, as far as what an administrator enabled on it. */
-  external: Pick<NonNullable<CatalogTable["external"]>, "writes"> | null;
+  external: Pick<
+    NonNullable<CatalogTable["external"]>,
+    "writes" | "givesBack"
+  > | null;
   /** Whether one of its fields takes changes (`fieldTakesChanges`). */
   takesChanges: boolean;
   /** Whether the view puts its rows in an order of its own. */
@@ -69,7 +73,7 @@ export function tableRights(input: {
     import:
       may("data.import") &&
       (own || external.writes.insert || external.writes.update),
-    trash: own && may("rows.delete"),
+    trash: may("rows.delete") && (own || external.givesBack),
     /**
      * The table's proposals that wait: whoever may make or answer one, where
      * one can be made (a client's rows only where they are updated).

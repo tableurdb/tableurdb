@@ -50,6 +50,7 @@ describe("tableRights", () => {
   ) => ({
     external: {
       writes: { update: false, insert: false, delete: false, ...writes },
+      givesBack: writes.insert === true && writes.delete === true,
     },
     takesChanges: false,
     sorted: false,
@@ -59,6 +60,17 @@ describe("tableRights", () => {
     shipped: [],
     made: [{ id: "r1", name: "Made" }],
     permissions,
+  });
+
+  it("gives the trash of a client's table where a row deleted can be added again", () => {
+    const both = client({ insert: true, delete: true });
+    expect(tableRights({ role: "editor", ...both }).trash).toBe(true);
+    expect(tableRights({ role: "viewer", ...both }).trash).toBe(false);
+    const gone = client({ delete: true });
+    expect(tableRights({ role: "owner", ...gone })).toMatchObject({
+      canDelete: true,
+      trash: false,
+    });
   });
 
   it("gives an editor everything on TableurDB's own table but its schema", () => {

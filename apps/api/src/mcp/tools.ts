@@ -507,7 +507,7 @@ export function registerPublicApiTools(
     {
       title: "Delete the records a filter matches",
       description:
-        "Move every record that matches to the trash, 1000 at most: all of them, or none. Count them first with summarize_records and the same filter, tell the person how many it is and wait for their word, then send that number as `expected`: when another number matches by then, nothing is deleted (matches_differ). The answer gives their `count`, and the `change` that undoes it; a `count` of 0 has none. When records went without a `change`, the table is a client's and they are gone for good.",
+        "Move every record that matches to the trash, 1000 at most: all of them, or none. Count them first with summarize_records and the same filter, tell the person how many it is and wait for their word, then send that number as `expected`: when another number matches by then, nothing is deleted (matches_differ). The answer gives their `count`, and the `change` that undoes it; a `count` of 0 has none. When records went without a `change`, the table is a client's: no tool brings them back, and a person finds them in the table's trash only where it takes new rows.",
       inputSchema: writeRecordsSchema(deleteMatchingBodySchema.shape),
       annotations: {
         readOnlyHint: false,

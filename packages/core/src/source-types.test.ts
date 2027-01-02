@@ -356,18 +356,26 @@ describe("every type a SQL Server column may have", () => {
   });
 
   it("keeps seven decimals of a second where the column does", () => {
-    for (const type of ["datetime2", "datetime2(7)", " DATETIMEOFFSET(7) "]) {
-      expect(instantDigitsOf({ type }), type).toBe(7);
+    for (const type of [
+      "datetime",
+      "datetime2",
+      "datetime2(7)",
+      " DATETIMEOFFSET(7) ",
+    ]) {
+      expect(instantDigitsOf({ type }, "sqlserver"), type).toBe(7);
     }
     for (const type of [
       "datetime2(3)",
-      "datetime",
+      "smalldatetime",
+      "xdatetime",
       "xdatetime2",
       "datetime2(7)x",
     ]) {
-      expect(instantDigitsOf({ type }), type).toBeUndefined();
+      expect(instantDigitsOf({ type }, "sqlserver"), type).toBeUndefined();
     }
-    expect(instantDigitsOf(undefined)).toBeUndefined();
+    expect(instantDigitsOf(undefined, "sqlserver")).toBeUndefined();
+    // The same name is another type elsewhere, of six decimals at most.
+    expect(instantDigitsOf({ type: "datetime" }, "mysql")).toBeUndefined();
   });
 });
 

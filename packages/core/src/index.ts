@@ -1188,6 +1188,8 @@ export {
   type ExternalValue,
   type StoredColumn,
 } from "./query/external-write";
+export { buildExactValues } from "./query/exact-values";
+export { buildUntakenColumns, givenBack } from "./query/given-back";
 
 export {
   FIELD_SQL,
@@ -1371,6 +1373,7 @@ export {
   rowError,
   rowHidden,
   describeColumns,
+  leastPageColumns,
   clientSortIndexOf,
   fieldsHolding,
   firstOrderTerm,
