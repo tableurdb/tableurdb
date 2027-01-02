@@ -4418,7 +4418,7 @@ msgstr "Todas as sessões da pessoa"
 msgid "All those kept ({count})"
 msgstr "Todas as conservadas ({count})"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "All true"
 msgstr "Todos verdadeiros"
 
@@ -4895,7 +4895,7 @@ msgstr "Qualquer formulário da tabela"
 msgid "Any step"
 msgstr "Qualquer passo"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Any true"
 msgstr "Algum verdadeiro"
 
@@ -5305,7 +5305,6 @@ msgid "Autonumber"
 msgstr "Numeração automática"
 
 #: components/dashboards/widget-form.tsx
-#: components/fields/field-link-settings.tsx
 #: lib/aggregate-labels.ts
 msgid "Average"
 msgstr "Média"
@@ -6856,7 +6855,7 @@ msgstr "Calculados e de sistema"
 msgid "Computed from other fields"
 msgstr "Calculado a partir de outros campos"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Concatenate"
 msgstr "Concatenar"
 
@@ -7234,11 +7233,11 @@ msgstr "Contar e somar linhas"
 msgid "Count and add up rows by group (GET)"
 msgstr "Contar e somar linhas por grupo (GET)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Count of links"
 msgstr "Número de ligações"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Count of values"
 msgstr "Número de valores"
 
@@ -8369,7 +8368,7 @@ msgstr "Versões anteriores"
 msgid "Earliest"
 msgstr "Mais antiga"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Earliest date"
 msgstr "Data mais antiga"
 
@@ -9310,11 +9309,11 @@ msgstr "Falhas comunicadas pelas páginas"
 msgid "Failures piling up"
 msgstr "Falhas a acumular-se"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "falls below"
 msgstr "desce abaixo de"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "falls to or below"
 msgstr "desce até ou abaixo de"
 
@@ -12216,7 +12215,7 @@ msgstr "o ano passado"
 msgid "Latest"
 msgstr "Mais recente"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Latest date"
 msgstr "Data mais recente"
 
@@ -12868,7 +12867,7 @@ msgstr "Máx."
 msgid "Max: {max}"
 msgstr "Máx.: {max}"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Maximum"
 msgstr "Máximo"
 
@@ -12892,7 +12891,7 @@ msgstr "MCP (IA)"
 msgid "Me"
 msgstr "Eu"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Mean of distinct values"
 msgstr "Média dos valores distintos"
 
@@ -13018,7 +13017,7 @@ msgstr "Mín."
 msgid "Min: {min}"
 msgstr "Mín.: {min}"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Minimum"
 msgstr "Mínimo"
 
@@ -17405,11 +17404,11 @@ msgstr "Revogado"
 msgid "Rights at the end of this day"
 msgstr "Direitos no fim deste dia"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "rises above"
 msgstr "sobe acima de"
 
-#: components/table/automation-figure.tsx
+#: lib/aggregate-labels.ts
 msgid "rises to or above"
 msgstr "atinge ou ultrapassa"
 
@@ -19634,11 +19633,11 @@ msgstr "Raiz quadrada; vazio para um número negativo."
 msgid "Standard deviation"
 msgstr "Desvio padrão"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Standard deviation (population)"
 msgstr "Desvio padrão (população)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Standard deviation (sample)"
 msgstr "Desvio padrão (amostra)"
 
@@ -19975,12 +19974,11 @@ msgid "Success address"
 msgstr "Endereço de êxito"
 
 #: components/dashboards/widget-form.tsx
-#: components/fields/field-link-settings.tsx
 #: lib/aggregate-labels.ts
 msgid "Sum"
 msgstr "Soma"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Sum of distinct values"
 msgstr "Soma dos valores distintos"
 
@@ -24176,13 +24174,13 @@ msgstr "Deixar de fixar as colunas"
 msgid "Unique"
 msgstr "Únicos"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Unique list"
 msgstr "Lista sem repetições"
 
 #: components/fields/field-editor.tsx
-#: components/fields/field-link-settings.tsx
 #: components/history/setting-words.ts
+#: lib/aggregate-labels.ts
 msgid "Unique values"
 msgstr "Valores únicos"
 
@@ -24455,11 +24453,11 @@ msgstr "Valores que pode usar nos textos:"
 msgid "Values, one per line"
 msgstr "Valores, um por linha"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Variance (population)"
 msgstr "Variância (população)"
 
-#: components/fields/field-link-settings.tsx
+#: lib/aggregate-labels.ts
 msgid "Variance (sample)"
 msgstr "Variância (amostra)"
 

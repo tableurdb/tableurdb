@@ -1,5 +1,6 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import type { FigureTrigger } from "@tableurdb/core";
 
 /** What each aggregate is called, under a grid's column and on a dashboard. */
 export const AGGREGATE_LABELS: Record<string, MessageDescriptor> = {
@@ -23,4 +24,35 @@ export const AGGREGATE_LABELS: Record<string, MessageDescriptor> = {
   unchecked: msg`Unchecked`,
   percent_checked: msg`% checked`,
   percent_unchecked: msg`% unchecked`,
+};
+
+/** What a rollup makes of the rows it reads, as people name it. */
+export const ROLLUP_LABELS: Record<string, MessageDescriptor> = {
+  count: msg`Count of links`,
+  counta: msg`Count of values`,
+  count_unique: msg`Unique values`,
+  sum: msg`Sum`,
+  avg: msg`Average`,
+  sum_distinct: msg`Sum of distinct values`,
+  avg_distinct: msg`Mean of distinct values`,
+  std_dev: msg`Standard deviation (sample)`,
+  variance: msg`Variance (sample)`,
+  std_dev_pop: msg`Standard deviation (population)`,
+  variance_pop: msg`Variance (population)`,
+  min: msg`Minimum`,
+  max: msg`Maximum`,
+  and: msg`All true`,
+  or: msg`Any true`,
+  concatenate: msg`Concatenate`,
+  array_unique: msg`Unique list`,
+  earliest: msg`Earliest date`,
+  latest: msg`Latest date`,
+};
+
+/** How a figure passes its value, in words. */
+export const FIGURE_PASSES: Record<FigureTrigger["is"], MessageDescriptor> = {
+  lt: msg`falls below`,
+  lte: msg`falls to or below`,
+  gte: msg`rises to or above`,
+  gt: msg`rises above`,
 };

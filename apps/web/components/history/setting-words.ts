@@ -15,16 +15,18 @@ import {
   type WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import { useQueries } from "@tanstack/react-query";
-import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import {
+  AGGREGATE_LABELS,
+  FIGURE_PASSES,
+  ROLLUP_LABELS,
+} from "../../lib/aggregate-labels";
 import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogBase } from "../../lib/types";
-import { ROLLUP_LABELS } from "../fields/field-link-settings";
 import { OPTION_COLOR_NAMES } from "../fields/option-color";
 import { useLabels } from "../table/automation-labels";
 import { PROOF_NAMES } from "../table/call-proof";
-import { FIGURE_PASSES } from "../table/automation-figure";
 import { DATE_MODE_LABELS, OPERATOR_LABELS } from "../table/filter-builder";
 
 /** What settings name, as the person reading sees it: fields by name, the rest by id. */
