@@ -20,7 +20,7 @@ import { hasAdministratorToken } from "./administrator-tokens.js";
 import { recordAuthEvent } from "./auth-events.js";
 import { endEmailCodes, takeNewAddress } from "./email-otp.js";
 import { isAdminOf } from "./instance-roles.js";
-import { isListedAdmin } from "./listed-administrators.js";
+import { assertMayBeLeft, isListedAdmin } from "./listed-administrators.js";
 import { endResetLinks, hasPassword } from "./password-reset.js";
 import { profileManaged } from "./profile.js";
 import { queueAddressChanged } from "./security-mail.js";
@@ -124,17 +124,15 @@ export async function endMailedAccess(
 /**
  * What an account leaves with an address, moved by its person or by an
  * administrator: a link or a code mailed there opens nothing any more, and
- * that mailbox is told. One `ADMIN_EMAILS` names is not left: free again,
- * it would make an administrator of whoever signs up with it.
+ * that mailbox is told. One `ADMIN_EMAILS` names is not left
+ * (`assertMayBeLeft`).
  */
 export async function leaveAddress(
   tx: Database,
   account: { userId: string; address: string },
   adminEmails: string | undefined,
 ): Promise<void> {
-  if (isListedAdmin(account.address, adminEmails)) {
-    throw new AppError("address_listed");
-  }
+  assertMayBeLeft(account.address, adminEmails);
   await endMailedAccess(tx, account.userId);
   await queueAddressChanged(tx, account);
 }

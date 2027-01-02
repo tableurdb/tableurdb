@@ -29,6 +29,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   sso_client_refused: msg`Your organization's sign-in does not accept this application. Ask an administrator to check its client ID, its secret and its address at the identity provider.`,
   sso_answer_invalid: msg`Your organization's sign-in answered, but its answer could not be verified. Ask an administrator to check the provider's certificate and issuer, and the time on both servers.`,
   sso_address_unproved: msg`Your organization's sign-in does not say that your email address is verified. Ask an administrator to have it say so, or to trust its addresses here.`,
+  sso_address_invalid: msg`The email address your identity provider gives is one no account can have here. Change it there to your mailbox's address if you can, or ask an administrator.`,
   sso_account_linked: msg`The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on.`,
   github_not_member: msg`GitHub does not show you as a member of the organization this instance asks for. Check that you accepted its invitation, and that it approved this application.`,
   github_address_unverified: msg`GitHub does not give a verified main address for your account. Verify it at GitHub, then sign in again and let this application read your addresses.`,

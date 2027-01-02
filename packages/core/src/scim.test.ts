@@ -178,6 +178,93 @@ describe("parseScimUser", () => {
     );
   });
 
+  it("refuses an address that is none as it came, whatever its lower case", () => {
+    // U+212A, whose lower case is a k.
+    const folded = "\u212aate@corp.example";
+    for (const value of [folded, "kate", "kate x@corp.example"]) {
+      const emails = [{ value, primary: true }];
+      expect(
+        scimType(() => parseScimUser({ userName: "kate", emails })),
+        value,
+      ).toBe("400 invalidValue");
+      expect(
+        scimType(() => parseScimUser({ userName: value })),
+        value,
+      ).toBe("400 invalidValue");
+      for (const path of ["emails", 'emails[type eq "work"].value']) {
+        expect(
+          scimType(() =>
+            patchScimUser(
+              ada,
+              patch({
+                op: "replace",
+                path,
+                value: path === "emails" ? emails : value,
+              }),
+            ),
+          ),
+          `${path} ${value}`,
+        ).toBe("400 invalidValue");
+      }
+    }
+    expect(
+      parseScimUser({
+        userName: "kate",
+        emails: [{ value: " Kate@Corp.Example " }],
+      }).email,
+    ).toBe("kate@corp.example");
+  });
+
+  it("takes back the address an account has, though a sign-up refuses it now", () => {
+    const held = { ...ada, email: "r&d@corp.example" };
+    const emails = [{ value: "R&D@corp.example", primary: true }];
+    const body = { userName: "rd", emails };
+    expect(parseScimUser(body, held).email).toBe(held.email);
+    expect(
+      patchScimUser(
+        held,
+        patch({ op: "replace", path: "emails", value: emails }),
+      ).email,
+    ).toBe(held.email);
+    for (const current of [undefined, ada]) {
+      expect(scimType(() => parseScimUser(body, current))).toBe(
+        "400 invalidValue",
+      );
+    }
+  });
+
+  it("closes an account whatever it is given for an address, and keeps its own", () => {
+    const closed = { email: ada.email, active: false };
+    const body = { userName: "ada" };
+    expect(parseScimUser({ ...body, active: false }, ada)).toMatchObject(
+      closed,
+    );
+    expect(scimType(() => parseScimUser({ ...body, active: false }))).toBe(
+      "400 invalidValue",
+    );
+    expect(scimType(() => parseScimUser(body, ada))).toBe("400 invalidValue");
+    const emails = { op: "replace", path: "emails", value: [{ value: "ada" }] };
+    const active = (value: boolean) => ({
+      op: "replace",
+      path: "active",
+      value,
+    });
+    for (const operations of [
+      [emails, active(false)],
+      [active(false), emails],
+    ]) {
+      expect(patchScimUser(ada, patch(...operations))).toMatchObject(closed);
+    }
+    for (const operations of [
+      [emails],
+      [active(false), emails, active(true)],
+    ]) {
+      expect(scimType(() => patchScimUser(ada, patch(...operations)))).toBe(
+        "400 invalidValue",
+      );
+    }
+  });
+
   it("makes a display name TableurDB accepts", () => {
     // A name keeps its own signs, the apostrophe people type among them.
     expect(scimDisplayName("José O’Neil", "j@x.y")).toBe("José O’Neil");

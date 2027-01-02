@@ -1051,6 +1051,7 @@ refusal sso_cancelled 403
 refusal sso_client_refused 403
 refusal sso_answer_invalid 403
 refusal sso_address_unproved 403
+refusal sso_address_invalid 403
 refusal sso_account_linked 403
 refusal github_not_member 403
 refusal github_address_unverified 403

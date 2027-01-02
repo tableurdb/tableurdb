@@ -37,7 +37,7 @@ test("the API page lists and creates rows with the reader's session", async ({
     page.getByRole("cell", { name: '"Some text"', exact: true }).first(),
   ).toBeVisible();
   await expect(
-    page.getByText(/records\/by-key" .*"key":"code"/s),
+    page.getByText(/records\/by-key\s.*"key":"code"/s),
   ).toBeVisible();
   // The examples wider than the page scroll by keyboard too.
   expect(await accessibilityViolations(page)).toEqual([]);
@@ -89,7 +89,7 @@ test("the API page lists and creates rows with the reader's session", async ({
   for (const call of ["update", "delete"]) {
     const url = `/api/v1/tables/${tableId}/records/matching/${call}`;
     const shown = (
-      await page.getByText(`records/matching/${call}"`).innerText()
+      await page.getByText(`records/matching/${call} \\`).innerText()
     )
       .split("-d '")[1]
       ?.replace(/'\s*$/, "");
@@ -164,7 +164,7 @@ test("a token made from the API page sends a file, puts it in a row and reads it
   const files = page.getByRole("heading", { name: "Files", exact: true });
   await expect(files).toBeVisible();
   // A file for a row's field, and one for a comment: each its own call.
-  for (const end of ['"', '&for=comment"']) {
+  for (const end of ["'", "&for=comment'"]) {
     await expect(
       page.getByText(`/api/attachments?tableId=${tableId}${end}`),
     ).toBeVisible();

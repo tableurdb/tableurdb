@@ -606,6 +606,13 @@ the environment: alone, beside a provider saved in Administration, it changes
 nothing. Locked out by it: the recovery command with `--create` ("When no
 administrator can sign in"), then turn it on in Administration. Turn it on only if people cannot change their address at
 the provider without proving it. `email_verified: false` is always refused.
+An address a sign-up refuses (no full domain, a sign such as `&` or `/`, a
+letter outside ASCII) makes no account either (`sso_address_invalid`); it
+still finds the account that holds it. Before the provider sends another
+address for that person, give it to their account (Administration → People):
+a sign-in by address alone would otherwise make a second one. SAML's is read
+from `email`, `mail` or the NameID, then, past one a sign-up refuses, from the
+`emailaddress` claim.
 The second factor here is still required when set. Bound accounts are found
 by subject afterwards, whatever their address says.
 Transient/address NameIDs bind nothing. Email notifies when an existing
@@ -683,15 +690,18 @@ make theirs again (Account, "Second factor", "Make new backup codes").
 ### Uploads
 
 Written to system temp, then to the files store — never whole in memory.
-`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. Files
+`UPLOAD_CONCURRENCY` 1–64 (default 8); over → 503 + `Retry-After`. One
+account or one public form holds a quarter of them (two at least), and public
+forms together half: accounts keep the rest, whoever has a form's link. Files
 read for an import: two at once per API process, each in a process of its own (512 MiB of
 heap, ADR 0203); a preview past that → 503 `imports_busy`, an import waits
 (ADR 0183). Public
 forms: 30 files/min/address; unclaimed after a day purged hourly (ADR 0062).
 
 A file being sent takes the time it needs, whatever its size and the line
-it comes over: it is cut only when nothing of it has come for 15 s. Any
-other request is received whole within five minutes
+it comes over: it is cut only when nothing of it has come for 15 s, or less
+than 64 KiB in a minute. One that passes its limit is refused there and then.
+Any other request is received whole within five minutes
 (`timeout.request_received_ms`).
 
 ### Where files are kept
@@ -1524,6 +1534,15 @@ is its password. App refuses start until `prepare` ran.
 - Local groups (ADR 0070) are invisible to IdP; same name → refused.
 - Deactivate ≠ erase. Erase refuses SCIM-managed accounts; last active
   admin cannot deactivate via SCIM or erase self.
+- An account whose address `ADMIN_EMAILS` lists keeps that address, and is not
+  erased, while it is listed: left free, it would make an administrator of
+  whoever signs up with it. Take it out, restart, then delete or move the
+  account; disable it meanwhile. The provider's change of address is answered
+  400 (`mutability`), and nothing else of that request is kept.
+- A request that deactivates an account does so whatever address comes with
+  it: an address the account cannot be given (none at all, already used, or in
+  place of one that is listed) is left out, and the answer shows the one it
+  keeps.
 - SCIM sets no password (OIDC/SAML sign-in). Rate limit 600/min/address.
 
 ## The administration API

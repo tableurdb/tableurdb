@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { claimValues, signOnClaimSchema } from "./sign-on-claims";
+import {
+  claimValues,
+  plainLowerCase,
+  providedAddress,
+  signOnClaimSchema,
+} from "./sign-on-claims";
+
+describe("plainLowerCase", () => {
+  it("lowers A to Z, and leaves every other letter itself", () => {
+    expect(plainLowerCase("Kate.ZOE@Example.ORG")).toBe("kate.zoe@example.org");
+    // U+212A and U+0130, whose lower case may be a k and an i.
+    expect(plainLowerCase("\u212aATE \u0130 É")).toBe("\u212aate \u0130 É");
+  });
+});
+
+describe("providedAddress", () => {
+  it("reads an address in lower case, the spaces around it left out", () => {
+    expect(providedAddress(" Kate@Example.org ")).toBe("kate@example.org");
+    const long = `${"k".repeat(64)}@${"a".repeat(176)}.example.org`;
+    expect(long).toHaveLength(253);
+    expect(providedAddress(long)).toBe(long);
+  });
+
+  it("is none for a text a sign-up would refuse, read as it came", () => {
+    for (const raw of [
+      "",
+      "kate",
+      "kate x@example.org",
+      "kate@example",
+      `${"k".repeat(64)}@${"a".repeat(178)}.example.org`,
+      // U+212A, whose lower case is a k.
+      "\u212aate@example.org",
+    ]) {
+      expect(providedAddress(raw), raw).toBeNull();
+    }
+  });
+});
 
 describe("signOnClaimSchema", () => {
   it("takes a short name and a provider's URI", () => {

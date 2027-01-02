@@ -92,6 +92,27 @@ describe("the indexes a client's table lacks", () => {
     expect(advised({ foreignKeys: [one, { ...one }] })).toHaveLength(1);
   });
 
+  it("writes no statement that holds a line end, or any control character", () => {
+    const key = (column: string) => ({
+      foreignKeys: [{ columns: [column], target, targetColumns: ["id"] }],
+    });
+    for (const engine of ["postgres", "oracle"] as const) {
+      for (const over of [
+        { schema: "erp\n#x" },
+        { name: "invoices\r\n#x" },
+        key("customer_id\n#x"),
+        key("customer_id\u0085"),
+      ]) {
+        expect(advised(over, engine), JSON.stringify(over)).toEqual([]);
+      }
+    }
+    // The others of the table are told all the same.
+    const sorted = [["issued"], ["no\n#x"]];
+    expect(
+      indexAdvice("mysql", invoices({ foreignKeys: [] }), { linked, sorted }),
+    ).toHaveLength(1);
+  });
+
   it("quotes a name whatever it holds, and cuts one too long for the engine", () => {
     const odd = {
       name: `a"b]c`,

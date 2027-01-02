@@ -100,7 +100,7 @@ describe("the notices about an erased account", () => {
       })
       .execute();
 
-    await eraseAccount(db, leaving);
+    await eraseAccount(db, leaving, undefined);
 
     const kept = await db
       .selectFrom("notifications")

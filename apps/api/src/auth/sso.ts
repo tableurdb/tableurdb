@@ -5,6 +5,8 @@ import {
   assertPersonAddress,
   labelSchema,
   madeNames,
+  plainLowerCase,
+  providedAddress,
 } from "@tableurdb/core";
 import type { Database, Tx } from "@tableurdb/db";
 import { signupDecision } from "../admin.js";
@@ -93,6 +95,34 @@ async function proofFirst(tx: Database, userId: string): Promise<boolean> {
   return enrolled;
 }
 
+/**
+ * The account these addresses find, or the address to make one with: the
+ * first a sign-up would take, past which none is read. One it would refuse
+ * makes no account, and still finds the account that holds it, as some do
+ * from older versions.
+ */
+async function byAddress(
+  tx: Database,
+  addresses: readonly string[],
+): Promise<{ userId: string | undefined; address: string }> {
+  for (const sent of addresses) {
+    const held = plainLowerCase(sent.trim());
+    // No provider's word makes a person of a program (ADR 0269).
+    assertPersonAddress(held);
+    // Locked: two subjects bringing one address bind it one at a time.
+    const existing = await tx
+      .selectFrom("users")
+      .select("id")
+      .where("email", "=", held)
+      .forUpdate()
+      .executeTakeFirst();
+    if (existing) return { userId: existing.id, address: held };
+    const address = providedAddress(sent);
+    if (address !== null) return { userId: undefined, address };
+  }
+  throw new AppError("sso_address_invalid");
+}
+
 /** The account a sign-on reaches, and what it must prove before a session. */
 export type SignOnAccount = {
   userId: string;
@@ -105,16 +135,17 @@ export type SignOnAccount = {
 /**
  * The account for a sign-on identity. The subject comes first: it finds the
  * account bound to it, whatever its address is now, or whether the provider
- * sends one. Only a first binding reads the address, which has to be
- * proved, and it never reaches an account that another subject holds. An
- * account with a factor of its own is bound only once that factor is
- * proved (`bindAfterProof`): until then nothing is written. A new account
- * is made when the instance's sign-up policy allows it.
+ * sends one. Only a first binding reads the addresses, in the provider's
+ * order (`byAddress`): they have to be proved, and never reach an account
+ * that another subject holds. An account with a factor of its own is bound
+ * only once that factor is proved (`bindAfterProof`): until then nothing is
+ * written. A new account is made when the instance's sign-up policy allows
+ * it.
  */
 export async function userForIdentity(
   db: Database,
   identity: SsoIdentity,
-  email: string | null,
+  addresses: readonly string[],
   name: string,
   adminEmails: string | undefined,
   options: BindingOptions,
@@ -139,20 +170,11 @@ export async function userForIdentity(
         };
       }
     }
-    if (email === null || !options.proved) {
+    if (addresses.length === 0 || !options.proved) {
       throw new AppError("sso_address_unproved");
     }
-    const normalized = email.toLowerCase();
-    // No provider's word makes a person of a program (ADR 0269).
-    assertPersonAddress(normalized);
-    // Locked: two subjects bringing one address bind it one at a time.
-    const existing = await tx
-      .selectFrom("users")
-      .select("id")
-      .where("email", "=", normalized)
-      .forUpdate()
-      .executeTakeFirst();
-    let userId = existing?.id;
+    const reached = await byAddress(tx, addresses);
+    let { userId } = reached;
     if (userId) {
       await assertAccountFree(tx, identity, userId, options.live);
       if (await proofFirst(tx, userId)) {
@@ -166,7 +188,7 @@ export async function userForIdentity(
     }
     const boundExisting = userId !== undefined && subject !== null;
     if (!userId) {
-      const decision = await signupDecision(tx, normalized, adminEmails);
+      const decision = await signupDecision(tx, reached.address, adminEmails);
       if (!decision.allowed) {
         throw new AppError(decision.refusal ?? "signup_closed");
       }
@@ -183,7 +205,7 @@ export async function userForIdentity(
         : madeNames((await readGateSettings(db)).defaultLocale).account;
       const inserted = await tx
         .insertInto("users")
-        .values({ email: normalized, displayName })
+        .values({ email: reached.address, displayName })
         .returning("id")
         .executeTakeFirst();
       userId = inserted?.id;

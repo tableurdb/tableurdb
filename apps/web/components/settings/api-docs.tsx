@@ -13,14 +13,8 @@ import { CodeSample } from "../shell/code-sample";
 import { useColumnSort } from "../sort-header";
 import { NotebookPage, PageTabs, RuledSection } from "../shell/notebook-page";
 import { ApiConsole } from "./api-console";
-import {
-  apiBody,
-  apiExample,
-  apiMatching,
-  apiMatchingFields,
-  apiOffers,
-  apiSummaryQuery,
-} from "./api-offers";
+import { apiExample, apiOffers, apiSummaryQuery } from "./api-offers";
+import { apiSamples, mcpCommands } from "./api-samples";
 import { useChangesRefusal } from "./use-changes-refusal";
 
 type Tab = "guide" | "try" | "mcp";
@@ -77,13 +71,11 @@ export function ApiDocs({ baseId }: { baseId: string }) {
     (column) => column.fieldType === "attachment",
   );
   const filled = files?.find(writable);
-  const call = `curl -H "Authorization: Bearer $TABLEURDB_TOKEN"`;
   const writes =
     offers !== undefined &&
     (offers.added.length > 0 || offers.changed.length > 0 || offers.removes);
-  /** A call that sends a body, to the rows of the table. */
-  const sent = (verb: string, path: string, body: unknown) =>
-    `curl -X ${verb} -H "Authorization: Bearer $TABLEURDB_TOKEN" -H "Content-Type: application/json" \\\n  "${origin}/api/v1/tables/${table?.id ?? ""}/${path}" \\\n  -d '${JSON.stringify(body)}'`;
+  const samples =
+    table && offers ? apiSamples({ origin, table, offers, text }) : undefined;
   return (
     <NotebookPage
       width="wide"
@@ -154,7 +146,7 @@ export function ApiDocs({ baseId }: { baseId: string }) {
             summary={apiSummaryQuery(table.columns)}
           />
         ) : null}
-        {tab === "guide" && table && offers ? (
+        {tab === "guide" && table && offers && samples ? (
           <>
             <RuledSection title={t`${{ name: table.name }} fields`}>
               <TableScroll label={t`${{ name: table.name }} fields`}>
@@ -209,20 +201,14 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               title={t`Read rows`}
               description={t`Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort or groupBy, none is missed when others are deleted meanwhile. With groupBy, written as below, and perGroup, only the first rows of each group, in the order of sort: the last order of every client. A filter too long for an address goes in a body, with the same parameters: POST to records/query.`}
             >
-              <CodeSample
-                text={`curl -H "Authorization: Bearer $TABLEURDB_TOKEN" \\\n  "${origin}/api/v1/tables/${table.id}/records?limit=50&sort=-${table.columns[0]?.name ?? "id"}"`}
-              />
-              <CodeSample
-                text={`curl -G -H "Authorization: Bearer $TABLEURDB_TOKEN" "${origin}/api/v1/tables/${table.id}/records" \\\n  --data-urlencode 'filter={"conjunction":"and","conditions":[{"column":"${table.columns[0]?.name ?? "id"}","op":"is_not_empty"}]}'`}
-              />
+              <CodeSample text={samples.page} />
+              <CodeSample text={samples.filtered} />
             </RuledSection>
             <RuledSection
               title={t`Count and add up rows`}
               description={t`The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them.`}
             >
-              <CodeSample
-                text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/summary?${apiSummaryQuery(table.columns)}"`}
-              />
+              <CodeSample text={samples.summary} />
             </RuledSection>
             {offers.tellsChanges ? (
               <RuledSection
@@ -234,12 +220,8 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               >
                 {changesRefusal ? null : (
                   <>
-                    <CodeSample
-                      text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/changes"`}
-                    />
-                    <CodeSample
-                      text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/changes?since=$NEXT"`}
-                    />
+                    <CodeSample text={samples.changes} />
+                    <CodeSample text={samples.changesSince} />
                   </>
                 )}
               </RuledSection>
@@ -253,40 +235,18 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               }
             >
               {offers.added.length > 0 ? (
-                <CodeSample
-                  text={sent(
-                    "POST",
-                    "records",
-                    apiBody("create", offers, text),
-                  )}
-                />
+                <CodeSample text={samples.create} />
               ) : null}
               {offers.changed.length > 0 ? (
-                <CodeSample
-                  text={sent(
-                    "PATCH",
-                    "records",
-                    apiBody("update", offers, text),
-                  )}
-                />
+                <CodeSample text={samples.update} />
               ) : null}
-              {offers.removes ? (
-                <CodeSample
-                  text={`${call} -X DELETE \\\n  "${origin}/api/v1/tables/${table.id}/records?records=$ID1,$ID2"`}
-                />
-              ) : null}
+              {offers.removes ? <CodeSample text={samples.remove} /> : null}
               {offers.key ? (
                 <>
                   <p className="text-sm text-muted-foreground">
                     {t`To keep a table in step with another system, POST to records/by-key and name in key a field of unique values: the row that holds each value is changed, and one is created where none does. Every row is written, or none is.`}
                   </p>
-                  <CodeSample
-                    text={sent(
-                      "POST",
-                      "records/by-key",
-                      apiBody("save", offers, text),
-                    )}
-                  />
+                  <CodeSample text={samples.save} />
                 </>
               ) : null}
               {offers.changed.length > 0 || offers.removes ? (
@@ -295,21 +255,10 @@ export function ApiDocs({ baseId }: { baseId: string }) {
                 </p>
               ) : null}
               {offers.changed.length > 0 ? (
-                <CodeSample
-                  text={sent("POST", "records/matching/update", {
-                    ...apiMatching(table.columns),
-                    fields: apiMatchingFields(offers, text),
-                  })}
-                />
+                <CodeSample text={samples.updateMatching} />
               ) : null}
               {offers.removes ? (
-                <CodeSample
-                  text={sent(
-                    "POST",
-                    "records/matching/delete",
-                    apiMatching(table.columns),
-                  )}
-                />
+                <CodeSample text={samples.removeMatching} />
               ) : null}
             </RuledSection>
             <RuledSection
@@ -320,26 +269,15 @@ export function ApiDocs({ baseId }: { baseId: string }) {
                   : t`What is said of a row, 500 comments at most.`
               }
             >
-              <CodeSample
-                text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/records/$ID/comments"`}
-              />
+              <CodeSample text={samples.comments} />
               {offers.comments ? (
                 <>
-                  <CodeSample
-                    text={sent("POST", "records/$ID/comments", { text })}
-                  />
+                  <CodeSample text={samples.comment} />
                   <p className="text-sm text-muted-foreground">
                     {t`A comment may carry files: each is sent first, for=comment in its address, and the key it is answered goes in files.`}
                   </p>
-                  <CodeSample
-                    text={`${call} -F "file=@photo.jpg" \\\n  "${origin}/api/attachments?tableId=${table.id}&for=comment"`}
-                  />
-                  <CodeSample
-                    text={sent("POST", "records/$ID/comments", {
-                      text,
-                      files: ["$KEY"],
-                    })}
-                  />
+                  <CodeSample text={samples.commentFile} />
+                  <CodeSample text={samples.commentWithFile} />
                 </>
               ) : null}
             </RuledSection>
@@ -354,19 +292,11 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               >
                 {filled ? (
                   <>
-                    <CodeSample
-                      text={`${call} -F "file=@photo.jpg" \\\n  "${origin}/api/attachments?tableId=${table.id}"`}
-                    />
-                    <CodeSample
-                      text={JSON.stringify({
-                        fields: { [filled.name]: ["$KEY"] },
-                      })}
-                    />
+                    <CodeSample text={samples.file} />
+                    <CodeSample text={samples.fileWritten(filled)} />
                   </>
                 ) : null}
-                <CodeSample
-                  text={`${call} -o photo.jpg \\\n  "${origin}/api/attachments/$KEY"`}
-                />
+                <CodeSample text={samples.fileRead} />
               </RuledSection>
             ) : null}
           </>
@@ -380,6 +310,7 @@ export function ApiDocs({ baseId }: { baseId: string }) {
 function McpGuide({ origin }: { origin: string }) {
   const { t } = useLingui();
   const endpoint = `${origin}/mcp`;
+  const commands = mcpCommands(endpoint);
   return (
     <RuledSection title={t`Connect an AI (MCP)`}>
       <p className="text-sm text-muted-foreground">
@@ -389,15 +320,11 @@ function McpGuide({ origin }: { origin: string }) {
       <p className="text-xs text-muted-foreground">
         {t`An assistant that signs you in by itself takes the address alone: it opens this instance, where you choose the bases it reaches. An administrator first allows its host, under Administration, Applications.`}
       </p>
-      <CodeSample
-        text={`claude mcp add --transport http tableurdb ${endpoint}`}
-      />
+      <CodeSample text={commands.signedIn} />
       <h3 className={partHeading()}>{t`Address (Streamable HTTP)`}</h3>
       <CodeSample text={`${endpoint}\nAuthorization: Bearer tdb_…`} />
       <h3 className={partHeading()}>Claude Code</h3>
-      <CodeSample
-        text={`claude mcp add --transport http tableurdb ${endpoint} \\\n  --header "Authorization: Bearer tdb_…"`}
-      />
+      <CodeSample text={commands.withToken} />
       <h3
         className={partHeading()}
       >{t`Cursor, and other clients that take an address`}</h3>

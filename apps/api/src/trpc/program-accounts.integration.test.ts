@@ -356,7 +356,7 @@ describe("an account a program acts as", () => {
         userForIdentity(
           db,
           { provider: "oidc", issuer: "https://idp.example.org", subject: "p" },
-          email,
+          [email],
           "Stock sync",
           undefined,
           { proved: true },
@@ -420,7 +420,7 @@ describe("an account a program acts as", () => {
         userForIdentity(
           db,
           { provider: "oidc", issuer: "https://idp.example.org", subject: "s" },
-          email,
+          [email],
           "Someone else",
           undefined,
           { proved: true },

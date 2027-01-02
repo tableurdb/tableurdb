@@ -379,6 +379,59 @@ describe("SCIM 2.0", () => {
     expect(await accountAttributes(db, id)).toEqual({});
   });
 
+  it("finds an account by its user name or address, and by no letter that becomes another", async () => {
+    const email = `kay-${suffix}@corp.example`;
+    const { body } = await call("POST", "/Users", {
+      schemas: [USER],
+      userName: email,
+      displayName: "Kay",
+    });
+    const asked = async (attribute: string, value: string) => {
+      const filter = encodeURIComponent(`${attribute} eq "${value}"`);
+      const { body: list } = await call("GET", `/Users?filter=${filter}`);
+      return list.Resources?.map(({ id }) => id);
+    };
+    for (const attribute of ["userName", "emails.value"]) {
+      expect(await asked(attribute, `K${email.slice(1)}`)).toEqual([body.id]);
+      // U+212A, whose lower case is a k.
+      expect(await asked(attribute, `\u212a${email.slice(1)}`)).toEqual([]);
+    }
+    // Nor one whose own name holds such a letter, but by that very name.
+    const named = `\u212aurt-${suffix}`;
+    const kurt = await call("POST", "/Users", {
+      schemas: [USER],
+      userName: named,
+      emails: [{ value: `kurt-${suffix}@corp.example`, primary: true }],
+    });
+    expect(await asked("userName", named)).toEqual([kurt.body.id]);
+    expect(await asked("userName", `k${named.slice(1)}`)).toEqual([]);
+  });
+
+  it("closes an account whatever address comes with that, and keeps its own when it must", async () => {
+    const address = (who: string) => `${who}-${suffix}@corp.example`;
+    const person = (who: string, active: boolean) => ({
+      schemas: [USER],
+      userName: address(who),
+      displayName: who,
+      active,
+    });
+    await call("POST", "/Users", person("stays", true));
+    const { body } = await call("POST", "/Users", person("leaves", true));
+    const put = (active: boolean) =>
+      call("PUT", `/Users/${body.id ?? ""}`, {
+        ...person("leaves", active),
+        emails: [{ value: address("stays"), primary: true }],
+      });
+    expect((await put(true)).body.scimType).toBe("uniqueness");
+    const closed = await put(false);
+    expect(closed.status).toBe(200);
+    expect(closed.body).toMatchObject({
+      active: false,
+      emails: [{ value: address("leaves") }],
+    });
+    expect((await put(true)).body.scimType).toBe("uniqueness");
+  });
+
   it("takes over an account made before SCIM, by its email", async () => {
     eve = (
       await db

@@ -630,7 +630,7 @@ describe("a review of who has access", () => {
   });
 
   it("leaves an erased person's line without their name", async () => {
-    await eraseAccount(db, ids.tom);
+    await eraseAccount(db, ids.tom, undefined);
     const lines = await readLines(
       db,
       { reviewId, show: "answered", limit: 100 },

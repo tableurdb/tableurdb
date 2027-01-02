@@ -348,7 +348,12 @@ export const adminAccountProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
-        const taken = await eraseOtherAccount(ctx.db, admin.id, input);
+        const taken = await eraseOtherAccount(
+          ctx.db,
+          admin.id,
+          input,
+          ctx.env.ADMIN_EMAILS,
+        );
         ctx.hub.closeUser(input.userId);
         if (taken) {
           await tellOfHandover(await roleNoticeDeps(ctx), {

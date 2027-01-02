@@ -249,6 +249,14 @@ describe("a file of people, at its edges", () => {
     });
   });
 
+  it("refuses an address that is none as it is written", () => {
+    const [folded, plain] = readPeopleFile(
+      "email,name\n\u212aate@example.org,Kate\n Kate@Example.org ,Kate",
+    );
+    expect(folded?.problem).toBe("invalid_email");
+    expect(plain).toMatchObject({ email: "kate@example.org", problem: null });
+  });
+
   it("gives a person as many bases as a line may name, and refuses one more", () => {
     const named = (count: number) =>
       Array.from(

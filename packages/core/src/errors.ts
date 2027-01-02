@@ -25,6 +25,8 @@ export const ERRORS = {
   sso_answer_invalid: [403, "Identity provider's answer not valid"],
   /** A first sign-on with no address, or with one nobody says is verified. */
   sso_address_unproved: [403, "Single sign-on without a verified address"],
+  /** A first sign-on whose address, verified or not, a sign-up would refuse. */
+  sso_address_invalid: [403, "Single sign-on with an invalid address"],
   /** The account with this address is bound to another identity. */
   sso_account_linked: [403, "Account linked to another identity"],
   /** Not an active member of the organization, as far as GitHub tells us. */
@@ -975,6 +977,7 @@ export const SIGN_ON_REFUSALS = [
   "signup_closed",
   "signup_domain_not_allowed",
   "sso_account_linked",
+  "sso_address_invalid",
   "sso_address_unproved",
   "sso_answer_invalid",
   "sso_cancelled",

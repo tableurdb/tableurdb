@@ -34,8 +34,8 @@ role an administrator had taken away came back at each one.
    it to accounts that had their address before it was listed.
 3. **It stays while the address is listed.** Taking it away is refused
    (`set_by_environment`), as for any setting the environment holds.
-   Nothing else protects the account: it can be disabled, deleted, or
-   given another address.
+   The account can be disabled. It is not deleted, nor given another
+   address, while its own is listed (0270).
 4. **Each role given this way is on the sign-in trail**, once, however
    many processes start together: by whoever gave the address, or by the
    environment at a start.
@@ -43,9 +43,8 @@ role an administrator had taken away came back at each one.
 ## Consequences
 
 - **Breaking.** To take administration from someone listed, the operator
-  takes the address out of `ADMIN_EMAILS` and restarts, or an
-  administrator changes the account's address; then the role can go. A
-  script that makes accounts through the administration API is refused a
+  takes the address out of `ADMIN_EMAILS` and restarts; then the role can
+  go. A script that makes accounts through the administration API is refused a
   listed address.
 - A refusal tells an account manager that an address is listed. They
   already see who the administrators are.

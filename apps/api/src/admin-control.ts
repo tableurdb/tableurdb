@@ -530,9 +530,10 @@ export async function eraseOtherAccount(
   db: Database,
   actorId: string,
   input: AdminEraseInput,
+  adminEmails: string | undefined,
 ): Promise<TakenBases | null> {
   await otherAccount(db, actorId, input.userId);
-  return eraseAccount(db, input.userId, {
+  return eraseAccount(db, input.userId, adminEmails, {
     actorId,
     email: input.email,
     successorEmail: input.successorEmail,

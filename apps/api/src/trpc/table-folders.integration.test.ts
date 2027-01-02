@@ -299,7 +299,7 @@ describe("table folders", () => {
     });
     await editor.call().catalog.deleteFolder({ folderId: folder.id });
 
-    await eraseAccount(db, editorId);
+    await eraseAccount(db, editorId, undefined);
     const left = await db
       .selectFrom("users")
       .select("id")

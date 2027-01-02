@@ -42,9 +42,10 @@ and the server, 555 ms with 50 ms, and 994 ms with 100 ms.
   (over HTTP/2 its connection kept, over HTTP/1.1 answered 408); once
   received, its answer takes the time it takes.
 - **A file being sent is held to its own rule instead:** cut when
-  nothing of it has come for 15 s, bounded by its size and by a slot,
-  never by its length in time. Under HTTP/1.1's own clock a file that
-  took more than five minutes failed, whatever its pace.
+  nothing of it has come for 15 s, or less than 64 KiB in a minute,
+  bounded by its size and by a slot, never by its length in time. Under
+  HTTP/1.1's own clock a file that took more than five minutes failed,
+  whatever its pace.
 - **Nothing is pushed.** The server sends what was asked for.
 - **No setting turns it off.** A client or a proxy that speaks HTTP/1.1
   alone is served as it was, by the same code.
