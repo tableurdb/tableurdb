@@ -21,7 +21,13 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
-import { useState, type ComponentProps, type SubmitEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type SubmitEvent,
+} from "react";
 import { useNeeds } from "../../lib/form-needs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { Wholes } from "../../lib/unheard";
@@ -109,9 +115,22 @@ const ADD_STEP = "circuit-add-step";
 /** Where the rows of the first state that goes are moved. */
 const FIRST_MOVE = "circuit-move";
 
-/** Gives the keyboard to a control, once what was just done is drawn. */
-const goTo = (id: string) =>
-  setTimeout(() => document.getElementById(id)?.focus());
+/**
+ * Gives the keyboard to a control as soon as it is drawn: the rows of a state
+ * that goes are counted a moment after the page is told that it does.
+ */
+function useGoTo(): (id: string) => void {
+  const awaited = useRef<string>(null);
+  useEffect(() => {
+    const control = document.getElementById(awaited.current ?? "");
+    if (!control) return;
+    awaited.current = null;
+    control.focus();
+  });
+  return (id) => {
+    awaited.current = id;
+  };
+}
 
 /**
  * The box of a state's or a step's name. A shipped one reads in the owner's
@@ -168,6 +187,7 @@ function CircuitForm(props: {
   const table = useTableFrame();
   const { refusal, busy, ask } = useAsking();
   const needs = useNeeds();
+  const goTo = useGoTo();
   const templates = useQuery(api.catalog.listCircuitTemplates.queryOptions({}));
   const made = useQuery(api.catalog.madeRoles.queryOptions());
   const startOf = (circuit: Saved) =>
