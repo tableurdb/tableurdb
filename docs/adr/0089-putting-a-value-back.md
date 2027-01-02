@@ -1,6 +1,6 @@
 # 0089 — Putting a value back writes a new change
 
-- Status: Accepted; amended by 0311
+- Status: Accepted; amended by 0313
 - Date: 2026-11-15
 - Relates to: 0007 (what the trail guarantees), 0028 (a client's write
   compared with what was seen), 0049 (rows have no version number),

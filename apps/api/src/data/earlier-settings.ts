@@ -1,6 +1,6 @@
 /**
  * Settings put back from their history, under the names options have now
- * (ADR 0311): each renaming made since is followed in them as it was in
+ * (ADR 0313): each renaming made since is followed in them as it was in
  * those in place, which their filters may narrow for other people.
  */
 import {

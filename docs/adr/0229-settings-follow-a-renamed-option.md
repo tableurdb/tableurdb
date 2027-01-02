@@ -1,6 +1,6 @@
 # 0229 — What names an option follows it when it is renamed
 
-- Status: Accepted; amended by 0311
+- Status: Accepted; amended by 0313
 - Date: 2026-12-24
 
 ## Context

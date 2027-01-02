@@ -1,5 +1,5 @@
 -- The names the options of a field were given, in the order of the trail's
--- writes (ADR 0311): what the trail or a screen kept under a former name
+-- writes (ADR 0313): what the trail or a screen kept under a former name
 -- comes back under the one its option has now.
 CREATE TABLE option_renames (
     column_id uuid NOT NULL,

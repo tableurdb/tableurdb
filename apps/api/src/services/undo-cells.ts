@@ -2,7 +2,7 @@
  * What an undo of the grid writes back, asked of the trail. The page sends
  * the values it held, and says that it undoes: one that its own cell held
  * before a write is given back as it was, past a limit its field was given
- * since (`givingBack`), under the name its option has now (ADR 0311). Any
+ * since (`givingBack`), under the name its option has now (ADR 0313). Any
  * other is held to every limit, as a value typed anew.
  */
 import {

@@ -1,5 +1,5 @@
 /**
- * The names the options of a field were given, beside the trail (ADR 0311).
+ * The names the options of a field were given, beside the trail (ADR 0313).
  * The rows follow a rename as it is made; what was kept from before it, in
  * the trash or a row's history, follows as it is given back.
  */

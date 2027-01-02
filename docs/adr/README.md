@@ -112,14 +112,14 @@ record, whose number and file never change.
 | [0103](0103-a-write-compared-with-what-was-seen.md)     | Optimistic concurrency control on native table writes         | Accepted                                                   |
 | [0311](0311-a-setting-saved-meanwhile.md)               | A setting is never saved over a colleague's unknowingly       | Accepted                                                   |
 | [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                                                   |
-| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254, 0311                |
+| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254, 0313                |
 | [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                                     |
 | [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141); amended by 0273                    |
 | [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                                                   |
 | [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141); amended by 0273                    |
-| [0311](0311-what-was-kept-comes-back-as-it-was.md)      | What was kept comes back as it was, under the names of today  | Accepted (amends 0089, 0141, 0229)                         |
+| [0313](0313-what-was-kept-comes-back-as-it-was.md)      | What was kept comes back as it was, under the names of today  | Accepted (amends 0089, 0141, 0229)                         |
 | [0281](0281-a-deleted-fields-name-stays-taken.md)       | A field deleted for good leaves its name to no other          | Accepted (amends 0032)                                     |
-| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted; amended by 0311                                  |
+| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted; amended by 0313                                  |
 | [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238                                  |
 | [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                                     |
 | [0248](0248-what-is-said-of-a-cell-and-what-it-held.md) | What is said of a cell, and what it held                      | Accepted (extends 0016, 0122)                              |
@@ -153,7 +153,7 @@ record, whose number and file never change.
 | ---------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
 | [0007](0007-guarantees-per-storage.md)               | Audit, lock, and signature guarantees per storage type       | Accepted; amended by 0124                     |
 | [0069](0069-change-trail-retention.md)               | Audit trail retention                                        | Accepted; amended by 0132                     |
-| [0089](0089-putting-a-value-back.md)                 | Restoring a previous value as a new audited change           | Accepted; amended by 0311                     |
+| [0089](0089-putting-a-value-back.md)                 | Restoring a previous value as a new audited change           | Accepted; amended by 0313                     |
 | [0093](0093-table-open-trail.md)                     | Opt-in read auditing per table                               | Accepted                                      |
 | [0119](0119-the-trail-answers-to-its-owner.md)       | Audit trail owned by a separate database role                | Accepted (amends 0003); amended by 0166, 0180 |
 | [0120](0120-the-trail-leaves-a-copy-out-of-reach.md) | Audit trail export to external storage                       | Accepted; amended by 0121, 0174               |
