@@ -152,7 +152,7 @@ import {
   importFollowed,
 } from "./automation-import.js";
 import { ScriptFailure, ScriptRunner } from "./automation-scripts/sandbox.js";
-import { hiddenFrom, readerEngine } from "./data/acl.js";
+import { hiddenFrom, readerEngine, type Reader } from "./data/acl.js";
 import { withAudit, type AuditTx } from "./data/audit-context.js";
 import { buttonActs } from "./data/button-condition.js";
 import { loadEngine, type TableRow } from "./data/engine.js";
@@ -274,6 +274,7 @@ import { commentTold, type ToldComment } from "./services/row-comments.js";
 import {
   assertRowLink,
   chosenFormOf,
+  formOf,
   makeRowLink,
 } from "./services/row-completion-links.js";
 
@@ -550,6 +551,17 @@ async function assertNames(
   ) {
     throw new AppError("invalid_automation");
   }
+  const author = async (): Promise<Reader> => ({
+    userId: authorId,
+    bindings: (await reachOf(db, { author: authorId })).bindings,
+  });
+  // The answers of a form its author opens, as they would a link to it.
+  if (trigger.type === "form_submitted" && trigger.viewId) {
+    await formOf(db, await author(), {
+      tableId: table.id,
+      viewId: trigger.viewId,
+    });
+  }
   /** The live table `tableId`, in the automation's base. */
   const baseTable = async (tableId: string): Promise<TableRow> => {
     const known = rows.tables.find((item) => item.id === tableId);
@@ -606,7 +618,7 @@ async function assertNames(
       }
       if (action.type === "make_link") {
         // A form of the row's own table: the link asks its questions of it.
-        await chosenFormOf(db, {
+        await chosenFormOf(db, await author(), {
           tableId: writes.table.id,
           viewId: action.viewId,
         });
@@ -5034,7 +5046,7 @@ async function makeLinkStep(
   const give = (token: string) => {
     giveValues(frame, { [LINK_KEY]: `${webOrigin}/s/${token}` });
   };
-  await chosenFormOf(db, asked);
+  await chosenFormOf(db, maker, asked);
   if (run.request.trial) {
     const { view } = await assertRowLink(db, maker, asked);
     said.would = { form: view.name };

@@ -125,7 +125,8 @@ describe("the backup service's environment", () => {
     await expect(serveBackups({})).rejects.toThrow("DATABASE_URL");
     await expect(
       serveBackups({
-        DATABASE_URL: "postgres://u@db/grid?sslrootcert=/certs/absent.crt",
+        DATABASE_URL:
+          "postgres://u@db/grid?sslmode=verify-full&sslrootcert=/certs/absent.crt",
         BACKUP_STACK: "trial",
       }),
     ).rejects.toThrow(
@@ -133,6 +134,11 @@ describe("the backup service's environment", () => {
     );
     await expect(
       serveBackups({ DATABASE_URL: "postgres://u@db/grid" }),
+    ).rejects.toThrow("must use verified TLS");
+    await expect(
+      serveBackups({
+        DATABASE_URL: "postgres://u@db/grid?sslmode=verify-full",
+      }),
     ).rejects.toThrow("BACKUP_STACK");
   });
 });

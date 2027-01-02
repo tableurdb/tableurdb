@@ -286,18 +286,30 @@ export function secretFromEnv(
  * `DATABASE_PASSWORD_FILE` names, when one is set: the address itself then
  * carries no secret (the file is the application role's own, ADR 0119),
  * and the password may hold any character, encoded here.
+ *
+ * Whoever connects by it asks it here, the application's start as an
+ * operator's command: one that cannot be read, reaches the network without
+ * verified TLS, or names a certificate that cannot be read, is refused
+ * before any connection.
  */
 export function databaseAddress(source: NodeJS.ProcessEnv): string | undefined {
   const url = secretFromEnv(source, "DATABASE_URL");
   const password = secretFromEnv(source, "DATABASE_PASSWORD");
-  if (!url || password === undefined) return url;
-  // Never the parser's own error: it would carry the address.
-  if (!URL.canParse(url)) {
-    throw new SettingRefused("DATABASE_URL must be a postgres:// URL");
+  if (!url) return url;
+  let given = url;
+  if (password !== undefined) {
+    // Never the parser's own error: it would carry the address.
+    if (!URL.canParse(url)) {
+      throw new SettingRefused("DATABASE_URL must be a postgres:// URL");
+    }
+    const address = new URL(url);
+    address.password = encodeURIComponent(password);
+    given = address.toString();
   }
-  const address = new URL(url);
-  address.password = encodeURIComponent(password);
-  return address.toString();
+  assertReadableDatabaseUrl(given, "DATABASE_URL");
+  assertEncryptedDatabase(given, "DATABASE_URL");
+  assertDatabaseFiles(given);
+  return given;
 }
 
 /** Like `secretFromEnv`, but required. */
@@ -490,7 +502,7 @@ function assertEncryptedDatabase(raw: string, name: string): void {
  * driver opens them as it connects, when the rest of the settings has passed,
  * and its failure names neither the file nor the setting.
  */
-export function assertDatabaseFiles(raw: string): void {
+function assertDatabaseFiles(raw: string): void {
   const given = new Map(
     new URLSearchParams(raw.split("?").slice(1).join("?")).entries(),
   );
@@ -775,9 +787,6 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!databaseUrl) {
     throw new SettingRefused("DATABASE_URL or DATABASE_URL_FILE is required");
   }
-  assertReadableDatabaseUrl(databaseUrl, "DATABASE_URL");
-  assertEncryptedDatabase(databaseUrl, "DATABASE_URL");
-  assertDatabaseFiles(databaseUrl);
   if (source.SAML_ENTRY_POINT) {
     assertEncryptedUrl(source.SAML_ENTRY_POINT, "SAML_ENTRY_POINT");
   }

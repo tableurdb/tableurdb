@@ -862,12 +862,12 @@ describe("a stored filter whose field changed or went", () => {
         filter: where({ column: "secret", op: "is", value: "no" }),
       },
     });
-    // The owner may not change a member's own view.
+    // A member's own view is not there for the owner.
     expect(
       await errorCode(
         owner.call().catalog.updateView({ viewId: view.id, config: {} }),
       ),
-    ).toBe("access_denied");
+    ).toBe("unknown_view");
     const { url } = await member
       .call()
       .catalog.renewCalendarFeed({ viewId: view.id });

@@ -86,8 +86,9 @@ one its maker may not see is not there. A later version may add keys: pass over
 those you do not know.
 
 A webhook sends what the person who made it, or last said what it sends, may read. Once
-they no longer have access to the table it sends no row, its line says so, and whoever
-manages the base's webhooks is told within the hour: saved again, it is theirs.
+they no longer have access to the table, or their account is switched off or erased, it
+sends nothing but a test without a row, its line says so, and whoever manages the base's
+webhooks is told within the hour: saved again, it is theirs.
 
 **A test** (`event` is `test`) looks like the calls that follow: it tells of the first
 row the webhook's conditions keep, with its values if the webhook sends them, and names

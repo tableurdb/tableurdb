@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { type AddressInfo, createServer } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { main, usageFor } from "./cli-commands.js";
 
@@ -57,6 +58,32 @@ describe("tableurdb database prepare", () => {
     expect(said).toBe(
       "DATABASE_URL: the file sslrootcert names, /managed-ca/mistyped.pem, could not be read (ENOENT)\n",
     );
+  });
+
+  it("gives no password to a server it would reach in clear", async () => {
+    const connected: unknown[] = [];
+    const server = createServer((socket) => {
+      connected.push(socket);
+      socket.destroy();
+    });
+    await new Promise<void>((done) => server.listen(0, "0.0.0.0", done));
+    const { port } = server.address() as AddressInfo;
+    // The network's side of this machine, as an address of another is.
+    vi.stubEnv("DATABASE_URL", `postgres://grid@0.0.0.0:${String(port)}/grid`);
+    vi.stubEnv("DATABASE_PASSWORD", "the owner's own");
+    vi.stubEnv("DATABASE_PASSWORD_FILE", "");
+    let said = "";
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      said += String(chunk);
+      return true;
+    });
+    const code = await main(["database", "prepare"]);
+    server.close();
+    expect(code).toBe(1);
+    expect(said).toMatch(
+      /^DATABASE_URL reaches 0\.0\.0\.0 over the network: it must use verified TLS/,
+    );
+    expect(connected).toEqual([]);
   });
 });
 
