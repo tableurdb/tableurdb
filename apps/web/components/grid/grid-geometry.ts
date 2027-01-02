@@ -9,11 +9,11 @@ const END_ROOM = 120;
  */
 export const SCROLL_ROOM = 240;
 
-/** What a figure under the first field keeps beside a group's title, at most. */
+/** What a figure under the first field keeps before it is read. */
 const FIGURE_ROOM = 96;
-/** A digit of it, and its cell's padding with a gap before it. */
+/** A digit of it, at most, and the padding of its cell on each side. */
 const DIGIT = 8;
-const FIGURE_EDGES = 24;
+const FIGURE_PADDING = 8;
 /** What the title keeps, however narrow that field, past its indent. */
 const TITLE_ROOM = 96;
 
@@ -25,7 +25,7 @@ export const groupIndent = (depth: number): number => 8 + depth * 20;
  * `first` being the place of the field that figure is of (-1 for none). Under
  * the first field of all, the two share its width: the title leaves the
  * `figure` what it takes, where it is known, and keeps the same room at every
- * level.
+ * level, where the figure is cut (`figureInset`).
  */
 export function groupTitleRoom(
   offsets: readonly number[],
@@ -40,12 +40,25 @@ export function groupTitleRoom(
   const taken =
     figure === undefined
       ? FIGURE_ROOM
-      : Math.min(FIGURE_ROOM, FIGURE_EDGES + figure.length * DIGIT);
+      : 3 * FIGURE_PADDING + figure.length * DIGIT;
   return Math.max(
     TITLE_ROOM + groupIndent(depth) - groupIndent(0),
     start + (widths[0] ?? 0) - taken,
   );
 }
+
+/**
+ * How far into its cell, `width` wide from `start`, the figure of the first
+ * field begins: past the group's title, which is drawn over the cell and would
+ * hide its first digits. What is left is smaller than a long figure, which is
+ * then cut as in any cell, where it can be seen to be.
+ */
+export const figureInset = (
+  titleRoom: number,
+  start: number,
+  width: number,
+): number =>
+  Math.max(FIGURE_PADDING, Math.min(titleRoom - start, width - FIGURE_PADDING));
 
 /**
  * Where a grid's columns stand, from their widths. The sheet starts after

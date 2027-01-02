@@ -16,7 +16,7 @@ import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import type { CatalogColumn } from "../../lib/types";
 import { GridFigure } from "./grid-figure";
-import { groupIndent, groupTitleRoom } from "./grid-geometry";
+import { figureInset, groupIndent, groupTitleRoom } from "./grid-geometry";
 import type { Line } from "./grid-rows";
 import type { GridItem } from "./group-layout";
 
@@ -77,6 +77,13 @@ export function GridGroupRow(props: {
     fnBeside && props.values && !props.failed
       ? formatAggregate(props.values.get(beside.name), fnBeside, beside, locale)
       : undefined;
+  const titleRoom = groupTitleRoom(
+    props.offsets,
+    props.widths,
+    first,
+    item.depth,
+    firstFigure,
+  );
   const Arrow = folded ? ChevronRight : ChevronDown;
   const FoldAll = props.allFolded ? ChevronsUpDown : ChevronsDownUp;
   const foldAll = props.allFolded ? t`Expand all` : t`Collapse all`;
@@ -110,7 +117,18 @@ export function GridGroupRow(props: {
           "flex shrink-0 items-center justify-end px-2 text-xs",
           kept,
         )}
-        style={place}
+        style={
+          index === 0 && titleRoom !== undefined
+            ? {
+                ...place,
+                paddingLeft: figureInset(
+                  titleRoom,
+                  props.offsets[0] ?? 0,
+                  props.widths[0] ?? 0,
+                ),
+              }
+            : place
+        }
       >
         <span className="sr-only">{t(AGGREGATE_LABELS[fn] ?? raw(fn))}</span>
         {props.values || props.failed ? (
@@ -144,13 +162,7 @@ export function GridGroupRow(props: {
           className="absolute inset-y-0 left-0 flex w-max items-center bg-head pr-1"
           style={{
             paddingLeft: groupIndent(item.depth),
-            maxWidth: groupTitleRoom(
-              props.offsets,
-              props.widths,
-              first,
-              item.depth,
-              firstFigure,
-            ),
+            maxWidth: titleRoom,
           }}
         >
           {/* Named by what it shows; folded or not, it says. */}
