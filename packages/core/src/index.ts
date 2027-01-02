@@ -1450,7 +1450,6 @@ export {
   snapshotFileRefSchema,
   duplicateBaseInputSchema,
   duplicateBaseJobInputSchema,
-  snapshotFilename,
   snapshotLineCells,
   snapshotLineField,
   snapshotLineSchema,

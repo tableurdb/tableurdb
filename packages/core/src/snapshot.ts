@@ -36,7 +36,6 @@ import {
 import { snapshotViewConfigSchema, viewTypeSchema } from "./view-config";
 import { PERMISSIONS, ROLES } from "./rbac";
 import { MAX_ROW_TEMPLATES, rowTemplateValuesSchema } from "./row-template";
-import { trimRuns } from "./plain-text";
 
 /**
  * Portable JSON of one base: schema, views, optional rows. Versioned.
@@ -970,14 +969,3 @@ export const importSnapshotJobInputSchema = z
     workspaceId: z.uuid().optional(),
   })
   .strict();
-/** Filename for a downloaded snapshot: an archive when it holds files. */
-export function snapshotFilename(baseName: string, archive = false): string {
-  const safe = trimRuns(
-    baseName
-      .normalize("NFKD")
-      .replace(/\p{M}+/gu, "")
-      .replace(/[^\w.-]+/g, "_"),
-    "_",
-  ).slice(0, 80);
-  return `${safe || "base"}.tableurdb.${archive ? "zip" : "json"}`;
-}

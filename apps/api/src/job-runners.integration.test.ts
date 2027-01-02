@@ -242,6 +242,25 @@ describe("duplicating a base", () => {
     ]);
   });
 
+  it("gives a base's file the base's name, whatever its script", async () => {
+    const { id } = await insertBase(db, owner, { name: "Склад / 库存 été" });
+    await insertTable(db, owner, {
+      baseId: id,
+      name: "مخزون",
+      columns: [{ name: "name", label: "Nom", fieldType: "text" }],
+    });
+    const named = async (withData: boolean) =>
+      (
+        await runners.export_snapshot({
+          job: { ...job(owner), input: { baseId: id, withData } },
+          making: unnoted,
+          progress: async () => {},
+        })
+      ).result?.filename;
+    expect(await named(true)).toBe("Склад - 库存 été.tableurdb.zip");
+    expect(await named(false)).toBe("Склад - 库存 été.tableurdb.json");
+  });
+
   it("refuses an author who does not manage the base", async () => {
     await expect(
       runners.duplicate_base({

@@ -1599,7 +1599,7 @@ test.describe("a base kept for later", () => {
     page,
   }, testInfo) => {
     const blocked = watchPolicy(page);
-    await signUpWithTable(page, "Fiona Filer");
+    await signUpWithTable(page, "Fiona Filer", { base: "Склад" });
     const base = /\/b\/[^/]+/.exec(page.url())?.[0] ?? "";
     await page.getByRole("button", { name: "Add a row", exact: true }).click();
     await typeName(page, "Kept");
@@ -1613,6 +1613,8 @@ test.describe("a base kept for later", () => {
       timeout: 60_000,
     });
     const file = testInfo.outputPath("lab.tableurdb.zip");
+    // Named after its base, whatever the script.
+    expect((await download).suggestedFilename()).toBe("Склад.tableurdb.zip");
     await (await download).saveAs(file);
 
     await page.goto("/");

@@ -21,7 +21,6 @@ import {
   ownSnapshotLineSchema,
   snapshotCommentSchema,
   snapshotCommentsEntry,
-  snapshotFilename,
   snapshotLineCells,
   snapshotLineField,
   snapshotLineSchema,
@@ -904,16 +903,6 @@ describe("snapshot job inputs", () => {
   });
 });
 
-describe("snapshotFilename", () => {
-  it("keeps a readable ascii name", () => {
-    expect(snapshotFilename("Clients & Prospects")).toBe(
-      "Clients_Prospects.tableurdb.json",
-    );
-    expect(snapshotFilename("!!!")).toBe("base.tableurdb.json");
-    expect(snapshotFilename("Clients", true)).toBe("Clients.tableurdb.zip");
-  });
-});
-
 describe("what a file given to import may name", () => {
   const [table] = minimal.tables;
   if (!table) throw new Error("no table");
@@ -1240,14 +1229,6 @@ describe("an archive's entries and a copy's choices", () => {
       importSnapshotJobInputSchema.parse({ snapshotId: "a".repeat(32) })
         .restoreMembers,
     ).toBe(false);
-  });
-
-  it("writes a name's accented letters plain in a file's name", () => {
-    expect(snapshotFilename("Café Élan")).toBe("Cafe_Elan.tableurdb.json");
-    expect(snapshotFilename("Réunion")).toBe("Reunion.tableurdb.json");
-    expect(snapshotFilename("b".repeat(100))).toBe(
-      `${"b".repeat(80)}.tableurdb.json`,
-    );
   });
 });
 
