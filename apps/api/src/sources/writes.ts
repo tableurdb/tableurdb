@@ -34,6 +34,7 @@ import {
   buildTriggerCheck,
   buildWatchMarks,
   type CellValue,
+  eachRecord,
   type EngineCatalog,
   type EngineColumn,
   type EngineTable,
@@ -699,32 +700,44 @@ function assertKeptAsSeen(
 async function withoutKey(
   db: Database,
   context: ExternalWriteContext,
-  work: readonly ExternalUpdate[],
-): Promise<ExternalUpdate[]> {
+  updates: readonly ExternalUpdate[],
+): Promise<readonly ExternalUpdate[]> {
   const { table } = context.engine;
   const key = table.columns.filter(
     (column) =>
       isRowKey(table, column) &&
-      work.some(({ values }) => Object.hasOwn(values, column.name)),
+      updates.some(({ values }) => Object.hasOwn(values, column.name)),
   );
-  if (key.length === 0) return [...work];
+  if (key.length === 0) return updates;
   const names = key.map((column) => column.name);
-  const ids = work.map((update) => update.rowId);
+  const ids = rowsGiven(updates);
   const rows = new Map(
     (await readByIds(db, context.engine, ids, "UTC", names)).map((row) => [
       row.id,
       row,
     ]),
   );
-  return work.flatMap((update) => {
+  return eachRecord(updates, (update) => {
+    if (Object.keys(update.values).length === 0) return update;
     const row = rows.get(update.rowId);
     if (!row) throw new AppError("source_row_missing");
     assertKeyKept(table, row, update.values);
     const values = Object.fromEntries(
       Object.entries(update.values).filter(([name]) => !names.includes(name)),
     );
-    return Object.keys(values).length > 0 ? [{ ...update, values }] : [];
+    return { ...update, values };
   });
+}
+
+/** The rows that updates give a value, each once. */
+function rowsGiven(updates: readonly ExternalUpdate[]): string[] {
+  return [
+    ...new Set(
+      updates
+        .filter(({ values }) => Object.keys(values).length > 0)
+        .map(({ rowId }) => rowId),
+    ),
+  ];
 }
 
 /**
@@ -756,10 +769,12 @@ export async function updateExternalRows(
   context: ExternalWriteContext,
   updates: readonly ExternalUpdate[],
 ): Promise<string[]> {
+  const given = rowsGiven(updates);
   // One change per row: several for the same row merge, in order.
   const merged = new Map<string, ExternalUpdate>();
   const places = new Map<string, number>();
-  for (const [place, update] of updates.entries()) {
+  const unkeyed = await withoutKey(db, context, updates);
+  for (const [place, update] of unkeyed.entries()) {
     if (Object.keys(update.values).length === 0) continue;
     places.set(update.rowId, place);
     const before = merged.get(update.rowId);
@@ -769,8 +784,7 @@ export async function updateExternalRows(
       expected: { ...update.expected, ...before?.expected },
     });
   }
-  const given = [...merged.keys()];
-  const work = await withoutKey(db, context, [...merged.values()]);
+  const work = [...merged.values()];
   if (work.length === 0) return given;
   const ids = work.map((update) => update.rowId);
   const fields = [
@@ -952,8 +966,9 @@ export async function updateExternalRows(
           if (!sideOnly) marks = await readMarks(run, table, watched, ids);
           const read = await readRows(context, run, ids, fields);
           // The client's own rules may make the key of what the row holds.
-          if (ids.some((id) => !read.has(id))) {
-            throw new AppError("source_key_changed");
+          const rekeyed = ids.find((id) => !read.has(id));
+          if (rekeyed !== undefined) {
+            throw refusedAt("source_key_changed", places.get(rekeyed));
           }
           // A row that reads as it did, though it was asked otherwise.
           await assertNotSetAside(run, table, "update", () =>

@@ -143,8 +143,20 @@ describe("the key of a client's row", () => {
     expect(
       await update("A", { [source.field("slug")]: "Z", [note]: "Kept" }),
     ).toEqual({ refused: "source_key_changed", detail: undefined });
+    // Of several, the refusal says which one.
+    await expect(
+      updateRows(
+        source.services(),
+        source.scope,
+        [
+          { rowId: "A", values: { [label]: "Paid" } },
+          { rowId: "B", values: { [source.field("slug")]: "Z" } },
+        ],
+        { source: "web" },
+      ),
+    ).rejects.toMatchObject({ code: "source_key_changed", record: 1 });
     expect(await rows()).toMatchObject([
-      { code: "A", slug: null },
+      { code: "A", label: "Open", slug: null },
       { code: "B" },
     ]);
   });
