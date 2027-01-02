@@ -9,6 +9,7 @@ import {
   type EngineCatalog,
   fieldsSeenWhole,
   formatFormula,
+  formFields,
   heldIn,
   instantDigitsOf,
   linkColumnConfig,
@@ -16,6 +17,7 @@ import {
   selectOptionNames,
   statesIn,
   isListType,
+  type ViewConfig,
 } from "@tableurdb/core";
 import {
   columnConfig,
@@ -201,13 +203,20 @@ export function publicColumns(
 /**
  * The fields a public link shows, in the order given, as anyone who opens
  * it reads them: how their values are drawn, and nothing of what they
- * compute from.
+ * compute from. A field's description is for who works in its table: only a
+ * form says it, beside a question it gives no description of its own.
  */
 export function linkColumns(
   engine: EngineCatalog,
   rows: CatalogRows,
   fields: readonly string[],
+  form: ViewConfig["form"] | null = null,
 ) {
+  const described = new Set(
+    formFields(form?.fields).flatMap((field) =>
+      field.description ? [field.column] : [],
+    ),
+  );
   const byName = new Map(
     publicColumns(engine, rows).map((column) => [column.name, column]),
   );
@@ -217,6 +226,8 @@ export function linkColumns(
       ? [
           {
             ...column,
+            description:
+              form && !described.has(name) ? column.description : null,
             config: linkColumnConfig(column.config),
             formulaSource: null,
             formula: null,

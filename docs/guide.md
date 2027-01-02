@@ -786,7 +786,9 @@ more. Once a field it names is deleted, the button acts on no row until the
 condition is set again. Before a button that opens an address, a condition is a
 reminder: nothing is run that it could hold back. A condition is written, and
 changed, by someone who reads all it reads: a field that looks up a salary kept
-from them is refused as the salary is.
+from them is refused as the salary is. When a script fails behind it, what the
+script wrote is told only to its automation's author, as whom it reads, and to
+whoever reads the whole base: the others are told to ask an owner of the base.
 
 **Press a button**, over the grid once rows are ticked, presses it on them all,
 one after the other: it says first how many do not meet its condition, how far

@@ -286,8 +286,11 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
             other.x + other.w <= one.x,
         ),
     );
+  /** What was asked of "One" is saved: the page hears of others before that. */
+  const saved = (w: number) =>
+    expect.poll(places).toContainEqual({ title: "One", x: 0, y: 0, w });
+  await saved(4);
   const after = await places();
-  expect(after).toContainEqual({ title: "One", x: 0, y: 0, w: 4 });
   expect(after).toContainEqual({ title: "Two", x: 4, y: 0, w: 3 });
   expect(after).toHaveLength(3);
   expect(apart(after), JSON.stringify(after)).toBe(true);
@@ -295,8 +298,8 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
   await text("Four", 7);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(widget(page, "Four")).toBeVisible();
+  await saved(3);
   const undone = await places();
-  expect(undone).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
   expect(apart(undone), JSON.stringify(undone)).toBe(true);
 
   // One a colleague has deleted holds back neither the moves of the others
@@ -313,15 +316,17 @@ test("a dashboard arranged by two covers no widget", async ({ page }) => {
   await deleted("Two");
   await act(page, "One", "Wider");
   await expect(widget(page, "Two")).toHaveCount(0);
-  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 4 });
+  await saved(4);
   await deleted("Three");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(widget(page, "Three")).toHaveCount(0);
-  expect(await places()).toContainEqual({ title: "One", x: 0, y: 0, w: 3 });
+  await saved(3);
   await deleted("Four");
   await act(page, "Four", "Delete");
   await expect(widget(page, "Four")).toHaveCount(0);
-  expect((await places()).map(({ title }) => title)).toEqual(["One"]);
+  await expect
+    .poll(async () => (await places()).map(({ title }) => title))
+    .toEqual(["One"]);
   // Deleted here too: an undo brings it back.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(widget(page, "Four")).toBeVisible();

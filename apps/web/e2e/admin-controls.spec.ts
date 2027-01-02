@@ -2556,8 +2556,10 @@ test("an administrator who stops once the time is over is themselves again", asy
   const acting = await actingAdministrator(page, browser);
   try {
     await acting.act();
-    // Once all is read: a read refused would open the page anew by itself.
+    // Once all is read, the trash included, which comes after the bases: a
+    // read refused would open the page anew by itself.
     await expect(page.getByText("No bases yet.")).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await acting.timeIsOver();
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(acting.own(page)).toBeVisible();

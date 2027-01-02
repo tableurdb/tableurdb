@@ -63,6 +63,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Script took too long": msg`The script took too long and was stopped`,
   "Script used too much memory": msg`The script used too much memory and was stopped`,
   "Script stopped": msg`The script was stopped`,
+  "Script reason withheld": msg`The automation’s script gave a reason that may quote data you cannot read: ask an owner of the base`,
   "Not configured": msg`Not configured`,
   "Field gone": msg`Not run: a field it names was deleted or is in the trash`,
   "Figure not read": msg`Not run: the figure it watches could not be read for an hour. It is still tried every 15 minutes`,
