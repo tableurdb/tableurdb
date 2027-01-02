@@ -1947,6 +1947,23 @@ test.describe("a dashboard", () => {
     await trash.getByRole("button", { name: "Close" }).last().click();
     await expect(listed).toBeVisible();
 
+    // Opened again, it shows nothing of its list of before while it is read.
+    await page
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
+      .click();
+    await asking.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(listed).toHaveCount(0);
+    const release = await holdReplies(page, /^catalog\.trash$/);
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Trash" }).click();
+    await expect(trash).toBeVisible();
+    await expect(trash.getByText("The trash is empty.")).toHaveCount(0);
+    await release();
+    await expect(thrown).toContainText("Board");
+
     expect(blocked).toEqual([]);
   });
 });
