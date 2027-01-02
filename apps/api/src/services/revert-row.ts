@@ -17,9 +17,9 @@ import {
 import type { Database } from "@tableurdb/db";
 import { assertAttachmentKeys } from "../attachments.js";
 import { renamesSince } from "../data/option-renames.js";
-import { readByIds, readWrites } from "../data/rows.js";
+import { readWrites } from "../data/rows.js";
 import type { RowScope, RowServiceDeps } from "./rows.js";
-import { replaceLinks, scopeGivingBack, updateRows } from "./rows.js";
+import { scopeGivingBack, updateRows } from "./rows.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,65 +75,64 @@ export async function revertRow(
     throw new AppError("revert_stale");
   }
   await assertFiles(deps.db, scope, values);
+  // A client's link is a key of its database, which the trail does not say.
+  if (external && Object.keys(values).length === 0) {
+    throw new AppError("revert_unavailable");
+  }
   const meta = {
     source: "revert",
     ...(input.reason ? { reason: input.reason } : {}),
   };
-  if (Object.keys(values).length > 0) {
-    // What the screen showed, for the fields written here alone: none of
-    // them is hidden from this writer (`fieldsOf`).
-    const seen: Record<string, unknown> = {};
-    if (external || input.field) {
-      for (const field of Object.keys(values)) {
-        seen[field] = ownValue(input.seen, field);
-      }
-    } else {
-      seen.tableurdb_updated_at = input.seen.tableurdb_updated_at;
+  // What the screen showed, for the fields written here alone: none of them is
+  // hidden from this writer (`fieldsOf`).
+  const seen: Record<string, unknown> = {};
+  if (external || input.field) {
+    for (const field of Object.keys(values)) {
+      seen[field] = ownValue(input.seen, field);
     }
-    try {
-      await updateRows(
-        deps,
-        scopeGivingBack(scope),
-        [
-          external
-            ? {
-                rowId: input.recordId,
-                values,
-                // Compared by the client's table as any of its writes is.
-                expected: seen as Readonly<Record<string, CellValue>>,
-              }
-            : { rowId: input.recordId, values, storedNow: seen },
-        ],
-        meta,
-      );
-    } catch (error) {
-      if (error instanceof AppError && error.code === "source_conflict") {
-        throw new AppError("revert_stale", { cause: error });
-      }
-      if (error instanceof AppError && error.code === "invalid_attachment") {
-        throw new AppError("revert_file_gone", { cause: error });
-      }
-      throw error;
-    }
+  } else {
+    seen.tableurdb_updated_at = input.seen.tableurdb_updated_at;
   }
-  if (!external && links.length > 0) {
-    const [current] = await readByIds(
-      deps.db,
-      scope.engine,
-      [input.recordId],
-      "UTC",
+  const changed = external
+    ? []
+    : links.filter(({ column, targetIds }) => {
+        if (!Object.hasOwn(input.seen, column)) {
+          throw new AppError("revert_stale");
+        }
+        const held = linkIds(ownValue(input.seen, column));
+        seen[column] = held;
+        return !sameIds(targetIds, held);
+      });
+  try {
+    // One write, its links with its values: refused, the row is as it was.
+    await updateRows(
+      deps,
+      scopeGivingBack(scope),
+      [
+        external
+          ? {
+              rowId: input.recordId,
+              values,
+              // Compared by the client's table as any of its writes is.
+              expected: seen as Readonly<Record<string, CellValue>>,
+            }
+          : {
+              rowId: input.recordId,
+              values,
+              links: changed,
+              storedNow: seen,
+            },
+      ],
+      meta,
     );
-    if (!current) throw new AppError("no_row");
-    for (const link of links) {
-      if (!Object.hasOwn(input.seen, link.column)) {
-        throw new AppError("revert_stale");
-      }
-      const seen = linkIds(ownValue(input.seen, link.column));
-      const now = linkIds(ownValue(current, link.column));
-      if (!sameIds(seen, now)) throw new AppError("revert_stale");
-      if (sameIds(link.targetIds, now)) continue;
-      await replaceLinks(deps, scope, input.recordId, link, meta);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "source_conflict") {
+      throw new AppError("revert_stale", { cause: error });
     }
+    if (error instanceof AppError && error.code === "invalid_attachment") {
+      throw new AppError("revert_file_gone", { cause: error });
+    }
+    throw error;
   }
 }
 

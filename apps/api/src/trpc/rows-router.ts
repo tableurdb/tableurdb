@@ -872,7 +872,7 @@ export const rowsRouter = t.router({
         );
       }),
     ),
-  revert: asking({ asks: ["rows.write"] })
+  revert: asking({ asks: ["rows.write"], also: ["rows.read"] })
     .input(revertRowInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {

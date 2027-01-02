@@ -285,6 +285,73 @@ describe("putting a value back", () => {
     ]);
   });
 
+  it("puts a row back whole, its links with its values, or not at all", async () => {
+    const call = owner.call();
+    const clients = (
+      await call.catalog.createTable({
+        baseId,
+        name: "Clients",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      })
+    ).id;
+    await call.catalog.addRelation({
+      tableId,
+      targetTableId: clients,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+    });
+    const { ids } = await call.rows.insertMany({
+      tableId: clients,
+      rows: [{ name: "North" }, { name: "South" }],
+    });
+    const [north = "", south = ""] = ids;
+    const { id } = await call.rows.insert({
+      tableId,
+      values: { title: "before", client: [north] },
+    });
+    const write = (values: Record<string, unknown>) =>
+      call.rows.updateMany({
+        tableId,
+        updates: [{ rowId: id, values: values as never }],
+      });
+    // A write is kept with the whole row it changed, its links included.
+    await write({ title: "after" });
+    const { events } = await call.rows.audit({ tableId, recordId: id });
+    await write({ client: [south] });
+    const held = async () => {
+      const { rows } = await call.rows.read({ tableId, limit: 100 });
+      const found = rows.find((item) => item.id === id);
+      if (!found) throw new Error("row missing");
+      const links = found.client as Array<{ label: string }>;
+      return { found, as: [found.title, ...links.map(({ label }) => label)] };
+    };
+    const putBack = async (seen: Record<string, unknown>) =>
+      errorCode(
+        owner.call().rows.revert({
+          tableId,
+          recordId: id,
+          eventId: events[0]?.id ?? "",
+          seen,
+        }),
+      );
+    expect((await held()).as).toEqual(["after", "South"]);
+
+    // The row it named is in the trash: nothing of the row is written.
+    await call.rows.deleteMany({ tableId: clients, rowIds: [north] });
+    expect(await putBack((await held()).found)).toBe("unknown_row");
+    expect((await held()).as).toEqual(["after", "South"]);
+    await call.rows.restore({ tableId: clients, rowIds: [north] });
+
+    // Linked elsewhere since the screen was read: nothing is, either.
+    const { found } = await held();
+    expect(await putBack({ ...found, client: [] })).toBe("revert_stale");
+    expect((await held()).as).toEqual(["after", "South"]);
+
+    expect(await putBack(found)).toBe("ok");
+    expect((await held()).as).toEqual(["before", "North"]);
+  });
+
   it("refuses a hidden field and a locked row", async () => {
     const added = await owner.call().catalog.addColumn({
       tableId,
