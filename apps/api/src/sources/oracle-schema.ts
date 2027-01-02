@@ -12,6 +12,7 @@ import {
 } from "@tableurdb/core";
 import type { Connection } from "oracledb";
 import {
+  closeOracle,
   connectOracle,
   oracleQuery,
   oracleSourceError,
@@ -107,7 +108,7 @@ export async function introspectOracle(
   } catch (error) {
     throw oracleSourceError(error);
   } finally {
-    await connection.close().catch(() => undefined);
+    await closeOracle(connection);
   }
 }
 

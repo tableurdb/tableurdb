@@ -2,6 +2,7 @@ import { periodsOf } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
 import {
+  conditionFields,
   operatorsFor,
   periodLabel,
   removedAttribute,
@@ -31,6 +32,14 @@ function column(
     ...partial,
   } as CatalogColumn;
 }
+
+describe("the fields of a rule or of an automation's condition", () => {
+  it("are the row's own, without those kept beside a client's", () => {
+    const own = column({ name: "title", kind: "text" });
+    const kept = column({ name: "kept", kind: "text", controlPlane: true });
+    expect(conditionFields([own, kept])).toEqual([own]);
+  });
+});
 
 describe("operatorsFor", () => {
   it("offers a field kept beside a client's table what any other has", () => {

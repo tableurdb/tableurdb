@@ -245,6 +245,10 @@ export function sqlServerSourceError(raised: unknown): AppError {
   if (failed) return failed;
   if (/certificate|self[- ]signed/i.test(message))
     return new AppError("source_tls_failed");
+  // tedious has one code for a server without TLS and for one that takes
+  // nothing else.
+  if (/requires encryption/i.test(message))
+    return new AppError("source_tls_required");
   if (/encrypt/i.test(message)) return new AppError("source_tls_unavailable");
   return new AppError("source_unreachable");
 }

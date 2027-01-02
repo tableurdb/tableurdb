@@ -867,9 +867,7 @@ function textInstant(ctx: ExprContext, typed: Typed): string {
   if (typed.kind !== "text" || typed.literal === undefined) {
     return ctx.d.textToInstant(typed.sql, ctx.tz, ctx.zone);
   }
-  // MySQL's DATETIME starts in the year 1000.
-  const minYear = ctx.d.name === "mysql" || ctx.d.name === "mariadb" ? 1000 : 1;
-  const instant = parseIsoInstant(typed.literal, minYear);
+  const instant = parseIsoInstant(typed.literal);
   const value = instant
     ? ctx.d.dateToInstant(
         ctx.d.textParam(ctx.params.bind(instant.timestamp)),

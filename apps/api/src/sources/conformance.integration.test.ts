@@ -418,6 +418,14 @@ const FORMULAS: string[] = [
   'DATETIME_FORMAT(MAX("2024-01-01", "2024-06-01"), "YYYY-MM-DD") & "|" & DATETIME_FORMAT(MIN({d}, "2024-06-01"), "YYYY-MM-DD")',
   // Text read as dates, by TableurDB's grammar; a field's text too.
   'DATETIME_DIFF(CONCAT("2026-01-", {i} + 10), "2026-01-01", "days")',
+  // Of any year from the first, as a field's own dates are; an offset passes
+  // neither end of the calendar.
+  'DATETIME_DIFF("0999-05-03", "0999-05-01", "days") & "|" & YEAR("0001-01-01") & "|" & YEAR("0001-01-01T00:30+02:00") & "|" & YEAR("9999-12-31T12:30-12:00")',
+  // The same read from a text, one to a formula: each weighs on the page that
+  // reads every formula, near what SQL Server compiles (error 8632).
+  'DATETIME_DIFF(CONCAT("0999-05-0", "3"), "0999-05-01", "days")',
+  'YEAR(SWITCH({i}, 3, "0001-01-01T00:30+02:00", -4, "9999-12-31T12:30-12:00", "0000-12-31"))',
+  'YEAR(CONCAT("0001-01-0", "1"))',
   'DATETIME_DIFF("2026-03-01", "2026-02-28", "days") & "|" & YEAR("2026-02-30") & "|" & DATETIME_DIFF("2026-01-10T10:00:00Z", "2026-01-10 09:30", "minutes") & "|" & DATETIME_DIFF("2026-01-10T09:59:00+02:00", "2026-01-10 09:00", "minutes") & "|" & DATETIME_DIFF("2026-01-10T12:00+0530", "2026-01-10T06:30Z", "minutes")',
   "RECORD_ID()",
   // A text or a blank: MySQL once typed it binary (base64 in JSON).
@@ -953,6 +961,16 @@ const PINNED: Record<string, unknown[]> = {
   ],
   'DATETIME_DIFF("2026-03-01", "2026-02-28", "days") & "|" & YEAR("2026-02-30") & "|" & DATETIME_DIFF("2026-01-10T10:00:00Z", "2026-01-10 09:30", "minutes") & "|" & DATETIME_DIFF("2026-01-10T09:59:00+02:00", "2026-01-10 09:00", "minutes") & "|" & DATETIME_DIFF("2026-01-10T12:00+0530", "2026-01-10T06:30Z", "minutes")':
     ["1||90|-1|0", "1||90|-1|0", "1||90|-1|0"],
+  'DATETIME_DIFF("0999-05-03", "0999-05-01", "days") & "|" & YEAR("0001-01-01") & "|" & YEAR("0001-01-01T00:30+02:00") & "|" & YEAR("9999-12-31T12:30-12:00")':
+    ["2|1|1|9999", "2|1|1|9999", "2|1|1|9999"],
+  'DATETIME_DIFF(CONCAT("0999-05-0", "3"), "0999-05-01", "days")': [
+    "2",
+    "2",
+    "2",
+  ],
+  'YEAR(SWITCH({i}, 3, "0001-01-01T00:30+02:00", -4, "9999-12-31T12:30-12:00", "0000-12-31"))':
+    ["1", null, "9999"],
+  'YEAR(CONCAT("0001-01-0", "1"))': ["1", "1", "1"],
 };
 
 function mysqlServer(image: string, env: Record<string, string>) {
@@ -3344,11 +3362,14 @@ describe("conformance of formulas across engines", () => {
         },
         () => true,
       );
-      const pageOf = async (tableId: string) =>
-        (
+      // Of the cases, the fields made here alone: with every formula the
+      // suite gave them, a page is more than SQL Server compiles (8632).
+      const pageOf = async (tableId: string, made?: readonly string[]) => {
+        const whole = (await loadEngine(db, tableId, () => true)).engine;
+        return (
           await readPage(
             db,
-            (await loadEngine(db, tableId, () => true)).engine,
+            made ? withFormulas(whole, made) : whole,
             {
               limit: 3,
               timeZone: "UTC",
@@ -3357,7 +3378,10 @@ describe("conformance of formulas across engines", () => {
             { total: false },
           )
         ).rows;
-      trace.push((await pageOf(casesId)).map((row) => row[looked.name]));
+      };
+      trace.push(
+        (await pageOf(casesId, [looked.name])).map((row) => row[looked.name]),
+      );
       // A column the client drops stops what reads it, and nothing else:
       // the cases' page goes on while nothing there names it.
       await outside(engine, "alter table teams add spare int");
@@ -3369,7 +3393,7 @@ describe("conformance of formulas across engines", () => {
       );
       await outside(engine, "alter table teams drop column spare");
       trace.push(
-        (await pageOf(casesId)).map((row) => row[looked.name]),
+        (await pageOf(casesId, [looked.name])).map((row) => row[looked.name]),
         await failure(pageOf(teamsTable.id)),
       );
       const spared = await insertComputed(
@@ -3383,13 +3407,14 @@ describe("conformance of formulas across engines", () => {
         },
         () => true,
       );
-      trace.push(await failure(pageOf(casesId)));
+      const both = [looked.name, spared.name];
+      trace.push(await failure(pageOf(casesId, both)));
       // The cases' own refresh puts right the table they link to.
       const refreshed = await refreshExposedTable(deps, actorId, casesId);
       trace.push(
         refreshed.added.length,
         refreshed.removed.length,
-        (await pageOf(casesId)).map((row) => [
+        (await pageOf(casesId, both)).map((row) => [
           row[looked.name],
           row[spared.name],
         ]),
@@ -4615,6 +4640,9 @@ describe("conformance of formulas across engines", () => {
           "(5, 'Société Müller', 'Orléans', 31)",
           "(6, 'Hohe Straße', 'Sacré-Cœur', 8)",
           "(7, 'Hohe Strasse', 'Sacre-Coeur', 9)",
+          "(8, 'Łódź', 'Ægir', 10)",
+          // An accent written apart from its letter.
+          "(9, 'Cafe\u0301 Ne\u0300gre', 'Brest', 11)",
         ].map((row) => `insert into ${q("worded")} values ${row}`),
         `grant select on ${on}${q("worded")} to ${reader}`,
       ]);
@@ -4637,6 +4665,8 @@ describe("conformance of formulas across engines", () => {
       expect(await found("societe orleans")).toEqual(["5"]);
       expect(await found("MÜLLER")).toEqual(["5"]);
       expect(await found("dùpont pâris")).toEqual(["1"]);
+      expect(await found("lodz")).toEqual(["8"]);
+      expect(await found("ŁÓDŹ")).toEqual(["8"]);
       // Two letters written as one: MySQL and MariaDB compare one by one.
       const apart = engine === "mysql" || engine === "mariadb";
       for (const [two, one] of [
@@ -4645,6 +4675,19 @@ describe("conformance of formulas across engines", () => {
       ] as const) {
         expect(await found(two)).toEqual(apart ? ["7"] : ["6", "7"]);
         expect(await found(one)).toEqual(apart ? ["6"] : ["6", "7"]);
+      }
+      expect(await found("aegir")).toEqual(apart ? [] : ["8"]);
+      expect(await found("ægir")).toEqual(["8"]);
+      // A VARCHAR of SQL Server holds no accent but those of its code page.
+      if (engine !== "sqlserver") {
+        for (const word of ["cafe negre", "café nègre"]) {
+          expect(await found(word)).toEqual(apart ? [] : ["9"]);
+        }
+      }
+      // Signs and spaces count.
+      expect(await found("jeandupont")).toEqual([]);
+      for (const word of ["sacre-coeur", "sacre coeur"]) {
+        expect(await found(word)).toEqual(apart ? ["7"] : ["6", "7"]);
       }
       expect(await found("jean dupont of paris in room 204")).toEqual([]);
     },
@@ -4820,16 +4863,17 @@ describe("conformance of formulas across engines", () => {
     expect(asFlag[1]?.[field("code")]).toBe(false);
     // Ticking it would write 1 over the code: refused, and the code stays.
     const services = { db, bus: recordingBus().bus, log: () => undefined };
-    expect(
-      await codeOf(
-        updateRows(
-          services,
-          await scope(),
-          [{ rowId: "1", values: { [field("code")]: true } }],
-          { source: "web" },
-        ),
+    await expect(
+      updateRows(
+        services,
+        await scope(),
+        [
+          { rowId: "2", values: { [field("code")]: true } },
+          { rowId: "1", values: { [field("code")]: true } },
+        ],
+        { source: "web" },
       ),
-    ).toBe("source_flag_holds_code");
+    ).rejects.toMatchObject({ code: "source_flag_holds_code", record: 1 });
     expect((await rows())[0]?.[field("code")]).toBe("5");
     expect(
       await codeOf(
@@ -8386,7 +8430,7 @@ describe("conformance of formulas across engines", () => {
 
   it("keeps the first rows of the very groups a summary counts", async () => {
     // Floats an engine rounds before it groups them, or cannot write out;
-    // texts its collation calls one.
+    // texts its collation calls one, and that make a group each.
     const kept = [
       { amount: "0.1", weight: "1234567", town: "Oslo", sold: "2026-01-01" },
       {
@@ -8473,6 +8517,11 @@ describe("conformance of formulas across engines", () => {
             offset: 0,
           },
         );
+        if (["town", "team"].includes(by)) {
+          expect(groups.length, `${engine} ${by}`).toBe(
+            new Set(kept.map(({ town }) => town)).size,
+          );
+        }
         // Every row, a group after the other, the latest first in each.
         const all = await firsts(1000);
         // Sorted by the very field, the greatest first in each: two an engine
@@ -9336,6 +9385,36 @@ describe("conformance of formulas across engines", () => {
     );
     expect(await codeOf(floats.rows())).toBe("external_table_too_wide");
   }, 300_000);
+
+  it.each(["postgres", "mysql", "mariadb", "sqlserver", "oracle"] as const)(
+    "says of a table of %s that its account may no longer read it",
+    async (engine) => {
+      const mine = engine === "mysql" || engine === "mariadb";
+      const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+      const on = `on ${mine ? "erp." : ""}${q("taken_back")}`;
+      const reader = mine
+        ? "'reader'@'%'"
+        : engine === "postgres"
+          ? "conformance_reader"
+          : "reader";
+      const made = await exposedTable(engine, "taken_back", [
+        `create table ${q("taken_back")} (${q("id")} int primary key, ${q("label")} varchar(20))`,
+        `grant select ${on} to ${reader}`,
+      ]);
+      expect(await codeOf(made.rows())).toBe("ok");
+      await outside(engine, `revoke select ${on} from ${reader}`);
+      expect(await codeOf(made.rows())).toBe("source_table_missing");
+      // Of one column alone, which Oracle does not grant to read.
+      if (engine === "oracle") return;
+      const only =
+        engine === "sqlserver"
+          ? `grant select ${on} (id) to ${reader}`
+          : `grant select (id) ${on} to ${reader}`;
+      await outside(engine, only);
+      expect(await codeOf(made.rows())).toBe("source_table_missing");
+    },
+    120_000,
+  );
 
   it("starts a row added under the key of one deleted elsewhere with nothing of it", async () => {
     const deps = { db, key, settings };

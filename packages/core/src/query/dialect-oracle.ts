@@ -487,9 +487,22 @@ const TEXT_BYTES = `(select case when lengthb(rpad('x', 4001, 'x')) > 4000 then 
 const oracleLike = (sql: string, pattern: string) =>
   `(${sql} is not null and lower(${sql}) like lower(${pattern}) escape '\\')`;
 
-/** Puts case and accents aside, whatever the collation of what is read. */
+/**
+ * Whether a text is written in ASCII alone: a letter past it is five
+ * characters in ASCIISTR, which cuts a text too long and refuses none.
+ */
+const asciiAlone = (sql: string) => `length(asciistr(${sql})) = length(${sql})`;
+
+/**
+ * Puts case and accents aside, whatever the collation of what is read: by the
+ * first weight of Unicode's own collation, for which `Ł` is an `l`, `Æ` an `a`
+ * and an `e`, and an accent written apart no letter; signs and spaces count
+ * (`_vn`). It takes twice to three times what Oracle's `binary_ai` does, which
+ * misses those: a text and a word in ASCII, most often both, are compared as
+ * they are, in a tenth of that.
+ */
 const searchFinds = (sql: string, pattern: string) =>
-  `(${sql} is not null and ${sql} collate binary_ai like ${pattern} escape '\\')`;
+  `((case when ${asciiAlone(sql)} and ${asciiAlone(pattern)} then case when lower(${sql}) like lower(${pattern}) escape '\\' then 1 end when ${sql} collate uca0700_ducet_s1_vn like ${pattern} escape '\\' then 1 end) = 1)`;
 
 export const ORACLE: SqlDialect = {
   name: "oracle",

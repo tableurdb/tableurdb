@@ -38,7 +38,10 @@ import {
   sqlServerSourceError,
 } from "./sqlserver.js";
 import {
+  closeOracle,
   connectOracle,
+  oracleAnswered,
+  oracleAnswers,
   oracleErrorNumber,
   oracleExecute,
   oracleSourceError,
@@ -193,8 +196,9 @@ function postgresReadError(error: unknown, log: Log): AppError {
     error && typeof error === "object" && "code" in error
       ? String(error.code)
       : undefined;
-  // undefined_table, undefined_column: the schema moved under the catalog.
-  if (code === "42P01")
+  // undefined_table, undefined_column: the schema moved under the catalog;
+  // insufficient_privilege: the right to read it was taken back.
+  if (code === "42P01" || code === "42501")
     return new AppError("source_table_missing", { cause: error });
   if (code === "42703")
     return new AppError("source_schema_changed", { cause: error });
@@ -219,7 +223,12 @@ function mysqlReadError(error: unknown, log: Log): AppError {
     error && typeof error === "object" && "code" in error
       ? String(error.code)
       : undefined;
-  if (code === "ER_NO_SUCH_TABLE")
+  // Gone, or the right to read it, whole or a column of it, taken back.
+  if (
+    code === "ER_NO_SUCH_TABLE" ||
+    code === "ER_TABLEACCESS_DENIED_ERROR" ||
+    code === "ER_COLUMNACCESS_DENIED_ERROR"
+  )
     return new AppError("source_table_missing", { cause: error });
   if (code === "ER_BAD_FIELD_ERROR")
     return new AppError("source_schema_changed", { cause: error });
@@ -648,8 +657,9 @@ function sqlServerReadError(raised: unknown, log: Log): AppError {
     error && typeof error === "object" && "number" in error
       ? Number(error.number)
       : undefined;
-  // 208: invalid object name; 207: invalid column name.
-  if (number === 208)
+  // 208: invalid object name; 229, 230: no right to read it, or a column of
+  // it; 207: invalid column name.
+  if (number === 208 || number === 229 || number === 230)
     return new AppError("source_table_missing", { cause: error });
   if (number === 207)
     return new AppError("source_schema_changed", { cause: error });
@@ -871,10 +881,12 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
       });
       return connection;
     },
-    usable: (connection) => connection.isHealthy(),
-    close: (connection) => connection.close().catch(() => undefined),
+    usable: oracleAnswers,
+    close: closeOracle,
   });
   const { acquire, release } = queue;
+  const ended = (connection: OracleConnection, by: "commit" | "rollback") =>
+    oracleAnswered(connection, () => connection[by]());
   const execute = async (
     connection: OracleConnection,
     statement: Statement,
@@ -899,7 +911,7 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
         log,
       );
       try {
-        await connection.execute("set transaction read only");
+        await oracleExecute(connection, "set transaction read only");
         let result: Awaited<ReturnType<typeof body>>;
         try {
           result = await body(run);
@@ -908,13 +920,13 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
           // definition changed in the last seconds (a field just added).
           // Read once more, in an ordinary transaction.
           if (oracleErrorNumber(error) !== 1466) throw error;
-          await connection.rollback();
+          await ended(connection, "rollback");
           result = await body(run);
         }
-        await connection.commit();
+        await ended(connection, "commit");
         return result;
       } catch (error) {
-        await connection.rollback().catch(() => {
+        await ended(connection, "rollback").catch(() => {
           broken = true;
         });
         throw oracleReadError(error, readLog);
@@ -940,9 +952,9 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
               async (statement) => (await execute(connection, statement)).rows,
               (statement) => execute(connection, statement),
             ),
-          () => connection.commit(),
+          () => ended(connection, "commit"),
           () =>
-            connection.rollback().catch((error: unknown) => {
+            ended(connection, "rollback").catch((error: unknown) => {
               broken = true;
               throw error;
             }),

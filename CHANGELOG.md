@@ -31,6 +31,31 @@ first.
 - **An Oracle table that no page can read says so when it is shown in a base:** close to 1,000
   columns, Oracle's own limit, each of its pages failed without a word of why. Show a view of
   it that holds fewer.
+- **An Oracle database that stops answering no longer holds what reads it:** a page, a change or
+  a check of the source ends at the source's time limit, as on the other databases, and the
+  next one takes a new connection. Each such read kept one for good, until none was left.
+- **A right to read that the DBA took back is said as it is**, on the page, in the source's state
+  and in the event sent: the table, or one of its columns, is no longer there or no longer
+  readable by TableurDB's account. It was told as a query that failed.
+- **A refused connection says more of why:** a server that takes encrypted connections only, one
+  whose TLS is older than 1.2, and, for a source allowed in clear on MySQL or MariaDB, that the
+  account may be one that TLS alone lets in. A SQL Server that wants TLS was said not to offer
+  it. A program that reads these answers meets three new codes: `source_tls_required`,
+  `source_tls_too_old` and `source_auth_failed_in_clear`.
+- **On MariaDB and SQL Server, groups, charts and pivots tell apart two texts that differ by
+  their case or an accent,** as Unique and the other databases do: `Élan` and `elan` made one
+  group, under either name.
+- **On Oracle, a search finds `Łódź` by `lodz`, `Ægir` by `aegir`,** and a letter whose accent is
+  written apart, as on PostgreSQL. Texts without accents are searched some five times faster.
+- **On MySQL and MariaDB, a formula reads a date of before the year 1000,** which it left empty.
+  On every database, a date and time written with an offset on the first or the last day of the
+  calendar is read as it is written, where the offset took it out of the years 1 to 9999.
+- **A batch of records refused for one of them says which one** in every case of a connected
+  table: a value someone else changed, a row that is gone, or what the connected database itself
+  refuses. `record` gives its place from 0, as it did for the other refusals.
+- **Automations and access rules no longer offer, in their conditions, the fields TableurDB keeps
+  beside a connected table,** which they cannot read: saving was refused. An automation that
+  watches a figure of such a field is refused too, where it was saved and could not read it.
 
 ## 0.44.0 - 2027-01-02
 

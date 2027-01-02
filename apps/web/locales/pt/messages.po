@@ -19335,6 +19335,10 @@ msgstr "Início de sessão recusado"
 msgid "Sign-in refused: check the account and the password"
 msgstr "Início de sessão recusado: verifique a conta e a palavra-passe"
 
+#: lib/errors.ts
+msgid "Sign-in refused: check the account and the password. The server may also take this account over an encrypted connection only."
+msgstr "Início de sessão recusado: verifique a conta e a palavra-passe. Também é possível que o servidor só aceite esta conta por uma ligação encriptada."
+
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Sign-in trail"
@@ -22194,9 +22198,17 @@ msgstr "O servidor não é do motor escolhido: MySQL e MariaDB são diferentes"
 msgid "The server is slow to answer. This page opens as soon as it does."
 msgstr "O servidor está a demorar a responder. Esta página abre-se assim que responder."
 
+#: lib/errors.ts
+msgid "The server takes encrypted connections only: do not allow an unencrypted one for this source"
+msgstr "O servidor só aceita ligações encriptadas: não permita uma ligação não encriptada para esta fonte"
+
 #: components/admin/source-page.tsx
 msgid "The server's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted."
 msgstr "A autoridade de certificação interna do servidor ou o seu certificado autoassinado. Sem ela, confia-se nas autoridades do sistema."
+
+#: lib/errors.ts
+msgid "The server's TLS is too old: allow TLS 1.2 or later on it"
+msgstr "O TLS do servidor é demasiado antigo: permita nele TLS 1.2 ou posterior"
 
 #: lib/errors.ts
 msgid "The sign-in stopped at your organization: it was cancelled there, or you are not given access to this application."

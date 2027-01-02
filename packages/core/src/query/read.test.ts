@@ -1738,7 +1738,7 @@ describe("count, groups, aggregates", () => {
     expect(POSTGRES.groupKeyOrder(`k`)).toBe(`k`);
   });
 
-  it("groups a long key by its digest on MariaDB, which compares its start only", () => {
+  it("groups a key by its bytes on MariaDB, and a long one by its digest", () => {
     const input = {
       keys: 2,
       source: "select 1",
@@ -1746,7 +1746,7 @@ describe("count, groups, aggregates", () => {
       bind: () => "$1",
     };
     const digest =
-      /select s\.\*, if\(char_length\("k0"\) > 240, hex\(unhex\(sha2\("k0", 256\)\)\), "k0"\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/;
+      /select s\.\*, if\(char_length\(cast\("k0" as char\)\) > 240, sha2\("k0", 256\), cast\("k0" as binary\)\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/;
     const counted = MARIADB.groupCounts({ ...input, starts: true });
     expect(counted).toMatch(digest);
     expect(counted).toContain(`group by "g0", "g1" with rollup`);

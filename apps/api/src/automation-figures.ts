@@ -62,6 +62,9 @@ export function figureOffered(
   { fn, column }: FigureTrigger,
 ): boolean {
   if (column === undefined) return fn === "count_all";
+  // A field kept beside a client's rows is in no figure of their database's.
+  const own = engine.table.columns.find(({ name }) => name === column);
+  if (own?.physical?.controlPlane) return false;
   const field = describeColumns(engine).find(({ name }) => name === column);
   return field !== undefined && aggregatesOfField(field).includes(fn);
 }

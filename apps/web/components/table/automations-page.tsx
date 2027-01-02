@@ -61,7 +61,7 @@ import { flushSync } from "react-dom";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { UntoldNotice, WatchedFields } from "../fields/watched-fields";
-import { FilterBuilder } from "./filter-builder";
+import { conditionFields, FilterBuilder } from "./filter-builder";
 import { useTableFrame } from "./table-page";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -505,7 +505,7 @@ function ActionEditor(props: {
             >
               <FilterBuilder
                 group={action.until}
-                columns={table.columns}
+                columns={conditionFields(table.columns)}
                 people={table.people}
                 onChange={(until: FilterGroup) =>
                   props.onChange({ ...action, until })
@@ -563,7 +563,7 @@ function ActionEditor(props: {
           >
             <FilterBuilder
               group={action.when}
-              columns={table.columns}
+              columns={conditionFields(table.columns)}
               people={table.people}
               onChange={(when: FilterGroup) =>
                 props.onChange({ ...action, when })
@@ -644,7 +644,7 @@ function ActionEditor(props: {
           >
             <FilterBuilder
               group={action.filter ?? EMPTY_FILTER}
-              columns={target?.columns ?? []}
+              columns={conditionFields(target?.columns ?? [])}
               people={table.people}
               onChange={(filter: FilterGroup) =>
                 props.onChange({
@@ -1321,7 +1321,7 @@ function TriggerEditor(props: {
         >
           <FilterBuilder
             group={trigger.filter}
-            columns={table.columns}
+            columns={conditionFields(table.columns)}
             people={table.people}
             onChange={(filter: FilterGroup) =>
               props.onChange({ ...trigger, filter })
@@ -1333,7 +1333,7 @@ function TriggerEditor(props: {
       return (
         <FigureEditor
           trigger={trigger}
-          columns={table.columns}
+          columns={conditionFields(table.columns)}
           onChange={props.onChange}
         >
           <div className="flex flex-col gap-1">
@@ -1349,7 +1349,7 @@ function TriggerEditor(props: {
             >
               <FilterBuilder
                 group={trigger.filter ?? EMPTY_FILTER}
-                columns={table.columns}
+                columns={conditionFields(table.columns)}
                 people={table.people}
                 onChange={(filter: FilterGroup) => {
                   const { filter: _filter, ...all } = trigger;

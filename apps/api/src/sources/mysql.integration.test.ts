@@ -214,6 +214,47 @@ describe.each(FLAVORS)("$engine sources", (flavor) => {
     ).toBe("source_engine_mismatch");
   });
 
+  it("says of a connection in clear that the server, or the account, may want TLS", async () => {
+    const asRoot = async (sql: string) => {
+      const ran = await server?.exec([
+        flavor.client,
+        "-uroot",
+        "-prootpass",
+        "-e",
+        sql,
+      ]);
+      expect(ran?.exitCode, ran?.output).toBe(0);
+    };
+    const inClear = (username: string, password: string) =>
+      checkConnection(
+        settings,
+        connection({ username, password, tlsCa: null, allowPlaintext: true }),
+      ).then(
+        () => "connected",
+        (error: unknown) =>
+          error instanceof AppError ? error.code : String(error),
+      );
+    expect(await inClear("reader", "readerpass")).toBe("source_tls_required");
+    await asRoot(
+      "create user 'held'@'%' identified by 'heldpass' require ssl; set global require_secure_transport = off",
+    );
+    try {
+      expect(await inClear("reader", "readerpass")).toBe("connected");
+      // The server says the same of an account held to TLS and of a wrong
+      // password: both are named.
+      expect(await inClear("held", "heldpass")).toBe(
+        "source_auth_failed_in_clear",
+      );
+      expect(await inClear("reader", "wrong")).toBe(
+        "source_auth_failed_in_clear",
+      );
+    } finally {
+      await asRoot(
+        "drop user 'held'@'%'; set global require_secure_transport = on",
+      );
+    }
+  });
+
   it("tells a host no account is for from a wrong password", async () => {
     const asRoot = async (query: string) => {
       const done = await server?.exec([

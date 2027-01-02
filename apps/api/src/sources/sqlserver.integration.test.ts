@@ -251,6 +251,9 @@ describe("SQL Server sources", () => {
       );
     // A certificate nobody pasted is not trusted.
     expect(await refused({ tlsCa: null })).toBe("source_tls_failed");
+    expect(await refused({ tlsCa: null, allowPlaintext: true })).toBe(
+      "source_tls_required",
+    );
     expect(await refused({ username: "sa", password: SA_PASSWORD })).toBe(
       "source_admin_account",
     );

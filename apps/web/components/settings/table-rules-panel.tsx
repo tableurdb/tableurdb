@@ -31,7 +31,7 @@ import { ConfirmDialog, Refused } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { LoadFailed } from "../shell/load-failed";
-import { FilterBuilder } from "../table/filter-builder";
+import { conditionFields, FilterBuilder } from "../table/filter-builder";
 import { useRoleLabel } from "./role-label";
 import {
   narrowable,
@@ -455,7 +455,7 @@ export function TableRulesPanel(props: {
               <>
                 <FilterBuilder
                   group={rowFilter}
-                  columns={props.columns}
+                  columns={conditionFields(props.columns)}
                   people={props.people}
                   {...ruleAttributes}
                   onChange={(group) => edit({ rowFilter: group })}
@@ -533,7 +533,7 @@ export function TableRulesPanel(props: {
                       <div className="flex flex-col gap-1 pl-4">
                         <FilterBuilder
                           group={rows}
-                          columns={props.columns}
+                          columns={conditionFields(props.columns)}
                           people={props.people}
                           {...ruleAttributes}
                           onChange={(group) =>

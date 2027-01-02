@@ -12,6 +12,8 @@ type Relay = {
   leadTo: (target: Target) => void;
   /** Keeps back what a connection sends once it says `text`. */
   keepBack: (text: string) => void;
+  /** How many connections are open from TableurDB's side. */
+  reached: () => number;
   /** Tells the server what was kept back, its sender gone or not. */
   tellAtLast: () => void;
   close: () => Promise<void>;
@@ -32,7 +34,10 @@ export async function startRelay(
   let frozen = false;
   let unsaid: string | undefined;
   const kept = new Map<Socket, Buffer[]>();
+  const reached = new Set<Socket>();
   const server = createServer((near) => {
+    reached.add(near);
+    near.on("close", () => reached.delete(near));
     const far = connect(target.port, target.host);
     const pass = (from: Socket, to: Socket) => {
       sockets.add(from);
@@ -66,6 +71,7 @@ export async function startRelay(
     thaw: () => {
       frozen = false;
     },
+    reached: () => reached.size,
     leadTo: (next) => {
       target = next;
     },

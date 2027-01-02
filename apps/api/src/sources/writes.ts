@@ -378,18 +378,20 @@ function assertTextKept(
   written: ReadonlyArray<{
     rowId: string;
     values: Readonly<Record<string, CellValue>>;
+    place: number | undefined;
   }>,
   read: ReadonlyMap<string, Record<string, unknown>>,
 ): void {
-  for (const { rowId, values } of written) {
+  for (const { rowId, values, place } of written) {
     const row = read.get(rowId);
     if (!row) continue;
     for (const [name, value] of Object.entries(values)) {
       if (typeof value !== "string") continue;
       if (!CODE_PAGE_FIELDS.has(fieldTypeOf(context, name) ?? "")) continue;
       if (lostToCodePage(value, ownValue(row, name))) {
-        throw new AppError(
+        throw refusedAt(
           "source_value_unrepresentable",
+          place,
           labelOf(context, name),
         );
       }
@@ -414,7 +416,33 @@ function withLabel(context: ExternalWriteContext, error: unknown): unknown {
     (item) => item.physical?.name === error.detail,
   );
   if (!column || column.label === error.detail) return error;
-  return new AppError(error.code, column.label, { cause: error });
+  const named = new AppError(error.code, column.label, { cause: error });
+  named.record = error.record;
+  return named;
+}
+
+/** The record a write is at, by its place in the batch it was given. */
+type At = { record?: number | undefined };
+
+/** What a client's database refuses of one row, not of the whole write. */
+const ROW_REFUSED =
+  /^source_(value_|row_busy|row_key_unknown|write_(refused|ignored))/;
+
+/** Writes one statement or more for each record, and says which it is at. */
+async function eachWritten<Item>(
+  at: At,
+  items: Iterable<Item>,
+  placeOf: (item: Item, index: number) => number | undefined,
+  write: (item: Item, index: number) => Promise<void>,
+): Promise<void> {
+  let index = 0;
+  for (const item of items) {
+    at.record = placeOf(item, index);
+    await write(item, index);
+    index += 1;
+  }
+  // What comes after is asked for all of them at once.
+  at.record = undefined;
 }
 
 type Intent = {
@@ -674,11 +702,15 @@ async function written<T>(
   context: ExternalWriteContext,
   sourceId: string,
   intents: Intent[],
+  at: At,
   body: WriteBody<T>,
 ): Promise<T> {
   try {
     return await sourcePools().write(sourceId, body);
   } catch (error) {
+    if (error instanceof AppError && ROW_REFUSED.test(error.code)) {
+      error.record ??= at.record;
+    }
     if (wasRolledBack(error) && intents.length > 0) {
       // Recorded intents only; when this fails too, the job settles them.
       await recordSteps(
@@ -734,13 +766,18 @@ function assertKeptAsSeen(
   }>,
   seen: ReadonlyMap<string, Record<string, unknown>>,
   locked: ReadonlyMap<string, Record<string, unknown>>,
+  places: ReadonlyMap<string, number>,
 ): void {
   for (const { rowId, columns } of rows) {
     for (const column of columns) {
       const before = seen.get(rowId)?.[column.id] ?? null;
       const now = locked.get(rowId)?.[column.id] ?? null;
       if (!isDeepStrictEqual(before, now)) {
-        throw new AppError("source_conflict", labelOf(context, column.name));
+        throw refusedAt(
+          "source_conflict",
+          places.get(rowId),
+          labelOf(context, column.name),
+        );
       }
     }
   }
@@ -951,13 +988,21 @@ export async function updateExternalRows(
           fieldTypeOf(context, name) === "boolean" &&
           rowError(row, name) !== null
         ) {
-          throw new AppError("source_flag_holds_code", labelOf(context, name));
+          throw refusedAt(
+            "source_flag_holds_code",
+            places.get(update.rowId),
+            labelOf(context, name),
+          );
         }
       }
       for (const [name, value] of Object.entries(update.expected ?? {})) {
         if (!Object.hasOwn(update.values, name)) continue;
         if (!sameIn(name, row, value)) {
-          throw new AppError("source_conflict", labelOf(context, name));
+          throw refusedAt(
+            "source_conflict",
+            places.get(update.rowId),
+            labelOf(context, name),
+          );
         }
       }
     }
@@ -1007,11 +1052,13 @@ export async function updateExternalRows(
     // locked only when the client's part is done. One that another write
     // changed in between refuses this one.
     stored = await withHeld(db, async (held) => {
+      const at: At = {};
       const after = await written(
         db,
         context,
         sourceId,
         intents,
+        at,
         async (run, change) => {
           for (const chunk of chunks(ids, CHUNK)) {
             if (sideOnly) {
@@ -1034,10 +1081,15 @@ export async function updateExternalRows(
             keptIds,
           );
           await plan(seen, current);
-          for (const { own, side } of statements) {
-            if (own) await changeRow(change, own);
-            if (side) await change(side);
-          }
+          await eachWritten(
+            at,
+            statements,
+            ({ update }) => places.get(update.rowId),
+            async ({ own, side }) => {
+              if (own) await changeRow(change, own);
+              if (side) await change(side);
+            },
+          );
           await assertRowsStayInRule(run, context.engine, ids, fields);
           if (!sideOnly) marks = await readMarks(run, table, watched, ids);
           const read = await readRows(context, run, ids, readBack);
@@ -1061,7 +1113,11 @@ export async function updateExternalRows(
           );
           assertTextKept(
             context,
-            statements.map(({ update }) => update),
+            statements.map(({ update: { rowId, values } }) => ({
+              rowId,
+              values,
+              place: places.get(rowId),
+            })),
             read,
           );
           if (keptIds.length > 0) {
@@ -1074,6 +1130,7 @@ export async function updateExternalRows(
               })),
               seen,
               await lockEnrichmentValues(held.tx, context.table.id, keptIds),
+              places,
             );
           }
           return read;
@@ -1290,16 +1347,19 @@ export async function insertExternalRows(
   }));
   const intents: Intent[] = [];
   const whole = keepsWhole(context);
+  const at: At = {};
+  const placed = (_item: unknown, index: number) => index;
   const result = await written(
     db,
     context,
     sourceId,
     intents,
+    at,
     async (run, change) => {
       await recordIntents(db, context, sourceId, planned);
       intents.push(...planned);
       const ids: string[] = [];
-      for (const statement of statements) {
+      await eachWritten(at, statements, placed, async (statement) => {
         const added = await change(statement.sql);
         // A row the client's database set aside gives no key back where
         // the insert returns it, and is counted as none on MySQL, which
@@ -1316,7 +1376,7 @@ export async function insertExternalRows(
           throw new AppError("source_row_key_unknown");
         }
         ids.push(String(id));
-      }
+      });
       // Another program that deletes a row leaves what is kept beside it, and
       // a new row of that key starts with none of it.
       if (table.external?.side) {
@@ -1324,11 +1384,11 @@ export async function insertExternalRows(
           await change(buildSideDelete(table, chunk));
         }
       }
-      for (const [index, { side }] of statements.entries()) {
+      await eachWritten(at, statements, placed, async ({ side }, index) => {
         const id = ids[index];
-        if (id === undefined || side.length === 0) continue;
+        if (id === undefined || side.length === 0) return;
         await change(buildSideUpsert(table, id, side));
-      }
+      });
       await assertRowsStayInRule(run, context.engine, ids, fields);
       const marks = await readMarks(run, table, watched, ids);
       const read = await readRows(
@@ -1347,6 +1407,7 @@ export async function insertExternalRows(
         statements.map(({ values }, index) => ({
           rowId: ids[index] ?? "",
           values,
+          place: index,
         })),
         read,
       );
@@ -1437,8 +1498,9 @@ export async function deleteExternalRows(
   ];
   const intents: Intent[] = [];
   let beside: ReadonlyMap<string, HeldBeside> = new Map();
+  const at: At = {};
   await withHeld(db, async (held) => {
-    await written(db, context, sourceId, intents, async (run, change) => {
+    await written(db, context, sourceId, intents, at, async (run, change) => {
       for (const chunk of chunks(ids, CHUNK)) {
         await run(buildExternalLock(table, chunk));
       }
@@ -1473,9 +1535,14 @@ export async function deleteExternalRows(
       await recordIntents(db, context, sourceId, planned);
       intents.push(...planned);
       await assertWritable(db, context.table.id, ids, { delete: true }, places);
-      for (const id of ids) {
-        await changeRow(change, buildExternalDelete(table, id));
-      }
+      await eachWritten(
+        at,
+        ids,
+        (id) => places.get(id),
+        async (id) => {
+          await changeRow(change, buildExternalDelete(table, id));
+        },
+      );
       await assertNotSetAside(
         run,
         table,
@@ -1497,6 +1564,7 @@ export async function deleteExternalRows(
           await lockEnrichmentValues(held.tx, context.table.id, [
             ...seen.keys(),
           ]),
+          places,
         );
       }
     });

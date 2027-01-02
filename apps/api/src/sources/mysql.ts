@@ -205,7 +205,12 @@ export async function connectMysql(
     return { connection, serverVersion: version };
   } catch (error) {
     await connection?.end().catch(() => undefined);
-    throw mysqlSourceError(error);
+    const told = mysqlSourceError(error);
+    // An account held to TLS is refused in clear in the words of a wrong
+    // password, and nothing says which it was.
+    throw options.allowPlaintext && told.code === "source_auth_failed"
+      ? new AppError("source_auth_failed_in_clear", { cause: error })
+      : told;
   }
 }
 
@@ -299,6 +304,7 @@ export function mysqlSourceError(error: unknown): AppError {
   // the server blocked that host after too many broken connections.
   if (error instanceof Error && (errno === 1130 || errno === 1129))
     return addressRefused(error);
+  if (errno === 3159) return new AppError("source_tls_required");
   // MySQL's statement time limit (3024) and MariaDB's (1969, which mysql2
   // does not name), a lock waited for past it (1205: a write says the row
   // is busy before this), or no answer within it.
@@ -309,9 +315,8 @@ export function mysqlSourceError(error: unknown): AppError {
   // mysql2 writes its own code over that of any handshake that failed: a
   // TLS too old to be taken, or a certificate it refuses.
   if (code === "HANDSHAKE_SSL_ERROR") {
-    const old = oldTlsCode(message);
-    if (old)
-      return new AppError("source_tls_unavailable", old, { cause: error });
+    if (oldTlsCode(message))
+      return new AppError("source_tls_too_old", { cause: error });
     return new AppError("source_tls_failed", certificateCode(message) ?? code, {
       cause: error,
     });

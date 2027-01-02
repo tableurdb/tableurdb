@@ -711,8 +711,12 @@ export const ERRORS = {
   source_unreachable: [BAD, "Source unreachable"],
   source_timeout: [BAD, "Source timed out"],
   source_tls_unavailable: [BAD, "Source does not offer TLS"],
+  source_tls_too_old: [BAD, "Source TLS older than 1.2"],
+  source_tls_required: [BAD, "Source takes TLS alone"],
   source_tls_failed: [BAD, "Source certificate not trusted"],
   source_auth_failed: [BAD, "Source sign-in failed"],
+  /** The same in clear, where the account may be one that TLS alone lets in. */
+  source_auth_failed_in_clear: [BAD, "Source sign-in failed in clear"],
   /** The server takes no such connection from TableurDB: `detail` is the address it saw. */
   source_address_refused: [BAD, "Source refuses this address"],
   source_unknown_database: [BAD, "Source database not found"],
@@ -1042,8 +1046,12 @@ export async function ofRecord<Result>(
 }
 
 /** A refusal about the record a batch names at this place, when it does. */
-export function refusedAt(code: ErrorCode, place: number | undefined) {
-  const refusal = new AppError(code);
+export function refusedAt(
+  code: ErrorCode,
+  place: number | undefined,
+  detail?: string,
+) {
+  const refusal = new AppError(code, detail);
   refusal.record = place;
   return refusal;
 }

@@ -151,7 +151,7 @@ export function connectionError(error: unknown): AppError | null {
       return new AppError("source_tls_unavailable", { cause: error });
     }
     if (OLD_TLS_CODES.has(code)) {
-      return new AppError("source_tls_unavailable", code, { cause: error });
+      return new AppError("source_tls_too_old", { cause: error });
     }
     if (code === "ESOCKETTIMEDOUT") {
       return new AppError("source_timeout", { cause: error });

@@ -73,23 +73,16 @@ describe("why a store could not be reached", () => {
     expect(
       connectionError(coded("ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION")),
     ).toMatchObject({
-      code: "source_tls_unavailable",
-      detail: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
+      code: "source_tls_too_old",
     });
     // The server's answer came while the driver wrote: Node names the write.
-    for (const [words, detail] of [
-      [
-        "tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:912:SSL alert number 70",
-        "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
-      ],
-      [
-        "unsupported protocol:ssl/statem/statem_lib.c:2094:",
-        "ERR_SSL_UNSUPPORTED_PROTOCOL",
-      ],
-    ] as const) {
+    for (const words of [
+      "tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:912:SSL alert number 70",
+      "unsupported protocol:ssl/statem/statem_lib.c:2094:",
+    ]) {
       expect(
         connectionError(coded("EPROTO", `write EPROTO 1A:error:0A:${words}`)),
-      ).toMatchObject({ code: "source_tls_unavailable", detail });
+      ).toMatchObject({ code: "source_tls_too_old" });
     }
     // Any other failure of a write says nothing of it.
     expect(connectionError(coded("EPROTO", "write EPROTO"))).toBeNull();

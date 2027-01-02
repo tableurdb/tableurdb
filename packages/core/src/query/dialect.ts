@@ -23,6 +23,7 @@ import {
   type FieldType,
 } from "../field-types";
 import {
+  LAST_DAY,
   stopArms,
   stopsAtTheEnds,
   staysInCalendar,
@@ -157,18 +158,16 @@ export interface SqlDialect {
    * keeps JSON through derived tables and is read back by the driver.
    */
   row(entries: ReadonlyArray<readonly [string, string]>): string;
-  /** A group key: JSON that is never SQL null, so ROLLUP's nulls stand out. */
-  groupKey(sql: string, kind: JsonKind): string;
+  /**
+   * A group key: JSON that is never SQL null, so ROLLUP's nulls stand out. Two
+   * texts have one only when they are the same to the character.
+   */
+  groupKey(sql: string, kind: JsonKind, physical?: PhysicalColumn): string;
   /**
    * A group key as an ORDER BY term: two keys GROUP BY keeps apart never
    * order as equal, so ordering by it keeps each group's rows together.
    */
   groupKeyOrder(sql: string): string;
-  /**
-   * A group's key as the engine groups by it, where its order tells apart
-   * two that a summary counts as one. Absent, `groupKeyOrder` says it.
-   */
-  groupIdentity?(sql: string): string;
   /**
    * A number as its group's key says it, where the engine rounds one on the
    * way: two values of one group then order alike. Absent, the value itself.
@@ -1131,25 +1130,17 @@ function mysqlKeyOrder(sql: string): string {
   return `cast(concat(left(cast(${sql} as char), ${String(MYSQL_KEY_CHARS)}), sha2(${sql}, 256)) as binary)`;
 }
 
-/**
- * A key as MariaDB groups by it: its text, under the collation it is in. A
- * digest is a text of the connection's, which it refuses beside one of an
- * older character set (`latin1`); written from its bytes, it takes the key's.
- */
-function mariadbGroup(sql: string): string {
-  return `if(char_length(${sql}) > ${String(MYSQL_KEY_CHARS)}, hex(unhex(sha2(${sql}, 256))), ${sql})`;
-}
-
 /** A limit that leaves no row out: the engines have no word for it. */
 const MYSQL_EVERY_ROW = "18446744073709551615";
 
 /**
  * What a statement groups its keys by. MySQL compares them whole, as JSON,
  * and sorts no JSON array: `nested`, a ROLLUP of several levels would give a
- * group of the first in pieces, so each key goes by its bytes there.
- * MariaDB has them as text: a long one is grouped by its digest, and the
- * key itself is read beside it, null where ROLLUP rolled it up. The cast
- * gives it a collation, which a key made of links does not have.
+ * group of the first in pieces, so each key goes by its bytes there. MariaDB
+ * has them as text, whose collation may call two one: each goes by its bytes
+ * too. A long one is grouped by its digest, and the key itself is read beside
+ * it, null where ROLLUP rolled it up. The cast gives it a collation, which a
+ * key made of links does not have.
  */
 function mysqlGrouping(
   name: "mysql" | "mariadb",
@@ -1160,12 +1151,10 @@ function mysqlGrouping(
   const mysql = name === "mysql";
   if (mysql && !nested) return { by: [...names], keys: [...names], source };
   const by = names.map((_, index) => `"g${String(index)}"`);
-  const marks = names.map((key, index) => {
-    const mark = mysql
-      ? `if(char_length(cast(${key} as char)) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), cast(${key} as binary))`
-      : mariadbGroup(key);
-    return `${mark} as ${by[index] ?? ""}`;
-  });
+  const marks = names.map(
+    (key, index) =>
+      `if(char_length(cast(${key} as char)) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), cast(${key} as binary)) as ${by[index] ?? ""}`,
+  );
   return {
     by,
     keys: names.map(
@@ -1264,7 +1253,8 @@ function postgresIsoInstant(text: string, tz: string): string {
   const int = (group: number) => `g[${String(group)}]::int`;
   const clock = (group: number) => `coalesce(${int(group)}, 0)`;
   const local = `make_timestamp(${int(1)}, ${int(2)}, ${int(3)}, ${clock(4)}, ${clock(5)}, ${clock(6)} + coalesce(('0' || g[7])::numeric, 0))`;
-  const offset = `(case when g[9] = '-' then -1 else 1 end) * make_interval(hours => ${clock(10)}, mins => ${clock(11)})`;
+  // On the calendar's first and last day an offset would pass its end.
+  const offset = `(case when (${int(1)}, ${int(2)}, ${int(3)}) in ((1, 1, 1), (9999, 12, 31)) then 0 when g[9] = '-' then -1 else 1 end) * make_interval(hours => ${clock(10)}, mins => ${clock(11)})`;
   const valid = [
     `${int(3)} between 1 and extract(day from (make_date(${int(1)}, ${int(2)}, 1) + interval '1 month' - interval '1 day'))`,
     `${clock(4)} <= 23`,
@@ -1413,10 +1403,11 @@ function mysqlIsoInstant(
   const local = `cast(concat(substr(${s}, 1, 10), ' ', lpad(${hour}, 2, '0'), ':', lpad(${minute}, 2, '0'), ':', lpad(${second}, 2, '0'), ${fraction}) as datetime(6))`;
   const compact = `replace(${zone}, ':', '')`;
   // Minutes east of UTC: CONVERT_TZ leaves a value as it is outside its
-  // span, even between two fixed offsets (ADR 0187).
-  const minutes = `(case when ${zone} = 'Z' then 0 else (case when substr(${compact}, 1, 1) = '-' then -1 else 1 end) * (cast(substr(${compact}, 2, 2) as signed) * 60 + cast(if(length(${compact}) = 5, substr(${compact}, 4, 2), '0') as signed)) end)`;
+  // span, even between two fixed offsets (ADR 0187). On the calendar's first
+  // and last day an offset would pass its end.
+  const minutes = `(case when ${zone} = 'Z' or substr(${s}, 1, 10) in ('0001-01-01', '${LAST_DAY}') then 0 else (case when substr(${compact}, 1, 1) = '-' then -1 else 1 end) * (cast(substr(${compact}, 2, 2) as signed) * 60 + cast(if(length(${compact}) = 5, substr(${compact}, 4, 2), '0') as signed)) end)`;
   const valid = [
-    `${part(1, 4)} >= 1000`,
+    `${part(1, 4)} >= 1`,
     `${part(6, 2)} between 1 and 12`,
     `${part(9, 2)} between 1 and day(last_day(concat(substr(${s}, 1, 7), '-01')))`,
     `${hour} <= 23`,
@@ -1797,7 +1788,6 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
       `json_object(${entries.map(([name, sql]) => `'${name}', ${sql}`).join(", ")}) as "tableurdb_row"`,
     groupKey: (sql, kind) => `json_array(${mysqlJson(sql, kind)})`,
     groupKeyOrder: mysqlKeyOrder,
-    ...(name === "mariadb" ? { groupIdentity: mariadbGroup } : {}),
     // A FLOAT is written with six digits, and compared with all it holds.
     groupNumber: (sql) => `cast(${mysqlNumberText(sql)} as decimal(65,30))`,
     emptyLinks: () => "'[]'",

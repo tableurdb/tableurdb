@@ -345,7 +345,7 @@ function keepsAsIs(text: string, kept: Kept): boolean {
 /** `YYYY-MM-DD HH:MM:SS[.ffffff]` in UTC, from an instant. */
 function utcTimestamp(value: string): string {
   // Seven decimals are SQL Server's; the column's own limit was checked.
-  const parsed = parseIsoInstant(value, 1, 7);
+  const parsed = parseIsoInstant(value, 7);
   if (!parsed) throw new AppError("invalid_cell");
   return parsed.timestamp;
 }

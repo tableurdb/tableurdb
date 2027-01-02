@@ -35,6 +35,12 @@ import { zoneReach } from "./zone-history";
 /** Compares by code point, case and accents apart. */
 const BIN = "Latin1_General_100_BIN2";
 
+/** A text told apart to the character. Bytes take no collation: as they are. */
+const exactTextKey = (sql: string, physical?: PhysicalColumn) =>
+  physical && BYTES.has(typeName(physical.type))
+    ? sql
+    : `${sql} collate ${BIN}`;
+
 /** Puts case and accents aside, whatever the collation of what is read. */
 const searchFinds = (sql: string, pattern: string) =>
   `cast(${sql} as nvarchar(max)) collate Latin1_General_100_CI_AI like ${pattern} escape '\\'`;
@@ -562,7 +568,10 @@ export const SQLSERVER: SqlDialect = {
   json,
   row: (entries) =>
     `(select ${entries.map(([name, sql]) => `${sql} as "${name}"`).join(", ")} for json path, without_array_wrapper, include_null_values) as "tableurdb_row"`,
-  groupKey: json,
+  // Two texts that differ by their case or an accent are two groups, whatever
+  // the collation of what is read: Unique counts two.
+  groupKey: (sql, kind, physical) =>
+    kind === "text" ? exactTextKey(sql, physical) : json(sql, kind),
   groupKeyOrder: (sql) => sql,
   emptyLinks: () => "'[]'",
   // T-SQL aggregates no expression holding a subquery (error 130), and a
@@ -913,10 +922,6 @@ export const SQLSERVER: SqlDialect = {
     const written = `'${jsonPathText(path).replace(/'/g, "''")}'`;
     return `coalesce(json_value(${json}, ${at}), json_query(${json}, ${at}), (select j.v from openjson(${json}) with (v nvarchar(max) ${written}) j))`;
   },
-  // Bytes take no collation: each is told apart as it is.
-  exactTextKey: (sql, physical) =>
-    physical && BYTES.has(typeName(physical.type))
-      ? sql
-      : `${sql} collate ${BIN}`,
+  exactTextKey,
   unavailable,
 };
