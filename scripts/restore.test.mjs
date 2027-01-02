@@ -103,6 +103,11 @@ fi
 stands="$FAKE_LOG.switch"
 case "$sql" in
   *old_open*) cat "$stands" ;;
+  *shobj_description*)
+    case "$*" in
+      *name=tableurdb_restore_new*) printf '%s' "$FAKE_COPY" ;;
+      *) echo "\${FAKE_RAN:-t}" ;;
+    esac ;;
   *"SELECT 'unused'"*)
     if [ -e "$FAKE_LOG.served" ]; then echo used; else echo unused; fi ;;
   *'RENAME TO :"old"'*) echo begun > "$stands" ;;
@@ -128,7 +133,7 @@ case " $* " in
   *" run --rm -i "*"_\${FAKE_BAD_VOLUME:-none}:"*"-mindepth 1 -delete"*) cat >/dev/null; exit 1 ;;
   *" exec -T db pg_restore "* | *" run --rm -i "*) cat >/dev/null ;;
   *" keys status "*)
-    if [ -n "$FAKE_SLOW_KEY" ]; then sleep 0.5; fi
+    if [ -n "$FAKE_SLOW_KEY" ]; then /bin/sleep 0.5; fi
     if [ -n "$FAKE_OTHER_KEY" ]; then
       echo 'Some values open with no key given: add the key that sealed them.' >&2
       exit 1
@@ -148,6 +153,9 @@ async function prepared({ names, sums, env = {} }) {
   await mkdir(bin);
   await writeFile(join(bin, "docker"), FAKE_DOCKER);
   await chmod(join(bin, "docker"), 0o755);
+  // A wait takes no time here but for the one the fake above asks for.
+  await writeFile(join(bin, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.01\n");
+  await chmod(join(bin, "sleep"), 0o755);
   const log = join(dir, "calls.log");
   await writeFile(log, "");
   const lines = [];
@@ -506,25 +514,124 @@ describe("restore.sh, where its switch stands", () => {
     });
   }
 
-  for (const [how, env] of [
-    ["served, and is stopped since", { FAKE_SERVED: "yes" }],
-    ["is healthy, and says nothing of it", { FAKE_APP_RUNS: "yes" }],
+  // `start_what_ran` starts the application without the rest of the stack.
+  const STARTED_AGAIN = / up -d app$/;
+  const refusing = { FAKE_OTHER_KEY: "yes" };
+
+  for (const [what, env] of [
+    ["before its switch", { FAKE_COPY: "t" }],
+    ["within it", { FAKE_SWITCH: "begun" }],
   ]) {
-    it(`finishes one whose application ${how}`, async () => {
-      const { code, stderr, calls } = await restored((backup) => [backup], {
-        FAKE_SWITCH: "unused",
-        FAKE_OTHER_KEY: "yes",
+    it(`starts TableurDB again after one cut ${what}, which had stopped it`, async () => {
+      const { code, calls } = await restored((backup) => [backup], {
+        ...refusing,
         ...env,
       });
       assert.equal(code, 3);
-      assert.match(stderr, /What was written since stays/);
-      assert.match(stderr, /is finished: the instance holds what it gave/);
-      assert.doesNotMatch(stderr, /Nothing was changed/);
-      assert.ok(at(calls, 'RENAME TO :"spent"') >= 0);
-      assert.equal(at(calls, FILES_BACK), -1);
+      assert.ok(calls.some((call) => STARTED_AGAIN.test(call)));
+    });
+  }
+
+  for (const [what, env] of [
+    ["before its switch", { FAKE_COPY: "f" }],
+    ["within it", { FAKE_SWITCH: "begun", FAKE_RAN: "f" }],
+  ]) {
+    it(`starts nothing after one cut ${what}, when nothing ran before it`, async () => {
+      const { code, calls } = await restored((backup) => [backup], {
+        ...refusing,
+        ...env,
+      });
+      assert.equal(code, 3);
+      assert.ok(!calls.some((call) => STARTED_AGAIN.test(call)));
+    });
+  }
+
+  it("writes on its copy that the application did not run, when it did not", async () => {
+    for (const [env, written] of [
+      [{}, true],
+      [{ FAKE_APP_RUNS: "yes" }, false],
+    ]) {
+      const { calls } = await restored((backup) => [backup], env);
+      assert.equal(at(calls, 'COMMENT ON DATABASE :"name"') >= 0, written);
+    }
+  });
+
+  // The backup is a sound one: the same command typed again after a cut.
+  it("finishes one the application serves, and restores nothing over it", async () => {
+    const { code, stderr, calls } = await restored((backup) => [backup], {
+      FAKE_SWITCH: "unused",
+      FAKE_APP_RUNS: "yes",
+    });
+    assert.equal(code, 5);
+    assert.match(stderr, /finished now, and what was written since stays/);
+    assert.match(stderr, /run this script again/);
+    assert.ok(at(calls, 'RENAME TO :"spent"') >= 0);
+    assert.equal(at(calls, "CREATE DATABASE"), -1);
+    assert.equal(at(calls, " stop app"), -1);
+    assert.equal(at(calls, FILES_BACK), -1);
+    assert.equal(at(calls, DATABASE_BACK), -1);
+  });
+
+  for (const [how, env] of [
+    ["is stopped since", {}],
+    ["is not healthy", { FAKE_APP_RUNS: "yes", FAKE_HEALTH: "looping" }],
+  ]) {
+    it(`keeps both of one the application served, which ${how}`, async () => {
+      const { code, stderr, calls } = await restored((backup) => [backup], {
+        FAKE_SWITCH: "unused",
+        FAKE_SERVED: "yes",
+        ...env,
+      });
+      assert.equal(code, 5);
+      assert.match(stderr, /the database as tableurdb_restore_old/);
+      assert.match(stderr, /--replace-served/);
+      assert.equal(at(calls, 'RENAME TO :"spent"'), -1);
+      assert.equal(at(calls, "rm -rf .tableurdb-restore"), -1);
+      assert.equal(at(calls, "CREATE DATABASE"), -1);
       assert.equal(at(calls, DATABASE_BACK), -1);
     });
   }
+
+  const replacing = (backup) => ["--replace-served", backup];
+  const SICK = {
+    FAKE_SWITCH: "unused",
+    FAKE_SERVED: "yes",
+    FAKE_APP_RUNS: "yes",
+    FAKE_HEALTH: "looping",
+  };
+
+  it("keeps what came before until the backup that replaces both is proved", async () => {
+    const { code, stderr, calls } = await restored(replacing, {
+      ...SICK,
+      FAKE_OTHER_KEY: "yes",
+    });
+    assert.equal(code, 3);
+    assert.match(stderr, /changed nothing\. .* still kept, the database as/);
+    assert.equal(at(calls, 'RENAME TO :"spent"'), -1);
+    assert.equal(at(calls, "rm -rf .tableurdb-restore"), -1);
+    assert.equal(at(calls, " stop app"), -1);
+  });
+
+  it("removes it then, and switches, when asked to replace what was served", async () => {
+    const { code, calls } = await restored(replacing, SICK);
+    // Still not healthy on this one: kept in its turn, undone by nobody.
+    assert.equal(code, 1);
+    const proved = at(calls, "keys status");
+    const removed = at(calls, 'RENAME TO :"spent"');
+    const switched = at(calls, 'RENAME TO :"old"');
+    assert.ok(proved >= 0 && proved < removed && removed < switched);
+  });
+
+  it("says that the copy it keeps takes some of the room it lacks", async () => {
+    const { code, stderr, calls } = await restored(replacing, {
+      ...SICK,
+      FAKE_FREE: "100",
+    });
+    assert.equal(code, 4);
+    assert.match(stderr, /tableurdb_restore_old can be dropped/);
+    assert.equal(at(calls, "CREATE DATABASE"), -1);
+    assert.equal(at(calls, 'RENAME TO :"spent"'), -1);
+  });
 
   it("undoes nothing once served, though it does not stay healthy", async () => {
     const { code, stderr, calls } = await restored((backup) => [backup], {
@@ -560,6 +667,20 @@ describe("restore.sh, what it ends on and leaves", () => {
     assert.match(stderr, /Nothing was changed\./);
   });
 
+  it("names the copy it could not remove, and does not say that nothing changed", async () => {
+    const { code, stderr, calls } = await restored((backup) => [backup], {
+      FAKE_FAILS: 'DROP DATABASE IF EXISTS :"name"',
+    });
+    assert.equal(code, 1);
+    assert.match(
+      stderr,
+      /takes its room on the disk: .* tableurdb_restore_new/,
+    );
+    assert.doesNotMatch(stderr, /Nothing was changed/);
+    // Asked again, for a server on its way back up.
+    assert.ok(calls.filter((c) => c.includes("DROP DATABASE")).length > 10);
+  });
+
   it("removes what an earlier run left running, before and after", async () => {
     const { code, stderr, calls } = await restored((backup) => [backup], {
       FAKE_LEFT: "left-id",
@@ -575,6 +696,35 @@ describe("restore.sh, what it ends on and leaves", () => {
     for (const call of calls) {
       if (!/^run |keys status/.test(call)) continue;
       assert.match(call, /--label tableurdb\.restore=fake /);
+    }
+  });
+
+  it("does not run beside another of the same instance", async () => {
+    const { dir, backup, bin, log, envFile } = await prepared({
+      names: WHOLE,
+    });
+    const other = spawn("flock", [envFile, "sh", "-c", "echo held; read -r _"]);
+    try {
+      await once(other.stdout, "data");
+      await assert.rejects(
+        exec("bash", [restore, backup, "-p", "fake"], {
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            ENV_FILE: envFile,
+            FAKE_LOG: log,
+          },
+        }),
+        (error) => {
+          assert.equal(error.code, 1);
+          assert.match(error.stderr, /Another restore is running/);
+          return true;
+        },
+      );
+      assert.equal(await readFile(log, "utf8").catch(() => ""), "");
+    } finally {
+      other.stdin.end();
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

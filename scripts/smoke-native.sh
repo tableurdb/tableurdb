@@ -258,8 +258,13 @@ held() { tar -tzf "/var/lib/tableurdb-backups/$name/$1.tar.gz"; }
 grep -q '[^/]$' <<<"$(held files_data)" || die "The backup holds no file."
 grep -qxF ./authority.key.enc <<<"$(held tls_data)" ||
   die "The backup lacks the authority's key."
+asked="$(ask "select now()")"
 bash -euo pipefail -c "${restore//tableurdb-YYYYMMDDTHHMMSSZ/$name}"
 ready
+# What a restore that was cut goes by (scripts/restore-switch.sh): the mark of
+# the instance restored, not the one the backup held.
+[[ "$(ask "select (value #>> '{}')::timestamptz > '$asked' from instance_settings where key = 'servedSince'")" == "t" ]] ||
+  die "TableurDB has not written that it serves what was restored."
 [[ "$(use rows | sort | tr '\n' ' ')" == "Alpha Bravo " ]] || die "The restore did not bring back what the backup held."
 [[ "$(ask "select total || ' ' || (select count(*) from pg_extension where extname = 'pg_stat_statements') from reports.total")" == "6 1" ]] ||
   die "The restore did not bring back what someone else had added."

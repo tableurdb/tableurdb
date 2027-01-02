@@ -46,7 +46,7 @@ ${script}`,
         env: {
           ...process.env,
           HELPER: helper,
-          RESTORE: pathOf("restore.sh"),
+          SWITCH: pathOf("restore-switch.sh"),
           CONTAINER: container.getId(),
           DUMP: join(folder, "database.dump"),
         },
@@ -241,43 +241,96 @@ docker exec "$CONTAINER" sh -c 'ls -d /tmp/tableurdb-dump-lists 2>/dev/null || e
     ).toBe("0|0|0");
   });
 
-  it("tells a switch nobody used from one that was served, by what the databases keep", async () => {
-    /** `switch_state` of scripts/restore.sh, the application not healthy. */
-    const stands = (healthy = "false") =>
-      bash(`POSTGRES_DB=live POSTGRES_USER=tableurdb old_db=replaced
+  /** Runs `script` with the rule of a switch, for a database `live`. */
+  const switching = (script: string, healthy = "false") =>
+    bash(`. "$SWITCH"
+trap - EXIT
+instance_db=live instance_owner=tableurdb logs="the log" replace_served="" app_ran=""
 in_db() { stack exec -T db psql -X -q -v ON_ERROR_STOP=1 -U "$admin" -d postgres "$@"; }
+as_owner() {
+  local database="$1"
+  shift
+  stack exec -T db psql -X -q -v ON_ERROR_STOP=1 -U tableurdb -d "$database" "$@"
+}
 app_healthy() { ${healthy}; }
-eval "$(sed -n '/^switch_state() {$/,/^}$/p' "$RESTORE")"
-switch_state`);
-    const settings = (sql: string) => ask("live", `set role tableurdb; ${sql}`);
-    await ask("postgres", "create database live owner tableurdb");
-    expect(await stands()).toBe("none");
-    await ask("postgres", "create database replaced owner tableurdb");
-    await ask(
+files_back() { :; }
+forget_old_files() { :; }
+stop_app() { :; }
+${script}`);
+  const stands = (healthy?: string) => switching("switch_state", healthy);
+  const databases = () =>
+    ask(
       "postgres",
-      "alter database replaced with allow_connections false",
+      `select string_agg(datname || case when datallowconn then '' else ' closed' end || case when has_database_privilege('public', oid, 'connect') then '' else ' shut' end, ', ' order by datname)
+         from pg_database where datname = 'live' or datname like 'tableurdb_restore%'`,
     );
-    await ask("postgres", "revoke connect on database live from public");
+  const settings = (database: string, sql: string) =>
+    ask(database, `set role tableurdb; ${sql}`);
+
+  it("switches to a copy and back, and tells one nobody used from one that was served", async () => {
+    await ask("postgres", "create database live owner tableurdb");
+    await settings("live", "create table today as select 7 as n");
+    expect(await stands()).toBe("none");
+    // The copy carries the mark of the instance it is a backup of.
+    await switching("make_copy");
+    await settings(
+      "tableurdb_restore_new",
+      "create table instance_settings (key text primary key, value text); insert into instance_settings values ('servedSince', ''), ('kept', '')",
+    );
+    await switching("unmark_copy; switch_databases");
+    expect(await databases()).toBe("live shut, tableurdb_restore_old closed");
     // Not in place yet: nothing asked of the application would tell more.
     expect(await stands("true")).toBe("begun");
-    await ask("postgres", "grant connect on database live to public");
-    expect(await stands()).toBe("unused");
-    await settings(
-      "create table instance_settings (key text primary key, value text)",
-    );
+    await switching("let_in");
     expect(await stands()).toBe("unused");
     expect(await stands("true")).toBe("used");
-    await settings("insert into instance_settings values ('servedSince', '')");
+    // What the run that settles this one starts again: nothing ran before it.
+    expect(await switching('ran_before "$instance_db"')).toBe("f");
+    expect(await switching('ran_before "$old_db"')).toBe("t");
+    expect(await switching('ran_before "$new_db"')).toBe("");
+
+    await switching("put_back");
+    expect(await databases()).toBe("live");
+    expect(await ask("live", "select n from today")).toBe("7");
+    expect(await stands()).toBe("none");
+
+    // Again, and the application serves this one.
+    await switching("make_copy");
+    await settings(
+      "tableurdb_restore_new",
+      "create table instance_settings (key text primary key, value text)",
+    );
+    await switching("unmark_copy; switch_databases; let_in");
+    expect(await stands()).toBe("unused");
+    await settings(
+      "live",
+      "insert into instance_settings values ('servedSince', '')",
+    );
     expect(await stands()).toBe("used");
-    // The script of the version before, which closed nothing and left the
-    // mark the backup held: the rights given before a start tell.
-    await ask(
-      "postgres",
-      "alter database replaced with allow_connections true",
+    await switching("end_switch");
+    expect(await databases()).toBe("live");
+    expect(await switching('ran_before "$instance_db"')).toBe("t");
+    expect(await ask("live", "select to_regclass('today') is null")).toBe("t");
+    await ask("postgres", "drop database live");
+  });
+
+  it("goes by the rights given before a start, after the script of the version before", async () => {
+    // It closed nothing, and left the mark the backup held.
+    await ask("postgres", "create database live owner tableurdb");
+    await ask("postgres", "create database tableurdb_restore_old");
+    await settings(
+      "live",
+      "create table instance_settings (key text primary key, value text); insert into instance_settings values ('servedSince', '')",
     );
     expect(await stands()).toBe("unused");
-    await settings("grant select on instance_settings to tableurdb_backup");
+    await settings(
+      "live",
+      "grant select on instance_settings to tableurdb_backup",
+    );
     expect(await stands()).toBe("used");
+    await switching("end_switch");
+    expect(await databases()).toBe("live");
+    await ask("postgres", "drop database live");
   });
 
   it("names the extensions the server lacks, before anything is restored", async () => {

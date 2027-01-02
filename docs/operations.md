@@ -420,21 +420,24 @@ ls /var/lib/tableurdb-backups
 /opt/tableurdb/scripts/restore-native.sh /var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
 ```
 
-The instance serves while the backup is restored beside what it holds: there
-must be room for both, and a backup that cannot be restored whole changes
+The instance serves while the backup is restored beside what it holds, brought
+to this version, and the key in place tried on it: there must be room for both,
+and a backup that cannot be restored whole, or that another key sealed, changes
 nothing. Then the services stop, the new data takes the place of the old, and
-they start. A failure before they start puts back what was there. An
-application that does not become healthy is left as it is: people may have
-written in what was restored, and what was there before is kept, where the
-message says, until the next restore. A restore that was cut (a session
-closed, a machine that stopped) is run again: it begins anew. What others
-added to the database comes back as [with
-Compose](#what-others-add-to-the-database), and belongs to `tableurdb`.
+they start. What ends a restore, what it leaves and how the next run settles it
+are as [with Compose](#backups), exit codes included, with
+`journalctl -u tableurdb` in place of `docker compose logs`.
+`RESTORE_START_SECONDS` default 120. What others added to the database comes
+back as [with Compose](#what-others-add-to-the-database), and belongs to
+`tableurdb`.
+
+On a new machine, install as above, with the key you kept in
+`/etc/tableurdb/env`, then restore: nothing needs to be started first.
+`systemctl enable tableurdb tableurdb-backup` starts both with the machine.
 
 An encrypted backup is first opened with `age --decrypt --identity`, each
 `.age` file to the name without that ending, beside it: `SHA256SUMS` names the
-sealed ones. `database prepare`, at the start, gives the roles their rights
-again.
+sealed ones.
 
 ### What machine
 
@@ -1370,19 +1373,33 @@ On a new machine, put the same release's `docker/` and `scripts/` and the
 
 Checks sums → decrypt → room for two copies → restore to temp DB →
 `keys status` → cut over; previous data removed only when healthy. Exit 3 =
-key mismatch, 4 = no room, 129, 130 or 143 = stopped by a signal (HUP, INT,
-TERM), 1 = other. `--in-place` when disk cannot hold two
+key mismatch, 4 = no room, 5 = an earlier restore was settled and this one not
+begun (below), 129, 130 or 143 = stopped by a signal (HUP, INT, TERM), 1 =
+other. `--in-place` when disk cannot hold two
 copies (failure not undoable; the key is first tried and the structure
 restored, empty, beside the database in service). `--keep-store-files` for
 backups without object-store files. `RESTORE_START_SECONDS` default 600.
 
 A restore that fails before TableurDB has served what it gave puts back what
 was there. Once it has served it, people may have written in it: nothing is
-undone, and the message says so. A restore that was cut (a session closed, a
-process killed, a machine that stopped) is settled by the next one, by the
-same rule, before it does its own work, even when it is then refused: run
-the script again. Until then TableurDB may be stopped, or refuse to start on
-data put back by half (`no connection to its database (42501)`).
+undone, and the message says so.
+
+After a restore that was cut (a session closed, a process killed, a machine
+that stopped), run the script again: it first settles what that one left, by the
+same rule.
+
+- **TableurDB had not served it:** what was there before is put back, even when
+  the run is then refused, and the run goes on with its own backup. Until then
+  TableurDB may be stopped, or refuse to start on data put back by half:
+  `no connection to its database (42501)`.
+- **TableurDB had served it, and is healthy:** that restore is finished, what was
+  written since stays, and the run ends there, with 5. Run it once more only to
+  replace all of that by the backup.
+- **TableurDB had served it, and is not healthy** (stopped included): nothing
+  changes, and the run ends with 5. Both copies are kept, the one from before as
+  the database `tableurdb_restore_old`. Once TableurDB is healthy, run the
+  script again to remove that copy; or give `--replace-served` with a backup to
+  put in place of what was served, and of what was written in it since.
 
 What the backup held as still to come is done once more, though it was done
 since: the runs an automation had waiting, a mail or a delivery in the queue.

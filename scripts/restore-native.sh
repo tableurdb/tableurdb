@@ -6,13 +6,20 @@
 #
 #   /opt/tableurdb/scripts/restore-native.sh /var/lib/tableurdb-backups/tableurdb-20261108T120000Z
 #
-# The application keeps serving while the backup is restored beside what it
-# holds: one that cannot be put back whole changes nothing. Then the services
-# stop, the new data takes the place of the old by renaming, the migrations
-# run, and the services start. The old is removed once the application is
-# healthy. Until it is started, a failure puts back what was there; after
-# that people may have written in what was restored, and the old is kept
-# beside instead, until the next restore. A run that was cut is run again.
+# The application keeps serving while the backup proves itself: its sums, its
+# archives and its dump read to their end, room for a second copy, the dump
+# restored whole into a temporary database, the migrations run on it, and the
+# key in place tried on what it sealed. Then the services stop, the new data
+# takes the place of the old by renaming, and they start. The old is removed
+# once the application is healthy. A failure before the application has served
+# the new data puts back what was there; once it has, people may have written
+# in it, and nothing is undone. A run that was cut, killed or with the machine,
+# is settled by the next one, by the same rule (scripts/restore-switch.sh):
+# what was served is finished, and that next run restores nothing itself.
+#
+#   --replace-served  TableurDB has served what an earlier restore gave, and is
+#                     not healthy on it, say: this backup takes the place of it,
+#                     and of what was written in it since.
 #
 # As in a stack (ADR 0160), the dump is put back by the role that owns the
 # tables, and PostgreSQL's superuser makes the extensions alone: what someone
@@ -20,30 +27,46 @@
 # (`age --decrypt --identity`), each `.age` file to the name without that
 # ending, beside it: SHA256SUMS names the sealed ones.
 #
-# RESTORE_START_SECONDS is how long the application is given to say that it
-# is healthy, once the migrations have run (120 by default).
+# Exits 3 when the key in place does not open the backup, 4 when there is no
+# room for two copies, 5 when it only settled an earlier restore, which
+# TableurDB had served, 129, 130 or 143 when a signal stopped it (HUP, INT,
+# TERM), 1 on any other refusal or failure. RESTORE_START_SECONDS is how long
+# the application is given to say that it is healthy (120 by default).
 set -euo pipefail
 
-say() { printf '== %s\n' "$*"; }
-refuse() {
-  echo "$1" >&2
-  exit 1
-}
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/restore-switch.sh
+. "$here/restore-switch.sh"
+# shellcheck source=scripts/database-dump.sh
+. "$here/database-dump.sh"
 
-if [[ $# -ne 1 ]] || [[ "$1" = -* ]]; then
-  refuse "usage: scripts/restore-native.sh <backup folder>"
+backup=""
+replace_served=""
+for given in "$@"; do
+  case "$given" in
+    --replace-served) replace_served=yes ;;
+    '' | -*) backup="" && break ;;
+    *)
+      if [[ -n "$backup" ]]; then backup="" && break; fi
+      backup="$given"
+      ;;
+  esac
+done
+if [[ -z "$backup" ]]; then
+  refuse "usage: scripts/restore-native.sh <backup folder> [--replace-served]"
 fi
 [[ "$(id -u)" = 0 ]] || refuse "Run it as root: it stops the services and acts for three accounts."
-backup="$(cd "$1" && pwd)"
-patience="${RESTORE_START_SECONDS:-120}"
-case "$patience" in '' | *[!0-9]* | 0?*) refuse "RESTORE_START_SECONDS is not a number: digits, with no zero in front." ;; esac
+backup="$(cd "$backup" && pwd)"
+whole_number "${RESTORE_START_SECONDS:-120}" RESTORE_START_SECONDS
+
+# Held by what this script starts too: what a run that was killed had begun
+# ends before another begins.
+alone "$here/restore-native.sh"
 
 kept=/var/lib/tableurdb
-# Root's own: the application's account holds the folder above, and could
-# put a link where root is about to write.
+# Root's own, for what this script alone reads: the lists of the dump, and the
+# certificates the key is tried on.
 beside=/var/lib/tableurdb-restore
-new_db=tableurdb_restored
-old_db=tableurdb_replaced
 
 for part in database.dump files_data.tar.gz tls_data.tar.gz; do
   [[ -f "$backup/$part" ]] ||
@@ -62,90 +85,117 @@ as_role() { # exec -T db <command…>, as the scripts of a stack say it
   case " $* " in *" -U tableurdb "*) account=tableurdb ;; esac
   (cd / && runuser -u "$account" -- "$@")
 }
-# shellcheck disable=SC2034 # read by what is sourced below
 compose=(as_role)
 read_dump() { cat "$backup/database.dump"; }
-# shellcheck source=scripts/database-dump.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/database-dump.sh"
 dump_lists="$beside/lists/dump"
 
-ask() { # <psql options…>, the statements on its input
-  as_role exec -T db psql -X -At -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-    --set=new="$new_db" --set=old="$old_db" "$@"
+# What scripts/restore-switch.sh asks of this machine.
+instance_db=tableurdb
+instance_owner=tableurdb
+logs="journalctl -u tableurdb"
+in_db() { as_role exec -T db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
+as_owner() {
+  local database="$1"
+  shift
+  as_role exec -T db psql -X -q -v ON_ERROR_STOP=1 -U tableurdb -d "$database" "$@"
 }
-drop_database() {
-  ask --set=name="$1" >/dev/null <<'SQL'
-SET client_min_messages = warning;
-DROP DATABASE IF EXISTS :"name" WITH (FORCE);
-SQL
+# A service that fails and starts again is between two starts half the time.
+app_runs() {
+  case "$(systemctl is-active tableurdb)" in active | activating | reloading) ;; *) return 1 ;; esac
 }
-
-# Back as it was, from wherever the switch stopped.
-put_back() {
-  local folder
-  for folder in files tls; do
-    if [[ -d "$beside/replaced/$folder" ]]; then
-      rm -rf "${kept:?}/$folder" && mv -T "$beside/replaced/$folder" "$kept/$folder" || return 1
-    fi
+app_healthy() {
+  app_runs && (cd / && runuser -u tableurdb_app -- /usr/local/bin/tableurdb health) >/dev/null 2>&1
+}
+wait_for_app() {
+  local deadline=$((SECONDS + ${RESTORE_START_SECONDS:-120}))
+  until app_healthy; do
+    if [[ "$SECONDS" -ge "$deadline" ]]; then return 1; fi
+    sleep 2
   done
-  if [[ "$(ask <<<"SELECT count(*) FROM pg_database WHERE datname = :'old'")" = 1 ]]; then
-    ask >/dev/null <<'SQL' || return 1
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity
- WHERE datname IN ('tableurdb', :'old');
-BEGIN;
-ALTER DATABASE tableurdb RENAME TO :"new";
-ALTER DATABASE :"old" RENAME TO tableurdb;
-COMMIT;
-SQL
+}
+stop_app() { systemctl stop tableurdb-backup tableurdb; }
+start_app() { systemctl start tableurdb tableurdb-backup; }
+start_what_ran() {
+  if [[ -z "$app_ran" ]]; then return 0; fi
+  if start_app && wait_for_app; then
+    echo "TableurDB is running again on what it held before this restore." >&2
+  else
+    echo "TableurDB did not come back by itself: its data is in place, read $logs, then start it with: systemctl start tableurdb tableurdb-backup" >&2
   fi
 }
+# As the account whose folder it is, never as root, who would follow a link
+# that account put there; in the group that reads it to back it up, and with
+# the unit's own UMask.
+in_folder() { # <folder> <what to do there>
+  (cd / && runuser -u tableurdb_app -g tableurdb_files -- sh -ec "umask 027
+cd '$1'
+$2")
+}
+files_back() {
+  local folder
+  for folder in files tls; do
+    if [[ ! -d "$kept/$folder" ]]; then continue; fi
+    in_folder "$kept/$folder" "$FOLDER_BACK" || {
+      echo "Could not put $kept/$folder back: what it held is in its .tableurdb-restore-old folder, and the database in $old_db. Run this script again to finish putting them back." >&2
+      return 1
+    }
+  done
+}
+forget_old_files() {
+  local folder status=0
+  for folder in files tls; do
+    if [[ ! -d "$kept/$folder" ]]; then continue; fi
+    in_folder "$kept/$folder" "$FOLDER_FORGET" || {
+      echo "Could not remove the old files of $kept/$folder: its .tableurdb-restore-old folder can go." >&2
+      status=1
+    }
+  done
+  return "$status"
+}
 
-stage=beside
+app_ran=""
+if app_runs; then app_ran=yes; fi
+
+stage=proving
 finish() {
-  local status=$?
+  local status="${decided:-1}"
   trap - EXIT HUP INT TERM
   set +e
+  if [[ "$stage" = "done" ]]; then status=0; fi
+  rm -rf "$beside"
   case "$stage" in
-    beside)
-      # What an earlier restore kept stays.
-      rm -rf "$beside/files" "$beside/tls" "$beside/lists"
-      rmdir "$beside" 2>/dev/null
-      drop_database "$new_db"
-      echo "Nothing was changed." >&2
-      if [[ -d "$beside/replaced" ]]; then
-        echo "What an earlier restore replaced is still kept, in the database $old_db and the folder $beside/replaced." >&2
-      fi
-      ;;
-    switching)
-      if ! put_back; then
-        echo "What was there could not be put back: it is in $beside/replaced, and in the database $old_db if there is one. The services are stopped." >&2
-        exit 1
-      fi
-      drop_database "$new_db"
-      rm -rf "$beside"
-      systemctl start tableurdb tableurdb-backup
-      echo "This restore failed: the instance holds what it held before." >&2
-      ;;
-    started)
-      echo "What was restored is in place, and TableurDB is not healthy on it: read journalctl -u tableurdb. What was there before is kept, in the database $old_db and the folder $beside/replaced, until the next restore." >&2
-      ;;
-    *) exit 0 ;;
+    proving) leave_copy ;;
+    switching) leave_switch ;;
+    recovering) say_unsettled ;;
   esac
-  # 129 and above are a signal's; psql's own 2 and 3 would say nothing here.
-  if [[ "$status" -lt 129 ]]; then status=1; fi
   exit "$status"
 }
 trap finish EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
-say "The database, restored beside the one in service"
-# What an earlier restore kept is needed until this one is whole.
+settle_earlier
+
+say "Checking $backup"
+rm -rf "$beside"
 mkdir -p "$beside"
 chmod 711 "$beside"
-rm -rf "$beside/files" "$beside/tls" "$beside/lists"
 install -d -o postgres -g postgres -m 755 "$beside/lists"
+# The database takes about twice the dump's text with its indexes, and 256 MiB
+# of write-ahead log while it loads, which may be on a disk of its own.
+dump_bytes="$(read_dump | as_role exec -T db bash -c "$DUMP_SIZE" 2>/dev/null)" ||
+  refuse "database.dump cannot be read to its end: this backup is damaged."
+whole_number "$dump_bytes" "The size of database.dump"
+data="$(in_db -At <<<"SHOW data_directory")"
+need_room "$(df -Pk "$data")" "$data" $((dump_bytes / 512))
+need_room "$(df -Pk "$data/pg_wal")" "$data/pg_wal" 262144
+for folder in files tls; do
+  listed="$(bash -c "$ARCHIVE_SIZE" <"$backup/${folder}_data.tar.gz" 2>/dev/null)" ||
+    refuse "${folder}_data.tar.gz cannot be read to its end: this backup is damaged."
+  # A machine where nothing was started yet has neither folder.
+  place="$kept/$folder"
+  if [[ ! -d "$place" ]]; then place=/var/lib; fi
+  need_room_for "$(df -Pk "$place")" "$place" "$listed"
+done
+check_room ", then run this again"
 missing="$(sort_dump postgres postgres)" ||
   refuse "database.dump's contents cannot be listed: this backup is damaged."
 if [[ -n "$missing" ]]; then
@@ -153,58 +203,66 @@ if [[ -n "$missing" ]]; then
 fi
 # The role that owns the tables reads the lists the superuser wrote.
 chmod -R a+rX "$beside/lists"
-drop_database "$new_db"
-ask >/dev/null <<'SQL'
-CREATE DATABASE :"new" OWNER tableurdb TEMPLATE template0;
-SQL
+
+say "Database: the backup restored whole beside the one in service"
+make_copy
 restore_dump postgres tableurdb "$new_db"
 left_out="$(say_left_out)"
-rm -rf "$beside/lists"
+unmark_copy
 
-for folder in files tls; do
-  say "The folder $kept/$folder, unpacked beside what it holds"
-  mkdir -m 700 "$beside/$folder"
-  tar -C "$beside/$folder" -xzf "$backup/${folder}_data.tar.gz"
-  chown -R tableurdb_app:tableurdb_files "$beside/$folder"
-  chmod -R g+rX "$beside/$folder"
-  chmod 2750 "$beside/$folder"
+# A command of the instance on the copy, as one of its two accounts, under the
+# settings that account alone reads.
+on_copy() { # <account> <command…>
+  local account="$1"
+  shift
+  (cd / && runuser -u "$account" -- env DATABASE_URL_FILE= TLS_DIR="$beside/tls" \
+    DATABASE_URL="postgres://$account@/$new_db?host=/var/run/postgresql" \
+    /usr/local/bin/tableurdb "$@")
+}
+say "Migrations: run on the copy"
+on_copy tableurdb database prepare --backup-role tableurdb_backup >/dev/null ||
+  refuse "This backup could not be brought to this version: the lines above say why."
+
+say "Checking AUTH_ENCRYPTION_KEY against the backup"
+install -d -o tableurdb_app -g tableurdb_files -m 700 "$beside/tls"
+in_folder "$beside/tls" 'tar -xzf -' <"$backup/tls_data.tar.gz"
+said="$(on_copy tableurdb_app keys status 2>&1)" || refuse_key "$said"
+forget_kept_before
+
+# As the application's unit makes them, at the first start.
+for folder in "$kept" "$kept/files" "$kept/tls"; do
+  if [[ ! -d "$folder" ]]; then
+    install -d -o tableurdb_app -g tableurdb_files -m 2750 "$folder"
+  fi
 done
 
-say "Switching to what was restored"
-# What an earlier restore kept goes now that this one is whole.
-drop_database "$old_db"
-rm -rf "$beside/replaced"
-mkdir -m 700 "$beside/replaced"
+say "Stopping TableurDB"
 stage=switching
-systemctl stop tableurdb-backup tableurdb
-ask >/dev/null <<'SQL'
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity
- WHERE datname IN ('tableurdb', :'new');
-BEGIN;
-ALTER DATABASE tableurdb RENAME TO :"old";
-ALTER DATABASE :"new" RENAME TO tableurdb;
-COMMIT;
-SQL
+stop_app
 for folder in files tls; do
-  mv -T "$kept/$folder" "$beside/replaced/$folder"
-  mv -T "$beside/$folder" "$kept/$folder"
+  say "The folder $kept/$folder: unpacked beside what it holds"
+  # The group reads, and writes nothing, whatever the modes of the backup.
+  in_folder "$kept/$folder" "$FOLDER_UNPACK
+chmod -R g+rX,g-w .tableurdb-restore-new
+chmod 2750 .tableurdb-restore-new" <"$backup/${folder}_data.tar.gz"
 done
+
+say "Switching to the restored data"
+switch_databases
+for folder in files tls; do in_folder "$kept/$folder" "$FOLDER_SWITCH"; done
+let_in
 
 say "Starting TableurDB"
-# The migrations first, apart: a backup they refuse was used by nobody.
-systemctl start tableurdb-prepare
-stage=started
-systemctl start tableurdb tableurdb-backup
-deadline=$((SECONDS + patience))
-until runuser -u tableurdb_app -- /usr/local/bin/tableurdb health >/dev/null 2>&1; do
-  if [[ "$SECONDS" -ge "$deadline" ]]; then exit 1; fi
-  sleep 2
-done
+start_app
+wait_for_app || refuse "TableurDB did not start healthy on the restored data."
+
+# From here the restore has succeeded: what remains is only to remove the
+# old copy, and a failure at it changes nothing that matters.
+trap '' HUP INT TERM
 # shellcheck disable=SC1010 # the name of the stage
 stage=done
-drop_database "$old_db" ||
-  echo "Could not remove the old database: $old_db can go." >&2
-rm -rf "$beside"
+end_switch || true
+stop_on_signals
 echo
 if [[ -n "$left_out" ]]; then printf '%s\n\n' "$left_out"; fi
 echo "Restored from $backup."

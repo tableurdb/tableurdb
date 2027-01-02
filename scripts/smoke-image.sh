@@ -167,6 +167,16 @@ options=(-p "$project" -f "$VERIFY_DOCKER/compose.yml"
 ask() {
   "${compose[@]}" exec -T db psql -U tableurdb -d tableurdb -tAc "$1"
 }
+# TableurDB says, before it answers anyone, that it serves this database: a
+# restore that was cut goes by it (scripts/restore-switch.sh), and would undo
+# what people have used if it did not.
+must_have_served_since() {
+  if [[ "$(ask "select (value #>> '{}')::timestamptz > '$1' from instance_settings where key = 'servedSince'")" != t ]]; then
+    echo "TableurDB answers, and has not written that it serves this database since $1." >&2
+    exit 1
+  fi
+}
+must_have_served_since -infinity
 # The runs the instance was told of: those that made a backup, the others.
 told() {
   ask "select count(*) filter (where succeeded) || ' ' || count(*) filter (where not succeeded) from backup_runs"
@@ -230,7 +240,10 @@ curl --fail --silent --show-error --insecure "https://localhost:${port}/ready"
 echo
 ask "drop table smoke_kept" >/dev/null
 in_files 'rm /files/smoke-kept'
+asked="$(ask "select now()")"
 "${as_operator[@]}" "$work/tableurdb/scripts/restore.sh" "${backup[0]}" "${options[@]}"
+# Its own mark, not the one the backup held.
+must_have_served_since "$asked"
 if [[ "$(ask "select word from smoke_kept")" != kept ]]; then
   echo "The restore did not bring back the rows the backup held." >&2
   exit 1

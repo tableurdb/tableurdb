@@ -70,7 +70,9 @@ describe("what a process checks of its database at the start", () => {
     }
     // The restore asks for that row, and takes it out of what it restores.
     const restore = await readFile(
-      fileURLToPath(new URL("../../../scripts/restore.sh", import.meta.url)),
+      fileURLToPath(
+        new URL("../../../scripts/restore-switch.sh", import.meta.url),
+      ),
       "utf8",
     );
     expect(
