@@ -1216,7 +1216,7 @@ msgstr "{count, plural, one {# rôle} other {# rôles}}"
 
 #: components/table/restored-links.ts
 msgid "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
-msgstr "{count, plural, one {# ligne reste : quelqu’un d’autre y a travaillé depuis.} other {# lignes restent : quelqu’un d’autre y a travaillé depuis.}}"
+msgstr "{count, plural, one {# ligne reste : quelqu’un d’autre y a travaillé depuis.} other {# lignes restent : quelqu’un d’autre y a travaillé depuis.}}"
 
 #: components/shell/base-activity.tsx
 #: components/shell/notification-items.ts
