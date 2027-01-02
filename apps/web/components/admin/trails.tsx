@@ -1,13 +1,11 @@
-import { plural } from "@lingui/core/macro";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
 import { CHANGE_ACTIONS, CHANGE_SOURCES } from "@tableurdb/core";
 import { Button, Label, Loading, Select, SkeletonRows } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useState } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
-import { datedName, downloadCsv } from "../../lib/download";
 import { useLingui } from "@lingui/react/macro";
-import { useErrorText } from "../../lib/errors";
 import { capitalised } from "../../lib/format";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { SortHeader } from "../sort-header";
@@ -21,6 +19,7 @@ import { useAdminPageSize } from "./admin-page-size";
 import { useReadsAll } from "./admin-access";
 import { useChangeActionLabel } from "./change-labels";
 import { InstantRange } from "./instant-range";
+import { TrailExport } from "./trail-export";
 import {
   nextChanges,
   toggleChangesDir,
@@ -29,7 +28,6 @@ import {
 } from "./trail-search";
 import { changeSourceWord } from "../history/change-source";
 import { LoadFailed } from "../shell/load-failed";
-import { sayAndReport } from "../../lib/act";
 
 /** A retention purge, as the trail tells it. */
 function purgedText(events: number, before: string): string {
@@ -37,6 +35,41 @@ function purgedText(events: number, before: string): string {
     one: `# event from before ${before} deleted: the trail is kept for a time`,
     other: `# events from before ${before} deleted: the trail is kept for a time`,
   });
+}
+
+type ExportedItem = {
+  kind: string;
+  format: string;
+  rows: number | null;
+  into: string | null;
+};
+
+/** What an export took out: never a value, its kind and its format. */
+function exportedWord({
+  kind,
+  format: written,
+  into,
+}: ExportedItem): MessageDescriptor | undefined {
+  const format = written.toUpperCase();
+  const copied = written === "copy";
+  return {
+    view: msg`A view's rows, as ${{ format }}`,
+    print: msg`A view's rows, printed`,
+    files: msg`A view's files, as ${{ format }}`,
+    table: into
+      ? msg`The table's rows, copied into ${{ base: into }}`
+      : msg`The table's rows, copied into another base`,
+    base: copied
+      ? msg`The base's rows, copied into a new base`
+      : msg`The base's file, as ${{ format }}`,
+    access_report: msg`Who has access, as ${{ format }}`,
+    access_review: msg`An access review, as ${{ format }}`,
+    change_trail: msg`The change trail, as ${{ format }}`,
+    sign_in_trail: msg`The sign-in trail, as ${{ format }}`,
+    restore_point: copied
+      ? msg`A restore point of the base, restored as a new base`
+      : msg`A restore point of the base, kept on the instance`,
+  }[kind];
 }
 
 /** The change trail: what was written, by whom, from where. */
@@ -50,7 +83,6 @@ export function ChangesTrail({
   const { t } = useLingui();
   const { locale } = useLocale();
   const date = useWhen().instant;
-  const errorText = useErrorText();
   // An auditor exports too: the export is on the trail under their name.
   const readsAll = useReadsAll();
   const api = useTRPC();
@@ -78,29 +110,9 @@ export function ChangesTrail({
     enabled: !invalid,
     placeholderData: invalid ? undefined : (previous) => previous,
   });
-  /** What an export took out: never a value, its kind, format, and rows. */
-  const exported = (item: {
-    kind: string;
-    format: string;
-    rows: number | null;
-    into: string | null;
-  }) => {
-    const format = item.format.toUpperCase();
-    const what =
-      {
-        view: t`A view's rows, as ${{ format }}`,
-        print: t`A view's rows, printed`,
-        files: t`A view's files, as ${{ format }}`,
-        table: item.into
-          ? t`The table's rows, copied into ${{ base: item.into }}`
-          : t`The table's rows, copied into another base`,
-        base: t`The base's file, as ${{ format }}`,
-        access_report: t`Who has access, as ${{ format }}`,
-        access_review: t`An access review, as ${{ format }}`,
-        change_trail: t`The change trail, as ${{ format }}`,
-        sign_in_trail: t`The sign-in trail, as ${{ format }}`,
-        restore_point: t`A restore point of the base, kept on the instance`,
-      }[item.kind] ?? item.kind;
+  const exported = (item: ExportedItem) => {
+    const word = exportedWord(item);
+    const what = word ? t(word) : item.kind;
     return item.rows === null
       ? what
       : `${what} · ${plural(item.rows, { one: "# row", other: "# rows" })}`;
@@ -155,20 +167,6 @@ export function ChangesTrail({
           restore_schedules: t`Restore points made by themselves`,
         }[table]
       : undefined) ?? t`Structure`;
-  async function exportCsv() {
-    try {
-      const file = await trpc.admin.exportAudit.mutate({
-        action: search.action,
-        source: search.source || undefined,
-        from: search.from,
-        to: search.to,
-        direction: search.dir ?? "desc",
-      });
-      downloadCsv(datedName("tableurdb-audit", "csv"), file.csv);
-    } catch (cause) {
-      sayAndReport(cause, errorText);
-    }
-  }
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -234,16 +232,21 @@ export function ChangesTrail({
           onChange={(next) => onSearch((current) => nextChanges(current, next))}
         />
         {readsAll ? (
-          <Button
-            reads
-            size="sm"
-            variant="outline"
+          <TrailExport
+            key={serial}
+            name="tableurdb-audit"
             className="ml-auto"
-            onClick={() => void exportCsv()}
-          >
-            <Download className="h-4 w-4" aria-hidden />
-            {t`Export as CSV`}
-          </Button>
+            read={(cursor) =>
+              trpc.admin.exportAudit.mutate({
+                action: search.action,
+                source: search.source || undefined,
+                from: search.from,
+                to: search.to,
+                direction: search.dir ?? "desc",
+                cursor,
+              })
+            }
+          />
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">

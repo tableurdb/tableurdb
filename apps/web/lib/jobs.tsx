@@ -60,13 +60,24 @@ export function resultNumber(job: Job, key: string): number {
   return typeof value === "number" ? value : 0;
 }
 
-/** The files an archive of a view lacks, in words; none, nothing. */
-export function filesMissing(job: Job): string | undefined {
+/**
+ * What an export could not keep, in words: the files an archive of a view
+ * lacks, the texts longer than a workbook's cell. Nothing when it is whole.
+ */
+export function exportLacks(job: Job): string | undefined {
   const missing = resultNumber(job, "missing");
-  if (missing === 0) return undefined;
-  return plural(missing, {
-    one: "# file is no longer in storage",
-    other: "# files are no longer in storage",
+  if (missing > 0) {
+    return plural(missing, {
+      one: "# file is no longer in storage",
+      other: "# files are no longer in storage",
+    });
+  }
+  const cut = resultNumber(job, "cut");
+  if (cut === 0) return undefined;
+  return plural(cut, {
+    one: "# text was cut at 32,767 characters, the most a workbook's cell holds",
+    other:
+      "# texts were cut at 32,767 characters, the most a workbook's cell holds",
   });
 }
 

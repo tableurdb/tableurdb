@@ -184,15 +184,15 @@ describe("the events a channel is told", () => {
     ["import.failed", {}, "An import failed", "Import S (import) failed."],
     [
       "datasource.unreachable",
-      {},
-      "A source is unreachable",
-      "Source S could not be reached.",
+      { code: "source_auth_failed" },
+      "A source cannot be read",
+      "The watched tables of source S could not be read: source_auth_failed.",
     ],
     [
       "datasource.recovered",
       {},
-      "A source is reachable again",
-      "Source S can be reached again.",
+      "A source is read again",
+      "The watched tables of source S are read again.",
     ],
     [
       "migration.failed",

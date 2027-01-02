@@ -9,6 +9,14 @@ The filter chooses among creations, updates, steps and comments. A deletion is t
 whatever it says, since the row is no longer there to be held to it, and so is
 an import. A write that leaves every field as it was sends nothing.
 
+A webhook may hear the updates of some fields alone. A formula is one of them when it
+reads nothing but the fields of its own row: a change of one of those is told if the
+formula gives something else since. What other rows, today's date or the instance change
+(a lookup, a rollup, when a row was last changed) is not offered, since no update of the
+row tells of it: watch the fields it is made from. On a client's table, which keeps no
+former value, a change of a field the formula reads is told whatever the formula gives; one
+made in the client's own database is told whatever the field, since which one is not known.
+
 It is changed where it is listed, and keeps its secret and its log. **New
 secret**, in its form, makes another, shown once as well. The one before signs
 beside it for 24 hours or 7 days, which leaves the time to give the new one to
@@ -57,7 +65,7 @@ A POST, its body in JSON:
 | `occurredAt` | When the change was made, in UTC                                                                                          |
 | `table`      | The table's id and name                                                                                                   |
 | `rowId`      | The record's id, or a client table's key; null for an import                                                              |
-| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                                       |
+| `changed`    | The fields that changed, by name, the formulas it watches among them; `tableurdb_status` for a step; null when not told   |
 | `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`, `restore` for a deleted row put back…; `test` for a test |
 | `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete             |
 | `count`      | For an import: how many records it brought                                                                                |

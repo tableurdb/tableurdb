@@ -10,6 +10,7 @@ import {
   deleteRowsInputSchema,
   type EngineCatalog,
   importCommitInputSchema,
+  importJobInputSchema,
   insertRowInputSchema,
   insertRowsInputSchema,
   linkCandidatesInputSchema,
@@ -61,7 +62,12 @@ import {
 } from "../data/comments.js";
 import { releaseLater } from "../files/release.js";
 import { followRow, followsRow } from "../data/row-followers.js";
-import { assertJobCapacity, enqueueJob } from "../jobs.js";
+import {
+  assertJobCapacity,
+  enqueueJob,
+  jobOfFile,
+  type JobRow,
+} from "../jobs.js";
 import { readerEngine } from "../data/acl.js";
 import { findInBase } from "../data/base-find.js";
 import { readingBindings } from "../auth/access.js";
@@ -413,6 +419,12 @@ function valuesOf(side: unknown): Array<Record<string, unknown>> {
   return typeof side === "object" && side !== null && !Array.isArray(side)
     ? [side as Record<string, unknown>]
     : [];
+}
+
+/** What an import answers once its job is queued: the job, and its table. */
+function importBegun(job: Pick<JobRow, "id" | "input">) {
+  const { tableId } = importJobInputSchema.parse(job.input);
+  return { jobId: job.id, tableId };
 }
 
 export const rowsRouter = t.router({
@@ -948,7 +960,15 @@ export const rowsRouter = t.router({
         let access: TableAccess;
         let created: string[] | undefined;
         let canManage: boolean;
-        await assertJobCapacity(ctx.db, (await requireUser(ctx)).id);
+        const { id: userId } = await requireUser(ctx);
+        // Sent again because its answer was lost: the import it began.
+        const begun = await jobOfFile(ctx.db, {
+          kind: "import",
+          userId,
+          fileId: input.importId,
+        });
+        if (begun) return importBegun(begun);
+        await assertJobCapacity(ctx.db, userId);
         if (input.target.kind === "new") {
           const { user, role } = await guardBase(
             ctx,
@@ -1075,7 +1095,7 @@ export const rowsRouter = t.router({
             logFault(ctx.req, error, "realtime publish failed");
           });
         }
-        return { jobId: job.id, tableId: access.table.id };
+        return importBegun(job);
       }),
     ),
   comments: asking({ asks: ["rows.read"], also: ["data.export"] })

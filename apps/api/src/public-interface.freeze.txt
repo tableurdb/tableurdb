@@ -1403,6 +1403,7 @@ refusal channel_switched_off 400
 refusal syslog_unreachable 400
 refusal invalid_syslog_target 400
 refusal invalid_automation 400
+refusal field_never_told 400
 refusal unknown_text_key 400
 refusal automation_not_callable 400
 refusal automation_switched_off 400

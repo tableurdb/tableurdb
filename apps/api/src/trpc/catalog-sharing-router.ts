@@ -91,11 +91,12 @@ import {
   revokeCalendarFeed,
 } from "../data/calendar-feeds.js";
 import { assertStoredFilter } from "../data/stored-filter.js";
+import { assertTold } from "../data/watched-formulas.js";
 import { logFault } from "../http.js";
 
 /**
- * Watched columns must exist and a filter must compile against the table. One
- * of `watched`, which the webhook waits for already, may be gone since: taken
+ * Watched columns must exist, be told of when they change, and a filter must
+ * compile against the table. One of `watched`, which the webhook waits for already, may be gone since: taken
  * out with nothing left, it would have the webhook follow every field.
  */
 export async function assertWebhookColumns(
@@ -115,13 +116,17 @@ export async function assertWebhookColumns(
       .map((column) => column.name)
       .filter((name) => !hidden(tableId, name)),
   );
+  const added = (input.watchColumns ?? []).filter(
+    (name) => !watched.includes(name),
+  );
   const named = [
-    ...(input.watchColumns ?? []).filter((name) => !watched.includes(name)),
+    ...added,
     ...(input.filter ? filterColumnNames(input.filter) : []),
   ];
   if (named.some((name) => !names.has(name))) {
     throw new AppError("invalid_webhook");
   }
+  assertTold(engine.table, added);
   if (input.filter) {
     try {
       // As its deliveries will read it: a value its field does not take

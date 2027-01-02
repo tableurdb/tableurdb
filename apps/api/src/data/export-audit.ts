@@ -8,8 +8,8 @@ import { actingUserId } from "./acting-context.js";
 
 /**
  * What was exported: a view's rows, as a file or printed, or the files they
- * hold, a table's rows copied into another base, a base's file, a copy of
- * the base kept as a restore point, or a report.
+ * hold, a table's rows copied into another base, a base's file or a copy of
+ * it, a restore point of the base as it is kept or read back, or a report.
  */
 const EXPORT_KINDS = [
   "view",
@@ -49,7 +49,8 @@ export function exportRecordOf(value: unknown): ExportRecord | null {
 
 /**
  * Writes one export on the trail, once it is made. A view's export names
- * its table; a base's file names its base; a report names neither.
+ * its table; a base's file or copy names the base its rows left; a report
+ * names neither.
  */
 export async function recordExport(
   db: Database,

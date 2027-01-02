@@ -46,7 +46,7 @@ import {
   readableTables,
 } from "../data/acl.js";
 import { applyTemplate } from "../data/data-ops.js";
-import { enqueueJob } from "../jobs.js";
+import { enqueueJob, jobOfFile } from "../jobs.js";
 import {
   assembleEngine,
   indexCatalog,
@@ -731,6 +731,13 @@ export const catalogBaseProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await authorize(ctx, true);
+        // Sent again because its answer was lost: the base it began.
+        const begun = await jobOfFile(ctx.db, {
+          kind: "import_workbook",
+          userId: user.id,
+          fileId: input.importId,
+        });
+        if (begun) return { jobId: begun.id };
         const staged = await loadStagedWorkbook(
           ctx.db,
           input.importId,

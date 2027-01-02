@@ -1,7 +1,11 @@
-import { AppError, cellText, ownValue } from "@tableurdb/core";
+import { AppError, ownValue } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { MAX_COPY_ROWS, readAll } from "./data-ops.js";
-import { type ImportColumns, prepareColumns } from "./import-columns.js";
+import {
+  type ImportColumns,
+  type ImportKey,
+  prepareColumns,
+} from "./import-columns.js";
 import type { SheetRow } from "../import-file.js";
 import {
   type ImportCheckpoint,
@@ -58,12 +62,12 @@ async function sealedRows(
   return new Set(rows.map((row) => row.rowId));
 }
 
-/** The table's rows by the text of their key, the first one of each. */
+/** The table's rows by their key, the first one of each. */
 async function rowsByKey(
   db: Database,
   { table }: ImportRequest,
   { engine }: ImportColumns,
-  keyName: string,
+  key: ImportKey,
 ): Promise<Map<string, KnownRow>> {
   const counted = await readPage(
     db,
@@ -81,16 +85,16 @@ async function rowsByKey(
       ? await sealedRows(db, table.id, closed)
       : new Set();
   const known = new Map<string, KnownRow>();
-  await readAll(db, engine, [keyName], (page) => {
+  await readAll(db, engine, [key.name], (page) => {
     for (const row of page) {
-      const key = cellText(ownValue(row, keyName)).trim();
-      if (key === "") continue;
-      const first = known.get(key);
+      const held = key.spelled(ownValue(row, key.name));
+      if (held === "") continue;
+      const first = known.get(held);
       if (first) {
         (first.twins ??= []).push(row.id);
         continue;
       }
-      known.set(key, {
+      known.set(held, {
         id: row.id,
         locked: closed.has(String(row.tableurdb_status)) || sealed.has(row.id),
         existing: true,
@@ -116,13 +120,13 @@ export async function importIntoTable(
   const { source, table } = input;
   const external = table.storage === "external";
   const columns = await prepareColumns(db, input);
-  const { keyName } = columns;
-  const known = keyName
-    ? await rowsByKey(db, input, columns, keyName)
+  const { key } = columns;
+  const known = key
+    ? await rowsByKey(db, input, columns, key)
     : new Map<string, KnownRow>();
   // Only an import that adds rows says, line by line, what it kept: one
   // by key is taken up from its start.
-  const resume = keyName ? undefined : input.resume;
+  const resume = key ? undefined : input.resume;
   const places = new Map(
     [...columns.targets].map(([at, name]) => [labelOf(columns, name), at]),
   );
@@ -131,9 +135,11 @@ export async function importIntoTable(
     return at === undefined ? "" : (row.cells[at] ?? "");
   });
   const write = external ? writeToClientTable : writeToTable;
-  const keyColumn = keyName ? columns.importable.get(keyName) : undefined;
+  const keyColumn = key ? columns.importable.get(key.name) : undefined;
   const keys =
-    input.findGone && keyColumn ? new FileKeys(input, keyColumn) : undefined;
+    input.findGone && key && keyColumn
+      ? new FileKeys(input, keyColumn, key)
+      : undefined;
   let unkeyed = false;
   let read = 0;
   await input.onProgress?.(0, source.total);
@@ -151,24 +157,24 @@ export async function importIntoTable(
       db,
       input,
       columns,
-      keyName
-        ? await matchKeys(db, input, known, keyName, valid, report)
+      key
+        ? await matchKeys(db, input, known, key, valid, report)
         : { inserts: valid, updates: [], keyed: [] },
       report,
     );
     // A line with no key adds a row that a second attempt from the start
     // would add again: said before it is written.
-    if (keyName && !unkeyed && rows.inserts.some((item) => !item.key)) {
+    if (key && !unkeyed && rows.inserts.some((item) => !item.key)) {
       unkeyed = true;
       await input.onUnkeyed?.();
     }
     const lastLine = batch.at(-1)?.line ?? 0;
     const ids = await write(db, input, columns, rows, lastLine, report);
     // A key this batch added finds its row in the batches after it.
-    rows.inserts.forEach(({ key }, index) => {
+    rows.inserts.forEach((item, index) => {
       const id = ids[index];
-      if (key !== undefined && id !== undefined) {
-        known.set(key, { id, locked: false, existing: false });
+      if (item.key !== undefined && id !== undefined) {
+        known.set(item.key, { id, locked: false, existing: false });
       }
     });
     report.settleKeys(rows.keyed);

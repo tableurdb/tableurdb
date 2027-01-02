@@ -49,9 +49,11 @@ test("maintenance keeps everyone but administrators out, and an announcement sho
     // A change made in Administration asks for the proof (ADR 0073).
     await proveItIsYou(page);
     await expect(maintenance).toBeChecked();
+    // No place to cut it: a hyphen would be one.
+    const help = `https://help.example.org/${"signintrouble".repeat(5)}`;
     await page
       .getByLabel("Announcement")
-      .fill("Upgrade in progress, back at 18:00.");
+      .fill(`Upgrade in progress, back at 18:00. ${help}`);
     await page.getByRole("button", { name: "Publish" }).click();
     // One zone, one line: maintenance first, the announcement behind it.
     const banner = page.getByRole("status", { name: "Notices" });
@@ -74,6 +76,34 @@ test("maintenance keeps everyone but administrators out, and an announcement sho
     await expect(member.getByRole("status")).toContainText(
       "Upgrade in progress, back at 18:00.",
     );
+    // What is written there is read whole on a phone, an address included.
+    await control.query(
+      `insert into instance_settings (key, value)
+       values ('signInMessage', to_jsonb($1::text))
+       on conflict (key) do update set value = excluded.value`,
+      [`In trouble? ${help}`],
+    );
+    await member.reload();
+    await expect(member.getByText(`In trouble? ${help}`)).toBeVisible();
+    await member.setViewportSize({ width: 390, height: 800 });
+    for (const text of [`In trouble? ${help}`, help]) {
+      expect(
+        await member
+          .getByText(text)
+          .last()
+          .evaluate((part) => part.scrollWidth - part.clientWidth),
+      ).toBe(0);
+    }
+    expect(
+      await member.evaluate(() =>
+        [...document.querySelectorAll("main section")].map(
+          (part) => part.scrollWidth - part.clientWidth,
+        ),
+      ),
+    ).toEqual([0, 0]);
+    expect(await accessibilityViolations(member)).toEqual([]);
+    await member.bringToFront();
+    await member.setViewportSize({ width: 1280, height: 720 });
     await member.getByLabel("Email").fill(memberEmail);
     await member.getByLabel("Password").fill("correct-horse-battery");
     await member.getByRole("button", { name: "Sign in" }).click();
@@ -98,7 +128,7 @@ test("maintenance keeps everyone but administrators out, and an announcement sho
     // A failed run must not leave the shared instance in maintenance: the
     // next run's journeys could not sign up.
     await control.query(
-      "delete from instance_settings where key in ('maintenance', 'banner')",
+      "delete from instance_settings where key in ('maintenance', 'banner', 'signInMessage')",
     );
     await control.end();
   }

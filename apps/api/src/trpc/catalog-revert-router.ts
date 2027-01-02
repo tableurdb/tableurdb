@@ -176,7 +176,7 @@ function savingChecks(ctx: Context, userId: string): RevertChecks {
     // Whoever puts back an automation reads every field of its base
     // (`assertSeesEvery`): what is aside in it names nothing hidden from them.
     automation: (table, input) =>
-      assertSaving(ctx, table, input, userId, input.actions),
+      assertSaving(ctx, table, input, userId, input),
     webhook: (tableId, input) =>
       assertWebhookColumns(ctx, tableId, userId, input),
     column: async (table, input) =>

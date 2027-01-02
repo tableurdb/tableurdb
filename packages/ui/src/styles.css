@@ -445,6 +445,16 @@
 }
 
 /*
+ * A group of fields is as wide as its place, like any other block: browsers
+ * hold a `fieldset` to its longest line, and a name to be cut widened it.
+ */
+@layer base {
+  fieldset {
+    min-width: auto;
+  }
+}
+
+/*
  * On a touch screen, what is typed is at least 16 px: an iPhone zooms the
  * page into a field whose text is smaller as it takes the keyboard, and
  * leaves it zoomed. A field's small sizes become 1rem there, through the

@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
-import { downloadJobFile, filesMissing, useTrackJob } from "../../lib/jobs";
+import { downloadJobFile, exportLacks, useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { sayAndReport } from "../../lib/act";
 
@@ -65,7 +65,7 @@ export function useViewExport(input: {
       const job = await trackJob(jobId, {
         label: t`Exporting ${{ table: tableName }}…`,
         onDone: (done) => ({
-          message: [t`Export ready`, filesMissing(done)]
+          message: [t`Export ready`, exportLacks(done)]
             .filter(Boolean)
             .join(". "),
         }),

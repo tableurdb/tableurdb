@@ -43,7 +43,14 @@ describe("the process log", () => {
       line({
         level: 30,
         msg: "request completed",
-        res: { statusCode: 503 },
+        res: {
+          statusCode: 503,
+          request: {
+            method: "GET",
+            url: "/api/v1/bases",
+            remoteAddress: "203.0.113.8",
+          },
+        },
       }),
     );
     log.capture(line({ level: 20, msg: "parsed the statement" }));
@@ -57,6 +64,11 @@ describe("the process log", () => {
       .list({ level: "info", limit: 20 })
       .lines.find((item) => item.message === "request completed");
     expect(failed?.status).toBe(503);
+    expect(failed?.request).toEqual({
+      method: "GET",
+      url: "/api/v1/bases",
+      remoteAddress: "203.0.113.8",
+    });
     const stopped = log
       .list({ level: "info", limit: 20 })
       .lines.find((item) => item.message === "shutting down");

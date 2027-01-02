@@ -28,6 +28,12 @@ import { loadEngine } from "./data/engine.js";
 import { assertStoredFilter } from "./data/stored-filter.js";
 import { webhookFilterRefusedCounted } from "./observability.js";
 import { hiddenInPast, readPage, type RowRecord } from "./data/rows.js";
+import {
+  type FormulasChanged,
+  formulasChanged,
+  tellsOf,
+  toldTo,
+} from "./data/watched-formulas.js";
 import { readMailVoice } from "./settings.js";
 import { sendMail, type SmtpConfig } from "./mail.js";
 import {
@@ -661,9 +667,10 @@ async function payloadFor(
   event: RowEvent,
   tableName: string,
   deliveryId: string,
+  formulas: FormulasChanged,
 ): Promise<WebhookPayload | null> {
   let row: WebhookPayload["row"] = null;
-  let changed = event.columns ?? null;
+  let changed = event.columns ? changedFor(hook, event, formulas) : null;
   let comment: WebhookPayload["comment"];
   // What was said is read by its maker's rights, and by nobody else's.
   if (event.comment && !hook.createdBy) return null;
@@ -695,11 +702,11 @@ async function payloadFor(
       const found = page.rows[0];
       if (!found) return null;
       // A change of nothing they see is not told, nor the name of a field
-      // kept from them.
+      // kept from them, nor that it is one they watch.
       const hidden = await hiddenInPast(deps.db, engine, event.rowId);
       if (changed?.length) {
-        changed = changed.filter((name) => !hidden(name));
-        if (changed.length === 0) return null;
+        changed = changed.filter(toldTo(hidden, formulas));
+        if (changed.length === 0 || !awaits(hook, event, changed)) return null;
       }
       if (hook.includeValues) row = payloadRow(found, hidden);
       if (event.comment) {
@@ -933,6 +940,27 @@ export function webhookDestination(deps: HookDeps): Destination {
   };
 }
 
+/** The fields an event wrote, and the formulas the webhook watches that it changed. */
+function changedFor(
+  hook: WebhookRow,
+  event: RowEvent,
+  formulas: FormulasChanged,
+): string[] {
+  return [
+    ...(event.columns ?? []),
+    ...(hook.watchColumns ?? []).filter((name) => formulas.has(name)),
+  ];
+}
+
+/** Whether a webhook waits for an event that changed these fields. */
+function awaits(
+  hook: WebhookRow,
+  { event }: RowEvent,
+  changed: readonly string[] | undefined,
+): boolean {
+  return event !== "update" || touchesWatched(hook.watchColumns, changed);
+}
+
 /** Records and sends one event to every active webhook of its table that wants it. */
 export async function handleWebhookEvent(
   deps: HookDeps,
@@ -944,11 +972,14 @@ export async function handleWebhookEvent(
     .where("tableId", "=", event.tableId)
     .where("active", "=", true)
     .execute();
-  const wanted = hooks.filter(
-    (hook) =>
-      hook.events.includes(event.event) &&
-      (event.event !== "update" ||
-        touchesWatched(hook.watchColumns, event.columns)),
+  const listening = hooks.filter((hook) => hook.events.includes(event.event));
+  const formulas = await formulasChanged(
+    deps,
+    event,
+    listening.map((hook) => hook.watchColumns),
+  );
+  const wanted = listening.filter((hook) =>
+    awaits(hook, event, event.columns && changedFor(hook, event, formulas)),
   );
   if (wanted.length === 0) return;
   const table = await findLiveTable(deps.db, event.tableId);
@@ -958,7 +989,7 @@ export async function handleWebhookEvent(
     const id = randomUUID();
     let payload: WebhookPayload | null;
     try {
-      payload = await payloadFor(deps, hook, event, table.name, id);
+      payload = await payloadFor(deps, hook, event, table.name, id, formulas);
     } catch (error) {
       // One webhook's refusal never holds back the table's others.
       if (!(error instanceof AppError)) throw error;
@@ -1019,7 +1050,10 @@ async function sampleFor(
       await hiddenInPast(deps.db, engine, found.id),
     );
     const fields = Object.keys(row?.fields ?? {});
-    const watched = fields.filter((name) => hook.watchColumns?.includes(name));
+    const watched = fields.filter(
+      (name) =>
+        hook.watchColumns?.includes(name) && tellsOf(engine.table, name),
+    );
     const changed = watched.length > 0 ? watched : fields.slice(0, 1);
     return {
       rowId: found.id,

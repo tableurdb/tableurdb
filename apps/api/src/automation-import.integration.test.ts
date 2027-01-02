@@ -6,6 +6,7 @@
 import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { setTimeout } from "node:timers/promises";
 import {
   dayInZone,
   type ImportFileAction,
@@ -25,6 +26,7 @@ import {
 } from "./automations.js";
 import { mappingByHeader } from "./automation-import.js";
 import { withAudit } from "./data/audit-context.js";
+import { whileHeld } from "./data/held-lock.js";
 import { setMemberRole } from "./data/members.js";
 import { readPage } from "./data/rows.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
@@ -454,6 +456,54 @@ describe("an automation that follows a file at an address", () => {
       });
     });
 
+    it("keeps the rows of a file whose key is a moment, however it writes it", async () => {
+      const { id: shifts } = await insertTable(db, owner, {
+        baseId,
+        name: "Shifts",
+        columns: [
+          { name: "starts", label: "Starts", fieldType: "datetime" },
+          { name: "name", label: "Name", fieldType: "text" },
+        ],
+      });
+      const saved = await saveAutomation(db, {
+        tableId: shifts,
+        createdBy: owner,
+        name: "Follow the shifts",
+        enabled: true,
+        trigger: { type: "webhook" },
+        actions: [
+          {
+            ...FOLLOW,
+            fields: [
+              { header: "Starts", column: "starts" },
+              { header: "Name", column: "name" },
+            ],
+            key: "starts",
+            timeZone: "Europe/Paris",
+            gone: "trash",
+          },
+        ],
+      });
+      const automation = await db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", saved.id)
+        .executeTakeFirstOrThrow();
+      served.file =
+        "Starts,Name\n2027-01-04 08:00,Early\n2027-01-04 09:00,Late\n";
+      expect(await run(automation)).toEqual({ status: "success" });
+      for (const file of [
+        served.file,
+        "Starts,Name\n2027-01-04T07:00:00Z,Early\n2027-01-04T09:00:00+01:00,Late\n",
+      ]) {
+        served.file = file;
+        expect(await run(automation)).toEqual({ status: "success" });
+        expect(await lastStep(automation)).toMatchObject({
+          report: { inserted: 0, unchanged: 2, trashed: 0, kept: 0 },
+        });
+      }
+    });
+
     it("finds the one sealed row among many in a few deletions", async () => {
       const before = await refs();
       const table = await findLiveTable(db, tableId);
@@ -623,6 +673,27 @@ describe("an automation that follows a file at an address", () => {
       status: "failed",
       error: "The import before this one is not finished",
     });
+  });
+
+  it("waits for another import by key into its table, and tells who runs it by hand", async () => {
+    const automation = await follow();
+    served.file = "Ref,Name,Left\nW,Wine,2\n";
+    let waiting: ReturnType<typeof run> | undefined;
+    await whileHeld(db, `tableurdb_import:${tableId}`, async () => {
+      expect(
+        await runAutomation(deps, automation, { depth: 0, trigger: "manual" }),
+      ).toEqual({
+        status: "failed",
+        error: "The import before this one is not finished",
+      });
+      served.asked.length = 0;
+      waiting = run(automation);
+      await vi.waitFor(() => expect(served.asked).toHaveLength(1));
+      await setTimeout(500);
+      expect((await rows()).map(([ref]) => ref)).not.toContain("W");
+    });
+    expect(await waiting).toEqual({ status: "success" });
+    expect((await rows()).map(([ref]) => ref)).toContain("W");
   });
 
   it("gives those who run one by hand a few places, and each of them one", async () => {

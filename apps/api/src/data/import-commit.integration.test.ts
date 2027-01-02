@@ -10,7 +10,14 @@ import { join } from "node:path";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { carriesGuard, type ImportFormat, madeNames } from "@tableurdb/core";
+import {
+  carriesGuard,
+  IMPORTED_TYPES,
+  type ImportFormat,
+  isListType,
+  madeNames,
+  peopleByName,
+} from "@tableurdb/core";
 import ExcelJS from "exceljs";
 import { exportWriter } from "../data-transfer.js";
 import { readImportFile, scanImportFile } from "../import-file.js";
@@ -22,14 +29,18 @@ import { importIntoTable } from "./import-commit.js";
 import { newTableColumns } from "./import-options.js";
 import { rowsSource, type ImportSource } from "./import-request.js";
 import { transitionRow } from "./rows.js";
+import { setMemberRole } from "./members.js";
 import { insertBase, insertTable } from "./schema-ops.js";
 
 const suffix = randomBytes(6).toString("hex");
+
+type KeyType = (typeof IMPORTED_TYPES)[number];
 
 describe("an import read as it is written", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
+  let member = "";
   let baseId = "";
 
   beforeAll(async () => {
@@ -43,6 +54,13 @@ describe("an import read as it is written", () => {
       .executeTakeFirstOrThrow();
     owner = person.id;
     baseId = (await insertBase(db, owner, { name: "Imports" })).id;
+    const other = await db
+      .insertInto("users")
+      .values({ email: `member-${suffix}@example.com`, displayName: "Member" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    member = other.id;
+    await setMemberRole(db, owner, { baseId, userId: member, role: "editor" });
   }, 120_000);
 
   afterAll(async () => {
@@ -175,6 +193,7 @@ describe("an import read as it is written", () => {
       upsertSource?: number;
       stripTextGuard?: boolean;
       batch?: number;
+      people?: ReturnType<typeof peopleByName>;
     },
   ) {
     return onDisk(bytes, async (path) => {
@@ -199,6 +218,8 @@ describe("an import read as it is written", () => {
           ? {}
           : { upsertSource: options.upsertSource }),
         ...(options.stripTextGuard ? { stripTextGuard: true } : {}),
+        ...(options.people ? { people: options.people } : {}),
+        timeZone: "Europe/Paris",
         addOptions: true,
         canManage: true,
         eventKey: `import:faithful-${randomBytes(4).toString("hex")}`,
@@ -665,6 +686,179 @@ describe("an import read as it is written", () => {
     expect(
       rows.map(({ code, qty }) => `${String(code)}=${String(qty)}`).sort(),
     ).toEqual(["A=1", "A=2", "B=4", "C=5"]);
+  });
+
+  async function keyedBy(name: string, fieldType: KeyType) {
+    const { id } = await insertTable(db, owner, {
+      baseId,
+      name,
+      columns: [
+        {
+          label: "Key",
+          fieldType,
+          ...(isListType(fieldType)
+            ? {
+                config: {
+                  options: ["Open", "Shut", "Red", "Blue"].map((option) => ({
+                    name: option,
+                    color: "gray",
+                  })),
+                },
+              }
+            : {}),
+        },
+        { label: "Qty", fieldType: "number" },
+      ],
+    });
+    return db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** Two values of each type a key may have, written one way then another. */
+  const SPELLED: Record<
+    KeyType,
+    [first: [string, string], again: [string, string]]
+  > = {
+    text: [
+      ["A-1", "007"],
+      ["A-1", "007"],
+    ],
+    long_text: [
+      ["one", "two"],
+      ["one", "two"],
+    ],
+    number: [
+      ["12.50", "1000"],
+      ["12.5", "1e3"],
+    ],
+    boolean: [
+      ["yes", "no"],
+      ["true", "0"],
+    ],
+    date: [
+      ["2027-01-04", "1850-05-05"],
+      ["2027-01-04", "1850-05-05"],
+    ],
+    datetime: [
+      ["2027-01-04 08:00", "2027-01-04T08:00:00.5Z"],
+      ["2027-01-04T07:00:00Z", "2027-01-04T09:00:00.500+01:00"],
+    ],
+    single_select: [
+      ["Open", "Shut"],
+      ["open", "Shut"],
+    ],
+    multi_select: [
+      ["Red, Blue", "Red"],
+      ["red,blue", "Red"],
+    ],
+    email: [
+      ["a@example.org", "b@example.org"],
+      ["a@example.org", "b@example.org"],
+    ],
+    url: [
+      ["https://example.org/a", "https://example.org/b"],
+      ["https://example.org/a", "https://example.org/b"],
+    ],
+    phone: [
+      ["01 23", "0000"],
+      ["01 23", "0000"],
+    ],
+    color: [
+      ["#ff0000", "#00ff00"],
+      ["#F00", "#00FF00"],
+    ],
+    place: [
+      ["48.85,2.35", "0,0"],
+      ["48.850000, 2.350000", "0.0, 0.0"],
+    ],
+    json: [
+      ['{"a": 1, "b": [2]}', "[1]"],
+      ['{"b":[2.0],"a":1}', "[1.0]"],
+    ],
+    rating: [
+      ["3", "5"],
+      ["★★★", "5"],
+    ],
+    duration: [
+      ["1:30", "0:45"],
+      ["1:30:00", "0:45:00"],
+    ],
+    user: [
+      ["Owner", "Member"],
+      ["owner", " MEMBER "],
+    ],
+  };
+
+  it.each(IMPORTED_TYPES)(
+    "finds a row by its %s, however the file writes it",
+    async (fieldType) => {
+      const [first, again] = SPELLED[fieldType];
+      const people = peopleByName([
+        { id: owner, displayName: "Owner" },
+        { id: member, displayName: "Member" },
+      ]);
+      const quoted = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
+      const bring = (
+        target: Awaited<ReturnType<typeof table>>,
+        cells: readonly string[],
+      ) =>
+        importFile(
+          target,
+          "csv",
+          `Key,Qty\n${cells.map((cell) => `${quoted(cell)},1`).join("\n")}\n`,
+          {
+            mapping: [
+              { source: 0, column: "key" },
+              { source: 1, column: "qty" },
+            ],
+            upsertSource: 0,
+            batch: 3,
+            people,
+          },
+        );
+      // A file against the rows another one added.
+      const target = await keyedBy(`Found by ${fieldType}`, fieldType);
+      expect(await bring(target, first)).toMatchObject({
+        inserted: 2,
+        failed: 0,
+      });
+      expect(await bring(target, again)).toMatchObject({
+        inserted: 0,
+        updated: 0,
+        unchanged: 2,
+        failed: 0,
+      });
+      // A file against itself, in a batch and across two.
+      const once = await keyedBy(`Once by ${fieldType}`, fieldType);
+      expect(await bring(once, [...first, ...again])).toMatchObject({
+        inserted: 2,
+        replaced: 2,
+        failed: 0,
+      });
+      expect(await stored(once, ["id"])).toHaveLength(2);
+    },
+  );
+
+  it("finds a number that a program sent with a zero at its end", async () => {
+    const target = await table("Programs");
+    await importFile(target, "csv", "Code,Qty\n,0\n", { mapping: CODE_QTY });
+    await withAudit(
+      db,
+      { userId: owner, tableId: target.id, source: "test" },
+      (tx) =>
+        sql`update ${sql.table(target.physicalName)} set qty = 12.50`.execute(
+          tx,
+        ),
+    );
+    expect(
+      await importFile(target, "csv", "Code,Qty\nA,12.5\n", {
+        mapping: CODE_QTY,
+        upsertSource: 1,
+      }),
+    ).toMatchObject({ inserted: 0, updated: 1 });
   });
 
   it("leaves alone the rows that hold what the file says", async () => {

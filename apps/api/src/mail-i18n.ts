@@ -4,6 +4,7 @@ import {
   isLocale,
   MAIL_INVITATION_KEYS,
   MAIL_SIGNATURE_KEYS,
+  sourceTrouble,
   type InstanceCaller,
   type Locale,
   type Role,
@@ -464,6 +465,20 @@ function isDoneBy(done: string): done is keyof typeof DONE_BY {
   return Object.hasOwn(DONE_BY, done);
 }
 
+/** An automation that waits for a step its table's circuit no longer has. */
+const STEP_GONE: Record<MailLocale, (name: string, table: string) => string> = {
+  en: (name, table) =>
+    `Automation ${name} no longer starts: its step was taken out of the circuit of ${table}`,
+  fr: (name, table) =>
+    `L’automatisation ${name} ne démarre plus\u00a0: son étape a été retirée du circuit de ${table}`,
+  de: (name, table) =>
+    `Automatisierung ${name} startet nicht mehr: Ihr Schritt wurde aus dem Ablauf von ${table} entfernt`,
+  es: (name, table) =>
+    `La automatización ${name} ya no se inicia: su paso se ha quitado del circuito de ${table}`,
+  pt: (name, table) =>
+    `A automatização ${name} já não se inicia: o seu passo foi retirado do circuito de ${table}`,
+};
+
 /** A notice's subject; of one that writes its own mail, the table's name. */
 export function notificationSubject(
   voice: MailVoice,
@@ -491,6 +506,12 @@ export function notificationSubject(
   }
   if (answered) return PROPOSAL_ANSWERED[locale][answered](tableName);
   const name = data.name ?? "—";
+  if (kind === "automation_failed" && data.code === "step_gone") {
+    return STEP_GONE[locale](
+      tableQuoted(locale, name),
+      tableQuoted(locale, tableName),
+    );
+  }
   // A webhook may bear its address for a name, as did those without one in
   // what waits since an earlier version: a mail carries none of its path.
   const host = kind.startsWith("webhook_") ? hostOf(name) : null;
@@ -1579,6 +1600,64 @@ type MailedAlert = {
   detail: Record<string, string | number | null>;
 };
 
+/** Why a source's watched tables could not be read, in its own words. */
+function sourceLine(
+  locale: MailLocale,
+  name: string,
+  trouble: ReturnType<typeof sourceTrouble>,
+): string {
+  switch (trouble) {
+    case "silent":
+      return phrase(locale, {
+        en: `The source ${name} does not answer: its watched tables could not be read.`,
+        fr: `La source ${name} ne répond pas\u00a0: ses tables surveillées n’ont pas pu être lues.`,
+        de: `Die Quelle ${name} antwortet nicht: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
+        es: `La fuente ${name} no responde: no se han podido leer sus tablas vigiladas.`,
+        pt: `A fonte ${name} não responde: as tabelas vigiadas não puderam ser lidas.`,
+      });
+    case "host":
+      return phrase(locale, {
+        en: `The host of the source ${name} is not allowed: its watched tables could not be read. The operator must allow it.`,
+        fr: `L’hôte de la source ${name} n’est pas autorisé\u00a0: ses tables surveillées n’ont pas pu être lues. L’opérateur doit l’autoriser.`,
+        de: `Der Host der Quelle ${name} ist nicht zugelassen: Ihre überwachten Tabellen konnten nicht gelesen werden. Der Betreiber muss ihn zulassen.`,
+        es: `El host de la fuente ${name} no está permitido: no se han podido leer sus tablas vigiladas. El operador debe permitirlo.`,
+        pt: `O anfitrião da fonte ${name} não é permitido: as tabelas vigiadas não puderam ser lidas. O operador tem de o permitir.`,
+      });
+    case "encryption":
+      return phrase(locale, {
+        en: `No secure connection could be made to the source ${name}: its watched tables could not be read. Check its certificate, and that it offers TLS.`,
+        fr: `Aucune connexion sécurisée n’a pu être établie avec la source ${name}\u00a0: ses tables surveillées n’ont pas pu être lues. Vérifiez son certificat, et qu’elle propose TLS.`,
+        de: `Mit der Quelle ${name} kam keine sichere Verbindung zustande: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie ihr Zertifikat und ob sie TLS anbietet.`,
+        es: `No se ha podido establecer una conexión segura con la fuente ${name}: no se han podido leer sus tablas vigiladas. Compruebe su certificado y que ofrezca TLS.`,
+        pt: `Não foi possível estabelecer uma ligação segura à fonte ${name}: as tabelas vigiadas não puderam ser lidas. Verifique o seu certificado e se oferece TLS.`,
+      });
+    case "sign_in":
+      return phrase(locale, {
+        en: `The source ${name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from.`,
+        fr: `La source ${name} refuse la connexion\u00a0: ses tables surveillées n’ont pas pu être lues. Vérifiez le compte, son mot de passe et les adresses d’où il peut se connecter.`,
+        de: `Die Quelle ${name} lehnt die Anmeldung ab: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie das Konto, sein Passwort und die Adressen, von denen es sich anmelden darf.`,
+        es: `La fuente ${name} rechaza el inicio de sesión: no se han podido leer sus tablas vigiladas. Compruebe la cuenta, su contraseña y las direcciones desde las que puede conectarse.`,
+        pt: `A fonte ${name} recusa o início de sessão: as tabelas vigiadas não puderam ser lidas. Verifique a conta, a palavra-passe e os endereços de onde pode ligar-se.`,
+      });
+    case "database":
+      return phrase(locale, {
+        en: `The source ${name} answers, without the database it reads: its watched tables could not be read.`,
+        fr: `La source ${name} répond, mais la base qu’elle lit n’y est plus\u00a0: ses tables surveillées n’ont pas pu être lues.`,
+        de: `Die Quelle ${name} antwortet, aber ihre Datenbank ist dort nicht mehr zu finden: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
+        es: `La fuente ${name} responde, pero su base de datos ya no está allí: no se han podido leer sus tablas vigiladas.`,
+        pt: `A fonte ${name} responde, mas a base de dados já não está lá: as tabelas vigiadas não puderam ser lidas.`,
+      });
+    case "tables":
+      return phrase(locale, {
+        en: `Watched tables of the source ${name} could not be read: the source's page says why for each.`,
+        fr: `Des tables surveillées de la source ${name} n’ont pas pu être lues\u00a0: la page de la source dit pourquoi pour chacune.`,
+        de: `Überwachte Tabellen der Quelle ${name} konnten nicht gelesen werden: Die Seite der Quelle nennt für jede den Grund.`,
+        es: `No se han podido leer tablas vigiladas de la fuente ${name}: la página de la fuente dice el motivo de cada una.`,
+        pt: `Não foi possível ler tabelas vigiadas da fonte ${name}: a página da fonte diz o motivo de cada uma.`,
+      });
+  }
+}
+
 function alertLine(clock: Clock, alert: MailedAlert): string {
   const { locale } = clock;
   const { detail } = alert;
@@ -1633,13 +1712,7 @@ function alertLine(clock: Clock, alert: MailedAlert): string {
       });
     }
     case "source_unreachable":
-      return phrase(locale, {
-        en: `The source ${name} does not answer: its watched tables could not be read.`,
-        fr: `La source ${name} ne répond pas\u00a0: ses tables surveillées n’ont pas pu être lues.`,
-        de: `Die Quelle ${name} antwortet nicht: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
-        es: `La fuente ${name} no responde: no se han podido leer sus tablas vigiladas.`,
-        pt: `A fonte ${name} não responde: as tabelas vigiadas não puderam ser lidas.`,
-      });
+      return sourceLine(locale, name, sourceTrouble(detail.code));
     case "failures":
       return phrase(locale, {
         en: `${count} jobs, deliveries, and automation runs failed in 24 hours (alert at ${threshold}).`,
@@ -1708,11 +1781,11 @@ const ALERT_TITLES: Record<AlertKind, Record<MailLocale, string>> = {
     pt: "o certificado está perto de expirar",
   },
   source_unreachable: {
-    en: "a source does not answer",
-    fr: "une source ne répond pas",
-    de: "eine Quelle antwortet nicht",
-    es: "una fuente no responde",
-    pt: "uma fonte não responde",
+    en: "a source cannot be read",
+    fr: "une source ne peut pas être lue",
+    de: "eine Quelle kann nicht gelesen werden",
+    es: "no se puede leer una fuente",
+    pt: "não é possível ler uma fonte",
   },
   failures: {
     en: "failures are piling up",

@@ -74,6 +74,26 @@ export async function channelsFor(
   return known.get(event) ?? withRequiredChannels(event, []);
 }
 
+/** How a person is told of each event, as they now choose. */
+export async function channelsByEvent(
+  db: Database,
+  userId: string,
+  defaults: ReadonlyMap<PersonEvent, PersonChannel[]>,
+): Promise<ReadonlyMap<string, readonly PersonChannel[]>> {
+  const rows = await db
+    .selectFrom("notificationPreferences")
+    .select(["event", "channels"])
+    .where("userId", "=", userId)
+    .execute();
+  const own = new Map(rows.map((row) => [row.event, asChannels(row.channels)]));
+  return new Map(
+    PERSON_EVENTS.map((event) => [
+      event,
+      withRequiredChannels(event, own.get(event) ?? defaults.get(event) ?? []),
+    ]),
+  );
+}
+
 /**
  * Channels for many people and one event, in one round of reads.
  */

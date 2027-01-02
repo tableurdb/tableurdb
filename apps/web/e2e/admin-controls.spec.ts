@@ -1,5 +1,12 @@
 import { journeysDatabaseUrl } from "./database-url";
-import { expect, test, type Browser, type Locator, type Page } from "./journey";
+import {
+  expect,
+  test,
+  type Browser,
+  type Download,
+  type Locator,
+  type Page,
+} from "./journey";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import {
@@ -842,7 +849,8 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     // Adding a person with a role on a base (ROADMAP #67, ADR 0057): the
     // base is found by name among the instance's, the first link is
     // mailed, and the person lands in the base once their password is set.
-    const baseName = `Field ${stamp}`;
+    // Longer than the dialog that gives it: cut there, never past its edge.
+    const baseName = `Field and workshop reports of the northern region ${stamp}`;
     // A base's name is on the change trail: a write to it names its
     // author, here its owner, for the transaction that makes it.
     await control.query("begin");
@@ -863,6 +871,21 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await adding.getByRole("button", { name: "Add bases" }).click();
     await adding.getByLabel("Find a base").fill(baseName);
     await adding.getByRole("option", { name: baseName }).click();
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await adding.evaluate(
+          (dialog) =>
+            [dialog, ...dialog.querySelectorAll("*")].filter(
+              (part) =>
+                /auto|scroll/.test(getComputedStyle(part).overflowX) &&
+                part.scrollWidth > part.clientWidth + 1,
+            ).length,
+        ),
+        `scrolled sideways at ${String(width)}`,
+      ).toBe(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     await adding.getByRole("button", { name: "Done" }).click();
     await adding
       .getByLabel(`Role on ${baseName}`, { exact: true })
@@ -1611,6 +1634,45 @@ test("an auditor reads every page of Administration and changes nothing", async 
         .filter({ hasText: "Auditor role given until a day" }),
     ).toContainText("Audit Admin");
 
+    // More events than a file holds, of an instant no date parts: the page
+    // and the file say where it ends, and the same button goes on.
+    await control.query(
+      `insert into auth_events (action, detail, occurred_at)
+       select 'login_failure', $1, '2001-02-03T04:05:06Z'
+         from generate_series(1, 10003)`,
+      [`long-${stamp}`],
+    );
+    const span = new URL(auditor.url());
+    span.searchParams.set("from", "2001-02-03T00:00:00.000Z");
+    span.searchParams.set("to", "2001-02-04T00:00:00.000Z");
+    await auditor.goto(span.href);
+    const main = auditor.getByRole("main");
+    const ofTrail = main.getByRole("status").filter({ hasText: /whole trail/ });
+    const saved: Download[] = [];
+    auditor.on("download", (file) => saved.push(file));
+    // Pressed twice before it answers, it saves one file.
+    await auditor.getByRole("button", { name: "Export as CSV" }).dblclick();
+    const goOn = main.getByRole("button", { name: "Export what follows" });
+    await expect(goOn).toBeFocused();
+    await expect(ofTrail).toContainText("The file ends after 10,000 events");
+    await expect(ofTrail).toContainText("it is not the whole trail");
+    expect(saved).toHaveLength(1);
+    const cut = (await downloadedText(saved[0] as Download)).split("\r\n");
+    expect(cut).toHaveLength(10_002);
+    expect(cut.at(-1)).toContain("the trail goes on");
+    await fitsAPhone(auditor);
+    await goOn.focus();
+    await auditor.keyboard.press("Enter");
+    await expect(ofTrail).toHaveText(
+      "The last file holds what was left: the whole trail is exported.",
+    );
+    await expect(
+      main.getByRole("button", { name: "Export as CSV" }),
+    ).toBeFocused();
+    expect(
+      (await downloadedText(saved[1] as Download)).split("\r\n"),
+    ).toHaveLength(4);
+
     // Asked past the page, the server answers the same: no.
     const refused = await auditor.evaluate(async () => {
       const answer = await fetch("/trpc/admin.updateSettings", {
@@ -1621,10 +1683,23 @@ test("an auditor reads every page of Administration and changes nothing", async 
       return answer.status;
     });
     expect(refused).toBe(403);
+    // And the recent lines say what was refused, and to which address.
+    await openAdmin(auditor, "Instance", "Logs");
+    await auditor.getByLabel("Search the lines").fill("updateSettings");
+    await expect(
+      auditor
+        .getByRole("row")
+        .filter({ hasText: "POST /trpc/admin.updateSettings" })
+        .filter({ hasText: "403" })
+        .first(),
+    ).toContainText("198.51.100.35");
 
     await theirs.close();
     expect(blocked).toEqual([]);
   } finally {
+    await control.query(
+      "delete from auth_events where occurred_at = '2001-02-03T04:05:06Z'",
+    );
     await control.end();
   }
 });

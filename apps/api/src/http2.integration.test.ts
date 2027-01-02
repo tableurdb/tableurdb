@@ -212,6 +212,22 @@ describe("the instance's port over HTTP/2", () => {
     );
   });
 
+  it("keeps of a request it refuses the address it came from", async () => {
+    const since = processLog.list({ level: "info", limit: 1 }).lines[0]?.seq;
+    expect((await ask("/api/v1/bases")).status).toBe(401);
+    // The line is written once the answer has left, its stream closed.
+    await vi.waitFor(() => {
+      const line = processLog
+        .list({ level: "info", limit: 5, query: "/api/v1/bases" })
+        .lines.find(({ seq }) => seq > (since ?? 0));
+      expect(line?.request).toEqual({
+        method: "GET",
+        url: "/api/v1/bases",
+        remoteAddress: "127.0.0.1",
+      });
+    });
+  });
+
   it("reads and writes with a session, from the app's page at the address it was opened by", async () => {
     expect(session.alpnProtocol).toBe("h2");
     const current = await ask("/trpc/session.current", {

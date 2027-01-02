@@ -7,6 +7,7 @@ import {
   resolveChangeReason,
   type WriteColumn,
   isListType,
+  keySpelling,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { keysOutOfReach } from "../services/rows.js";
@@ -19,6 +20,13 @@ import {
 import type { ImportRequest } from "./import-request.js";
 import { bornValues, writeColumns } from "./rows.js";
 import { addColumn, assertColumnsAddable, updateColumn } from "./schema-ops.js";
+
+/** What a file's lines and a table's rows are matched by. */
+export type ImportKey = {
+  name: string;
+  /** A value's one spelling, a row's as a line's. */
+  spelled: (value: unknown) => string;
+};
 
 /** The columns an import writes to, once those it makes are made. */
 export type ImportColumns = {
@@ -36,7 +44,7 @@ export type ImportColumns = {
   /** A client's foreign keys among the targets. */
   linked: readonly EngineColumn[];
   /** The column rows are found by, in an import by key. */
-  keyName: string | undefined;
+  key: ImportKey | undefined;
   /** How many the import made. */
   created: number;
   reason: string | null;
@@ -240,6 +248,11 @@ export async function prepareColumns(
     await keysOutOfReach(db, writer, input.bindings ?? [], column, []);
   }
   const own = catalog.columns.filter((column) => column.tableId === table.id);
+  const keyed = engine.table.columns.find(
+    (column) =>
+      input.upsertSource !== undefined &&
+      column.name === targets.get(input.upsertSource),
+  );
   return {
     engine,
     writer,
@@ -248,10 +261,10 @@ export async function prepareColumns(
     targets,
     importable: importableColumns(engine, external),
     linked,
-    keyName:
-      input.upsertSource === undefined
-        ? undefined
-        : targets.get(input.upsertSource),
+    key: keyed && {
+      name: keyed.name,
+      spelled: (value) => keySpelling(keyed.fieldType, value),
+    },
     created: created.length,
     reason: resolveChangeReason(own, [...mapped], input.reason),
     born: external

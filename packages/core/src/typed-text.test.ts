@@ -8,6 +8,7 @@ import {
   readNumberText,
   repeatedWallText,
   wallMillis,
+  zonedWallText,
 } from "./typed-text";
 import { formatNumber } from "./cell-display";
 import { INTL_LOCALE, LOCALES } from "./locales";
@@ -228,6 +229,23 @@ describe("a time a zone's clocks show twice", () => {
     // Clocks that go back by half an hour.
     expect(text("2026-04-04T15:15:00Z", "Australia/Lord_Howe")).toBe(
       "2026-04-05 01:45 +10:30",
+    );
+  });
+
+  it("is written in UTC where its offset counts seconds, or its year has five digits", () => {
+    const shown = (at: string, zone: string) =>
+      zonedWallText(Date.parse(at), zone);
+    expect(shown("1950-05-05T12:30:00Z", "Europe/Paris")).toBe(
+      "1950-05-05 13:30 +01:00",
+    );
+    expect(shown("1850-05-05T12:30:00Z", "Europe/Paris")).toBe(
+      "1850-05-05T12:30:00.000Z",
+    );
+    expect(shown("9999-12-31T23:59:59Z", "Europe/Paris")).toBe(
+      "9999-12-31T23:59:59.000Z",
+    );
+    expect(shown("9999-12-31T23:59:59Z", "America/New_York")).toBe(
+      "9999-12-31 18:59:59 -05:00",
     );
   });
 

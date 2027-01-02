@@ -104,7 +104,9 @@ export const REQUEST_SESSION: SessionLimits = {
  * is compiled to machine code (`jit`): a page of lookups, rollups and
  * formulas over them is one wide statement of many small subqueries,
  * and compiling it took seconds where reading it took milliseconds,
- * past the read's time limit.
+ * past the read's time limit. No session is ended for having nothing to
+ * say (`idle_session_timeout`): the pool closes those it does not need, and
+ * the others are kept to hold a lock, or to listen.
  */
 const SESSION = [
   "set timezone = 'UTC'",
@@ -113,6 +115,7 @@ const SESSION = [
   "set default_transaction_isolation = 'read committed'",
   "set search_path = public, pg_temp",
   "set jit = off",
+  "set idle_session_timeout = 0",
 ];
 
 /**

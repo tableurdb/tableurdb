@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logUrl } from "./log-url.js";
+import { logUrl, routeNames } from "./log-url.js";
 
 describe("logUrl", () => {
   it("masks the secret part of a secret address", () => {
@@ -44,5 +44,43 @@ describe("logUrl", () => {
     expect(logUrl("/b/1/t/2")).toBe("/b/1/t/2");
     expect(logUrl("/health")).toBe("/health");
     expect(logUrl("/sitemap#x")).toBe("/sitemap?…");
+  });
+});
+
+describe("routeNames", () => {
+  const routes = routeNames(["views.list", "views.save"]);
+  for (const route of [
+    "/health",
+    "/trpc/:path",
+    "/api/v1/tables/:tableId/records/:recordId",
+    "/assets/*",
+  ]) {
+    routes.learn(route);
+  }
+
+  it("names a request by the route it matched, never by what it asked", () => {
+    const route = "/api/v1/tables/:tableId/records/:recordId";
+    expect(routes.of("/api/v1/tables/t1/records/ada?x=1", route)).toBe(route);
+  });
+
+  it("names the calls of the pages, and no word that is not one", () => {
+    const calls = "/trpc/:path";
+    expect(routes.of("/trpc/views.list,views.save?batch=1", calls)).toBe(
+      "/trpc/views.list,views.save",
+    );
+    expect(routes.of("/trpc/views.list,s3cret", calls)).toBe(
+      "/trpc/views.list,…",
+    );
+  });
+
+  it("writes of an address no route has the words the routes do", () => {
+    expect(
+      routes.of("/api/v1/tables/t1/row/ada%40example.org", undefined),
+    ).toBe("/api/v1/tables/…/…/…");
+    expect(routes.of("/S/share-token?secret=1", undefined)).toBe("/…/…");
+    expect(routes.of("/health#part", undefined)).toBe("/health");
+    // A route that takes anything says nothing of what it took.
+    expect(routes.of("/assets/secret.js", "/assets/*")).toBe("/assets/…");
+    expect(routes.of("/:tableId", undefined)).toBe("/…");
   });
 });

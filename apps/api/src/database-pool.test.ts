@@ -30,6 +30,7 @@ describe("the database pool", () => {
         // A page of computed fields must not spend seconds in PostgreSQL's
         // JIT for milliseconds of work.
         "set jit = off",
+        "set idle_session_timeout = 0",
         "set statement_timeout = 60000",
         "set lock_timeout = 15000",
         "set idle_in_transaction_session_timeout = 60000",
@@ -80,7 +81,7 @@ describe("the database pool", () => {
       await connectSession(client, { statementMs: 1_800_000 });
       expect(server.openings[0]).toContain("set search_path = public, pg_temp");
       expect(server.openings[0]).toMatch(
-        /; set jit = off; set statement_timeout = 1800000$/,
+        /; set idle_session_timeout = 0; set statement_timeout = 1800000$/,
       );
     } finally {
       await client.end();

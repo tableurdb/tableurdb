@@ -62,6 +62,7 @@ import { assertMayCopyRows, duplicateTable } from "./data/data-ops.js";
 import type { TableRow } from "./data/engine.js";
 import { exportViewFiles } from "./data/export-files.js";
 import { importIntoTable } from "./data/import-commit.js";
+import { inTurn } from "./data/import-turn.js";
 import { type ImportCheckpoint } from "./data/import-report.js";
 import { writesOutcome } from "./sources/writes.js";
 import {
@@ -247,7 +248,8 @@ const importLinesSchema = z.object({
 
 /**
  * Where an import stands (ADR 0149): whether it can be taken up again,
- * the columns it made, and the lines done of one that only adds rows.
+ * the columns it made, and the lines done of one that only adds rows, or
+ * the rows one by key has written, all its runs together.
  * Into a client's table (ADR 0236), `writing` is the transaction about to
  * commit there: where the import stands once it has, and the writes whose
  * trail tells whether it did.
@@ -256,6 +258,9 @@ const importCheckpointSchema = z.object({
   resumable: z.boolean(),
   created: z.array(z.string()).optional(),
   lines: importLinesSchema.optional(),
+  written: z
+    .object({ inserted: z.int().min(0), updated: z.int().min(0) })
+    .optional(),
   writing: z
     .object({
       from: z.int().min(0),
@@ -359,11 +364,15 @@ const runImport =
     const refusedPath = join(folder.path, "refused");
     const refused = new RefusedLines(refusedPath, staged.shape.headers);
     let read = 0;
-    // Taken up after its lines, it already kept these.
-    let written = {
-      inserted: byLine ? (checkpoint.lines?.inserted ?? 0) : 0,
-      updated: 0,
-    };
+    // Taken up again, it already kept these.
+    const before = checkpoint.written ?? { inserted: 0, updated: 0 };
+    let written = byLine
+      ? { inserted: checkpoint.lines?.inserted ?? 0, updated: 0 }
+      : before;
+    const withBefore = (now: { inserted: number; updated?: number }) => ({
+      inserted: before.inserted + now.inserted,
+      updated: before.updated + (now.updated ?? 0),
+    });
     try {
       // The file is read from local disk as rows are written (ADR 0064).
       const path = join(folder.path, "upload");
@@ -376,65 +385,76 @@ const runImport =
           readImportFileIsolated(staged.shape, path, IMPORT_BATCH, maxRows),
         guarded: carriesGuard(staged.shape.format),
       };
-      const result = await importIntoTable(deps.db, {
-        userId,
-        table,
-        source,
-        mapping: input.mapping,
-        upsertSource: input.upsertSource,
-        addOptions: input.addOptions,
-        canManage: roleGrants(
-          effectiveTableRole(bindings, table.id, table.baseId),
-          "schema.manage",
-        ),
-        reason: input.reason,
-        created: checkpoint.created ?? input.created,
-        // Not taken up while its columns are being made: one made and not
-        // yet noted would be made again.
-        onColumns: (names, done) =>
-          note(
-            {
-              ...checkpoint,
-              created: [...names],
-              resumable: done && resumable,
-            },
-            deps.db,
+      const write = () =>
+        importIntoTable(deps.db, {
+          userId,
+          table,
+          source,
+          mapping: input.mapping,
+          upsertSource: input.upsertSource,
+          addOptions: input.addOptions,
+          canManage: roleGrants(
+            effectiveTableRole(bindings, table.id, table.baseId),
+            "schema.manage",
           ),
-        onUnkeyed: () => note({ ...checkpoint, resumable: false }, deps.db),
-        ...(byLine && checkpoint.lines ? { resume: checkpoint.lines } : {}),
-        // One by key notes no line: it only makes sure that this run
-        // still has the job.
-        checkpoint: (tx, lines: ImportCheckpoint) =>
-          note(byLine ? settledAt(checkpoint, lines) : checkpoint, tx),
-        ...(byLine && table.storage === "external"
-          ? {
-              committing: ({ from, lines, writes }) =>
-                note(
-                  {
-                    ...checkpoint,
-                    writing: { from, lines, writes: [...writes] },
-                  },
-                  deps.db,
-                ),
-            }
-          : {}),
-        ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
-        ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
-        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-        people: peopleByName(people),
-        onProgress: async (done, total) => {
-          read = done;
-          await progress(done, total);
-        },
-        onWritten: (counts) => {
-          written = counts;
-        },
-        onRefused: (lines) => refused.add(lines),
-        ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
-        eventKey: `job:${job.id}`,
-        rowScope: engine,
-        bindings,
-      });
+          reason: input.reason,
+          created: checkpoint.created ?? input.created,
+          // Not taken up while its columns are being made: one made and not
+          // yet noted would be made again.
+          onColumns: (names, done) =>
+            note(
+              {
+                ...checkpoint,
+                created: [...names],
+                resumable: done && resumable,
+              },
+              deps.db,
+            ),
+          onUnkeyed: () => note({ ...checkpoint, resumable: false }, deps.db),
+          ...(byLine && checkpoint.lines ? { resume: checkpoint.lines } : {}),
+          // One by key notes no line, which it does not go on from: the
+          // rows it wrote, for who is told that it stopped.
+          checkpoint: (tx, lines: ImportCheckpoint) =>
+            note(
+              byLine
+                ? settledAt(checkpoint, lines)
+                : { ...checkpoint, written: withBefore(lines) },
+              tx,
+            ),
+          ...(byLine && table.storage === "external"
+            ? {
+                committing: ({ from, lines, writes }) =>
+                  note(
+                    {
+                      ...checkpoint,
+                      writing: { from, lines, writes: [...writes] },
+                    },
+                    deps.db,
+                  ),
+              }
+            : {}),
+          ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
+          ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
+          ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+          people: peopleByName(people),
+          onProgress: async (done, total) => {
+            read = done;
+            await progress(done, total);
+          },
+          onWritten: (counts) => {
+            written = byLine ? counts : withBefore(counts);
+          },
+          onRefused: (lines) => refused.add(lines),
+          ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
+          eventKey: `job:${job.id}`,
+          rowScope: engine,
+          bindings,
+        });
+      const result = byLine
+        ? await write()
+        : await inTurn(deps.db, table.id, write, () =>
+            progress(0, staged.shape.total),
+          );
       await dropStagedImport(deps.db, deps.files, input.importId);
       if (input.created || result.createdColumns > 0) {
         await catalogChanged(deps, table.baseId);
@@ -828,6 +848,16 @@ const runRestoreBase =
         onProgress: progress,
       },
     );
+    await recordExport(deps.db, {
+      userId,
+      source: "web",
+      export: {
+        kind: "restore_point",
+        format: "copy",
+        rows: point.rows,
+        baseId: point.baseId,
+      },
+    });
     await catalogChanged(deps, created.baseId);
     return { result: { baseId: created.baseId, report: created.report } };
   };
@@ -884,7 +914,12 @@ const runExportSnapshot =
       await recordExport(deps.db, {
         userId,
         source: "web",
-        export: { kind: "base", format: packed.kind, baseId: base.id },
+        export: {
+          kind: "base",
+          format: packed.kind,
+          rows: written.rows,
+          baseId: base.id,
+        },
       });
       return {
         fileKey,
@@ -939,18 +974,19 @@ const runImportSnapshot =
           names: await madeNamesFor(deps.db),
         },
       );
+      await dropStagedSnapshot(deps.db, deps.files, input.snapshotId);
       await catalogChanged(deps, created.baseId);
       return { result: { baseId: created.baseId, report: created.report } };
     } finally {
       await opened.close();
-      await dropStagedSnapshot(deps.db, deps.files, input.snapshotId);
     }
   };
 
 /**
  * A workbook as a new base (ADR 0078): a table for each chosen sheet,
  * its rows written as they are read. A failure, or a cancel, removes the
- * base begun; the staged file goes however the job ends.
+ * base begun and leaves the staged file to its deadline (ADR 0169), for its
+ * author to ask for it again.
  */
 const runImportWorkbook =
   (deps: RunnerDeps): JobRunner =>
@@ -958,31 +994,28 @@ const runImportWorkbook =
     const input = importWorkbookJobInputSchema.parse(job.input);
     const { userId } = await activeAuthor(deps.db, job);
     await assertMayMakeBase(deps.db, userId);
-    try {
-      const made = await importWorkbook(
-        {
-          db: deps.db,
-          files: deps.files,
-          maxRows: await importCeiling(deps.db, deps.rowsFixed),
-          names: await madeNamesFor(deps.db),
-        },
-        {
-          userId,
-          importId: input.importId,
-          name: input.name,
-          workspaceId: input.workspaceId,
-          sheets: input.sheets,
-          ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-          eventKey: `job:${job.id}`,
-          onCreated: making("base"),
-          onProgress: progress,
-        },
-      );
-      await catalogChanged(deps, made.baseId);
-      return { result: { baseId: made.baseId, report: made.report } };
-    } finally {
-      await dropStagedWorkbook(deps.db, deps.files, input.importId);
-    }
+    const made = await importWorkbook(
+      {
+        db: deps.db,
+        files: deps.files,
+        maxRows: await importCeiling(deps.db, deps.rowsFixed),
+        names: await madeNamesFor(deps.db),
+      },
+      {
+        userId,
+        importId: input.importId,
+        name: input.name,
+        workspaceId: input.workspaceId,
+        sheets: input.sheets,
+        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+        eventKey: `job:${job.id}`,
+        onCreated: making("base"),
+        onProgress: progress,
+      },
+    );
+    await dropStagedWorkbook(deps.db, deps.files, input.importId);
+    await catalogChanged(deps, made.baseId);
+    return { result: { baseId: made.baseId, report: made.report } };
   };
 
 /**
@@ -1185,6 +1218,19 @@ const runDuplicateBase =
           names: await madeNamesFor(deps.db),
         },
       );
+      // Its tables alone are not its rows.
+      if (input.withData) {
+        await recordExport(deps.db, {
+          userId,
+          source: "web",
+          export: {
+            kind: "base",
+            format: "copy",
+            rows: written.rows,
+            baseId: input.baseId,
+          },
+        });
+      }
       await catalogChanged(deps, created.baseId);
       return { result: { baseId: created.baseId, report: created.report } };
     } finally {

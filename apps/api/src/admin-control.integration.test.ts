@@ -518,6 +518,62 @@ describe("instance controls", () => {
     expect(csvField("-1")).toBe("'-1");
   });
 
+  it("says of a file shorter than its trail that it is, and goes on from there", async () => {
+    // One transaction's events share their instant: no date parts them.
+    const at = new Date("2001-02-03T04:05:06.000Z");
+    const span = { from: at.toISOString(), to: at.toISOString(), limit: 2 };
+    await db
+      .insertInto("authEvents")
+      .values(
+        ["a", "b", "c"].map((detail) => ({
+          action: "login_failure" as const,
+          detail,
+          occurredAt: at,
+        })),
+      )
+      .execute();
+    await db
+      .insertInto("auditEvents")
+      .values(
+        ["a", "b", "c"].map((reason) => ({
+          action: "update" as const,
+          userId: memberId,
+          reason,
+          occurredAt: at,
+        })),
+      )
+      .execute();
+    const cut = `${at.toISOString()},cut,`;
+    for (const part of [
+      (cursor?: string) =>
+        admin.call().admin.exportAuthAudit({ ...span, cursor }),
+      (cursor?: string) => admin.call().admin.exportAudit({ ...span, cursor }),
+    ]) {
+      const first = await part();
+      expect(first.more).toMatchObject({ at: at.toISOString(), events: 2 });
+      const lines = first.csv.split("\r\n");
+      expect(lines).toHaveLength(4);
+      // Under the same columns as the events, and the last.
+      expect(lines[3]?.split(",")).toHaveLength(
+        lines[0]?.split(",").length ?? 0,
+      );
+      expect(lines[3]).toContain(cut);
+      expect(lines[3]).toContain(
+        "This file ends after 2 events: the trail goes on.",
+      );
+      const rest = await part(first.more?.next);
+      expect(rest.more).toBeNull();
+      expect(rest.csv).not.toContain(",cut,");
+      expect(rest.csv.split("\r\n")).toHaveLength(2);
+      const held = [...lines.slice(1, 3), ...rest.csv.split("\r\n").slice(1)];
+      expect(held.map((line) => /,([abc]),/.exec(line)?.[1]).sort()).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
+    }
+  });
+
   it("keeps one live invitation per base and address", async () => {
     const base = await insertBase(db, adminId, { name: "Sales" });
     for (const role of ["viewer", "editor"] as const) {

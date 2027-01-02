@@ -29,7 +29,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   downloadJobFile,
-  filesMissing,
+  exportLacks,
   isFinished,
   resultNumber,
   shownJobs,
@@ -233,20 +233,20 @@ export function JobsMenu() {
           .filter(Boolean)
           .join(" ");
       }
-      case "export":
-        if (job.download && job.result?.format === "zip") {
-          const held = plural(resultNumber(job, "files"), {
-            one: `# file, available until ${until}`,
-            other: `# files, available until ${until}`,
-          });
-          return [held, filesMissing(job)].filter(Boolean).join(". ");
-        }
-        return job.download
-          ? plural(resultNumber(job, "rows"), {
-              one: `# row, file available until ${until}`,
-              other: `# rows, file available until ${until}`,
-            })
-          : t`File expired`;
+      case "export": {
+        if (!job.download) return t`File expired`;
+        const held =
+          job.result?.format === "zip"
+            ? plural(resultNumber(job, "files"), {
+                one: `# file, available until ${until}`,
+                other: `# files, available until ${until}`,
+              })
+            : plural(resultNumber(job, "rows"), {
+                one: `# row, file available until ${until}`,
+                other: `# rows, file available until ${until}`,
+              });
+        return [held, exportLacks(job)].filter(Boolean).join(". ");
+      }
       case "duplicate_table":
         return snapshotGaps(job.result).length > 0
           ? t`Table created, with gaps`

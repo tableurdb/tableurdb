@@ -5,10 +5,14 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
+import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "./auth/key-ring.js";
-import type { Env } from "./env.js";
+import { type Env, readEnv } from "./env.js";
+import { createFileStore } from "./files/index.js";
 import { processLog } from "./process-log.js";
+import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
+import { createApp } from "./server.js";
 import { createTestDatabase } from "./test-database.js";
 import {
   browserFactory,
@@ -134,5 +138,81 @@ describe("the process log in Administration", () => {
       .call()
       .admin.logs({ level: "warn", limit: 100 });
     expect(lines.some((item) => item.message === MARK)).toBe(true);
+  });
+});
+
+describe("a request the server refuses", () => {
+  let app: FastifyInstance;
+  let close: (() => Promise<void>) | undefined;
+
+  beforeAll(async () => {
+    const created = await createTestDatabase("refused_lines");
+    close = created.close;
+    const env = readEnv({
+      DATABASE_URL: created.url,
+      AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+      PUBLIC_URL: "https://grid.example.org",
+    });
+    app = await createApp({
+      env,
+      db: created.db,
+      bus: recordingBus().bus,
+      files: createFileStore(env),
+    });
+    await app.ready();
+  }, 120_000);
+
+  afterAll(async () => {
+    await app.close();
+    await close?.();
+  });
+
+  it.each([
+    ["GET", "/api/v1/bases?note=s3cret", 401, "/api/v1/bases"],
+    [
+      "GET",
+      "/api/v1/tables/t1/records/ada.s3cret@example.org",
+      401,
+      "/api/v1/tables/:tableId/records/…",
+    ],
+    [
+      "GET",
+      "/trpc/notifications.list?input=s3cret",
+      400,
+      "/trpc/notifications.list",
+    ],
+    ["GET", "/api/v1/table/s3cret", 404, "/api/v1/…/…"],
+    ["POST", "/S/s3cret-token", 404, "/…/…"],
+  ] as const)(
+    "is a line with its method, its route and its address: %s %s",
+    async (method, url, status, told) => {
+      const remoteAddress = `2001:db8::${randomBytes(2).toString("hex")}`;
+      const answer = await app.inject({ method, url, remoteAddress });
+      expect(answer.statusCode).toBe(status);
+      const lines = processLog
+        .list({ level: "info", limit: 20, query: remoteAddress })
+        // A call of the pages also leaves the line that says why.
+        .lines.filter((line) => line.message === "request completed");
+      expect(lines).toMatchObject([
+        {
+          message: "request completed",
+          status,
+          request: { method, url: told, remoteAddress },
+        },
+      ]);
+      expect(JSON.stringify(lines)).not.toContain("s3cret");
+    },
+  );
+
+  it("is found by its route, and one that was answered is not kept", async () => {
+    const address = "203.0.113.77";
+    await app.inject({ url: "/health", remoteAddress: address });
+    await app.inject({ url: "/api/v1/bases", remoteAddress: address });
+    const found = (query: string) =>
+      processLog
+        .list({ level: "info", limit: 50, query })
+        .lines.filter((line) => line.request?.remoteAddress === address);
+    expect(found("/api/v1/bases")).toHaveLength(1);
+    expect(found(address)).toHaveLength(1);
   });
 });

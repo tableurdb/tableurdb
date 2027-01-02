@@ -15,12 +15,8 @@ import {
   scanWorkbook,
   type SheetRow,
 } from "./import-file.js";
-import {
-  archiveOf,
-  cellsOf,
-  onDisk,
-  readImport,
-} from "./import-file.test-helpers.js";
+import { archiveOf } from "./archive-of.test-helpers.js";
+import { cellsOf, onDisk, readImport } from "./import-file.test-helpers.js";
 
 async function workbookBytes(rows: unknown[][]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
@@ -825,6 +821,25 @@ describe("what a workbook's cells show", () => {
     ]);
   });
 
+  it("reads the days of early 1900 as the sheet shows them", async () => {
+    const formats = ["yyyy-mm-dd", "yyyy-mm-dd hh:mm"];
+    const days = [
+      ["1", "1900-01-01"],
+      ["31", "1900-01-31"],
+      ["59", "1900-02-28"],
+      ["61", "1900-03-01"],
+    ] as const;
+    const { rows } = await readImport(
+      "xlsx",
+      sheetBytes(
+        formats,
+        ["Day", "At"],
+        days.map(([serial]) => [n(serial), n(`${serial}.5`)]),
+      ),
+    );
+    expect(cellsOf(rows)).toEqual(days.map(([, day]) => [day, `${day} 12:00`]));
+  });
+
   it("reads the last day's hours, what a base writes for a date with no end", async () => {
     const formats = ["yyyy-mm-dd hh:mm:ss", "yyyy-mm-dd hh:mm:ss"];
     const last = await readImport(
@@ -1465,6 +1480,9 @@ describe("the worksheet an import reads", () => {
         [...sheets, strings, book, rels],
         // The tabs' names come after the sheets, all else before.
         [rels, strings, ...sheets, book],
+        // The last tab was the first one written.
+        [rels, book, strings, ...[...sheets].reverse()],
+        [...[...sheets].reverse(), strings, book, rels],
       ]) {
         const bytes = archiveOf(parts);
         const read = await readImport("xlsx", bytes);

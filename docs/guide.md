@@ -661,19 +661,25 @@ A workbook's times have no time zone. They are written as the grid shows
 them, and read the same way: in the field's own time zone if it has one,
 otherwise in yours. In the hour that comes twice when clocks go back, the
 second passage is written as a text with its offset, `2026-10-25 02:30 +01:00`,
-so that it comes back as it was.
+so that it comes back as it was. So is a date before March 1900, or past the end
+of 9999 on your clocks: a spreadsheet has no such day.
 
 A cell of a workbook brings what it shows: a time alone, `8:30` or `26:15`,
 is a duration; `20%` is 20, as when it is typed; a code keeps its zeros,
 `01000`; a formula brings the result the file holds. An exported workbook
 shows durations, percentages and amounts as the grid does, in cells that
-still add up. CSV and JSON carry the stored value, a duration in seconds.
+still add up. CSV and JSON carry the stored value, a duration in seconds. A
+workbook's cell holds 32,767 characters: the export says how many texts were cut
+there, and CSV and JSON keep them whole.
 
 A calendar gives one row per date: a meeting held every week is a row for
 each of its weeks, up to a year ahead. The tasks the file may also hold are
 left out. Its columns are always the same, the last one an identifier. Import
 the calendar again with that field as the key, and the rows already there are
 updated instead of added twice.
+
+When two imports update the same table by a key, the second starts once the
+first has ended. An import that only adds rows does not wait.
 
 A row with a value its field cannot take is rejected, and the others are
 written. **Download the rejected rows** gives them back as a CSV, with the
@@ -795,7 +801,16 @@ when a row takes a step of its circuit; when a row or one of its cells is
 commented on, or a thread there resolved; when a figure of the table passes a value;
 on a schedule, from every five minutes to one day of the month, or its last; when
 another automation calls it; or when another program posts to its own secret address. One that watches changes can
-start on a row created too. A row that meets the filter
+start on a row created too, and may name the fields it waits for. A formula is one of
+them when it reads nothing but the fields of its own row: a change of one of those starts
+the automation if the formula gives something else since. A lookup, a rollup, a formula
+that reads one of them, a link or today's date, the row's state, and when or by whom the
+row was last changed are not offered, and the form says so: other rows, the clock or the
+instance change them, and no change of the row tells of it. Wait for the fields they are
+made from, in their own table where they are in another. On a client's table, which keeps
+no former value, a change of a field the formula reads starts it whatever the formula gives,
+and a change made in the client's own database starts it whatever the field, since which
+one is not known. A webhook waits for a field the same way. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. A deleted row put back is not a new
 one, and starts none of these. An imported file starts none either: its rows
