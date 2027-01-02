@@ -1,5 +1,5 @@
 import { journeysDatabaseUrl } from "./database-url";
-import { expect, test } from "./journey";
+import { expect, test, type Page } from "./journey";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import {
@@ -16,6 +16,7 @@ import {
   openAdmin,
   openBaseSettings,
   proveItIsYou,
+  readIn,
   savedHere,
   signIn,
   signUp,
@@ -2787,12 +2788,26 @@ test("an administrator adds an email channel, tests it, and removes it", async (
   expect(blocked).toEqual([]);
 });
 
+/** The lists of a page whose longest words would be cut once chosen. */
+const listsCut = (page: Page) =>
+  page.locator("main select:visible").evaluateAll((lists) =>
+    lists.flatMap((list) => {
+      if (!(list instanceof HTMLSelectElement)) return [];
+      const drawn = list.offsetWidth;
+      list.style.cssText =
+        "width: max-content; min-width: 0; max-width: none; flex: none";
+      const whole = list.offsetWidth;
+      list.style.cssText = "";
+      return whole > drawn ? [`#${list.id} ${drawn} of ${whole}`] : [];
+    }),
+  );
+
 // Administration scrolls in a frame of its own: the document is never wider
 // than the window, whatever a page holds.
 test("every page of Administration holds in a phone's width", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const control = new pg.Client({ connectionString: controlUrl });
   await control.connect();
   try {
@@ -2814,21 +2829,48 @@ test("every page of Administration holds in a phone's width", async ({
   expect(addresses).toContain("/admin/instance/health");
   expect(addresses.length).toBeGreaterThan(15);
 
-  await page.setViewportSize({ width: 320, height: 700 });
   const wide: string[] = [];
-  for (const address of addresses) {
+  const cut: string[] = [];
+  const withLists: string[] = [];
+  const open = async (address: string) => {
     await page.goto(address);
-    const title = page.getByRole("heading", { level: 1 });
-    await expect(title).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // What a page reads is drawn after its title.
     await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
-    const past = await title.evaluate((heading) => {
-      let frame = heading.parentElement;
-      while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY))
-        frame = frame.parentElement;
-      return frame ? frame.scrollWidth - frame.clientWidth : null;
-    });
-    if (past !== 0) wide.push(`${address}: ${past}`);
+  };
+  const measure = async (at: string) => {
+    const past = await page
+      .getByRole("heading", { level: 1 })
+      .evaluate((heading) => {
+        let frame = heading.parentElement;
+        while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY))
+          frame = frame.parentElement;
+        return frame ? frame.scrollWidth - frame.clientWidth : null;
+      });
+    if (past !== 0) wide.push(`${at}: ${past}`);
+  };
+  const narrowest = { width: 320, height: 700 };
+  await page.setViewportSize(narrowest);
+  for (const address of addresses) {
+    await open(address);
+    await measure(`en ${address}`);
+    // One of them is the menu of these pages, a list too on a phone.
+    if ((await page.locator("main select:visible").count()) > 1)
+      withLists.push(address);
   }
-  expect(wide).toEqual([]);
+  expect(withLists).toContain("/admin/trails");
+  // A list is as wide as its longest words, in every language, and no wider
+  // than its page.
+  for (const language of ["fr", "de", "es", "pt"]) {
+    await readIn(page, language);
+    for (const address of withLists) {
+      const at = `${language} ${address}`;
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(address);
+      cut.push(...(await listsCut(page)).map((list) => `${at} ${list}`));
+      await page.setViewportSize(narrowest);
+      await measure(at);
+    }
+  }
+  expect({ wide, cut }).toEqual({ wide: [], cut: [] });
 });

@@ -143,12 +143,12 @@ export function LogsTab({
             placeholder={t`A word in a message, a path, or a code`}
           />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <Label htmlFor="process-log-level">{t`Show`}</Label>
           <Select
             reads
             id="process-log-level"
-            className="w-52"
+            className="w-auto max-w-full min-w-52"
             value={search.level ?? "info"}
             onChange={(event) => {
               const value = event.target.value;

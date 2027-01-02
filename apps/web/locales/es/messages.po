@@ -10066,7 +10066,7 @@ msgstr "desde un archivo de copia de seguridad"
 
 #: components/history/change-source.ts
 msgid "from a base's file or a restore point"
-msgstr "desde el archivo de una base o un punto de restauración"
+msgstr "de un archivo de base o punto de restauración"
 
 #: components/shell/new-base-page.tsx
 msgid "from a spreadsheet (.xlsx)"
@@ -15174,7 +15174,7 @@ msgstr "Solo se puede leer una dirección HTTPS pública. Para una red privada, 
 
 #: components/admin/security-tab.tsx
 msgid "Only addresses of the sign-up domains"
-msgstr "Solo direcciones de los dominios autorizados para el registro"
+msgstr "Solo direcciones de dominios autorizados"
 
 #: components/admin/settings-tab.tsx
 msgid "Only addresses of these domains can create an account on their own, by sign-up or SSO. Empty: any address. An owner's invitation still lets anyone in."
@@ -25485,7 +25485,7 @@ msgstr "Sí, en la aplicación y por correo"
 
 #: components/admin/security-tab.tsx
 msgid "Yes: what each change is, never its values"
-msgstr "Sí: en qué consiste cada cambio, nunca sus valores"
+msgstr "Sí: qué es cada cambio, nunca sus valores"
 
 #: components/table/filter-builder.tsx
 msgid "yesterday"

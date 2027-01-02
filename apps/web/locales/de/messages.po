@@ -10066,7 +10066,7 @@ msgstr "aus einer Sicherungsdatei"
 
 #: components/history/change-source.ts
 msgid "from a base's file or a restore point"
-msgstr "aus der Datei einer Base oder einem Wiederherstellungspunkt"
+msgstr "aus Base-Datei oder Wiederherstellungspunkt"
 
 #: components/shell/new-base-page.tsx
 msgid "from a spreadsheet (.xlsx)"
@@ -21632,7 +21632,7 @@ msgstr "Die Person kann sich wieder anmelden."
 
 #: components/admin/security-tab.tsx
 msgid "The person, with a link sent by email"
-msgstr "Die Person, mit einem per E-Mail gesendeten Link"
+msgstr "Die Person, mit einem Link per E-Mail"
 
 #: lib/errors.ts
 msgid "The primary field names this table's rows wherever they are linked: only someone who reads all of the field that would take its place, and may share it where someone else shares those names, can change it"

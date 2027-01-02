@@ -75,7 +75,7 @@ export function LinkStepEditor(props: {
             ))}
           </Select>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <Label htmlFor={life}>{t`Expiry`}</Label>
           <Select
             id={life}

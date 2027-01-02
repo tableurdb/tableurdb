@@ -97,12 +97,12 @@ export function SignInTrail({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <Label htmlFor="sign-in-action">{t`Event`}</Label>
           <Select
             reads
             id="sign-in-action"
-            className="w-52"
+            className="w-auto max-w-full min-w-52"
             value={search.action ?? ""}
             onChange={(event) => {
               const value = event.target.value;

@@ -10066,7 +10066,7 @@ msgstr "depuis un fichier de sauvegarde"
 
 #: components/history/change-source.ts
 msgid "from a base's file or a restore point"
-msgstr "depuis le fichier d’une base ou un point de restauration"
+msgstr "d’un fichier de base ou point de restauration"
 
 #: components/shell/new-base-page.tsx
 msgid "from a spreadsheet (.xlsx)"
@@ -15174,7 +15174,7 @@ msgstr "Seule une adresse HTTPS publique peut être lue. Pour un fichier d’un 
 
 #: components/admin/security-tab.tsx
 msgid "Only addresses of the sign-up domains"
-msgstr "Seulement les adresses des domaines d’inscription"
+msgstr "Adresses des domaines d’inscription seulement"
 
 #: components/admin/settings-tab.tsx
 msgid "Only addresses of these domains can create an account on their own, by sign-up or SSO. Empty: any address. An owner's invitation still lets anyone in."
@@ -17478,11 +17478,11 @@ msgstr "Rôles dans l’Administration"
 
 #: components/admin/security-tab.tsx
 msgid "Roles of Administration and base owners"
-msgstr "Les rôles dans l’Administration et les propriétaires de base"
+msgstr "Administration et propriétaires de base"
 
 #: components/admin/security-tab.tsx
 msgid "Roles of Administration only"
-msgstr "Les rôles dans l’Administration seulement"
+msgstr "Administration seulement"
 
 #: components/admin/group-page.tsx
 msgid "Roles on bases"
@@ -25485,7 +25485,7 @@ msgstr "Oui, dans l’application et par email"
 
 #: components/admin/security-tab.tsx
 msgid "Yes: what each change is, never its values"
-msgstr "Oui : ce qu’est chaque modification, jamais ses valeurs"
+msgstr "Oui : chaque modification, jamais ses valeurs"
 
 #: components/table/filter-builder.tsx
 msgid "yesterday"

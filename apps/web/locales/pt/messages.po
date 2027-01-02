@@ -10066,7 +10066,7 @@ msgstr "a partir de um ficheiro de cópia de segurança"
 
 #: components/history/change-source.ts
 msgid "from a base's file or a restore point"
-msgstr "a partir do ficheiro de uma base ou de um ponto de restauro"
+msgstr "de um ficheiro de base ou ponto de restauro"
 
 #: components/shell/new-base-page.tsx
 msgid "from a spreadsheet (.xlsx)"
@@ -25485,7 +25485,7 @@ msgstr "Sim, na aplicação e por e-mail"
 
 #: components/admin/security-tab.tsx
 msgid "Yes: what each change is, never its values"
-msgstr "Sim: o que é cada alteração, nunca os seus valores"
+msgstr "Sim: cada alteração, nunca os seus valores"
 
 #: components/table/filter-builder.tsx
 msgid "yesterday"
