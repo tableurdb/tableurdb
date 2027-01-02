@@ -3030,6 +3030,10 @@ msgstr "Un point de restauration"
 msgid "A restore point of the base, kept on the instance"
 msgstr "Un point de restauration de la base, gardé sur l’instance"
 
+#: components/admin/trails.tsx
+msgid "A restore point of the base, restored as a new base"
+msgstr "Un point de restauration de la base, restauré dans une nouvelle base"
+
 #: components/admin/reviews-tab.tsx
 msgid "A review lists every role held when it starts. Whoever manages each base's members keeps each role or removes it, by the review's last day; you answer the roles of Administration, and any other. Closed, it is kept with who answered what and when, to export."
 msgstr "Une revue liste chaque rôle détenu à son lancement. Qui gère les membres de chaque base garde ou retire chaque rôle d’ici le dernier jour de la revue ; vous répondez pour les rôles de l’Administration, et pour tout autre. Close, elle est conservée avec qui a répondu quoi et quand, à exporter."
@@ -20785,6 +20789,10 @@ msgstr "Le fichier de la base, en {format}"
 #: lib/errors.ts
 msgid "The base's files would take it, or your files, past the storage an administrator allows: a restore, a copy or a base brought from a file counts its files as sent by whoever makes it. Ask an administrator to raise the quota in Limits and usage"
 msgstr "Les fichiers de la base la feraient passer, ou feraient passer vos fichiers, au-delà du stockage qu’un administrateur permet : une restauration, une copie ou une base apportée d’un fichier compte ses fichiers comme envoyés par qui la fait. Demandez à un administrateur de relever le quota dans Limites et usage"
+
+#: components/admin/trails.tsx
+msgid "The base's rows, copied into a new base"
+msgstr "Les lignes de la base, copiées dans une nouvelle base"
 
 #: components/admin/reviews-tab.tsx
 msgid "The bases chosen"

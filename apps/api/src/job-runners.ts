@@ -848,6 +848,16 @@ const runRestoreBase =
         onProgress: progress,
       },
     );
+    await recordExport(deps.db, {
+      userId,
+      source: "web",
+      export: {
+        kind: "restore_point",
+        format: "copy",
+        rows: point.rows,
+        baseId: point.baseId,
+      },
+    });
     await catalogChanged(deps, created.baseId);
     return { result: { baseId: created.baseId, report: created.report } };
   };
@@ -904,7 +914,12 @@ const runExportSnapshot =
       await recordExport(deps.db, {
         userId,
         source: "web",
-        export: { kind: "base", format: packed.kind, baseId: base.id },
+        export: {
+          kind: "base",
+          format: packed.kind,
+          rows: written.rows,
+          baseId: base.id,
+        },
       });
       return {
         fileKey,
@@ -1205,6 +1220,19 @@ const runDuplicateBase =
           names: await madeNamesFor(deps.db),
         },
       );
+      // Its tables alone are not its rows.
+      if (input.withData) {
+        await recordExport(deps.db, {
+          userId,
+          source: "web",
+          export: {
+            kind: "base",
+            format: "copy",
+            rows: written.rows,
+            baseId: input.baseId,
+          },
+        });
+      }
       await catalogChanged(deps, created.baseId);
       return { result: { baseId: created.baseId, report: created.report } };
     } finally {

@@ -21,6 +21,7 @@ import { loadEngine } from "./data/engine.js";
 import { insertNativeBatch } from "./services/rows.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { DiskStore, readFile } from "./files/index.js";
+import { makeRestorePoint } from "./data/restore-points.js";
 import { jobRunners } from "./job-runners.js";
 import { jobFileReadableBy, presentJob, type JobRow } from "./jobs.js";
 import { unnoted } from "./jobs.test-helpers.js";
@@ -201,6 +202,44 @@ describe("duplicating a base", () => {
         steps[index - 1]?.[0] ?? 0,
       );
     }
+  });
+
+  it("leaves a line on the trail for each way its rows leave, with their number", async () => {
+    const point = await makeRestorePoint(
+      { db, files, maxRows: 1_000 },
+      { userId: owner, baseId },
+    );
+    const trail = async () =>
+      (
+        await db
+          .selectFrom("auditEvents")
+          .select("newValue")
+          .where("action", "=", "export")
+          .orderBy("id")
+          .execute()
+      ).map(({ newValue }) => newValue);
+    const before = (await trail()).length;
+    const run = async (
+      kind: "duplicate_base" | "export_snapshot" | "restore_base",
+      input: object,
+    ) =>
+      runners[kind]({
+        job: { ...job(owner), input },
+        making: unnoted,
+        progress: async () => {},
+      });
+    // Its tables alone are not its rows.
+    await run("duplicate_base", { baseId, name: "Vide", withData: false });
+    expect(await trail()).toHaveLength(before);
+
+    await run("duplicate_base", { baseId, name: "Pleine", withData: true });
+    await run("restore_base", { restorePointId: point.id });
+    await run("export_snapshot", { baseId, withData: true });
+    expect((await trail()).slice(before)).toEqual([
+      { kind: "base", format: "copy", rows: 2, baseId },
+      { kind: "restore_point", format: "copy", rows: 2, baseId },
+      { kind: "base", format: "zip", rows: 2, baseId },
+    ]);
   });
 
   it("refuses an author who does not manage the base", async () => {

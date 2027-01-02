@@ -94,12 +94,18 @@ export function ChangesTrail({
         table: item.into
           ? t`The table's rows, copied into ${{ base: item.into }}`
           : t`The table's rows, copied into another base`,
-        base: t`The base's file, as ${{ format }}`,
+        base:
+          item.format === "copy"
+            ? t`The base's rows, copied into a new base`
+            : t`The base's file, as ${{ format }}`,
         access_report: t`Who has access, as ${{ format }}`,
         access_review: t`An access review, as ${{ format }}`,
         change_trail: t`The change trail, as ${{ format }}`,
         sign_in_trail: t`The sign-in trail, as ${{ format }}`,
-        restore_point: t`A restore point of the base, kept on the instance`,
+        restore_point:
+          item.format === "copy"
+            ? t`A restore point of the base, restored as a new base`
+            : t`A restore point of the base, kept on the instance`,
       }[item.kind] ?? item.kind;
     return item.rows === null
       ? what
