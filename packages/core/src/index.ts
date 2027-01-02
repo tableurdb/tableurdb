@@ -151,6 +151,7 @@ export {
 export {
   type DayOrder,
   type DecimalMark,
+  hasPointDecimals,
   instantAtWall,
   isAmbiguousDate,
   isAmbiguousNumber,

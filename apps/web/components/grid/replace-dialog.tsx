@@ -11,7 +11,7 @@ import {
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useId, useState, type SubmitEvent } from "react";
-import { readingIn } from "../../lib/cell-reading";
+import { readingInCell } from "../../lib/cell-reading";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { CellUpdate } from "../table/row-writes";
@@ -119,7 +119,7 @@ function ReplaceForm(props: ReplaceProps) {
               columns: columnsThere(),
               replacement: given,
               states: table.states,
-              reading: readingIn(table.locale),
+              reading: readingInCell(table.locale),
             }),
     });
   }

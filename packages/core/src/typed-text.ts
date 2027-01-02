@@ -103,6 +103,10 @@ function plainBody(
     return at === -1 ? digits : joined(digits, body.slice(at + 1));
   }
   if (comma === -1) {
+    // Points that group by three, two or more, are thousands everywhere.
+    if (body.indexOf(".") !== point) {
+      return GROUPS_BY_POINT.test(body) ? body.replace(/\./g, "") : undefined;
+    }
     return mark === "," && ONE_GROUP_BY_POINT.test(body) ? undefined : body;
   }
   if (point !== -1) {
@@ -190,6 +194,30 @@ export function isAmbiguousNumber(text: string): boolean {
 /** Whether a text is `1.234`, which a comma's language would read as 1234. */
 export function isAmbiguousPoint(text: string): boolean {
   return text.includes(".") && ONE_GROUP_BY_POINT.test(signedBody(text).body);
+}
+
+/**
+ * `1.234` as the thousand and more that a field showing this number as
+ * `shown` means by it, which its reader copies or types again; nothing where
+ * the field shows it otherwise.
+ */
+export function readNumberAsShown(
+  text: string,
+  shown: (value: string) => string,
+): string | undefined {
+  if (!isAmbiguousPoint(text)) return undefined;
+  const { sign, body } = signedBody(text);
+  const whole = body.replace(".", "");
+  return signedBody(shown(whole)).body === body ? `${sign}${whole}` : undefined;
+}
+
+/** Whether a text is a number whose decimals follow a point: `2.5`. */
+export function hasPointDecimals(text: string): boolean {
+  return (
+    text.includes(".") &&
+    !text.includes(",") &&
+    readNumberText(text, ",")?.includes(".") === true
+  );
 }
 
 /**

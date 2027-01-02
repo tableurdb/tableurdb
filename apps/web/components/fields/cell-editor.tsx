@@ -54,6 +54,7 @@ import {
 import {
   readingGiven,
   readingIn,
+  readingInCell,
   useRefusedText,
 } from "../../lib/cell-reading";
 import { Additions } from "../../lib/additions";
@@ -266,11 +267,11 @@ function InlineEditor({
   const multiline = typing.lines === "many";
   const invalid =
     text.trim() !== "" &&
-    coerceCellValue(toCellColumn(column), text, readingIn(locale)) ===
+    coerceCellValue(toCellColumn(column), text, readingInCell(locale)) ===
       undefined;
   const reading =
     refusals > 0
-      ? readCellValue(toCellColumn(column), text, readingIn(locale))
+      ? readCellValue(toCellColumn(column), text, readingInCell(locale))
       : undefined;
   const refusal =
     reading && "refused" in reading
@@ -313,7 +314,7 @@ function InlineEditor({
     const reading = readCellValue(
       toCellColumn(column),
       text,
-      readingIn(locale),
+      readingInCell(locale),
     );
     if ("refused" in reading) {
       setRefusals((count) => count + 1);

@@ -1074,6 +1074,32 @@ describe("a paste that reads two ways", () => {
     expect(paste("1.5", 0, french).updates[0]?.values.qty).toBe("1.5");
   });
 
+  it("takes 1.234 as a German's grid shows it, unless a point writes decimals beside it", () => {
+    const german = { ...french, shownIn: "de" } as const;
+    expect(paste("1.234", 0, german).updates[0]?.values.qty).toBe("1234");
+    const many = (...lines: string[][]) =>
+      planPaste({
+        matrix: lines,
+        rows: [{ id: "r1" }, { id: "r2" }] as never[],
+        columns: [
+          fields[0],
+          Object.assign({}, fields[0], { name: "of" }),
+        ] as never,
+        startRow: 0,
+        startColumn: 0,
+        people: new Map(),
+        reading: german,
+      });
+    const { updates, refusals } = many(["1.234", "1.234"], ["2.500", "2.5"]);
+    expect(updates.map(({ values }) => values)).toEqual([
+      { qty: "1234" },
+      { qty: "2500", of: "2.5" },
+    ]);
+    expect(refusals).toMatchObject([
+      { column: { name: "of" }, refused: { code: "ambiguous_point" } },
+    ]);
+  });
+
   it("settles a date in French, and refuses it in English", () => {
     expect(paste("03/04/2026", 1, french).updates[0]?.values.day).toBe(
       "2026-04-03",

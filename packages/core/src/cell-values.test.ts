@@ -593,6 +593,7 @@ describe("a number is read by the decimal mark declared", () => {
     ["1,234.50", "1234.5"],
     ["1.234,5", "1234.5"],
     ["1,234,567", "1234567"],
+    ["1.234.567", "1234567"],
     ["1 234,5", "1234.5"],
     ["1.5", "1.5"],
     ["1e3", "1000"],
@@ -633,7 +634,7 @@ describe("a number is read by the decimal mark declared", () => {
     });
   });
 
-  it.each(["1,2,3", "12,", ",5", "1 2 3", "12 5", "1.234.567"])(
+  it.each(["1,2,3", "12,", ",5", "1 2 3", "12 5", "1.23.456"])(
     "refuses %s, which says no number",
     (written) => {
       expect(coerceCellValue(number, written, { decimalMark: "." })).toBe(

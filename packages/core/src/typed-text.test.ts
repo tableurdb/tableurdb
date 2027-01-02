@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasPointDecimals,
   isAmbiguousDate,
   isAmbiguousNumber,
   isAmbiguousPoint,
   readDayText,
   readInstantText,
+  readNumberAsShown,
   readNumberText,
   repeatedWallText,
   wallMillis,
@@ -149,6 +151,40 @@ describe("isAmbiguousNumber and isAmbiguousPoint", () => {
     expect(isAmbiguousPoint("-1.234")).toBe(true);
     expect(isAmbiguousPoint("1.5")).toBe(false);
     expect(isAmbiguousPoint("1234")).toBe(false);
+  });
+});
+
+describe("points that group thousands", () => {
+  it("are read where there are two or more, whatever the language", () => {
+    for (const mark of [".", ",", undefined] as const) {
+      expect(readNumberText("1.234.567", mark)).toBe("1234567");
+      expect(readNumberText("-12.000.000 €", mark)).toBe("-12000000");
+      for (const text of ["1.23.456", "1234.567.890", "1.234.56"]) {
+        expect(readNumberText(text, mark), text).toBeUndefined();
+      }
+    }
+  });
+
+  it("are read where there is one, as the field shows that number", () => {
+    const yen = (value: string) => `${value.slice(0, -3)}.000 ¥`;
+    expect(readNumberAsShown("12.000", yen)).toBe("12000");
+    expect(readNumberAsShown("-12.000 ¥", yen)).toBe("-12000");
+    expect(readNumberAsShown("(12.000)", yen)).toBe("-12000");
+    expect(readNumberAsShown("12.345", yen)).toBeUndefined();
+    expect(readNumberAsShown("12.000", (value) => value)).toBeUndefined();
+    // One reading only: it is `readNumberText`'s.
+    expect(readNumberAsShown("12.5", () => "12.5")).toBeUndefined();
+  });
+});
+
+describe("hasPointDecimals", () => {
+  it("is a number whose point can only be its decimal mark", () => {
+    for (const text of ["2.5", "-0.25 €", "1234.567", "1.2345"]) {
+      expect(hasPointDecimals(text), text).toBe(true);
+    }
+    for (const text of ["1.234", "1.234.567", "1.234,5", "12", "a.b", "v2.5"]) {
+      expect(hasPointDecimals(text), text).toBe(false);
+    }
   });
 });
 

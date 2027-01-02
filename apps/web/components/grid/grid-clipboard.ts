@@ -1,4 +1,5 @@
 import {
+  hasPointDecimals,
   isIsoDateTime,
   listText,
   parseDelimited,
@@ -398,6 +399,12 @@ export function planPaste(input: {
     else refusals.set(key, { column, refused, link, count: 1, line, raw });
   };
   const lacking = new Map<CatalogColumn, string[]>();
+  // Written with a point for decimals: no point of that column groups.
+  const pointed = new Set(
+    matrix.flatMap((line) =>
+      line.flatMap((raw, c) => (hasPointDecimals(raw) ? [c] : [])),
+    ),
+  );
   let unplaced = 0;
   for (let r = 0; r < area.rows; r += 1) {
     const line = r % block.rows;
@@ -447,7 +454,11 @@ export function planPaste(input: {
             : {}),
         },
         raw,
-        { people: input.people, ...input.reading },
+        {
+          people: input.people,
+          ...input.reading,
+          ...(pointed.has(c % block.columns) ? { shownIn: undefined } : {}),
+        },
       );
       if ("refused" in reading) {
         refuse(column, r, raw, reading.refused);
