@@ -19,6 +19,7 @@ import { listTrash, readPage } from "../data/rows.js";
 import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { TASKS } from "../queue/jobs.js";
+import { transactionEvents } from "../queue/row-events.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -376,10 +377,24 @@ describe("a row rule on what is written", () => {
   });
 
   it("tells of a new row and its links once, together", async () => {
+    /** What the row's latest write is told as, outside. */
+    const told = async (rowId: string) => {
+      const { xactId } = await db
+        .selectFrom("auditEvents")
+        .select("xactId")
+        .where("recordId", "=", rowId)
+        .orderBy("writeOrder", "desc")
+        .executeTakeFirstOrThrow();
+      const events = await transactionEvents(db, { xact: String(xactId) }, 0);
+      return events
+        .filter((event) => event.rowId === rowId)
+        .map(({ event, columns }) => [event, ...(columns ?? [])]);
+    };
     const before = await rowEventsQueued();
-    await createRows(
+    const scope = await scopeOf(linkTable);
+    const [rowId = ""] = await createRows(
       deps(),
-      await scopeOf(linkTable),
+      scope,
       [
         {
           values: { title: "told once" },
@@ -389,6 +404,16 @@ describe("a row rule on what is written", () => {
       META,
     );
     expect(await rowEventsQueued()).toBe(before + 1);
+    expect(await told(rowId)).toEqual([["insert"]]);
+    // Linked later, it is changed.
+    await replaceLinks(
+      deps(),
+      await scopeOf(linkTable, owner),
+      rowId,
+      { column: "lien", targetIds: [] },
+      META,
+    );
+    expect(await told(rowId)).toEqual([["update", "lien"]]);
   });
 
   it("refuses to remove the link a rule depends on, and keeps it", async () => {
