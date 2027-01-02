@@ -240,7 +240,12 @@ export const catalogViewProcedures = {
         return {
           name: form.name,
           form: publicConfig(form.config, form.fields).form ?? {},
-          columns: linkColumns(form.engine, form.rows, form.fields),
+          columns: linkColumns(
+            form.engine,
+            form.rows,
+            form.fields,
+            form.config.form ?? {},
+          ),
           // What its link says now, which holds back no trial.
           window: form.standing,
           // Whom the page names as answering, where its link asks who does.
