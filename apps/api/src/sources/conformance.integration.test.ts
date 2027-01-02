@@ -1258,6 +1258,16 @@ const KEY_TYPES: ReadonlyArray<{
     },
     keys: ["abc"],
   },
+  {
+    name: "raw",
+    own: {
+      postgres: "bytea",
+      mysql: "varbinary(20)",
+      mariadb: "varbinary(20)",
+      oracle: "raw(16)",
+    },
+    keys: ["0D0A", "4142"],
+  },
   { name: "day", type: "date", keys: ["1999-12-31", "2026-01-02"] },
   {
     name: "uuid",
@@ -5615,7 +5625,7 @@ describe("conformance of formulas across engines", () => {
           ]),
         );
       expect(
-        await named("keyed_text", "varbinary(20)", half(0)),
+        await named("spelt_text", "varbinary(20)", half(0)),
         engine,
       ).toEqual(
         Object.fromEntries(
@@ -5627,7 +5637,7 @@ describe("conformance of formulas across engines", () => {
       );
       if (engine === "sqlserver") return;
       expect(
-        await named("keyed_bits", "bit(64)", {
+        await named("spelt_bits", "bit(64)", {
           five: "b'101'",
           most: `b'${"1".repeat(63)}'`,
         }),
