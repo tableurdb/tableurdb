@@ -314,17 +314,12 @@ function codeFor(status: number): ErrorCode {
   return "request_rejected";
 }
 
-/** A failure as every HTTP route sends it (ADR 0013). */
-export function errorBody(failure: PublicError): {
-  error: string;
-  code: ErrorCode;
-  detail?: string;
-} {
-  return {
-    error: failure.message,
-    code: failure.code,
-    ...(failure.detail === undefined ? {} : { detail: failure.detail }),
-  };
+/**
+ * A failure as every HTTP route sends it (ADR 0013): its code, and what it is
+ * about, down to the record and the field of a batch.
+ */
+export function errorBody({ message, ...about }: PublicError) {
+  return { error: message, ...about };
 }
 
 /** A refusal with a status, and a code when one says more than the status. */

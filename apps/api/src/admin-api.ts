@@ -17,7 +17,6 @@ import {
   instanceSettingsSchema,
   labelSchema,
   publicError,
-  type PublicError,
   trimEndRun,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -37,7 +36,7 @@ import { saveInstanceSettings } from "./instance-settings.js";
 import { API_ERROR, NOT_NOW, TOO_LONG } from "./public-api/openapi.js";
 import { readSettings } from "./settings.js";
 import { publicFailure } from "./data/pg-error.js";
-import { isFault, logFault } from "./http.js";
+import { errorBody, isFault, logFault } from "./http.js";
 
 type Deps = {
   db: Database;
@@ -75,14 +74,6 @@ const newAccountSchema = z
     ),
   })
   .strict();
-
-function errorBody(body: PublicError) {
-  return {
-    error: body.message,
-    code: body.code,
-    ...(body.detail === undefined ? {} : { detail: body.detail }),
-  };
-}
 
 /** What a request sent, read by its schema: a mismatch is the caller's. */
 function read<Schema extends z.ZodType>(

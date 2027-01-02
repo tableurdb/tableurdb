@@ -49,7 +49,7 @@ import {
   updateRecords,
 } from "./public-api/index.js";
 import { publicFailure } from "./data/pg-error.js";
-import { isFault, logFault } from "./http.js";
+import { errorBody, isFault, logFault } from "./http.js";
 
 type Deps = {
   db: Database;
@@ -86,16 +86,6 @@ const recordParams = z.object({ recordId: rowIdSchema });
 const deleteQuery = z.object({ records: z.unknown() });
 /** What says it all in its path and its body. */
 const noQuery = z.object({});
-
-function errorBody(body: PublicError) {
-  return {
-    error: body.message,
-    code: body.code,
-    ...(body.detail === undefined ? {} : { detail: body.detail }),
-    ...(body.record === undefined ? {} : { record: body.record }),
-    ...(body.field === undefined ? {} : { field: body.field }),
-  };
-}
 
 function apiDeps(deps: Deps, log: PublicApiDeps["log"]): CommentApiDeps {
   return {
