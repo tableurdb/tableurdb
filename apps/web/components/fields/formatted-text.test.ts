@@ -84,6 +84,16 @@ describe("a formatted text", () => {
     "[Go to https://bank.example.](https://evil.example)",
     "[evil.example, once www.bank.example](https://evil.example)",
     "[Our bank (https://bank.example)](https://evil.example)",
+    "[https://bank.example/in](mailto:a@evil.example)",
+    // No address, and read as one all the same.
+    "[https://bank.example:80443/in](https://evil.example)",
+    "[https://help@bank.example/in](https://evil.example)",
+    "[https://bank.example%/in](https://evil.example)",
+    "[www.bank.example:99999](https://evil.example)",
+    // Signs nobody sees: one of no width, a hyphen, one that turns the words.
+    "[https://bank\u200b.example/in](https://evil.example)",
+    "[ht\u00adtps://bank.example/in](https://evil.example)",
+    "[\u202eni/elpmaxe.knab//:sptth](https://evil.example)",
   ])("leaves %s as it was typed", (text) => {
     expect(drawn(text)).toBe(`<p>${text}</p>`);
   });
@@ -151,6 +161,23 @@ describe("a formatted text", () => {
     // A client's own column may hold more than a field keeps.
     const endless = "**a** ".repeat(4_000);
     expect(drawn(endless)).toBe(`<span>${endless}</span>`);
+  });
+
+  it("draws a table made to be endless as it was typed", () => {
+    const wide = (columns: number, lines: number) =>
+      `${"|a".repeat(columns)}|\n${"|-".repeat(columns)}|\n${"b\n".repeat(lines)}`;
+    const started = performance.now();
+    for (const columns of [100, 500, 2_400]) {
+      const text = wide(columns, (19_990 - 4 * columns) / 2);
+      expect(drawn(text)).not.toContain("<table>");
+      expect(drawn(`> ${text.replaceAll("\n", "\n> ")}`)).not.toContain(
+        "<table>",
+      );
+    }
+    // Some 50 ms for the six; its lines filled, from four seconds to minutes.
+    expect(performance.now() - started).toBeLessThan(2_000);
+    // Lines left short in an ordinary one are filled as before.
+    expect(drawn(wide(8, 3)).split("<td>")).toHaveLength(25);
   });
 
   it("draws quotes without end as they were typed", () => {

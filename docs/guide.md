@@ -182,8 +182,9 @@ the editor, a copy, an export and the API give. HTML shows as the text it is,
 a picture as a link to it, and a link whose words hold the address of another
 site (`https://…` or `www.…`) than the one it opens as you typed it. A
 paragraph with more than 200 marks of bold, italics or struck words keeps them
-as typed, and so does the whole of a text past 20,000 characters, which only a
-column of your own database holds.
+as typed. So does a table of hundreds of columns whose lines are left short, and
+the whole of a text past 20,000 characters, which only a column of your own
+database holds.
 
 ## Open the rows a link names
 
