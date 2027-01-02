@@ -326,13 +326,14 @@ describe("putting a value back", () => {
       const links = found.client as Array<{ label: string }>;
       return { found, as: [found.title, ...links.map(({ label }) => label)] };
     };
-    const putBack = async (seen: Record<string, unknown>) =>
+    const putBack = async (seen: Record<string, unknown>, field?: string) =>
       errorCode(
         owner.call().rows.revert({
           tableId,
           recordId: id,
           eventId: events[0]?.id ?? "",
           seen,
+          ...(field ? { field } : {}),
         }),
       );
     expect((await held()).as).toEqual(["after", "South"]);
@@ -350,6 +351,13 @@ describe("putting a value back", () => {
 
     expect(await putBack(found)).toBe("ok");
     expect((await held()).as).toEqual(["before", "North"]);
+
+    // What the row holds already is not written again.
+    const written = async () =>
+      (await call.rows.audit({ tableId, recordId: id })).events.length;
+    const before = await written();
+    expect(await putBack((await held()).found, "client")).toBe("ok");
+    expect(await written()).toBe(before);
   });
 
   it("refuses a hidden field and a locked row", async () => {
