@@ -13,16 +13,17 @@ import {
   LOCALES,
   LOCALE_ENDONYMS,
   isTimeZone,
+  namesChanged,
   WEEK_STARTS,
   type InstanceSettings,
-  type InstanceSettingsPatch,
+  type InstanceSettingsChange,
   type Locale,
   type WeekStart,
 } from "@tableurdb/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unreadable } from "../../lib/failed-reads";
-import { inTurn, withChoice } from "../../lib/in-turn";
+import { inTurn } from "../../lib/in-turn";
 import { timeZonesWith } from "../../lib/time-zones";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog } from "../shell/dialogs";
@@ -31,6 +32,7 @@ import { typedOver } from "../shell/leave-guard-model";
 import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
+import { type ListDraft, settingsChanged, typedOn } from "./settings-changed";
 import { useLingui } from "@lingui/react/macro";
 
 /** The zone of whoever sets the instance up: often the one it is for. */
@@ -43,7 +45,8 @@ export function SettingsTab() {
   const settings = useQuery(api.admin.settings.queryOptions());
   const operator = useQuery(api.admin.operatorSettings.queryOptions());
   const [banner, setBanner] = useState<string | null>(null);
-  const [domains, setDomains] = useState<string | null>(null);
+  const [domains, setDomains] = useState<ListDraft | null>(null);
+  const [run] = useState(inTurn);
   const [zone, setZone] = useState<string | null>(null);
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
   const weekStarts: Record<WeekStart, string> = {
@@ -52,16 +55,15 @@ export function SettingsTab() {
     saturday: t`Saturday`,
   };
   const saving = useSaving();
-  const [run] = useState(inTurn);
   const leave = useLeaveGuard(
     typedOver(
       [banner, settings.data?.banner],
-      [domains, settings.data?.signupDomains.join(", ")],
+      [domains?.text ?? null, settings.data?.signupDomains.join(", ")],
       [zone, settings.data?.defaultTimeZone],
     ),
   );
   /** Saves a change, said under the title of the section `at` names. */
-  function save(at: string, patch: InstanceSettingsPatch) {
+  function save(at: string, patch: InstanceSettingsChange) {
     return saving.save(at, async () => {
       await trpc.admin.updateSettings.mutate(patch);
       await Promise.all(
@@ -71,21 +73,14 @@ export function SettingsTab() {
       );
     });
   }
-  /** Refuses a kind of files, or takes it, beside the others as saved. */
+  /** Refuses a kind of files, or takes it, whatever is said of the others. */
   const refuse = (
     kind: InstanceSettings["attachmentRefusedKinds"][number],
     refused: boolean,
   ) =>
-    run(() => {
-      const saved = queryClient.getQueryData(api.admin.settings.queryKey());
-      return save("files", {
-        attachmentRefusedKinds: withChoice(
-          saved?.attachmentRefusedKinds ?? [],
-          kind,
-          refused,
-        ),
-      });
-    });
+    run(() =>
+      save("files", { attachmentRefusedKinds: { [kind]: refused || null } }),
+    );
   if (unreadable(settings)) {
     return <LoadFailed error={settings.error} />;
   }
@@ -96,8 +91,8 @@ export function SettingsTab() {
       </Loading>
     );
   const bannerText = banner ?? settings.data.banner ?? "";
-  const savedDomains = settings.data.signupDomains.join(", ");
-  const domainsText = domains ?? savedDomains;
+  const savedDomains = settings.data.signupDomains;
+  const domainsText = domains?.text ?? savedDomains.join(", ");
   const savedZone = settings.data.defaultTimeZone;
   const timeZone = zone ?? savedZone;
   const storage = operator.data?.storage;
@@ -208,7 +203,9 @@ export function SettingsTab() {
             id="setting-domains"
             placeholder="example.org, example.com"
             value={domainsText}
-            onChange={(event) => setDomains(event.target.value)}
+            onChange={(event) =>
+              setDomains(typedOn(domains, savedDomains, event.target.value))
+            }
           />
           <p className="text-xs text-muted-foreground">
             {t`Only addresses of these domains can create an account on their own, by sign-up or SSO. Empty: any address. An owner's invitation still lets anyone in.`}
@@ -216,13 +213,18 @@ export function SettingsTab() {
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={domains === null || domainsText === savedDomains}
+              disabled={
+                domains === null || domainsText === savedDomains.join(", ")
+              }
               onClick={() =>
                 void save("accounts", {
-                  signupDomains: domainsText
-                    .split(/[\s,;]+/)
-                    .map((domain) => domain.trim())
-                    .filter(Boolean),
+                  signupDomains: namesChanged(
+                    domains?.was ?? savedDomains,
+                    domainsText
+                      .split(/[\s,;]+/)
+                      .map((domain) => domain.trim())
+                      .filter(Boolean),
+                  ),
                 }).then((saved) => saved && setDomains(null))
               }
             >
@@ -404,7 +406,9 @@ export function SettingsTab() {
               ) {
                 return;
               }
-              void save("files", { attachmentRefusedExtensions: next });
+              void save("files", {
+                attachmentRefusedExtensions: namesChanged(current, next),
+              });
             }}
           />
           <p
@@ -528,7 +532,7 @@ export function SettingsTab() {
 function MapTilesSetting(props: {
   url: string | null;
   credit: string | null;
-  onSave: (patch: InstanceSettingsPatch) => Promise<boolean>;
+  onSave: (patch: InstanceSettingsChange) => Promise<boolean>;
 }) {
   const { t } = useLingui();
   const [url, setUrl] = useState(props.url ?? "");
@@ -541,10 +545,15 @@ function MapTilesSetting(props: {
       className="flex flex-col gap-1"
       onSubmit={(event) => {
         event.preventDefault();
-        void props.onSave({
-          mapTileUrl: url.trim() || null,
-          mapTileCredit: credit.trim() || null,
-        });
+        void props.onSave(
+          settingsChanged(
+            { mapTileUrl: props.url, mapTileCredit: props.credit },
+            {
+              mapTileUrl: url.trim() || null,
+              mapTileCredit: credit.trim() || null,
+            },
+          ),
+        );
       }}
     >
       {leave.guard}

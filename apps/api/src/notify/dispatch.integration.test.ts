@@ -163,6 +163,42 @@ describe("notification channels", () => {
       secrets: { secret: "another-long-enough-secret" },
     });
     expect(moved.config).toEqual({ url: "https://10.1.2.4/hook" });
+    // A form opened before it moved does not bring it back, its secret with
+    // it; what it is now, sent again, is taken.
+    const { name, events, schedules, config } = saved;
+    const opened = { name, events, schedules, config };
+    const again = { id: saved.id, opened, events: ["disk.low" as const] };
+    expect(
+      await errorCode(
+        notify().update({ ...again, config, secrets: { secret: SECRET } }),
+      ),
+    ).toBe("saved_meanwhile");
+    // Another secret alone is not what it is now, and nothing shows it.
+    expect(
+      await errorCode(
+        notify().update({
+          id: saved.id,
+          config: moved.config,
+          opened,
+          secrets: { secret: SECRET },
+        }),
+      ),
+    ).toBe("saved_meanwhile");
+    // Nor one opened before there was any.
+    const none = { name: "", events: [], schedules: [], config: {} };
+    expect(
+      await errorCode(
+        notify().update({ ...again, config: moved.config, opened: none }),
+      ),
+    ).toBe("saved_meanwhile");
+    await notify().update({ id: saved.id, config: moved.config, opened });
+    await notify().update({
+      ...again,
+      opened: { ...opened, config: moved.config },
+    });
+    expect(
+      (await notify().list()).find((row) => row.id === saved.id),
+    ).toMatchObject({ config: moved.config, events: ["disk.low"] });
     await notify().delete({ id: saved.id });
     await admin
       .call()

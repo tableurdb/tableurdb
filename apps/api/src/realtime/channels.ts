@@ -126,6 +126,25 @@ export async function publishComments(
   }
 }
 
+/**
+ * Tells someone's open pages that their notices changed: one came, or some
+ * were read on another page. It says nothing of them: each page reads its own.
+ */
+export async function publishNotices(
+  bus: Publisher,
+  userId: string,
+  onError: (error: unknown) => void,
+): Promise<void> {
+  try {
+    await bus.publish(
+      gridChannel(userId),
+      JSON.stringify({ type: "notification", channel: userId }),
+    );
+  } catch (error) {
+    onError(error);
+  }
+}
+
 /** Tells everyone looking at a base that its tables or columns changed. */
 export async function publishCatalog(
   bus: Publisher,

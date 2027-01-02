@@ -195,6 +195,7 @@ export const catalogViewProcedures = {
           engine,
           user.id,
           {
+            id: input.id,
             tableId: input.tableId,
             name: input.name,
             viewType: input.viewType,

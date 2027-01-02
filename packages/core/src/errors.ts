@@ -598,6 +598,7 @@ export const ERRORS = {
   application_unreadable: [BAD, "The application's description is unusable"],
 
   // Integrations.
+  unknown_webhook: [BAD, "Unknown webhook"],
   invalid_webhook: [BAD, "Invalid webhook"],
   invalid_integration: [BAD, "Invalid integration"],
   unknown_integration: [404, "Unknown integration"],

@@ -8,9 +8,11 @@ import {
   LIMITS,
   SETTABLE_LIMITS,
   type InstanceSettings,
+  type InstanceSettingsChange,
   type InstanceSettingsPatch,
   type LimitEntry,
   type LimitValues,
+  settingsPatch,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { endOtherSessions } from "./admin-control.js";
@@ -18,6 +20,7 @@ import { dropPasswordChallenges } from "./auth/challenge.js";
 import { shortenSessions } from "./auth/session.js";
 import { parseSignInCidr, SignInAllowList } from "./auth/sign-in-allowlist.js";
 import { assertPasswordAdminExists } from "./auth/sso-only.js";
+import { overOthers } from "./data/over-others.js";
 import type { Env } from "./env.js";
 import { liveProviders } from "./integrations/sign-on.js";
 import { endApplicationsBeyond } from "./oauth/clients.js";
@@ -40,65 +43,31 @@ function assertNotFixed(
   }
 }
 
+type Deps = {
+  db: Database;
+  env: Env;
+  /** Ends the live connections of an account signed out. */
+  closeUser: (userId: string) => void;
+  log?: { info: (fields: object, message: string) => void };
+};
+
+type Actor = {
+  id: string;
+  /** Where the change comes from: the sign-in list must not leave it out. */
+  ip: string;
+  method: "admin" | "admin_token";
+};
+
+/**
+ * Makes a change of some settings. Of one that holds several things, it is
+ * made to what someone else left of it, and checked with it.
+ */
 export async function saveInstanceSettings(
-  deps: {
-    db: Database;
-    env: Env;
-    /** Ends the live connections of an account signed out. */
-    closeUser: (userId: string) => void;
-    log?: { info: (fields: object, message: string) => void };
-  },
-  actor: {
-    id: string;
-    /** Where the change comes from: the sign-in list must not leave it out. */
-    ip: string;
-    method: "admin" | "admin_token";
-  },
-  patch: InstanceSettingsPatch,
+  deps: Deps,
+  actor: Actor,
+  change: InstanceSettingsChange,
 ): Promise<InstanceSettings> {
-  // What the environment sets is its operator's to change (ADR 0083).
-  if (
-    patch.attachmentMaxBytes !== undefined &&
-    deps.env.ATTACHMENT_MAX_BYTES !== undefined
-  ) {
-    throw new AppError("set_by_environment");
-  }
-  if (patch.ssoOnly === true) {
-    if ((await liveProviders(deps.db, deps.env)).size === 0) {
-      throw new AppError("sso_required");
-    }
-    if (!(await readSettings(deps.db)).ssoOnly) {
-      await assertPasswordAdminExists(deps.db);
-    }
-  }
-  if (patch.signInAllowlist) {
-    for (const entry of patch.signInAllowlist) {
-      parseSignInCidr(entry);
-    }
-    // A list that leaves out the address it is saved from would refuse
-    // its author's next sign-in, and everyone's behind the same proxy:
-    // refused, naming the address this server sees.
-    if (
-      patch.signInAllowlist.length > 0 &&
-      !new SignInAllowList(patch.signInAllowlist).allows(actor.ip)
-    ) {
-      throw new AppError("sign_in_address_left_out", actor.ip);
-    }
-  }
-  // The trail says who changed the limits (ADR 0043); the values, which
-  // tell nobody's secret, go to the log beside it (ADR 0132).
-  const limitsBefore =
-    patch.limits === undefined ? null : (await readSettings(deps.db)).limits;
-  if (limitsBefore !== null && patch.limits !== undefined) {
-    assertNotFixed(patch.limits, limitsBefore, deps.env);
-  }
-  await writeSettings(deps.db, actor.id, patch, actor.ip, actor.method);
-  if (limitsBefore !== null && patch.limits !== undefined) {
-    deps.log?.info(
-      { actor: actor.id, before: limitsBefore, after: patch.limits },
-      "limits changed",
-    );
-  }
+  const patch = await overOthers(() => written(deps, actor, change));
   if (patch.applicationHosts !== undefined) {
     await endApplicationsBeyond(deps.db, actor.id, patch.applicationHosts);
   }
@@ -118,4 +87,54 @@ export async function saveInstanceSettings(
     for (const userId of ended) deps.closeUser(userId);
   }
   return readSettings(deps.db);
+}
+
+/** The change as it was written, once every rule it has is held to. */
+async function written(
+  deps: Deps,
+  actor: Actor,
+  change: InstanceSettingsChange,
+): Promise<InstanceSettingsPatch> {
+  const before = await readSettings(deps.db);
+  const patch = settingsPatch(before, change);
+  // What the environment sets is its operator's to change (ADR 0083).
+  if (
+    patch.attachmentMaxBytes !== undefined &&
+    deps.env.ATTACHMENT_MAX_BYTES !== undefined
+  ) {
+    throw new AppError("set_by_environment");
+  }
+  if (patch.ssoOnly === true) {
+    if ((await liveProviders(deps.db, deps.env)).size === 0) {
+      throw new AppError("sso_required");
+    }
+    if (!before.ssoOnly) {
+      await assertPasswordAdminExists(deps.db);
+    }
+  }
+  if (patch.signInAllowlist) {
+    for (const entry of patch.signInAllowlist) {
+      parseSignInCidr(entry);
+    }
+    // A list that leaves out the address it is saved from would refuse
+    // its author's next sign-in, and everyone's behind the same proxy:
+    // refused, naming the address this server sees.
+    if (
+      patch.signInAllowlist.length > 0 &&
+      !new SignInAllowList(patch.signInAllowlist).allows(actor.ip)
+    ) {
+      throw new AppError("sign_in_address_left_out", actor.ip);
+    }
+  }
+  // The trail says who changed the limits (ADR 0043); the values, which
+  // tell nobody's secret, go to the log beside it (ADR 0132).
+  if (patch.limits) assertNotFixed(patch.limits, before.limits, deps.env);
+  await writeSettings(deps.db, actor.id, patch, actor.ip, actor.method, before);
+  if (patch.limits) {
+    deps.log?.info(
+      { actor: actor.id, before: before.limits, after: patch.limits },
+      "limits changed",
+    );
+  }
+  return patch;
 }

@@ -1,6 +1,7 @@
 import {
   HOST_NAME,
   isRedirectAddress,
+  namesChanged,
   redirectAddresses,
   typedHosts,
 } from "@tableurdb/core";
@@ -28,6 +29,7 @@ import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { adminCell, AdminTableHead } from "./admin-list";
+import { type ListDraft, typedOn } from "./settings-changed";
 import { CopyField } from "../shell/copy-field";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { sayAndReport } from "../../lib/act";
@@ -41,11 +43,11 @@ function ApplicationHosts() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const settings = useQuery(api.admin.settings.queryOptions());
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ListDraft | null>(null);
   const needs = useNeeds();
   const saving = useSaving();
   const saved = settings.data?.applicationHosts ?? [];
-  const hosts = draft === null ? saved : typedHosts(draft);
+  const hosts = draft === null ? saved : typedHosts(draft.text);
   const leave = useLeaveGuard(hosts.join("\n") !== saved.join("\n"));
   if (unreadable(settings)) return <LoadFailed error={settings.error} />;
   return (
@@ -71,7 +73,7 @@ function ApplicationHosts() {
           void saving
             .save("hosts", async () => {
               await trpc.admin.updateSettings.mutate({
-                applicationHosts: hosts,
+                applicationHosts: namesChanged(draft?.was ?? saved, hosts),
               });
               await Promise.all(
                 [api.admin.settings, api.admin.oauthClients.list].map(
@@ -93,8 +95,10 @@ function ApplicationHosts() {
           aria-describedby="application-hosts-help"
           aria-invalid={needs.invalid("application-hosts")}
           placeholder={"claude.ai\nvscode.dev"}
-          value={draft ?? saved.join("\n")}
-          onChange={(event) => setDraft(event.target.value)}
+          value={draft?.text ?? saved.join("\n")}
+          onChange={(event) =>
+            setDraft(typedOn(draft, saved, event.target.value))
+          }
         />
         <p
           id="application-hosts-help"

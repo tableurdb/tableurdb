@@ -14343,6 +14343,10 @@ msgid "Not found"
 msgstr "Nicht gefunden"
 
 #: lib/errors.ts
+msgid "Not found: it may have been deleted"
+msgstr "Nicht gefunden: möglicherweise wurde es gelöscht"
+
+#: lib/errors.ts
 msgid "Not in the form this field takes"
 msgstr "Nicht in der Form, die dieses Feld erwartet"
 
@@ -17368,10 +17372,6 @@ msgstr "Zeilen-ID"
 #: lib/errors.ts
 msgid "Row locked"
 msgstr "Zeile gesperrt"
-
-#: lib/errors.ts
-msgid "Row not found"
-msgstr "Zeile nicht gefunden"
 
 #: lib/errors.ts
 msgid "Row rules apply to you on this table: its changes are not told, read it whole"
@@ -23151,6 +23151,10 @@ msgstr "Das war ein Test: Es wurde nichts gespeichert."
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
 msgstr "Dieser Webhook ist abgeschaltet: Schalten Sie ihn ein, und senden Sie dann erneut"
+
+#: lib/errors.ts
+msgid "This webhook no longer exists"
+msgstr "Dieser Webhook existiert nicht mehr"
 
 #: lib/errors.ts
 msgid "This webhook now writes to another host: enter its HTTP header again, or take it off, so that it is not sent there unasked"

@@ -1,4 +1,5 @@
 import {
+  type AclRule,
   filterGap,
   type FilterGroup,
   ownValue,
@@ -24,6 +25,7 @@ import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
+import { Wholes } from "../../lib/unheard";
 import { CellValueView } from "../fields/cell-value";
 import { ConfirmDialog, Refused } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
@@ -33,8 +35,10 @@ import { FilterBuilder } from "../table/filter-builder";
 import { useRoleLabel } from "./role-label";
 import {
   narrowable,
+  ruleOf,
   ruleSubjects,
   ruleToSave,
+  sameRule,
   storedAccess,
   storedFieldRows,
   subjectInput,
@@ -50,6 +54,8 @@ type Reach = RouterOutputs["catalog"]["tableAccess"];
 
 /** What was changed for one person or group and is not saved yet. */
 type Draft = {
+  /** The rule these changes were begun on. */
+  opened?: AclRule;
   rowFilter?: FilterGroup | null;
   access?: Record<string, FieldAccess>;
   /** The rows each field holds on, when not every row of the rule's. */
@@ -66,6 +72,13 @@ function withoutDraft(drafts: Drafts, key: string): Drafts {
     Object.entries(drafts).filter(([of]) => of !== key),
   );
 }
+
+/** A rule as a request carries it. */
+const asSent = ({ rowFilter, columns, viewIds }: AclRule) => ({
+  rowFilter,
+  columns: [...columns],
+  viewIds: viewIds && [...viewIds],
+});
 
 /** Rows of the table a preview shows. */
 const PREVIEW_ROWS = 5;
@@ -108,8 +121,10 @@ export function TableRulesPanel(props: {
   // What is set and not saved, for each person or group: choosing another
   // to look at loses none of it, and leaving the page asks first.
   const [drafts, setDrafts] = useState<Drafts>({});
-  const settle = (of: string) =>
-    setDrafts((current) => withoutDraft(current, of));
+  // A rule is saved whole, in place of the one its changes were begun on.
+  const [wholes] = useState(() => new Wholes<AclRule>(sameRule));
+  // What was last asked: what is done again over someone else's.
+  const [clearing, setClearing] = useState(false);
   const unsaved = Object.keys(drafts);
   const leave = useLeaveGuard(unsaved.length > 0);
   const [viewing, setViewing] = useState(false);
@@ -132,7 +147,7 @@ export function TableRulesPanel(props: {
   if (!subject) return null;
 
   const groups = subjects.filter((item) => item.kind === "group");
-  const stored = rules.data?.rules.find((rule) => subjectKey(rule) === key);
+  const stored = ruleOf(rules.data?.rules ?? [], key);
   const own = ownValue(drafts, key) ?? null;
   const access =
     own?.access ??
@@ -141,9 +156,8 @@ export function TableRulesPanel(props: {
       props.columns.map((column) => column.name),
     );
   const rowFilter =
-    own?.rowFilter !== undefined ? own.rowFilter : (stored?.rowFilter ?? null);
-  const viewIds =
-    own?.viewIds !== undefined ? own.viewIds : (stored?.viewIds ?? null);
+    own?.rowFilter !== undefined ? own.rowFilter : stored.rowFilter;
+  const viewIds = own?.viewIds !== undefined ? own.viewIds : stored.viewIds;
   // A form takes rows and shows none: nobody is limited to one.
   const shared = (listed.data?.views ?? []).filter(
     (view) => !view.personal && view.viewType !== "form",
@@ -151,30 +165,75 @@ export function TableRulesPanel(props: {
   const fieldRows: Record<string, FilterGroup | null> =
     own?.fieldRows ?? storedFieldRows(stored);
   const edit = (patch: Draft) =>
-    setDrafts((current) => ({ ...current, [key]: { ...own, ...patch } }));
+    setDrafts((current) => ({
+      ...current,
+      [key]: { opened: stored, ...own, ...patch },
+    }));
   const waiting = subjects.filter(
     (item) => item.key !== key && unsaved.includes(item.key),
   );
   const name = subject.displayName;
   const isGroup = subject.kind === "group";
 
+  const asked = api.catalog.tableAcl.queryOptions({ tableId: props.tableId });
+
+  /**
+   * Reads the rules again. What was changed is settled; what was changed
+   * since it was sent stays, on the rule as it now is.
+   */
   async function refresh() {
-    settle(key);
     await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: api.catalog.tableAcl.queryKey({ tableId: props.tableId }),
-      }),
+      queryClient.invalidateQueries({ queryKey: asked.queryKey }),
       queryClient.invalidateQueries({
         queryKey: api.catalog.viewAs.pathKey(),
       }),
     ]);
+    const now = queryClient.getQueryData(asked.queryKey)?.rules ?? [];
+    setDrafts((current) => {
+      const since = ownValue(current, key);
+      return since && since !== own
+        ? { ...current, [key]: { ...since, opened: ruleOf(now, key) } }
+        : withoutDraft(current, key);
+    });
   }
 
   const labelOf = (name: string) =>
     props.columns.find((column) => column.name === name)?.label ?? name;
 
-  async function save(target: RuleSubject) {
-    await saving.save("rule", async () => {
+  const readNow = async () => {
+    const now = await queryClient.query({ ...asked, staleTime: 0 });
+    return ruleOf(now.rules, key);
+  };
+
+  /** Writes their rule in place of the one this page was given. */
+  async function replace(
+    target: RuleSubject,
+    rule: AclRule,
+    over: boolean,
+    write: (opened: { opened?: ReturnType<typeof asSent> }) => Promise<unknown>,
+  ) {
+    await wholes.save(key, {
+      opened: own?.opened ?? stored,
+      sent: rule,
+      read: readNow,
+      write: (opened) => write(over ? {} : { opened: asSent(opened) }),
+    });
+    // Told at once: the next change is made on it, whatever the read below
+    // answers.
+    const saved = { ...subjectInput(target), ...asSent(rule) };
+    queryClient.setQueryData(asked.queryKey, (held) => ({
+      rules: [
+        ...(held?.rules ?? []).filter((one) => subjectKey(one) !== key),
+        saved,
+      ],
+    }));
+    await refresh();
+  }
+
+  /** Saves it, over what someone else saved meanwhile when `over` says so. */
+  async function save(target: RuleSubject, over = false) {
+    setClearing(false);
+    await saving.save(key, async () => {
       const gap = rowFilter ? filterGap(rowFilter) : null;
       if (gap) {
         const field = gap.kind === "blank" ? labelOf(gap.column) : "";
@@ -197,15 +256,15 @@ export function TableRulesPanel(props: {
             : t`The condition on ${{ field: on }} has no value yet: give it one, or remove it.`,
         );
       }
-      const rule = ruleToSave(access, rowFilter, fieldRows);
-      await trpc.catalog.setTableAcl.mutate({
-        tableId: props.tableId,
-        ...subjectInput(target),
-        rowFilter: rule.rowFilter,
-        columns: [...rule.columns],
-        viewIds: viewIds === null ? null : [...viewIds],
-      });
-      await refresh();
+      const rule = { ...ruleToSave(access, rowFilter, fieldRows), viewIds };
+      await replace(target, rule, over, (opened) =>
+        trpc.catalog.setTableAcl.mutate({
+          tableId: props.tableId,
+          ...subjectInput(target),
+          ...asSent(rule),
+          ...opened,
+        }),
+      );
     });
   }
 
@@ -230,14 +289,17 @@ export function TableRulesPanel(props: {
     await refresh();
   }
 
-  async function clear(target: RuleSubject) {
-    await saving.save("rule", async () => {
-      await trpc.catalog.clearTableAcl.mutate({
-        tableId: props.tableId,
-        ...subjectInput(target),
-      });
-      await refresh();
-    });
+  async function clear(target: RuleSubject, over = false) {
+    setClearing(true);
+    await saving.save(key, () =>
+      replace(target, ruleOf([], key), over, (opened) =>
+        trpc.catalog.clearTableAcl.mutate({
+          tableId: props.tableId,
+          ...subjectInput(target),
+          ...opened,
+        }),
+      ),
+    );
   }
 
   const choice = (item: RuleSubject) => (
@@ -502,7 +564,14 @@ export function TableRulesPanel(props: {
             >
               {t`Clear restrictions`}
             </Button>
-            <SavedHere saving={saving} at="rule" />
+            <SavedHere
+              saving={saving}
+              at={key}
+              whole={{
+                onMine: () => (clearing ? clear : save)(subject, true),
+                onTheirs: () => readNow().then(refresh),
+              }}
+            />
           </div>
         </>
       ) : (

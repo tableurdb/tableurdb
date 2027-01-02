@@ -15,7 +15,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Mail, Shield } from "lucide-react";
-import { Fragment, useState, type ReactNode, type SubmitEvent } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { sayAndReport, useAct } from "../../lib/act";
 import { useErrorText } from "../../lib/errors";
@@ -28,9 +28,23 @@ import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { CopyField } from "../shell/copy-field";
+import { useConnectionForm } from "./connection-form";
 import { GithubSection } from "./github-section";
 import { needsTenant, OIDC_PRESETS, TENANT_PLACEHOLDER } from "./oidc-presets";
 import { ProviderStep, useSourceLabel } from "./provider-parts";
+
+/** The fields typed in a form: none yet. */
+type Texts<Field extends string> = Partial<Record<Field, string>>;
+type Trusts = { trustsAddresses?: boolean };
+
+const SMTP_UNTOUCHED: Texts<
+  "host" | "port" | "username" | "password" | "fromAddress" | "certificate"
+> = {};
+const OIDC_UNTOUCHED: Trusts &
+  Texts<"issuer" | "clientId" | "clientSecret" | "certificate"> = {};
+const SAML_UNTOUCHED: Trusts & Texts<"entryPoint" | "issuer" | "idpCert"> = {};
+const SYSLOG_UNTOUCHED: Texts<"host" | "port" | "authority"> = {};
+const SIEM_UNTOUCHED: Texts<"url" | "secret"> = {};
 
 /**
  * A setting the instance's environment holds (ADR 0083): what is in force
@@ -92,23 +106,19 @@ function SmtpSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const smtp = useQuery(api.admin.smtp.get.queryOptions());
-  const [host, setHost] = useState<string | null>(null);
-  const [port, setPort] = useState<string | null>(null);
-  const [username, setUsername] = useState<string | null>(null);
-  const [fromAddress, setFromAddress] = useState<string | null>(null);
-  const [password, setPassword] = useState("");
-  const [certificate, setCertificate] = useState<string | null>(null);
+  const form = useConnectionForm(smtp, trpc.admin.smtp, SMTP_UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useSaving();
   const leave = useLeaveGuard(
     typedOver(
-      [host, smtp.data?.host],
-      [port, smtp.data?.port ?? 587],
-      [username, smtp.data?.username],
-      [fromAddress, smtp.data?.fromAddress],
-      [certificate, smtp.data?.tlsCa],
-      [password, ""],
+      [typed.host, shown?.host],
+      [typed.port, shown?.port ?? 587],
+      [typed.username, shown?.username],
+      [typed.fromAddress, shown?.fromAddress],
+      [typed.certificate, shown?.tlsCa],
+      [typed.password, ""],
     ),
   );
 
@@ -123,38 +133,37 @@ function SmtpSection() {
   if (unreadable(smtp)) {
     return <LoadFailed error={smtp.error} />;
   }
-  if (!smtp.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
 
-  const hostValue = host ?? smtp.data.host ?? "";
-  const portValue = port ?? String(smtp.data.port ?? 587);
-  const usernameValue = username ?? smtp.data.username ?? "";
-  const fromValue = fromAddress ?? smtp.data.fromAddress ?? "";
-  const certificateValue = certificate ?? smtp.data.tlsCa ?? "";
+  const hostValue = typed.host ?? shown.host ?? "";
+  const portValue = typed.port ?? String(shown.port ?? 587);
+  const usernameValue = typed.username ?? shown.username ?? "";
+  const fromValue = typed.fromAddress ?? shown.fromAddress ?? "";
+  const password = typed.password ?? "";
+  const certificateValue = typed.certificate ?? shown.tlsCa ?? "";
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
     setBusy(true);
     await saving.save("email", async () => {
-      await trpc.admin.smtp.update.mutate({
-        host: hostValue.trim(),
-        port: Number(portValue) || 587,
-        username: usernameValue.trim() || null,
-        fromAddress: fromValue.trim(),
-        ...(password ? { password } : {}),
-        tlsCa: certificateValue.trim() || null,
-      });
-      setPassword("");
-      setCertificate(null);
-      setHost(null);
-      setPort(null);
-      setUsername(null);
-      setFromAddress(null);
+      await form.save(
+        {
+          host: hostValue.trim(),
+          port: Number(portValue) || 587,
+          username: usernameValue.trim() || null,
+          fromAddress: fromValue.trim(),
+          ...(password ? { password } : {}),
+          tlsCa: certificateValue.trim() || null,
+        },
+        over,
+      );
       await refresh();
+      form.forget();
     });
     setBusy(false);
   }
@@ -164,7 +173,7 @@ function SmtpSection() {
       type="button"
       size="sm"
       variant="outline"
-      disabled={busy || !smtp.data.ready}
+      disabled={busy || !shown.ready}
       onClick={() =>
         void (async () => {
           setBusy(true);
@@ -182,7 +191,7 @@ function SmtpSection() {
       {t`Send me a test email`}
     </Button>
   );
-  const clearSaved = smtp.data.configured ? (
+  const clearSaved = shown.configured ? (
     <Button
       type="button"
       size="sm"
@@ -197,26 +206,31 @@ function SmtpSection() {
   return (
     <RuledSection
       id="connection-smtp"
-      status={<SavedHere saving={saving} at="email" />}
       title={t`Email (SMTP)`}
-      description={sourceLabel(smtp.data.source)}
+      description={sourceLabel(shown.source)}
     >
       {leave.guard}
-      {smtp.data.source === "env" ? (
+      {shown.source === "env" ? (
         <HeldByEnvironment
-          saved={smtp.data.configured}
+          saved={shown.configured}
           values={[
-            [t`Host`, smtp.data.host],
-            [t`Port`, smtp.data.port === null ? null : String(smtp.data.port)],
-            [t`Username`, smtp.data.username],
-            [t`From address`, smtp.data.fromAddress],
+            [t`Host`, shown.host],
+            [t`Port`, shown.port === null ? null : String(shown.port)],
+            [t`Username`, shown.username],
+            [t`From address`, shown.fromAddress],
           ]}
         >
           {testMail}
           {clearSaved}
         </HeldByEnvironment>
       ) : (
-        <form className="flex max-w-lg flex-col gap-3" onSubmit={save}>
+        <form
+          className="flex max-w-lg flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
           <div className="flex flex-col gap-1">
             <Label htmlFor="smtp-host">{t`Host`}</Label>
             <Input
@@ -225,7 +239,7 @@ function SmtpSection() {
               autoComplete="off"
               placeholder="smtp.example.org"
               value={hostValue}
-              onChange={(event) => setHost(event.target.value)}
+              onChange={(event) => form.change({ host: event.target.value })}
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -237,7 +251,7 @@ function SmtpSection() {
               max={65535}
               required
               value={portValue}
-              onChange={(event) => setPort(event.target.value)}
+              onChange={(event) => form.change({ port: event.target.value })}
             />
             <p className="text-xs text-muted-foreground">
               {t`465 for TLS from the start, or 587 with STARTTLS.`}
@@ -250,7 +264,9 @@ function SmtpSection() {
               autoComplete="off"
               placeholder={t`Usually the full email address`}
               value={usernameValue}
-              onChange={(event) => setUsername(event.target.value)}
+              onChange={(event) =>
+                form.change({ username: event.target.value })
+              }
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -260,12 +276,14 @@ function SmtpSection() {
               type="password"
               autoComplete="new-password"
               placeholder={
-                smtp.data.hasPassword
+                shown.hasPassword
                   ? t`Leave blank to keep the current password`
                   : undefined
               }
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) =>
+                form.change({ password: event.target.value })
+              }
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -276,7 +294,9 @@ function SmtpSection() {
               autoComplete="off"
               placeholder="TableurDB <noreply@example.org>"
               value={fromValue}
-              onChange={(event) => setFromAddress(event.target.value)}
+              onChange={(event) =>
+                form.change({ fromAddress: event.target.value })
+              }
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -287,7 +307,9 @@ function SmtpSection() {
               className="min-h-24 font-mono text-xs"
               placeholder="-----BEGIN CERTIFICATE-----"
               value={certificateValue}
-              onChange={(event) => setCertificate(event.target.value)}
+              onChange={(event) =>
+                form.change({ certificate: event.target.value })
+              }
             />
             <p
               id="smtp-certificate-help"
@@ -296,13 +318,21 @@ function SmtpSection() {
               {t`The relay's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted. Verification stays on.`}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm" disabled={busy}>
               <Mail className="h-4 w-4" aria-hidden />
               {t`Save and verify`}
             </Button>
             {testMail}
             {clearSaved}
+            <SavedHere
+              saving={saving}
+              at="email"
+              whole={{
+                onMine: () => save(true),
+                onTheirs: form.readTheirs,
+              }}
+            />
           </div>
         </form>
       )}
@@ -315,6 +345,7 @@ function SmtpSection() {
         onConfirm={async () => {
           await trpc.admin.smtp.clear.mutate();
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>
@@ -328,21 +359,18 @@ function OidcSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const oidc = useQuery(api.admin.oidc.get.queryOptions());
-  const [issuer, setIssuer] = useState<string | null>(null);
-  const [clientId, setClientId] = useState<string | null>(null);
-  const [clientSecret, setClientSecret] = useState("");
-  const [trustsAddresses, setTrustsAddresses] = useState<boolean | null>(null);
-  const [certificate, setCertificate] = useState<string | null>(null);
+  const form = useConnectionForm(oidc, trpc.admin.oidc, OIDC_UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useSaving();
   const leave = useLeaveGuard(
     typedOver(
-      [issuer, oidc.data?.issuer],
-      [clientId, oidc.data?.clientId],
-      [clientSecret, ""],
-      [trustsAddresses, oidc.data?.trustsAddresses],
-      [certificate, oidc.data?.tlsCa],
+      [typed.issuer, shown?.issuer],
+      [typed.clientId, shown?.clientId],
+      [typed.clientSecret, ""],
+      [typed.trustsAddresses, shown?.trustsAddresses],
+      [typed.certificate, shown?.tlsCa],
     ),
   );
 
@@ -358,20 +386,41 @@ function OidcSection() {
   if (unreadable(oidc)) {
     return <LoadFailed error={oidc.error} />;
   }
-  if (!oidc.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
 
-  const issuerValue = issuer ?? oidc.data.issuer ?? "";
-  const clientIdValue = clientId ?? oidc.data.clientId ?? "";
-  const trustsValue = trustsAddresses ?? oidc.data.trustsAddresses;
-  const certificateValue = certificate ?? oidc.data.tlsCa ?? "";
+  const issuerValue = typed.issuer ?? shown.issuer ?? "";
+  const clientIdValue = typed.clientId ?? shown.clientId ?? "";
+  const clientSecret = typed.clientSecret ?? "";
+  const trustsValue = typed.trustsAddresses ?? shown.trustsAddresses;
+  const certificateValue = typed.certificate ?? shown.tlsCa ?? "";
   const tenantMissing = needsTenant(issuerValue);
 
-  const clearSaved = oidc.data.configured ? (
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("oidc", async () => {
+      await form.save(
+        {
+          issuer: issuerValue.trim(),
+          clientId: clientIdValue.trim(),
+          ...(clientSecret ? { clientSecret } : {}),
+          trustsAddresses: trustsValue,
+          tlsCa: certificateValue.trim() || null,
+        },
+        over,
+      );
+      await refresh();
+      form.forget();
+    });
+    setBusy(false);
+  }
+
+  const clearSaved = shown.configured ? (
     <Button
       type="button"
       size="sm"
@@ -386,25 +435,24 @@ function OidcSection() {
   return (
     <RuledSection
       id="connection-oidc"
-      status={<SavedHere saving={saving} at="oidc" />}
       title={t`OpenID Connect`}
-      description={sourceLabel(oidc.data.source)}
+      description={sourceLabel(shown.source)}
     >
       {leave.guard}
-      {oidc.data.source === "env" ? (
+      {shown.source === "env" ? (
         <HeldByEnvironment
-          saved={oidc.data.configured}
+          saved={shown.configured}
           values={[
-            [t`Issuer URL`, oidc.data.issuer],
-            [t`Client ID`, oidc.data.clientId],
-            [t`Redirect URL`, oidc.data.redirectUrl],
-            [t`Back-channel logout URL`, oidc.data.logoutUrl],
-            [t`Sign-in address`, oidc.data.startUrl],
+            [t`Issuer URL`, shown.issuer],
+            [t`Client ID`, shown.clientId],
+            [t`Redirect URL`, shown.redirectUrl],
+            [t`Back-channel logout URL`, shown.logoutUrl],
+            [t`Sign-in address`, shown.startUrl],
             [
               t`Provider verifies addresses`,
-              oidc.data.trustsAddresses ? t`Yes` : t`No`,
+              shown.trustsAddresses ? t`Yes` : t`No`,
             ],
-            [t`Private authority`, oidc.data.tlsCa ? t`Yes` : t`No`],
+            [t`Private authority`, shown.tlsCa ? t`Yes` : t`No`],
           ]}
         >
           {clearSaved}
@@ -414,32 +462,14 @@ function OidcSection() {
           className="flex max-w-lg flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void (async () => {
-              setBusy(true);
-              await saving.save("oidc", async () => {
-                await trpc.admin.oidc.update.mutate({
-                  issuer: issuerValue.trim(),
-                  clientId: clientIdValue.trim(),
-                  ...(clientSecret ? { clientSecret } : {}),
-                  trustsAddresses: trustsValue,
-                  tlsCa: certificateValue.trim() || null,
-                });
-                setClientSecret("");
-                setIssuer(null);
-                setClientId(null);
-                setTrustsAddresses(null);
-                setCertificate(null);
-                await refresh();
-              });
-              setBusy(false);
-            })();
+            void save();
           }}
         >
           <ProviderStep title={t`To give the provider`}>
             <CopyField
               id="oidc-redirect"
               label={t`Redirect URL`}
-              value={oidc.data.redirectUrl}
+              value={shown.redirectUrl}
               copyLabel={t`Copy the redirect URL`}
               copied={t`Address copied`}
               help={t`Register this instance with the provider as a web application, with this address.`}
@@ -447,7 +477,7 @@ function OidcSection() {
             <CopyField
               id="oidc-logout"
               label={t`Back-channel logout URL`}
-              value={oidc.data.logoutUrl}
+              value={shown.logoutUrl}
               copyLabel={t`Copy the back-channel logout URL`}
               copied={t`Address copied`}
               help={t`Optional: sessions here then end when they end at the provider.`}
@@ -455,7 +485,7 @@ function OidcSection() {
             <CopyField
               id="oidc-start"
               label={t`Sign-in address`}
-              value={oidc.data.startUrl}
+              value={shown.startUrl}
               copyLabel={t`Copy the sign-in address`}
               copied={t`Address copied`}
               help={t`Optional: what the provider's own page of applications opens to sign someone in here.`}
@@ -471,7 +501,9 @@ function OidcSection() {
                 placeholder="https://login.example.org/"
                 aria-describedby="oidc-issuer-help"
                 value={issuerValue}
-                onChange={(event) => setIssuer(event.target.value)}
+                onChange={(event) =>
+                  form.change({ issuer: event.target.value })
+                }
               />
               <div
                 role="group"
@@ -486,7 +518,7 @@ function OidcSection() {
                     size="xs"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => setIssuer(preset.issuer)}
+                    onClick={() => form.change({ issuer: preset.issuer })}
                   >
                     {preset.name}
                   </Button>
@@ -508,7 +540,9 @@ function OidcSection() {
                 required
                 autoComplete="off"
                 value={clientIdValue}
-                onChange={(event) => setClientId(event.target.value)}
+                onChange={(event) =>
+                  form.change({ clientId: event.target.value })
+                }
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -517,14 +551,16 @@ function OidcSection() {
                 id="oidc-client-secret"
                 type="password"
                 autoComplete="new-password"
-                required={!oidc.data.hasClientSecret}
+                required={!shown.hasClientSecret}
                 placeholder={
-                  oidc.data.hasClientSecret
+                  shown.hasClientSecret
                     ? t`Leave blank to keep the current secret`
                     : undefined
                 }
                 value={clientSecret}
-                onChange={(event) => setClientSecret(event.target.value)}
+                onChange={(event) =>
+                  form.change({ clientSecret: event.target.value })
+                }
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -535,7 +571,9 @@ function OidcSection() {
                 className="min-h-24 font-mono text-xs"
                 placeholder="-----BEGIN CERTIFICATE-----"
                 value={certificateValue}
-                onChange={(event) => setCertificate(event.target.value)}
+                onChange={(event) =>
+                  form.change({ certificate: event.target.value })
+                }
               />
               <p
                 id="oidc-certificate-help"
@@ -547,7 +585,9 @@ function OidcSection() {
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={trustsValue}
-                onChange={(event) => setTrustsAddresses(event.target.checked)}
+                onChange={(event) =>
+                  form.change({ trustsAddresses: event.target.checked })
+                }
               />
               <span>
                 {t`This identity provider verifies addresses`}
@@ -557,7 +597,7 @@ function OidcSection() {
               </span>
             </label>
           </ProviderStep>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm" disabled={busy || tenantMissing}>
               <Cable className="h-4 w-4" aria-hidden />
               {t`Save OIDC`}
@@ -587,6 +627,14 @@ function OidcSection() {
               {t`Test issuer`}
             </Button>
             {clearSaved}
+            <SavedHere
+              saving={saving}
+              at="oidc"
+              whole={{
+                onMine: () => save(true),
+                onTheirs: form.readTheirs,
+              }}
+            />
           </div>
         </form>
       )}
@@ -599,6 +647,7 @@ function OidcSection() {
         onConfirm={async () => {
           await trpc.admin.oidc.clear.mutate();
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>
@@ -612,19 +661,17 @@ function SamlSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const saml = useQuery(api.admin.saml.get.queryOptions());
-  const [entryPoint, setEntryPoint] = useState<string | null>(null);
-  const [issuer, setIssuer] = useState<string | null>(null);
-  const [idpCert, setIdpCert] = useState<string | null>(null);
-  const [trustsAddresses, setTrustsAddresses] = useState<boolean | null>(null);
+  const form = useConnectionForm(saml, trpc.admin.saml, SAML_UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useSaving();
   const leave = useLeaveGuard(
     typedOver(
-      [entryPoint, saml.data?.entryPoint],
-      [issuer, saml.data?.issuer ?? saml.data?.suggestedIssuer],
-      [idpCert, ""],
-      [trustsAddresses, saml.data?.trustsAddresses],
+      [typed.entryPoint, shown?.entryPoint],
+      [typed.issuer, shown?.issuer ?? shown?.suggestedIssuer],
+      [typed.idpCert, ""],
+      [typed.trustsAddresses, shown?.trustsAddresses],
     ),
   );
 
@@ -640,20 +687,44 @@ function SamlSection() {
   if (unreadable(saml)) {
     return <LoadFailed error={saml.error} />;
   }
-  if (!saml.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
 
-  const entryValue = entryPoint ?? saml.data.entryPoint ?? "";
-  const issuerValue = issuer ?? saml.data.issuer ?? saml.data.suggestedIssuer;
-  const trustsValue = trustsAddresses ?? saml.data.trustsAddresses;
+  const entryValue = typed.entryPoint ?? shown.entryPoint ?? "";
+  const issuerValue = typed.issuer ?? shown.issuer ?? shown.suggestedIssuer;
+  const trustsValue = typed.trustsAddresses ?? shown.trustsAddresses;
   // The certificate saved is never sent back: the field starts empty.
-  const certValue = idpCert ?? "";
+  const certValue = typed.idpCert ?? "";
 
-  const clearSaved = saml.data.configured ? (
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("saml", async () => {
+      const cert = certValue.trim();
+      if (!cert && !shown?.hasIdpCert) {
+        toast.error(t`Paste the identity provider certificate`);
+        return;
+      }
+      await form.save(
+        {
+          entryPoint: entryValue.trim(),
+          issuer: issuerValue.trim(),
+          ...(cert ? { idpCert: cert } : {}),
+          trustsAddresses: trustsValue,
+        },
+        over,
+      );
+      await refresh();
+      form.forget();
+    });
+    setBusy(false);
+  }
+
+  const clearSaved = shown.configured ? (
     <Button
       type="button"
       size="sm"
@@ -668,22 +739,21 @@ function SamlSection() {
   return (
     <RuledSection
       id="connection-saml"
-      status={<SavedHere saving={saving} at="saml" />}
       title={t`SAML`}
-      description={sourceLabel(saml.data.source)}
+      description={sourceLabel(shown.source)}
     >
       {leave.guard}
-      {saml.data.source === "env" ? (
+      {shown.source === "env" ? (
         <HeldByEnvironment
-          saved={saml.data.configured}
+          saved={shown.configured}
           values={[
-            [t`Entry point (SSO URL)`, saml.data.entryPoint],
-            [t`Entity ID of this instance`, saml.data.issuer],
-            [t`ACS URL`, saml.data.callbackUrl],
-            [t`Sign-in address`, saml.data.startUrl],
+            [t`Entry point (SSO URL)`, shown.entryPoint],
+            [t`Entity ID of this instance`, shown.issuer],
+            [t`ACS URL`, shown.callbackUrl],
+            [t`Sign-in address`, shown.startUrl],
             [
               t`Provider verifies addresses`,
-              saml.data.trustsAddresses ? t`Yes` : t`No`,
+              shown.trustsAddresses ? t`Yes` : t`No`,
             ],
           ]}
         >
@@ -694,35 +764,14 @@ function SamlSection() {
           className="flex max-w-lg flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void (async () => {
-              setBusy(true);
-              await saving.save("saml", async () => {
-                const cert = certValue.trim();
-                if (!cert && !saml.data.hasIdpCert) {
-                  toast.error(t`Paste the identity provider certificate`);
-                  return;
-                }
-                await trpc.admin.saml.update.mutate({
-                  entryPoint: entryValue.trim(),
-                  issuer: issuerValue.trim(),
-                  ...(cert ? { idpCert: cert } : {}),
-                  trustsAddresses: trustsValue,
-                });
-                setIdpCert(null);
-                setEntryPoint(null);
-                setIssuer(null);
-                setTrustsAddresses(null);
-                await refresh();
-              });
-              setBusy(false);
-            })();
+            void save();
           }}
         >
           <ProviderStep title={t`To give the provider`}>
             <CopyField
               id="saml-acs"
               label={t`ACS URL`}
-              value={saml.data.callbackUrl}
+              value={shown.callbackUrl}
               copyLabel={t`Copy the ACS URL`}
               copied={t`Address copied`}
               help={t`Where the provider posts its answer. This instance does not sign its requests: the provider must take them unsigned.`}
@@ -735,7 +784,9 @@ function SamlSection() {
                 autoComplete="off"
                 aria-describedby="saml-issuer-help"
                 value={issuerValue}
-                onChange={(event) => setIssuer(event.target.value)}
+                onChange={(event) =>
+                  form.change({ issuer: event.target.value })
+                }
               />
               <p
                 id="saml-issuer-help"
@@ -747,7 +798,7 @@ function SamlSection() {
             <CopyField
               id="saml-start"
               label={t`Sign-in address`}
-              value={saml.data.startUrl}
+              value={shown.startUrl}
               copyLabel={t`Copy the sign-in address`}
               copied={t`Address copied`}
               help={t`Optional: what the provider's own page of applications opens to sign someone in here.`}
@@ -762,7 +813,9 @@ function SamlSection() {
                 autoComplete="off"
                 placeholder="https://idp.example.org/sso"
                 value={entryValue}
-                onChange={(event) => setEntryPoint(event.target.value)}
+                onChange={(event) =>
+                  form.change({ entryPoint: event.target.value })
+                }
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -772,14 +825,16 @@ function SamlSection() {
                 rows={4}
                 className="font-mono text-xs"
                 aria-describedby="saml-cert-help"
-                required={!saml.data.hasIdpCert}
+                required={!shown.hasIdpCert}
                 placeholder={
-                  saml.data.hasIdpCert
+                  shown.hasIdpCert
                     ? t`Leave blank to keep the current certificate`
                     : "-----BEGIN CERTIFICATE-----"
                 }
                 value={certValue}
-                onChange={(event) => setIdpCert(event.target.value)}
+                onChange={(event) =>
+                  form.change({ idpCert: event.target.value })
+                }
               />
               <p id="saml-cert-help" className="text-xs text-muted-foreground">
                 {t`As a PEM file, or as the provider's metadata writes it. While the provider changes it, paste the old one and the new one, both as PEM.`}
@@ -788,7 +843,9 @@ function SamlSection() {
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={trustsValue}
-                onChange={(event) => setTrustsAddresses(event.target.checked)}
+                onChange={(event) =>
+                  form.change({ trustsAddresses: event.target.checked })
+                }
               />
               <span>
                 {t`This identity provider verifies addresses`}
@@ -798,7 +855,7 @@ function SamlSection() {
               </span>
             </label>
           </ProviderStep>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm" disabled={busy}>
               <Shield className="h-4 w-4" aria-hidden />
               {t`Save SAML`}
@@ -827,6 +884,14 @@ function SamlSection() {
               {t`Test certificate`}
             </Button>
             {clearSaved}
+            <SavedHere
+              saving={saving}
+              at="saml"
+              whole={{
+                onMine: () => save(true),
+                onTheirs: form.readTheirs,
+              }}
+            />
           </div>
         </form>
       )}
@@ -839,6 +904,7 @@ function SamlSection() {
         onConfirm={async () => {
           await trpc.admin.saml.clear.mutate();
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>
@@ -854,32 +920,31 @@ function SyslogSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const syslog = useQuery(api.admin.syslog.get.queryOptions());
-  const [host, setHost] = useState<string | null>(null);
-  const [port, setPort] = useState<string | null>(null);
-  const [authority, setAuthority] = useState("");
+  const form = useConnectionForm(syslog, trpc.admin.syslog, SYSLOG_UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   // One change at a time; a refusal is said, and the page stays usable.
   const { busy, run } = useAct();
   const saving = useSaving();
-  const stored = syslog.data?.configured ? syslog.data : null;
+  const stored = shown?.configured ? shown : null;
   const leave = useLeaveGuard(
     typedOver(
-      [host, stored?.host],
-      [port, stored?.port ?? 6514],
-      [authority, ""],
+      [typed.host, stored?.host],
+      [typed.port, stored?.port ?? 6514],
+      [typed.authority, ""],
     ),
   );
 
   if (unreadable(syslog)) {
     return <LoadFailed error={syslog.error} />;
   }
-  if (!syslog.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
-  const data = syslog.data;
+  const data = shown;
 
   const refresh = () =>
     queryClient.invalidateQueries({
@@ -915,14 +980,31 @@ function SyslogSection() {
   const held = data.configured && data.source === "environment";
   const savedHost = data.configured && !held ? data.host : "";
   const savedPort = data.configured && !held ? String(data.port) : "6514";
-  const hostValue = host ?? savedHost;
-  const portValue = port ?? savedPort;
+  const hostValue = typed.host ?? savedHost;
+  const portValue = typed.port ?? savedPort;
+  const authority = typed.authority ?? "";
   const keepsAuthority = data.configured && !held && data.ownAuthority;
+
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  const save = (over = false) =>
+    run(async () => {
+      await saving.save("syslog", async () => {
+        await form.save(
+          {
+            host: hostValue.trim(),
+            port: Number(portValue),
+            ...(authority.trim() ? { ca: authority.trim() } : {}),
+          },
+          over,
+        );
+        await refresh();
+        form.forget();
+      });
+    });
 
   return (
     <RuledSection
       id="connection-syslog"
-      status={<SavedHere saving={saving} at="syslog" />}
       title={t`Syslog collector`}
       description={t`The same events, as syslog over TLS, to a collector of your network.`}
     >
@@ -949,19 +1031,7 @@ function SyslogSection() {
           className="flex max-w-lg flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(async () => {
-              await saving.save("syslog", async () => {
-                await trpc.admin.syslog.update.mutate({
-                  host: hostValue.trim(),
-                  port: Number(portValue),
-                  ...(authority.trim() ? { ca: authority.trim() } : {}),
-                });
-                setHost(null);
-                setPort(null);
-                setAuthority("");
-                await refresh();
-              });
-            });
+            void save();
           }}
         >
           <div className="flex flex-col gap-1">
@@ -972,7 +1042,7 @@ function SyslogSection() {
               autoComplete="off"
               placeholder="logs.example.org"
               value={hostValue}
-              onChange={(event) => setHost(event.target.value)}
+              onChange={(event) => form.change({ host: event.target.value })}
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -985,7 +1055,7 @@ function SyslogSection() {
               max={65535}
               className="w-32"
               value={portValue}
-              onChange={(event) => setPort(event.target.value)}
+              onChange={(event) => form.change({ port: event.target.value })}
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -1001,19 +1071,29 @@ function SyslogSection() {
                   : "-----BEGIN CERTIFICATE-----"
               }
               value={authority}
-              onChange={(event) => setAuthority(event.target.value)}
+              onChange={(event) =>
+                form.change({ authority: event.target.value })
+              }
             />
           </div>
           <p className="text-xs text-muted-foreground">
             {t`Saved once the collector took a test event, over TLS with its certificate verified. An address of a private network is refused unless private networks are allowed, under Notifications.`}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm" disabled={busy}>
               <Cable className="h-4 w-4" aria-hidden />
               {t`Save syslog collector`}
             </Button>
             {data.configured ? testButton : null}
             {data.saved ? clearButton : null}
+            <SavedHere
+              saving={saving}
+              at="syslog"
+              whole={{
+                onMine: () => save(true),
+                onTheirs: form.readTheirs,
+              }}
+            />
           </div>
         </form>
       )}
@@ -1025,9 +1105,8 @@ function SyslogSection() {
         confirmLabel={t`Remove`}
         onConfirm={async () => {
           await trpc.admin.syslog.clear.mutate();
-          setHost(null);
-          setPort(null);
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>
@@ -1040,12 +1119,14 @@ function SiemSection() {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const siem = useQuery(api.admin.siem.get.queryOptions());
-  const [url, setUrl] = useState<string | null>(null);
-  const [secret, setSecret] = useState("");
+  const form = useConnectionForm(siem, trpc.admin.siem, SIEM_UNTOUCHED);
+  const { shown, typed } = form;
   const [clearAsk, setClearAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useSaving();
-  const leave = useLeaveGuard(typedOver([url, siem.data?.url], [secret, ""]));
+  const leave = useLeaveGuard(
+    typedOver([typed.url, shown?.url], [typed.secret, ""]),
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({
@@ -1056,19 +1137,33 @@ function SiemSection() {
   if (unreadable(siem)) {
     return <LoadFailed error={siem.error} />;
   }
-  if (!siem.data)
+  if (!shown)
     return (
       <Loading>
         <SkeletonSections sections={1} />
       </Loading>
     );
 
-  const urlValue = url ?? siem.data.url ?? "";
+  const urlValue = typed.url ?? shown.url ?? "";
+  const secret = typed.secret ?? "";
+
+  /** Saves it over the one this page shows, or `over` whichever is kept now. */
+  async function save(over = false) {
+    setBusy(true);
+    await saving.save("siem", async () => {
+      await form.save(
+        { url: urlValue.trim(), ...(secret ? { secret } : {}) },
+        over,
+      );
+      await refresh();
+      form.forget();
+    });
+    setBusy(false);
+  }
 
   return (
     <RuledSection
       id="connection-siem"
-      status={<SavedHere saving={saving} at="siem" />}
       title={t`SIEM webhook`}
       description={t`Optional HTTPS endpoint that receives selected sign-in and administration events. The body never includes an email, password, or token. An address of a private network is refused unless private networks are allowed, under Notifications.`}
     >
@@ -1077,19 +1172,7 @@ function SiemSection() {
         className="flex max-w-lg flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void (async () => {
-            setBusy(true);
-            await saving.save("siem", async () => {
-              await trpc.admin.siem.update.mutate({
-                url: urlValue.trim(),
-                ...(secret ? { secret } : {}),
-              });
-              setSecret("");
-              setUrl(null);
-              await refresh();
-            });
-            setBusy(false);
-          })();
+          void save();
         }}
       >
         <div className="flex flex-col gap-1">
@@ -1100,7 +1183,7 @@ function SiemSection() {
             autoComplete="off"
             placeholder="https://siem.example.org/hooks/tableurdb"
             value={urlValue}
-            onChange={(event) => setUrl(event.target.value)}
+            onChange={(event) => form.change({ url: event.target.value })}
           />
         </div>
         <div className="flex flex-col gap-1">
@@ -1109,23 +1192,23 @@ function SiemSection() {
             id="siem-secret"
             type="password"
             autoComplete="new-password"
-            required={!siem.data.hasSecret}
+            required={!shown.hasSecret}
             minLength={16}
             placeholder={
-              siem.data.hasSecret
+              shown.hasSecret
                 ? t`Leave blank to keep the current secret`
                 : undefined
             }
             value={secret}
-            onChange={(event) => setSecret(event.target.value)}
+            onChange={(event) => form.change({ secret: event.target.value })}
           />
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={busy}>
             <Cable className="h-4 w-4" aria-hidden />
             {t`Save SIEM webhook`}
           </Button>
-          {siem.data.configured ? (
+          {shown.configured ? (
             <>
               <Button
                 type="button"
@@ -1159,6 +1242,14 @@ function SiemSection() {
               </Button>
             </>
           ) : null}
+          <SavedHere
+            saving={saving}
+            at="siem"
+            whole={{
+              onMine: () => save(true),
+              onTheirs: form.readTheirs,
+            }}
+          />
         </div>
       </form>
       <ConfirmDialog
@@ -1170,6 +1261,7 @@ function SiemSection() {
         onConfirm={async () => {
           await trpc.admin.siem.clear.mutate();
           await refresh();
+          form.forget();
         }}
       />
     </RuledSection>

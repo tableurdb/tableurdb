@@ -288,6 +288,7 @@ describe("sign-in events to a syslog collector", () => {
       expect(await publicSyslog(db, env)).toEqual({
         configured: false,
         saved: false,
+        updatedAt: null,
       });
     });
 
@@ -354,6 +355,7 @@ describe("sign-in events to a syslog collector", () => {
         port: 6514,
         ownAuthority: false,
         saved: true,
+        updatedAt: expect.any(String),
       });
       // The event sent to try it, before anything was saved.
       expect(received).toHaveLength(1);
@@ -399,6 +401,7 @@ describe("sign-in events to a syslog collector", () => {
       expect(await publicSyslog(db, env)).toEqual({
         configured: false,
         saved: false,
+        updatedAt: null,
       });
       // Nothing named: the trail's events go nowhere.
       expect(

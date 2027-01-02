@@ -2,8 +2,8 @@ import type {
   LimitId,
   LimitScope,
   LimitSetBy,
+  LimitChange,
   LimitUnit,
-  LimitValues,
   SettableLimitId,
 } from "@tableurdb/core";
 import { Button, Input, Loading, SkeletonRows } from "@tableurdb/ui";
@@ -35,7 +35,7 @@ type LimitRow = RouterOutputs["admin"]["limits"][number];
  * when the proof was not, else what refused them.
  */
 async function sendLimits(
-  limits: LimitValues,
+  limits: LimitChange,
 ): Promise<null | { cause: unknown }> {
   try {
     await trpc.admin.updateSettings.mutate({ limits });
@@ -537,8 +537,7 @@ export function LimitsTab() {
   };
   const changed = (family: LimitFamily) =>
     Object.keys(splitDraft(draft, family)[0]).length > 0;
-  // Each part of the page saves its own fields; what was set elsewhere is
-  // sent as it was saved.
+  // Each part of the page saves its own fields, and of those the ones typed.
   async function save(family: LimitFamily) {
     const outcome = limitsFromDraft(splitDraft(draft, family)[0], set);
     if ("invalid" in outcome) {

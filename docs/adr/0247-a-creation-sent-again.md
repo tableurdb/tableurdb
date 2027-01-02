@@ -21,6 +21,8 @@ such a field. The other writes may be repeated as they are.
   ASCII characters the program chooses. The same request sent again under it
   creates nothing and is answered the records of the first, with
   `Idempotency-Replayed: true`.
+- **So does `POST …/records/{recordId}/comments`** (2027-01-01): the comment is the one of the
+  first request, and whom it names is told of it once.
 - **The key belongs to the account**, not to the token, which may be renewed
   between the two calls. The caller's rights are asked again before anything is
   answered.

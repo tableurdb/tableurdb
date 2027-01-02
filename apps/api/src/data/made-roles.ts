@@ -17,10 +17,12 @@ import {
   madePermissions,
   mayGive,
   type MadeRole,
+  type MadeRoleChange,
   type Permission,
   ROLES,
   type Role,
   ownValue,
+  withNames,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { withAudit } from "./audit-context.js";
@@ -378,25 +380,35 @@ export async function createMadeRole(
 
 /**
  * Renames a role or changes what it gives: everyone who holds it holds
- * the new set at once.
+ * the new set at once. Each permission stands by itself: one that is not
+ * named stays as it is, whoever set it (ADR 0311).
  */
 export async function updateMadeRole(
   db: Database,
   actorId: string,
-  input: { id: string; name: string; permissions: readonly Permission[] },
+  input: MadeRoleChange,
 ): Promise<MadeRole> {
-  const permissions = checked(input.permissions);
   return withAudit(db, { userId: actorId, source: "web" }, async (tx) => {
-    await assertNameFree(tx, input.name, input.id);
-    const made = await tx
-      .updateTable("madeRoles")
-      .set({ name: input.name, permissions, updatedAt: new Date() })
+    const held = await tx
+      .selectFrom("madeRoles")
+      .select(["name", "permissions"])
       .where("id", "=", input.id)
-      .returning(["id", "name"])
-      .executeTakeFirst()
+      .forUpdate()
+      .executeTakeFirst();
+    if (!held) throw new AppError("unknown_role");
+    const given = madePermissions(held.permissions) ?? [];
+    const permissions = input.permissions
+      ? checked(withNames(given, input.permissions))
+      : given;
+    const name = input.name ?? held.name;
+    if (name !== held.name) await assertNameFree(tx, name, input.id);
+    await tx
+      .updateTable("madeRoles")
+      .set({ name, permissions, updatedAt: new Date() })
+      .where("id", "=", input.id)
+      .execute()
       .catch(nameTaken);
-    if (!made) throw new AppError("unknown_role");
-    return { id: made.id, name: made.name, permissions };
+    return { id: input.id, name, permissions };
   });
 }
 

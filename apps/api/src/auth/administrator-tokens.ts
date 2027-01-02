@@ -112,7 +112,10 @@ export async function hasAdministratorToken(
   return token !== undefined;
 }
 
-/** Any administrator may revoke one, whoever made it. */
+/**
+ * Any administrator may revoke one, whoever made it. One already revoked,
+ * by someone else perhaps, is as it was asked to be.
+ */
 export async function revokeAdministratorToken(
   db: Database,
   actorId: string,
@@ -132,7 +135,14 @@ export async function revokeAdministratorToken(
         .returning("id")
         .execute(),
   );
-  if (revoked.length === 0) throw new AppError("not_found");
+  if (revoked.length > 0) return;
+  const already = await db
+    .selectFrom("delegatedAccesses")
+    .select("id")
+    .where("id", "=", tokenId)
+    .where("kind", "=", kind)
+    .executeTakeFirst();
+  if (!already) throw new AppError("not_found");
 }
 
 /**

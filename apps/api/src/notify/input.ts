@@ -36,6 +36,16 @@ export const updateIntegrationSchema = z
     schedules: schedulesSchema.optional(),
     config: bagSchema.optional(),
     secrets: bagSchema.optional(),
+    /** What the form was opened on, its secrets apart (ADR 0311). */
+    opened: z
+      .object({
+        name: z.string(),
+        events: z.array(z.string()).max(200),
+        schedules: z.array(z.string()).max(200),
+        config: bagSchema,
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

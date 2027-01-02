@@ -283,7 +283,7 @@ const IDEMPOTENCY_KEY: Schema = {
   in: "header",
   schema: { type: "string", minLength: 1, maxLength: 255 },
   description:
-    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 7 days, as when no answer came back, the same request creates nothing and is answered the records of the first, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
+    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 7 days, as when no answer came back, the same request creates nothing and is answered what the first created, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
 };
 
 /** What describes the bases and their tables, and what records share. */
@@ -860,6 +860,23 @@ function tablePaths(
     "200": { description, ...json(ref(schema)) },
     ...refusals,
   });
+  /** What a creation sent under a key answers besides. */
+  const madeOnce = (
+    said: ReturnType<typeof answers>,
+    description: string,
+  ): Schema => ({
+    ...said,
+    "200": {
+      ...said["200"],
+      headers: {
+        "Idempotency-Replayed": {
+          description,
+          schema: { type: "string", enum: ["true"] },
+        },
+      },
+    },
+    "422": response("KeyReused"),
+  });
   const body = (schema: Schema) => ({ required: true, ...json(schema) });
   const reason = { $ref: "#/components/parameters/reason" };
   const recordId = {
@@ -889,21 +906,13 @@ function tablePaths(
                 { $ref: "#/components/parameters/idempotencyKey" },
               ],
               requestBody: body(ref(`${name}Creation`)),
-              responses: {
-                ...refusals,
-                "200": {
-                  description: "The new records' ids, in the order sent",
-                  headers: {
-                    "Idempotency-Replayed": {
-                      description:
-                        "`true` when these are the records an earlier request of the same key created",
-                      schema: { type: "string", enum: ["true"] },
-                    },
-                  },
-                  ...json(ref(`${naming.prefix}Written`)),
-                },
-                "422": response("KeyReused"),
-              },
+              responses: madeOnce(
+                answers(
+                  "The new records' ids, in the order sent",
+                  `${naming.prefix}Written`,
+                ),
+                "`true` when these are the records an earlier request of the same key created",
+              ),
             },
           }
         : {}),
@@ -1084,9 +1093,15 @@ function tablePaths(
         description:
           "In the name of whom the token acts for. Those it names, those who spoke in the thread it answers and those who follow the record are told, as of a comment written in the application.",
         tags,
-        parameters: [recordId],
+        parameters: [
+          recordId,
+          { $ref: "#/components/parameters/idempotencyKey" },
+        ],
         requestBody: body(ref("NewComment")),
-        responses: answers("The new comment's id", "CommentWritten"),
+        responses: madeOnce(
+          answers("The new comment's id", "CommentWritten"),
+          "`true` when this is the comment an earlier request of the same key created",
+        ),
       },
     },
     [`/tables/${table.id}/comments/{commentId}/resolve`]: {

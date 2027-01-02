@@ -20,7 +20,7 @@ import {
   PRODUCT_NAME,
   isLocale,
   type InstanceSettings,
-  type InstanceSettingsPatch,
+  type InstanceSettingsChange,
   type Locale,
 } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
@@ -37,6 +37,7 @@ import { Refused } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { SavedHere, useSaving, type Saving } from "../shell/save-state";
+import { settingsChanged } from "./settings-changed";
 import { sayAndReport } from "../../lib/act";
 
 /** A file's bytes as base64, the form the logo travels in. */
@@ -71,7 +72,7 @@ export function IdentityTab() {
   }
   const saving = useSaving();
   /** Saves one form's change, said beside its button. */
-  function save(at: string, patch: InstanceSettingsPatch) {
+  function save(at: string, patch: InstanceSettingsChange) {
     return saving.save(at, async () => {
       await trpc.admin.updateSettings.mutate(patch);
       await refresh();
@@ -150,7 +151,7 @@ function Field(props: {
 function ScreensForm(props: {
   name: string | null;
   message: string | null;
-  onSave: (patch: InstanceSettingsPatch) => Promise<boolean>;
+  onSave: (patch: InstanceSettingsChange) => Promise<boolean>;
   status: ReactNode;
 }) {
   const { t } = useLingui();
@@ -165,10 +166,15 @@ function ScreensForm(props: {
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void props.onSave({
-          instanceName: name.trim() || null,
-          signInMessage: message.trim() || null,
-        });
+        void props.onSave(
+          settingsChanged(
+            { instanceName: props.name, signInMessage: props.message },
+            {
+              instanceName: name.trim() || null,
+              signInMessage: message.trim() || null,
+            },
+          ),
+        );
       }}
     >
       {leave.guard}
@@ -325,7 +331,7 @@ function MailForm(props: {
     | (typeof MAIL_SIGNATURE_KEYS)[Locale]
     | (typeof MAIL_INVITATION_KEYS)[Locale]
   > & { smtpReady: boolean };
-  onSave: (patch: InstanceSettingsPatch) => Promise<boolean>;
+  onSave: (patch: InstanceSettingsChange) => Promise<boolean>;
   status: ReactNode;
 }) {
   const { t, i18n } = useLingui();
@@ -363,16 +369,16 @@ function MailForm(props: {
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const patch: InstanceSettingsPatch = {
+        const typed: Partial<InstanceSettings> = {
           mailSenderName: sender.trim() || null,
         };
         for (const locale of LOCALES) {
-          patch[MAIL_SIGNATURE_KEYS[locale]] =
+          typed[MAIL_SIGNATURE_KEYS[locale]] =
             texts[locale].signature.trim() || null;
-          patch[MAIL_INVITATION_KEYS[locale]] =
+          typed[MAIL_INVITATION_KEYS[locale]] =
             texts[locale].invitation.trim() || null;
         }
-        void props.onSave(patch);
+        void props.onSave(settingsChanged(saved, typed));
       }}
     >
       {leave.guard}

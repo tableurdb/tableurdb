@@ -145,7 +145,7 @@ describe("a table's webhooks", () => {
       for (const webhookId of [id, NOWHERE]) {
         expect(
           await errorCode(stranger.call().catalog.testWebhook({ webhookId })),
-        ).toBe("no_row");
+        ).toBe("unknown_webhook");
       }
       expect(await deliveriesOf(id)).toEqual([]);
       expect(smtp.received.filter((mail) => mail.to.includes(target))).toEqual(
@@ -170,7 +170,7 @@ describe("a table's webhooks", () => {
         "access_denied",
       );
       for (const id of [webhookId, NOWHERE]) {
-        expect(await errorCode(ask(stranger, id))).toBe("no_row");
+        expect(await errorCode(ask(stranger, id))).toBe("unknown_webhook");
       }
     }
     expect((await renew(owner, webhookId)).secret).toMatch(/^whsec_/);
@@ -217,7 +217,7 @@ describe("a table's webhooks", () => {
           await errorCode(
             stranger.call().catalog.webhookDeliveries({ webhookId }),
           ),
-        ).toBe("no_row");
+        ).toBe("unknown_webhook");
       }
     });
   });
@@ -292,7 +292,7 @@ describe("a table's webhooks", () => {
           await errorCode(
             stranger.call().catalog.retryDelivery({ deliveryId }),
           ),
-        ).toBe("no_row");
+        ).toBe("unknown_webhook");
       }
       expect((await deliveriesOf(id))[0]?.status).toBe("failed");
     });
@@ -389,7 +389,7 @@ describe("a table's webhooks", () => {
           await errorCode(
             stranger.call().catalog.retryDeliveries({ webhookId, days: 30 }),
           ),
-        ).toBe("no_row");
+        ).toBe("unknown_webhook");
       }
       expect(await failedOf(id)).toBe(1);
     });
@@ -409,7 +409,7 @@ describe("a table's webhooks", () => {
         await errorCode(
           owner.call().catalog.webhookDeliveries({ webhookId: id }),
         ),
-      ).toBe("no_row");
+      ).toBe("unknown_webhook");
       expect(
         await world.db
           .selectFrom("deliveries")
@@ -419,7 +419,7 @@ describe("a table's webhooks", () => {
       ).toEqual([]);
       expect(
         await errorCode(owner.call().catalog.deleteWebhook({ webhookId: id })),
-      ).toBe("no_row");
+      ).toBe("unknown_webhook");
     });
 
     it("is kept when who asks may not manage the table's webhooks, and a stranger is told no such webhook exists", async () => {
@@ -432,7 +432,7 @@ describe("a table's webhooks", () => {
       for (const webhookId of [id, NOWHERE]) {
         expect(
           await errorCode(stranger.call().catalog.deleteWebhook({ webhookId })),
-        ).toBe("no_row");
+        ).toBe("unknown_webhook");
       }
       const { webhooks } = await owner.call().catalog.webhooks({ tableId });
       expect(webhooks.map((item) => item.id)).toContain(id);

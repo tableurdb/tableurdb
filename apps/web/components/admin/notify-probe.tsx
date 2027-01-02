@@ -12,20 +12,20 @@ import {
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { RuledSection } from "../shell/notebook-page";
 import {
   ProviderFieldInput,
   RemoveIntegrationDialog,
-  saveIntegration,
   useProviderHelp,
   useSavedNotice,
+  useSaveIntegration,
   useTestText,
 } from "./notify-common";
 import { fieldTexts, type Integration, type Provider } from "./notify-model";
-import { sayAndReport } from "../../lib/act";
+import { SavedMeanwhile, useRefusal } from "../shell/dialogs";
 
 export function ProbeCard({
   provider,
@@ -49,31 +49,51 @@ export function ProbeCard({
   const errorText = useErrorText();
   const providerHelp = useProviderHelp();
   const savedNotice = useSavedNotice();
+  const saveIntegration = useSaveIntegration();
   const testText = useTestText();
   const [name, setName] = useState(row?.name ?? title);
   const [values, setValues] = useState(() => fieldTexts(provider.fields, row));
   const [busy, setBusy] = useState(false);
+  const refusal = useRefusal();
+  // The one the form shows, which someone else may have changed since.
+  const [opened, setOpened] = useState(row);
   const [notice, setNotice] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
 
-  function save(event: SubmitEvent) {
-    event.preventDefault();
+  /** Saves it over the one the form shows, or `over` any kept now. */
+  function save(over = false) {
     setBusy(true);
-    void saveIntegration({
-      id: row?.id ?? null,
-      provider,
-      name,
-      events: [],
-      schedules: [],
-      values,
-    })
+    refusal.clear();
+    return saveIntegration(
+      row?.id ?? null,
+      opened ?? null,
+      { provider, name, events: [], schedules: [], values },
+      over,
+    )
       .then(async (saved) => {
         setNotice(savedNotice(saved.restartRequired, provider.id));
+        setOpened(saved);
         await queryClient.invalidateQueries({
           queryKey: api.admin.notify.list.queryKey(),
         });
       })
-      .catch((error: unknown) => sayAndReport(error, errorText))
+      .catch(refusal.say)
+      .finally(() => setBusy(false));
+  }
+
+  /** Drops what is typed for what is kept now. */
+  function readTheirs() {
+    setBusy(true);
+    return queryClient
+      .query({ ...api.admin.notify.list.queryOptions(), staleTime: 0 })
+      .then((list) => {
+        const now = list.find((item) => item.provider === provider.id);
+        setOpened(now);
+        setName(now?.name ?? title);
+        setValues(fieldTexts(provider.fields, now));
+        refusal.clear();
+      })
+      .catch(refusal.say)
       .finally(() => setBusy(false));
   }
 
@@ -107,7 +127,13 @@ export function ProbeCard({
             : t`Its operator changes it where the instance is installed.`}
         </p>
       ) : (
-        <form className="flex max-w-lg flex-col gap-3" onSubmit={save}>
+        <form
+          className="flex max-w-lg flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
           <div className="flex flex-col gap-1">
             <Label htmlFor={`probe-name-${provider.id}`}>{t`Name`}</Label>
             <Input
@@ -134,6 +160,12 @@ export function ProbeCard({
             <p className="text-sm text-danger">{errorText(row.lastError)}</p>
           ) : null}
           {notice ? <p className="text-sm">{notice}</p> : null}
+          <SavedMeanwhile
+            refusal={refusal}
+            busy={busy}
+            onMine={() => save(true)}
+            onTheirs={readTheirs}
+          />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy}>
               {row ? t`Save changes` : t`Add integration`}

@@ -690,7 +690,7 @@ export const catalogSharingProcedures = {
           actor,
           tableId,
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         assertGrants(role, "data.export");
@@ -698,7 +698,7 @@ export const catalogSharingProcedures = {
           .selectFrom("webhooks")
           .select("watchColumns")
           .where("id", "=", input.webhookId)
-          .executeTakeFirstOrThrow(() => new AppError("no_row"));
+          .executeTakeFirstOrThrow(() => new AppError("unknown_webhook"));
         await assertWebhookColumns(
           ctx,
           tableId,
@@ -729,7 +729,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, input.webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         assertGrants(role, "data.export");
@@ -754,7 +754,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, input.webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         await stopFormerSecrets(ctx.db, user.id, input.webhookId);
@@ -774,7 +774,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, input.webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         assertGrants(role, "data.export");
@@ -802,7 +802,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, input.webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, access.user.id, input.webhookId);
         const deliveries = await listDeliveries(ctx.db, input.webhookId, input);
@@ -838,7 +838,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, webhookId);
         return { queued: await retryGivenUp(ctx.db, webhookId, days) };
@@ -855,7 +855,7 @@ export const catalogSharingProcedures = {
           actor,
           await webhookTableId(ctx.db, webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, webhookId);
         await retryDelivery(ctx.db, input.deliveryId, { webhookId });
@@ -871,7 +871,7 @@ export const catalogSharingProcedures = {
           await authorize(ctx),
           await webhookTableId(ctx.db, input.webhookId),
           "webhooks.manage",
-          "no_row",
+          "unknown_webhook",
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         await deleteWebhook(ctx.db, user.id, input.webhookId);

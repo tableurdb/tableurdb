@@ -5,6 +5,7 @@
  * bypass `notify()`. Instance channels (ADR 0092) are a different catalogue.
  */
 import { z } from "zod";
+import { namesChange } from "../setting-parts";
 
 /** How a person may receive one event. */
 export const PERSON_CHANNELS = [
@@ -171,6 +172,13 @@ export const personChannelsSchema = z
   .array(personChannelSchema)
   .max(PERSON_CHANNELS.length)
   .transform((channels) => [...new Set(channels)]);
+
+/** What is changed of them: each channel chosen or left (ADR 0311). */
+export const personChannelsChangeSchema = namesChange(
+  personChannelsSchema,
+  personChannelSchema,
+);
+export type PersonChannelsChange = z.infer<typeof personChannelsChangeSchema>;
 
 /**
  * Merges a person's choice with the event's required channels. Required

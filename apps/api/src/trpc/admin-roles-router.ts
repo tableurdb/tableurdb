@@ -3,7 +3,12 @@
  * #111, ADR 0128): what each gives, made, changed, and deleted once nobody
  * holds it.
  */
-import { madeRoleInputSchema, ROLES, rolePermissions } from "@tableurdb/core";
+import {
+  madeRoleChangeSchema,
+  madeRoleInputSchema,
+  ROLES,
+  rolePermissions,
+} from "@tableurdb/core";
 import { z } from "zod";
 import {
   createMadeRole,
@@ -47,7 +52,7 @@ export const rolesRouter = t.router({
     ),
   /** What everyone who holds the role may do changes at once. */
   update: asking({ asks: ["roles.manage"] })
-    .input(madeRoleInputSchema.extend({ id: z.uuid() }))
+    .input(madeRoleChangeSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);

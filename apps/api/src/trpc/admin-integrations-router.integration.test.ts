@@ -255,6 +255,7 @@ describe("collectors and identity providers, in Administration", () => {
       expect(await admin.call().admin.syslog.get()).toEqual({
         configured: false,
         saved: false,
+        updatedAt: null,
       });
       const before = await settingsChanged("syslog");
       const shown = {
@@ -264,6 +265,7 @@ describe("collectors and identity providers, in Administration", () => {
         port: saved.port,
         ownAuthority: true,
         saved: true,
+        updatedAt: expect.any(String),
       };
       expect(
         await admin.call().admin.syslog.update({
@@ -362,6 +364,7 @@ describe("collectors and identity providers, in Administration", () => {
         expect(await admin.call().admin.syslog.get()).toEqual({
           configured: true,
           source: "environment",
+          updatedAt: null,
           host: "localhost",
           port: operator.port,
           ownAuthority: true,
@@ -390,6 +393,7 @@ describe("collectors and identity providers, in Administration", () => {
       expect(await admin.call().admin.syslog.get()).toEqual({
         configured: false,
         saved: false,
+        updatedAt: null,
       });
       expect(await errorCode(admin.call().admin.syslog.test())).toBe(
         "not_found",
@@ -647,6 +651,85 @@ describe("collectors and identity providers, in Administration", () => {
       ).toBe("BAD_REQUEST");
     });
   });
+
+  /** A connection, and what an administrator saves of it, one way or another. */
+  type Connection = {
+    get: () => Promise<{ updatedAt: string | null }>;
+    save: (
+      way: number,
+      opened?: string | null,
+    ) => Promise<{ updatedAt: string | null }>;
+    clear: () => Promise<unknown>;
+  };
+  const connections: Record<string, () => Connection> = {
+    syslog: () => {
+      const { get, update, clear } = admin.call().admin.syslog;
+      const host = "logs.example.org";
+      // The same authority once, twice, or three times over.
+      const ca = (way: number) => Array(way).fill(tls.authority).join("\n");
+      return {
+        get,
+        clear,
+        save: (way, opened) =>
+          update({ host, port: saved.port, ca: ca(way), opened }),
+      };
+    },
+    siem: () => {
+      const { get, update, clear } = admin.call().admin.siem;
+      return {
+        get,
+        clear,
+        save: (way, opened) =>
+          update({ url: `${SIEM_URL}/${way}`, secret: SIEM_SECRET, opened }),
+      };
+    },
+    oidc: () => {
+      const { get, update, clear } = admin.call().admin.oidc;
+      const provider = { issuer: ISSUER, clientId: "grid" };
+      return {
+        get,
+        clear,
+        save: (way, opened) =>
+          update({ ...provider, clientSecret: `made-up-${way}`, opened }),
+      };
+    },
+    saml: () => {
+      const { get, update, clear } = admin.call().admin.saml;
+      const entryPoint = "https://idp.example.org/sso";
+      const idpCert = tls.authority;
+      return {
+        get,
+        clear,
+        save: (way, opened) =>
+          update({ entryPoint, issuer: `grid-${way}`, idpCert, opened }),
+      };
+    },
+  };
+
+  it.each(Object.entries(connections))(
+    "keeps the %s someone else saved since a page was opened",
+    async (_, connection) => {
+      const { get, save, clear } = connection();
+      const { updatedAt: first } = await get();
+      expect(first).toBeNull();
+      expect(await errorCode(save(1, first))).toBe("ok");
+      const theirs = await get();
+      expect(await errorCode(save(2, first))).toBe("saved_meanwhile");
+      expect(await get()).toEqual(theirs);
+      // Its answer lost, the first is sent again as it was, and answers by
+      // what the next one names it.
+      const { updatedAt: now } = await save(1, first);
+      expect(await get()).toMatchObject({ updatedAt: now });
+      const sent = await Promise.all([
+        errorCode(save(2, now)),
+        errorCode(save(3, now)),
+      ]);
+      expect([...sent].sort()).toEqual(["ok", "saved_meanwhile"]);
+      // Over whatever is kept, by who was told of it.
+      expect(await errorCode(save(1))).toBe("ok");
+      await clear();
+    },
+  );
 
   describe("who may", () => {
     it("lets an auditor read where events go, and neither change nor try anything", async () => {

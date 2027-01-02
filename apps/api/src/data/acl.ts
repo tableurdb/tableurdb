@@ -13,8 +13,8 @@ import {
   tableNarrowed,
   tableRules,
   viewAllowance,
+  type AclRule,
   type Binding,
-  type ColumnAclEntry,
   type EngineAccess,
   type EngineCatalog,
   type FilterGroup,
@@ -36,6 +36,7 @@ import {
   storedFieldAccess,
 } from "./made-roles.js";
 import { liveColumn, liveColumnNames } from "./live.js";
+import { assertAsOpened } from "./over-others.js";
 import {
   assembleEngine,
   indexCatalog,
@@ -210,15 +211,21 @@ export async function listTableAcls(
           ? { groupId: row.groupId }
           : null;
     if (!subject) return [];
-    return [
-      {
-        ...subject,
-        rowFilter: rowsOf(row.rowFilter),
-        columns: aclColumnsOf(row.fieldAccess) ?? [],
-        viewIds: row.viewIds,
-      },
-    ];
+    return [{ ...subject, ...ruleOf(row) }];
   });
+}
+
+/** What an attribution keeps of a rule, as the rule says it. */
+function ruleOf(row: {
+  rowFilter: unknown;
+  fieldAccess: Parameters<typeof aclColumnsOf>[0];
+  viewIds: string[] | null;
+}): AclRule {
+  return {
+    rowFilter: rowsOf(row.rowFilter),
+    columns: aclColumnsOf(row.fieldAccess) ?? [],
+    viewIds: row.viewIds,
+  };
 }
 
 /**
@@ -300,16 +307,49 @@ async function listedViews(
   return ids.filter((id) => named.has(id));
 }
 
-/** Replaces one person's or one group's rules on a table, audited under the manager. */
+/** No rule: every row, every field, every shared view. */
+const NO_RULE: AclRule = { rowFilter: null, columns: [], viewIds: null };
+
+/** What a rule says, whatever the order it names the fields in. */
+const saysOf = ({ rowFilter, columns, viewIds }: AclRule) => ({
+  rowFilter,
+  fields: storedFieldAccess(columns),
+  viewIds,
+});
+
+/** The rule kept for one person or one group on a table, held until the end. */
+async function heldRule(
+  tx: AuditTx,
+  tableId: string,
+  subject: AclSubject,
+): Promise<AclRule> {
+  const [column, id] = subjectColumn(subject);
+  const row = await tx
+    .selectFrom("attributions")
+    .select(["rowFilter", "fieldAccess", "viewIds"])
+    .where(column, "=", id)
+    .where("scope", "=", "table")
+    .where("scopeId", "=", tableId)
+    .forUpdate()
+    .executeTakeFirst();
+  return row ? ruleOf(row) : NO_RULE;
+}
+
+/**
+ * Replaces one person's or one group's rules on a table, audited under the
+ * manager. A rule is one whole: its rows, its fields and its views limit one
+ * another, so it is refused once someone else saved another (ADR 0311).
+ */
 export async function setTableAcl(
   db: Database,
   actorId: string,
-  input: AclSubject & {
-    tableId: string;
-    rowFilter: FilterGroup | null;
-    columns: readonly ColumnAclEntry[];
-    viewIds?: readonly string[] | null;
-  },
+  input: AclSubject &
+    Omit<AclRule, "viewIds"> & {
+      tableId: string;
+      viewIds?: AclRule["viewIds"];
+      /** The rule as its editor was shown it. */
+      opened?: AclRule;
+    },
 ): Promise<void> {
   const subject = aclSubjectOf(input);
   await withAudit(
@@ -336,24 +376,20 @@ export async function setTableAcl(
       ) {
         throw new AppError("key_column_shown");
       }
-      const [column, id] = subjectColumn(subject);
+      const held = await heldRule(tx, table.id, subject);
       const viewIds =
         input.viewIds == null
           ? input.viewIds
-          : await listedViews(
-              tx,
-              table.id,
-              input.viewIds,
-              (
-                await tx
-                  .selectFrom("attributions")
-                  .select("viewIds")
-                  .where(column, "=", id)
-                  .where("scope", "=", "table")
-                  .where("scopeId", "=", table.id)
-                  .executeTakeFirst()
-              )?.viewIds ?? [],
-            );
+          : await listedViews(tx, table.id, input.viewIds, held.viewIds ?? []);
+      assertAsOpened(
+        saysOf(held),
+        input.opened && saysOf(input.opened),
+        saysOf({
+          ...input,
+          viewIds: viewIds === undefined ? held.viewIds : viewIds,
+        }),
+      );
+      const [column, id] = subjectColumn(subject);
       await tx
         .updateTable("attributions")
         .set({
@@ -499,12 +535,19 @@ export async function clearTableAcl(
   actorId: string,
   tableId: string,
   subject: AclSubject,
+  /** The rules as whoever takes them away was shown them. */
+  opened?: AclRule,
 ): Promise<void> {
   const [column, id] = subjectColumn(subject);
   await withAudit(
     db,
     { userId: actorId, tableId, source: "web" },
     async (tx) => {
+      assertAsOpened(
+        saysOf(await heldRule(tx, tableId, subject)),
+        opened && saysOf(opened),
+        saysOf(NO_RULE),
+      );
       await tx
         .updateTable("attributions")
         .set({ rowFilter: null, fieldAccess: null, viewIds: null })

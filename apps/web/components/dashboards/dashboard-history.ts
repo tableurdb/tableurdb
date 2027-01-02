@@ -4,7 +4,7 @@ import {
   sameDocument,
 } from "@tableurdb/core";
 import type { UndoEntry } from "../../lib/undo-stack";
-import { Unheard } from "../../lib/unheard";
+import { Unheard, Wholes } from "../../lib/unheard";
 import type { WidgetDraft } from "./widget-form-model";
 
 /** What a widget shows and where it sits, without its id. */
@@ -72,7 +72,9 @@ function sameDrawing(one: WidgetDraft, other: WidgetDraft): boolean {
 export class DashboardHistory {
   private current: DashboardWrites | null = null;
   private readonly edits = new Unheard<Sent<WidgetDraft>>();
-  private readonly filterings = new Unheard<Sent<readonly DashboardFilter[]>>();
+  private readonly filterings = new Wholes<readonly DashboardFilter[]>(
+    sameDocument,
+  );
 
   constructor(private readonly stack: { push: (entry: UndoEntry) => void }) {}
 
@@ -177,16 +179,12 @@ export class DashboardHistory {
     after: readonly DashboardFilter[],
     label: string,
   ): Promise<void> {
-    const made = await this.filterings.made(
-      "filters",
-      () => this.writes().storedFilters(),
-      (sent, now) =>
-        sameDocument(sent.before, before) && sameDocument(sent.after, now),
-    );
-    await this.filterings.send("filters", { before, after }, () =>
-      this.writes().filters(after, made?.now ?? before),
-    );
-    this.filterings.settle("filters");
+    await this.filterings.save("filters", {
+      opened: before,
+      sent: after,
+      read: () => this.writes().storedFilters(),
+      write: (opened) => this.writes().filters(after, opened),
+    });
     this.stack.push({
       label,
       undo: () => this.writes().filters(before, after),

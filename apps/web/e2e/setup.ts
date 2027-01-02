@@ -647,6 +647,24 @@ export async function accessibilityViolations(page: Page): Promise<string[]> {
   );
 }
 
+/** On a phone, nothing to scroll sideways and nothing a check complains of. */
+export async function fitsAPhone(page: Page) {
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  // The check opened a page of its own, which took the keyboard.
+  await page.bringToFront();
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+/** What is said of what someone else saved meanwhile (ADR 0311). */
+export const SAVED_MEANWHILE =
+  "Someone else saved this meanwhile: your change is not saved";
+
 /**
  * Opens a page of Administration through its own navigation (ROADMAP
  * #49): a section, then one of its pages when it has several.

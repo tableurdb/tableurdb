@@ -5,6 +5,7 @@ import {
   answered,
   clusterUrl,
   enableTotp,
+  fitsAPhone,
   formAsking,
   loseReplies,
   mailedMessage,
@@ -12,6 +13,7 @@ import {
   openAccountSettings,
   openBaseSettings,
   refuseUntilPressed,
+  SAVED_MEANWHILE,
   savedHere,
   signUp,
   signUpWithTable,
@@ -446,6 +448,59 @@ test("an owner invites an address, its account accepts, and reads what its permi
   await expect(rules.getByLabel("Rows on which Seller is given")).toHaveValue(
     "some",
   );
+  // Saved from a page opened before another owner hid the notes from them,
+  // it would have shown the notes again: it is refused, and whoever saves
+  // says which of the two is kept (ADR 0311).
+  const colleague = makingAs(page);
+  const aclOf = async () => {
+    const answer = await page.request.get(
+      `/trpc/catalog.tableAcl?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+    );
+    type Access = { column: string; access: string };
+    const { result } = (await answer.json()) as {
+      result: { data: { rules: Array<{ columns: Access[] }> } };
+    };
+    const [rule] = result.data.rules;
+    const access = (name: string) =>
+      rule?.columns.find(({ column }) => column === name)?.access;
+    return { rule, notes: access("notes"), status: access("status") };
+  };
+  const hidesNotes = async (access: string) => {
+    const { rule } = await aclOf();
+    await colleague("catalog.setTableAcl", {
+      tableId,
+      ...rule,
+      columns: rule?.columns.map((field) =>
+        field.column === "notes" ? { ...field, access } : field,
+      ),
+    });
+  };
+  const notes = rules.getByLabel("What this member may do with Notes");
+  const status = rules.getByLabel("What this member may do with Status");
+  const save = rules.getByRole("button", { name: "Save", exact: true });
+  const mine = rules.getByRole("button", { name: "Save mine over it" });
+  const before = await status.inputValue();
+  await hidesNotes("hide");
+  await status.selectOption({ label: "Hidden" });
+  await save.click();
+  await expect(rules.getByRole("alert")).toHaveText(SAVED_MEANWHILE);
+  expect(await aclOf()).toMatchObject({ notes: "hide", status: before });
+  await fitsAPhone(page);
+  await rules
+    .getByRole("button", { name: "Drop mine and read theirs" })
+    .press("Enter");
+  await expect(notes).toHaveValue("hide");
+  await expect(status).toHaveValue(before);
+  await expect(mine).toHaveCount(0);
+  await expect(save).toBeFocused();
+  await hidesNotes("read");
+  await status.selectOption({ label: "Hidden" });
+  await save.click();
+  await mine.press("Enter");
+  await expect(savedHere(rules)).toBeVisible();
+  await expect(save).toBeFocused();
+  expect(await aclOf()).toMatchObject({ notes: "hide", status: "hide" });
+
   // Cleared, they read every row and field again.
   await rules.getByRole("button", { name: "Clear restrictions" }).click();
   await expect(savedHere(rules)).toBeVisible();
@@ -3880,6 +3935,29 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
       name: /^Olive Owner accepted the change you proposed in Samples/,
     }),
   ).toBeVisible();
+
+  // Read in one tab, a notice is read in the others; and the table taken
+  // away, what an open page says of it goes, with no one loading it again.
+  const elsewhere = await own.newPage();
+  await elsewhere.goto("/");
+  await expect(
+    elsewhere.getByRole("button", { name: /^Notifications, \d+ unread$/ }),
+  ).toBeVisible();
+  await guest.getByRole("button", { name: "Mark all as read" }).click();
+  await elsewhere
+    .getByRole("button", { name: "Notifications", exact: true })
+    .click();
+  const notice = elsewhere.getByRole("button", {
+    name: /^Olive Owner accepted the change you proposed in Samples/,
+  });
+  await expect(notice).toBeVisible();
+  await openBaseSettings(page, base);
+  await page.getByRole("button", { name: `Remove Guest ${stamp}` }).click();
+  await page
+    .getByRole("dialog", { name: `Remove Guest ${stamp} from Lab?` })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(notice).toHaveCount(0);
   await own.close();
 });
 

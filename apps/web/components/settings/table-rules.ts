@@ -1,22 +1,18 @@
 import {
+  type AclRule,
+  type AclSubject,
   type FilterGroup,
   type Grant,
   roleGrants,
   ownValue,
+  sameDocument,
+  type TableAcl,
 } from "@tableurdb/core";
 
 export type FieldAccess = "hide" | "read" | "write";
 
 /** A member's rules on a table, as they are kept. */
-export type StoredRule = {
-  rowFilter: FilterGroup | null;
-  columns: ReadonlyArray<{
-    column: string;
-    access: FieldAccess;
-    /** The rows, among the rule's, the field holds on (ADR 0145). */
-    rows?: FilterGroup;
-  }>;
-};
+export type StoredRule = Pick<AclRule, "rowFilter" | "columns">;
 
 /**
  * The members a table's rules are about: whoever may set them (who holds
@@ -60,10 +56,29 @@ export type RuleSubject =
   | ({ kind: "group"; key: string } & Group);
 
 /** The key a person's or a group's rules are listed by. */
-export function subjectKey(subject: { userId: string } | { groupId: string }) {
+export function subjectKey(subject: AclSubject) {
   return "userId" in subject
     ? `person:${subject.userId}`
     : `group:${subject.groupId}`;
+}
+
+/** The rule listed for a person or a group: none lists nothing. */
+export function ruleOf(rules: readonly TableAcl[], key: string): AclRule {
+  const { rowFilter, columns, viewIds } = rules.find(
+    (rule) => subjectKey(rule) === key,
+  ) ?? { rowFilter: null, columns: [], viewIds: null };
+  return { rowFilter, columns, viewIds };
+}
+
+/** Whether two rules say the same, in whatever order they name the fields. */
+export function sameRule(one: AclRule, other: AclRule): boolean {
+  const said = (rule: AclRule) => ({
+    ...rule,
+    columns: Object.fromEntries(
+      rule.columns.map(({ column, ...given }) => [column, given]),
+    ),
+  });
+  return sameDocument(said(one), said(other));
 }
 
 /**

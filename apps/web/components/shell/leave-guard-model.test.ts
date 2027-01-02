@@ -18,6 +18,7 @@ describe("leavesPage", () => {
 describe("typedOver", () => {
   it("holds a form where something was typed over what is stored", () => {
     expect(typedOver([null, "mail.example.org"], ["", undefined])).toBe(false);
+    expect(typedOver([undefined, "mail.example.org"])).toBe(false);
     expect(typedOver(["587", 587], [true, true])).toBe(false);
     expect(typedOver(["mail", "mail.example.org"])).toBe(true);
     expect(typedOver(["", "mail.example.org"])).toBe(true);

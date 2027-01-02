@@ -289,18 +289,28 @@ describe("orders and places the API takes", () => {
       widgets: [{ id: widget.id, x: 6, y: 2, w: 6, h: 4 }],
     });
 
-    // A widget of another dashboard: the layout is applied whole, or not.
+    // A widget of another dashboard is moved from nowhere but its own.
+    const places = async (dashboardId: string) =>
+      (await owner.call().dashboards.get({ dashboardId })).widgets.map(
+        ({ id, x, y, w, h }) => ({ id, x, y, w, h }),
+      );
+    const theirs = await places(other.id);
+    const taken = { id: foreign.id, x: 4, y: 0, w: 4, h: 3 };
     expect(
       await errorCode(
         owner.call().dashboards.layout({
           dashboardId: dashboard.id,
-          widgets: [
-            { id: widget.id, x: 0, y: 0, w: 4, h: 3 },
-            { id: foreign.id, x: 4, y: 0, w: 4, h: 3 },
-          ],
+          widgets: [taken],
         }),
       ),
     ).toBe("unknown_widget");
+    const moved = { id: widget.id, x: 0, y: 0, w: 4, h: 3 };
+    await owner.call().dashboards.layout({
+      dashboardId: dashboard.id,
+      widgets: [moved, taken],
+    });
+    expect(await places(dashboard.id)).toEqual([moved]);
+    expect(await places(other.id)).toEqual(theirs);
     expect(
       await errorCode(
         viewer
@@ -320,7 +330,7 @@ describe("orders and places the API takes", () => {
       await owner.call().dashboards.get({ dashboardId: dashboard.id }),
     ).toMatchObject({
       dashboard: { name: "Sales this year" },
-      widgets: [{ id: widget.id, x: 6, y: 2, w: 6, h: 4 }],
+      widgets: [moved],
     });
   });
 

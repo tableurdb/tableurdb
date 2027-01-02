@@ -2,7 +2,7 @@ import {
   type Binding,
   effectiveTableRole,
   PERSON_EVENT_CATALOG,
-  personChannelsSchema,
+  personChannelsChangeSchema,
   personEventSchema,
   roleFor,
 } from "@tableurdb/core";
@@ -20,8 +20,10 @@ import {
   savePreference,
 } from "../notify/person-preferences.js";
 import { readUnsubscribeToken } from "../notify/unsubscribe.js";
+import { publishNotices } from "../realtime/channels.js";
 import { trailCursorSchema } from "../trail-cursor.js";
 import { logFault } from "../http.js";
+import { logPublish } from "./catalog-shared.js";
 import { authorize, handle, requireEnrolledUser } from "./guard.js";
 import { asking, t } from "./init.js";
 
@@ -75,7 +77,9 @@ export const notificationsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const user = await requireEnrolledUser(ctx);
-        await markRead(ctx.db, user.id, input.ids);
+        if (await markRead(ctx.db, user.id, input.ids)) {
+          await publishNotices(ctx.bus, user.id, logPublish(ctx));
+        }
         return { ok: true as const };
       }),
     ),
@@ -119,7 +123,7 @@ export const notificationsRouter = t.router({
     .input(
       z.object({
         event: personEventSchema,
-        channels: personChannelsSchema,
+        channels: personChannelsChangeSchema,
       }),
     )
     .mutation(({ ctx, input }) =>

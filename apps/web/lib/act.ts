@@ -6,7 +6,9 @@ import { useSubmitGuard } from "./submit-guard";
 /**
  * Runs one action through `guard`, which drops it while another is under
  * way; then `after`, what the page reads again. A refusal, of the action
- * or of the reading, goes to `say`. Whether it all went through.
+ * or of the reading, goes to `say`, and the page is read again all the same:
+ * it often comes of showing what is no longer so. Whether it all went
+ * through.
  */
 export async function actOnce(
   guard: (send: () => Promise<unknown>) => Promise<void>,
@@ -22,6 +24,8 @@ export async function actOnce(
       done = true;
     } catch (cause) {
       say(cause);
+      // Waited for by nobody: out of reach, it would hold the next click.
+      void Promise.allSettled([after?.()]);
     }
   });
   return done;

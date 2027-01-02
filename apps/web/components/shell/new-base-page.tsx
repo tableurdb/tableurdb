@@ -24,6 +24,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { toast } from "sonner";
+import { Additions } from "../../lib/additions";
 import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useNeeds } from "../../lib/form-needs";
@@ -216,6 +217,7 @@ function NewBaseForm(props: {
   const homes = useQuery(api.catalog.sourceHomes.queryOptions());
   const [template, setTemplate] = useState("");
   const [busy, setBusy] = useState(false);
+  const [additions] = useState(() => new Additions());
   const [dragging, setDragging] = useState(false);
   const [staged, setStaged] = useState<Staged | null>(null);
   const dashboards = staged?.dashboards ?? 0;
@@ -469,12 +471,15 @@ function NewBaseForm(props: {
         });
         return;
       }
-      const created = await trpc.catalog.createBase.mutate({
+      const asked = {
         name: name.trim(),
         template: template || undefined,
         sourceId: home || undefined,
         workspaceId: props.workspaceId,
-      });
+      };
+      const created = await additions.add(asked, (id) =>
+        trpc.catalog.createBase.mutate({ id, ...asked }),
+      );
       await invalidate();
       leave.release();
       void navigate({ to: "/b/$baseId", params: { baseId: created.id } });

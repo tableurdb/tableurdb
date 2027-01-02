@@ -197,6 +197,7 @@ export async function listAccesses(
 /**
  * Revokes one access for an administrator who need not be in its base:
  * each kind as its own page revokes it, on the trails under their name.
+ * One already revoked, by someone else perhaps, is as it was asked to be.
  */
 export async function revokeAccess(
   db: Database,
@@ -210,12 +211,13 @@ export async function revokeAccess(
     .select([
       "a.kind",
       "a.authorId",
+      "a.revokedAt",
       sql<string | null>`coalesce(v.table_id, m.table_id)`.as("tableId"),
     ])
     .where("a.id", "=", id)
-    .where("a.revokedAt", "is", null)
     .executeTakeFirst();
   if (!access) throw new AppError("no_row");
+  if (access.revokedAt) return access.kind;
   switch (access.kind) {
     case "api_token":
     case "application":

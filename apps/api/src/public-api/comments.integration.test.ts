@@ -63,6 +63,7 @@ describe("what is said of a record, for a program", () => {
     method: "GET" | "POST",
     path: string,
     body?: unknown,
+    headers: Record<string, string> = {},
   ) =>
     app.inject({
       method,
@@ -70,6 +71,7 @@ describe("what is said of a record, for a program", () => {
       headers: {
         authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...headers,
       },
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
@@ -250,6 +252,54 @@ describe("what is said of a record, for a program", () => {
     const last = comments.at(-1)?.id ?? "";
     await mine.rows.deleteComment({ commentId: last });
     expect(await said("vera")).toHaveLength(2);
+  });
+
+  it("is said once under the key its request names, and told once", async () => {
+    const send = (
+      text: string,
+      key = "note-7c1e",
+      who: keyof typeof tokens = "carl",
+      rowId = alba,
+    ) =>
+      call(
+        tokens[who],
+        "POST",
+        of(rowId),
+        { text },
+        { "idempotency-key": key },
+      );
+    const text = `Chart signed, ${mentionMarkup("owner", ids.owner)}`;
+    const [first, second] = await Promise.all([send(text), send(text)]);
+    const again = await send(text);
+    for (const answer of [first, second, again]) {
+      expect(answer.statusCode, answer.body).toBe(200);
+      expect(answer.json()).toEqual(first.json());
+    }
+    const replayed = (answer: typeof first) =>
+      answer.headers["idempotency-replayed"];
+    expect([first, second].map(replayed).sort()).toEqual(["true", undefined]);
+    expect(replayed(again)).toBe("true");
+    const { id } = first.json<{ id: string }>();
+    const signed = (await said("vera")).filter((told) =>
+      told.text.startsWith("Chart signed"),
+    );
+    expect(signed.map((told) => told.id)).toEqual([id]);
+    expect(await toldOf(id)).toEqual([["owner", "mention"]]);
+    // Under one key, other words or another record are refused.
+    const reused = [422, "idempotency_key_reused"];
+    expect(await refusal(send("Something else"))).toEqual(reused);
+    expect(
+      await refusal(send(text, undefined, undefined, randomUUID())),
+    ).toEqual(reused);
+    expect(await refusal(send(text, "k".repeat(256)))).toEqual([
+      400,
+      "invalid_idempotency_key",
+    ]);
+    // The key is its account's: another's says what it has to say.
+    const theirs = await send("Noted", undefined, "owner");
+    expect(theirs.statusCode, theirs.body).toBe(200);
+    const made = [id, theirs.json<{ id: string }>().id];
+    await db.deleteFrom("comments").where("id", "in", made).execute();
   });
 
   it("is told to the people it concerns, and to the pages open on the table", async () => {

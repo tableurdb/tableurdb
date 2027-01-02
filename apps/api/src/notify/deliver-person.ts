@@ -21,7 +21,7 @@ import {
 } from "../mail-i18n.js";
 import { smtpReady, type SmtpConfig } from "../mail.js";
 import type { Publisher } from "../realtime/bus.js";
-import { gridChannel } from "../realtime/channels.js";
+import { publishNotices } from "../realtime/channels.js";
 import { readAccountVoices } from "../settings.js";
 import { queuePersonMail, type PersonMail } from "./person-mail.js";
 import { channelsForMany, mutedKeys } from "./person-preferences.js";
@@ -155,14 +155,9 @@ export async function deliverPersonNotices(
       )
       .execute();
     for (const userId of new Set(bell.map((notice) => notice.userId))) {
-      try {
-        await deps.bus.publish(
-          gridChannel(userId),
-          JSON.stringify({ type: "notification", channel: userId }),
-        );
-      } catch (error) {
+      await publishNotices(deps.bus, userId, (error) => {
         deps.log(error, "notification publish failed");
-      }
+      });
     }
   }
 

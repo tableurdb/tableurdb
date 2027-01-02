@@ -10,6 +10,7 @@ import {
   trimEndRun,
   reasonSchema,
 } from "@tableurdb/core";
+import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import {
   listPendingInvitations,
@@ -51,6 +52,17 @@ import { updateWebhook } from "../webhooks.js";
 import { t } from "./init.js";
 import { asking, requireInstance, roleNoticeDeps } from "./admin-procedure.js";
 import { logFault } from "../http.js";
+
+/** Whether a base lies in the trash: two people may send it there at once. */
+async function baseInTrash(db: Database, baseId: string): Promise<boolean> {
+  const base = await db
+    .selectFrom("bases")
+    .select("deletedAt")
+    .where("id", "=", baseId)
+    .executeTakeFirst();
+  if (!base) throw new AppError("unknown_base");
+  return base.deletedAt !== null;
+}
 
 export const adminBaseProcedures = {
   /** The instance's bases, to give a person a role on (ADR 0057). */
@@ -467,6 +479,10 @@ export const adminBaseProcedures = {
       .mutation(({ ctx, input }) =>
         handle(ctx, async () => {
           const admin = await requireInstance(ctx);
+          // Someone else has just put it there, and its owners were told.
+          if (await baseInTrash(ctx.db, input.baseId)) {
+            return { ok: true as const };
+          }
           const { name, purgeAt } = await trashBase(
             ctx.db,
             admin.id,
@@ -498,6 +514,9 @@ export const adminBaseProcedures = {
       .mutation(({ ctx, input }) =>
         handle(ctx, async () => {
           const admin = await requireInstance(ctx);
+          if (!(await baseInTrash(ctx.db, input.baseId))) {
+            return { ok: true as const };
+          }
           await restoreBase(ctx.db, admin.id, input.baseId);
           await publishCatalog(ctx.bus, input.baseId, (error) => {
             logFault(ctx.req, error, "realtime publish failed");

@@ -300,6 +300,8 @@ export async function addComment(
     columnId?: string;
     /** The page unless said. */
     source?: CommentSource;
+    /** Notes the comment made, in the transaction that writes it. */
+    made?: ((tx: Database, id: string) => Promise<void>) | undefined;
   },
 ) {
   let columnId = input.columnId ?? null;
@@ -340,6 +342,7 @@ export async function addComment(
     if (!inserted) {
       throw new ReadMoved();
     }
+    await input.made?.(tx, inserted.id);
     // Someone has more to say: a reply opens a resolved thread again.
     if (input.parentId) {
       await tx

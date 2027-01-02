@@ -463,20 +463,24 @@ async function titlesOf(
   return titles;
 }
 
-/** Marks some, or with no ids all, of the user's notifications as read. */
+/**
+ * Marks some, or with no ids all, of the user's notifications as read, and
+ * says whether any was not yet.
+ */
 export async function markRead(
   db: Database,
   userId: string,
   ids?: readonly string[],
-): Promise<void> {
-  if (ids?.length === 0) return;
+): Promise<boolean> {
+  if (ids?.length === 0) return false;
   let query = db
     .updateTable("notifications")
     .set({ readAt: new Date() })
     .where("userId", "=", userId)
     .where("readAt", "is", null);
   if (ids) query = query.where("id", "in", [...ids]);
-  await query.execute();
+  const { numUpdatedRows } = await query.executeTakeFirstOrThrow();
+  return numUpdatedRows > 0n;
 }
 
 /** Read notifications go after 90 days, unread ones after 180. */

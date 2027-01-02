@@ -8,11 +8,14 @@ import {
   personEvent,
   PERSON_EVENT_CATALOG,
   PERSON_EVENTS,
+  withNames,
   withRequiredChannels,
   type PersonChannel,
+  type PersonChannelsChange,
   type PersonEvent,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { sql } from "kysely";
 import { recordAuthEvent } from "../auth/auth-events.js";
 
 const CHANNELS = new Set<PersonChannel>([
@@ -145,25 +148,39 @@ export async function mutedKeys(
   );
 }
 
+/**
+ * One change of these channels after another: what nobody chose yet has no row
+ * to hold, and two who each change another channel both keep theirs.
+ */
+function inOrder(tx: Database, whose: string) {
+  return sql`select pg_advisory_xact_lock(hashtext(${`notification_channels:${whose}`}))`.execute(
+    tx,
+  );
+}
+
 /** Saves one person's channels for one event, keeping required ones. */
-export async function savePreference(
+export function savePreference(
   db: Database,
   userId: string,
   event: PersonEvent,
-  channels: readonly PersonChannel[],
+  change: PersonChannelsChange,
 ): Promise<PersonChannel[]> {
-  const kept = withRequiredChannels(event, channels);
-  await db
-    .insertInto("notificationPreferences")
-    .values({ userId, event, channels: kept })
-    .onConflict((conflict) =>
-      conflict.columns(["userId", "event"]).doUpdateSet({
-        channels: kept,
-        updatedAt: new Date(),
-      }),
-    )
-    .execute();
-  return kept;
+  return db.transaction().execute(async (tx) => {
+    await inOrder(tx, userId);
+    const current = await channelsFor(tx, userId, event);
+    const kept = withRequiredChannels(event, withNames(current, change));
+    await tx
+      .insertInto("notificationPreferences")
+      .values({ userId, event, channels: kept })
+      .onConflict((conflict) =>
+        conflict.columns(["userId", "event"]).doUpdateSet({
+          channels: kept,
+          updatedAt: new Date(),
+        }),
+      )
+      .execute();
+    return kept;
+  });
 }
 
 /** Removes one channel from an event's preference (unsubscribe link). */
@@ -173,12 +190,10 @@ export async function removeChannel(
   event: PersonEvent,
   channel: PersonChannel,
 ): Promise<{ channels: PersonChannel[]; refused: boolean }> {
-  const current = await channelsFor(db, userId, event);
   if (!channelIsOptional(event, channel)) {
-    return { channels: current, refused: true };
+    return { channels: await channelsFor(db, userId, event), refused: true };
   }
-  const next = current.filter((item) => item !== channel);
-  const kept = await savePreference(db, userId, event, next);
+  const kept = await savePreference(db, userId, event, { [channel]: null });
   return { channels: kept, refused: false };
 }
 
@@ -195,12 +210,7 @@ export async function removeChannelEverywhere(
     if (!channelIsOptional(event, channel)) continue;
     const current = await channelsFor(db, userId, event);
     if (!current.includes(channel)) continue;
-    await savePreference(
-      db,
-      userId,
-      event,
-      current.filter((item) => item !== channel),
-    );
+    await savePreference(db, userId, event, { [channel]: null });
   }
 }
 
@@ -211,11 +221,13 @@ export async function removeChannelEverywhere(
 export async function saveDefault(
   db: Database,
   event: PersonEvent,
-  channels: readonly PersonChannel[],
+  change: PersonChannelsChange,
   admin: { id: string; ip: string | null },
 ): Promise<PersonChannel[]> {
-  const kept = withRequiredChannels(event, channels);
-  await db.transaction().execute(async (tx) => {
+  return db.transaction().execute(async (tx) => {
+    await inOrder(tx, "everyone");
+    const current = (await readDefaultChannels(tx)).get(event) ?? [];
+    const kept = withRequiredChannels(event, withNames(current, change));
     await tx
       .insertInto("notificationDefaults")
       .values({ event, channels: kept, updatedBy: admin.id })
@@ -234,8 +246,8 @@ export async function saveDefault(
       detail: "notification_defaults",
       ip: admin.ip,
     });
+    return kept;
   });
-  return kept;
 }
 
 export async function listMutes(db: Database, userId: string) {

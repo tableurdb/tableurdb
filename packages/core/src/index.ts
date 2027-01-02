@@ -376,8 +376,11 @@ export {
   inactivityDates,
   API_SETTING_KEYS,
   apiSettingsPatchSchema,
+  instanceSettingsChangeSchema,
   instanceSettingsPatchSchema,
   instanceSettingsSchema,
+  settingsPatch,
+  settingsParted,
   MAIL_INVITATION_KEYS,
   MAIL_SIGNATURE_KEYS,
   fillMapTileUrl,
@@ -391,6 +394,7 @@ export {
   POLICY_BOUNDS,
   signupAllowed,
   type InstanceSettings,
+  type InstanceSettingsChange,
   type InstanceSettingsPatch,
 } from "./instance";
 
@@ -582,7 +586,8 @@ export {
   PERSON_EVENTS,
   PERSON_EVENT_CATALOG,
   personChannelSchema,
-  personChannelsSchema,
+  type PersonChannelsChange,
+  personChannelsChangeSchema,
   channelIsOptional,
   personEvent,
   personEventSchema,
@@ -849,6 +854,8 @@ export {
   type AllReviewLinesInput,
   answerReviewLineInputSchema,
   type AnswerReviewLineInput,
+  madeRoleChangeSchema,
+  type MadeRoleChange,
   madeRoleInputSchema,
   type ColumnDefinition,
   type ExportFormat,
@@ -918,7 +925,15 @@ export {
 } from "./templates";
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
-export { partsChanged, partsJoined, partsLeft } from "./setting-parts";
+export {
+  byName,
+  namesChange,
+  namesChanged,
+  partsChanged,
+  partsJoined,
+  partsLeft,
+  withNames,
+} from "./setting-parts";
 export {
   formConfigSchema,
   type FormFieldConfig,
@@ -1455,6 +1470,7 @@ export {
   getTableAclInputSchema,
   setTableAclInputSchema,
   viewAsInputSchema,
+  type AclRule,
   type AclSubject,
   type ColumnAccess,
   type ColumnAclEntry,
@@ -1693,6 +1709,7 @@ export {
   SETTABLE_LIMITS,
   ceilingOf,
   MAX_TABLE_FIELDS,
+  type LimitChange,
   limitIn,
   limitValuesSchema,
   type LimitEntry,

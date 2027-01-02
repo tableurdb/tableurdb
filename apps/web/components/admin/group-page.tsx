@@ -50,6 +50,11 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  // The group as it was when its form opened.
+  const [opened, setOpened] = useState<{
+    displayName: string;
+    description: string | null;
+  }>({ displayName: "", description: null });
   const [deleting, setDeleting] = useState(false);
   /** A member, or a base, about to be taken from the group. */
   const [removing, setRemoving] = useState<
@@ -128,6 +133,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
               onClick={() => {
                 setName(group.displayName);
                 setDescription(group.description ?? "");
+                setOpened(group);
                 setEditing(true);
               }}
             >
@@ -159,11 +165,16 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
               },
             ]);
             if (!named) return;
+            const displayName = name.trim();
+            const said = description.trim();
             void run(() =>
               trpc.admin.groups.update.mutate({
                 groupId,
-                displayName: name.trim(),
-                description: description.trim() || null,
+                // What was not typed is not sent: someone else may have set it.
+                ...(displayName === opened.displayName ? {} : { displayName }),
+                ...(said === (opened.description ?? "")
+                  ? {}
+                  : { description: said || null }),
               }),
             ).then((ok) => {
               if (ok) setEditing(false);

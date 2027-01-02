@@ -1,4 +1,5 @@
 import {
+  type LimitChange,
   LIMITS,
   type LimitEntry,
   type LimitId,
@@ -368,37 +369,36 @@ export function splitDraft(
 }
 
 /**
- * The limits to save from what is typed: a value equal to the shipped one
- * is left out (the limit then follows a later version's), an empty field
- * goes back to it. A value that is no whole number within its bounds is
- * named, and nothing is saved.
+ * The limits changed by what is typed over those `set`, and no other: a
+ * value equal to the shipped one goes back to it (`null`: the limit then
+ * follows a later version's), and so does an empty field. A value that is no
+ * whole number within its bounds is named, and nothing is saved.
  */
 export function limitsFromDraft(
   draft: LimitDraft,
   set: LimitValues,
-): { limits: LimitValues } | { invalid: SettableLimitId[] } {
-  const limits: Record<string, number> = {};
+): { limits: LimitChange } | { invalid: SettableLimitId[] } {
+  const limits: LimitChange = {};
   const invalid: SettableLimitId[] = [];
   for (const id of Object.keys(LIMITS) as LimitId[]) {
     const entry: LimitEntry = LIMITS[id];
     if (entry.setBy !== "limits" || !entry.bounds) continue;
     const settable = id as SettableLimitId;
-    const typed = draft[settable];
-    const text = typed === undefined ? undefined : typed.trim();
-    if (text === "") continue;
+    const text = draft[settable]?.trim();
+    if (text === undefined) continue;
     const value =
-      text === undefined
-        ? set[settable]
+      text === ""
+        ? entry.value
         : /^\d+$/.test(text)
           ? Number(text)
           : Number.NaN;
-    if (value === undefined) continue;
     const [floor, top] = entry.bounds;
     if (!Number.isSafeInteger(value) || value < floor || value > top) {
       invalid.push(settable);
       continue;
     }
-    if (value !== entry.value) limits[settable] = value;
+    const next = value === entry.value ? null : value;
+    if (next !== (set[settable] ?? null)) limits[settable] = next;
   }
   return invalid.length > 0 ? { invalid } : { limits };
 }
