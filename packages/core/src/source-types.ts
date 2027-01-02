@@ -307,7 +307,7 @@ export function instantDigitsOf(
 ): 7 | undefined {
   return physical &&
     dialect === "sqlserver" &&
-    /^datetime(?:|(?:2|offset)(?:\(7\))?)$/i.test(physical.type.trim())
+    /^datetime(?:(?:2|offset)(?:\(7\))?)?$/i.test(physical.type.trim())
     ? 7
     : undefined;
 }

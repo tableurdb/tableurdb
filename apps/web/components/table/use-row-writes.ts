@@ -744,16 +744,19 @@ export function useRowWrites(input: {
       const reason = why ?? (await askForStep(everyField));
       const gone: string[] = [];
       const kept: string[] = [];
-      const outcome = await inParts(rowIds.map(keys.now), async (part) => {
-        const done = await trpc.rows.deleteMany.mutate({
-          tableId,
-          rowIds: part,
-          reason,
-          takesBack: true,
-        });
-        gone.push(...done.ids);
-        kept.push(...done.kept);
-      });
+      const outcome = await inParts(
+        rowIds.map((rowId) => keys.now(rowId)),
+        async (part) => {
+          const done = await trpc.rows.deleteMany.mutate({
+            tableId,
+            rowIds: part,
+            reason,
+            takesBack: true,
+          });
+          gone.push(...done.ids);
+          kept.push(...done.kept);
+        },
+      );
       onRemoved(gone);
       sayRowsKept(kept.length, titlesOf(kept));
       if (outcome.refused) sayRefused(outcome);
@@ -781,18 +784,21 @@ export function useRowWrites(input: {
       let left = 0;
       let links = 0;
       let values = 0;
-      const outcome = await inParts(rowIds.map(keys.now), async (part) => {
-        const back = await trpc.rows.restore.mutate({
-          tableId,
-          rowIds: part,
-          reason,
-          takesBack: true,
-        });
-        left += back.left.length;
-        links += back.linksNotRestored;
-        values += back.valuesCleared;
-        keys.became(back.became);
-      });
+      const outcome = await inParts(
+        rowIds.map((rowId) => keys.now(rowId)),
+        async (part) => {
+          const back = await trpc.rows.restore.mutate({
+            tableId,
+            rowIds: part,
+            reason,
+            takesBack: true,
+          });
+          left += back.left.length;
+          links += back.linksNotRestored;
+          values += back.valuesCleared;
+          keys.became(back.became);
+        },
+      );
       sayRowsLeft(left, external);
       sayLinksLeft(links);
       sayValuesCleared(values, external);
@@ -1065,7 +1071,7 @@ export function useRowWrites(input: {
     async (rowIds: string[], place: RowPlace, since?: string) => {
       const moved = await trpc.rows.move.mutate({
         tableId,
-        rowIds: rowIds.map(keys.now),
+        rowIds: rowIds.map((rowId) => keys.now(rowId)),
         place: keys.place(place),
         since,
       });
