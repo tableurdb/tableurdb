@@ -30,6 +30,8 @@ import {
   buildMatchKeys,
   buildReadFileHolders,
   buildFindLaterWrite,
+  buildFindOthersMoves,
+  buildFindOthersWork,
   buildReadHeldCells,
   buildReadHolders,
   buildReadWrites,
@@ -58,6 +60,7 @@ import {
   MAX_GROUPS,
   MAX_READ_LIMIT,
   MAX_SUMMARY_FIGURES,
+  type NamedBy,
   type ParameterizedSql,
   readsComputedText,
   type ReadSpec,
@@ -120,6 +123,7 @@ import {
   linkMapOf,
   linkMarker,
   linksForRestore,
+  namedByRows,
   planOwnKeys,
   reattachLinks,
   recordKeyReturns,
@@ -2041,11 +2045,13 @@ function auditContext(context: WriteContext): AuditContext {
 /**
  * Refuses to undo what another write has touched since (ADR 0255): asked
  * once the rows are this transaction's, so that none is still on its way.
+ * `namedBy` is how other rows may name them, where they still do.
  */
 async function assertUntouchedSince(
   tx: AuditTx,
   context: WriteContext,
   rowIds: readonly string[],
+  namedBy: readonly NamedBy[] = [],
 ): Promise<void> {
   if (context.undoes === undefined || rowIds.length === 0) return;
   const later = await runRows(
@@ -2055,6 +2061,7 @@ async function assertUntouchedSince(
       rowIds,
       change: context.undoes,
       note: JUNCTIONS_KEPT,
+      namedBy,
     }),
   );
   if (later.length > 0) throw new AppError("revert_stale");
@@ -2674,7 +2681,10 @@ async function placeHeld(
  * Puts rows just before or just after another, keeping the order they had
  * among themselves, and answers with the place that puts them back. Only
  * their place changes: the trail records the move, their last change stays
- * as it was, and a locked or signed row stays where it is.
+ * as it was, and a locked or signed row stays where it is. A move taken back,
+ * or made again, says which `change` first made it (`since`): a row that
+ * someone else has moved since stays (`kept`), and one that is gone is passed
+ * over.
  */
 export async function moveRows(
   db: Database,
@@ -2682,34 +2692,69 @@ export async function moveRows(
   engine: EngineCatalog,
   rowIds: readonly string[],
   place: RowPlace,
-): Promise<{ ids: string[]; former: RowPlace }> {
+  since?: string,
+): Promise<{ ids: string[]; former: RowPlace; kept: string[] }> {
   const target = placeTarget(place).rowId.toLowerCase();
   if (rowIds.some((id) => id.toLowerCase() === target)) {
     throw new AppError("invalid_place");
   }
   return withAudit(db, auditContext(context), async (tx) => {
+    // The order, then the rows: every move takes them so.
+    await runRows(tx, buildOrderLock(context.physicalName));
+    const statuses = await lockRows(tx, context.physicalName, rowIds);
+    let moving = rowIds;
+    let kept: string[] = [];
+    if (since !== undefined) {
+      const there = [...statuses.keys()];
+      kept = await movedByOthers(tx, context, there, since);
+      moving = there.filter((id) => !kept.includes(id));
+      if (moving.length === 0) return { ids: [], former: place, kept };
+    }
     const positions = await placesBeside(
       tx,
       context.physicalName,
       place,
-      rowIds.length,
+      moving.length,
     );
-    const statuses = await lockRows(tx, context.physicalName, rowIds);
     const closed = await closedStates(tx, context.tableId, { fields: [] });
-    for (const rowId of rowIds) {
+    for (const rowId of moving) {
       const status = statuses.get(rowId.toLowerCase());
       if (status === undefined) {
         throw new AppError("no_row");
       }
       assertOpen(status, closed);
     }
-    const former = await placeHeld(tx, engine, rowIds);
+    const former = await placeHeld(tx, engine, moving);
     const moved = await runRows(
       tx,
-      buildMoveRows({ table: context.physicalName, rowIds, positions }),
+      buildMoveRows({
+        table: context.physicalName,
+        rowIds: moving,
+        positions,
+      }),
     );
-    return { ids: moved.map((row) => readId([row])), former };
+    return { ids: moved.map((row) => readId([row])), former, kept };
   });
+}
+
+/** Of these rows, those someone else has moved since a change that moved them. */
+async function movedByOthers(
+  tx: AuditTx,
+  context: WriteContext,
+  rowIds: readonly string[],
+  change: string,
+): Promise<string[]> {
+  if (rowIds.length === 0) return [];
+  const rows = await runRows(
+    tx,
+    buildFindOthersMoves({
+      tableId: context.tableId,
+      rowIds,
+      change,
+      userId: context.userId,
+    }),
+  );
+  return rows.map((row) => String(row.id));
 }
 
 /**
@@ -2735,6 +2780,42 @@ export async function deleteRows(
 }
 
 /**
+ * Deletes rows their writer had added, or put back: those of `reached`, and
+ * that nobody else has worked on since, asked once they are locked. The
+ * others stay (`kept`); one that is gone already is in neither list.
+ */
+export async function takeBackRows(
+  db: Database,
+  context: WriteContext,
+  rowIds: readonly string[],
+  reached: readonly string[],
+): Promise<{ ids: string[]; kept: string[]; touchedTables: string[] }> {
+  const map = await linkMapOf(db, context.tableId);
+  const mayGo = new Set(reached.map((id) => id.toLowerCase()));
+  return withAudit(db, auditContext(context), async (tx) => {
+    const there = await lockRows(tx, context.physicalName, rowIds);
+    const left = [...there.keys()];
+    const theirs =
+      left.length > 0
+        ? await runRows(
+            tx,
+            buildFindOthersWork({
+              tableId: context.tableId,
+              rowIds: left,
+              userId: context.userId,
+              namedBy: namedByRows(map),
+            }),
+          )
+        : [];
+    const worked = new Set(theirs.map((row) => String(row.id)));
+    const goes = (id: string) => mayGo.has(id) && !worked.has(id);
+    const ids = left.filter(goes);
+    const touchedTables = await deleteRowsIn(tx, context, map, ids);
+    return { ids, kept: left.filter((id) => !goes(id)), touchedTables };
+  });
+}
+
+/**
  * Deletes rows in a transaction another write opened, and answers the
  * tables their links touched.
  */
@@ -2748,9 +2829,16 @@ export async function deleteRowsIn(
   const closed = await closedStates(tx, context.tableId, { delete: true });
   // A row that many of these list loses them in one event.
   const lists = new LinkLists();
+  const statuses = await lockRows(tx, context.physicalName, rowIds);
+  eachRecord(rowIds, (rowId) => {
+    const status = statuses.get(rowId.toLowerCase());
+    if (status === undefined) throw new AppError("no_row");
+    assertOpen(status, closed);
+  });
+  // Before their links go, and once no other can be made.
+  await assertUntouchedSince(tx, context, rowIds, namedByRows(map));
   for (const [place, rowId] of rowIds.entries()) {
     const detached = await ofRecord(place, async () => {
-      assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
       const links = await detachLinks(tx, context, map, rowId, lists);
       readId(
         await runRows(
@@ -2778,7 +2866,6 @@ export async function deleteRowsIn(
     }
   }
   await lists.write(tx);
-  await assertUntouchedSince(tx, context, rowIds);
   return [...touched];
 }
 
@@ -2984,6 +3071,31 @@ export async function storedRow(
      where t.id = ${rowId}
   `.execute(db);
   return rows[0]?.row ?? {};
+}
+
+/**
+ * Of rows an account deleted, those it still may bring back (`mine`), and
+ * those that stay deleted (`left`): someone else has deleted them since, or
+ * the trash holds them no more. One that is there already is in neither list.
+ */
+export async function deletedStill(
+  db: Database,
+  context: { tableId: string; physicalName: string },
+  rowIds: readonly string[],
+  userId: string,
+): Promise<{ mine: string[]; left: string[] }> {
+  const asked = [...new Set(rowIds.map((id) => id.toLowerCase()))];
+  const mine = (
+    await deletedSnapshots(db, context, asked, asked.length, userId)
+  ).map((item) => item.recordId);
+  const others = asked.filter((id) => !mine.includes(id));
+  if (others.length === 0) return { mine, left: [] };
+  const present = await runStatement(
+    db,
+    buildExistingIds({ table: context.physicalName, ids: others }),
+  );
+  const there = new Set(present.map((row) => String(row.id)));
+  return { mine, left: others.filter((id) => !there.has(id)) };
 }
 
 /**

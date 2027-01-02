@@ -171,7 +171,7 @@ export const TOO_LONG = {
 export const NOT_NOW = {
   "503": {
     description:
-      "The instance cannot answer now: it is under maintenance, asked too much at once, past the time a read may take, or without its database or its files' store; `code` says which. Send the request again after the seconds `Retry-After` says",
+      "The instance cannot answer now: it is under maintenance, asked too much at once, held up by another change, past the time a read may take, or without its database or its files' store; `code` says which. Send the request again after the seconds `Retry-After` says",
     headers: {
       "Retry-After": {
         description: "Seconds before sending the request again",
@@ -1071,7 +1071,7 @@ function tablePaths(
               operationId: `undo${name}Change`,
               summary: `Undo a write to ${table.name}`,
               description:
-                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since. A step of a circuit is not undone.",
+                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since, or that one it created has been linked from another. A step of a circuit is not undone.",
               tags,
               parameters: [
                 {

@@ -84,8 +84,8 @@ export function ViewTabs(props: {
   const [creating, setCreating] = useState<{
     type: ViewType;
     personal: boolean;
+    additions: Additions;
   } | null>(null);
-  const [additions] = useState(() => new Additions());
   const [newOpen, setNewOpen] = useState(false);
   // The open view's tab comes into the bar, which scrolls: a view opened by
   // a link, or one past the bar's end, left the bar with none marked.
@@ -347,7 +347,13 @@ export function ViewTabs(props: {
             return (
               <DropdownMenuItem
                 key={type}
-                onSelect={() => setCreating({ type, personal: !arranges })}
+                onSelect={() =>
+                  setCreating({
+                    type,
+                    personal: !arranges,
+                    additions: new Additions(),
+                  })
+                }
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {t(VIEW_LABELS[type])}
@@ -374,7 +380,7 @@ export function ViewTabs(props: {
                 viewType: creating.type,
                 personal: creating.personal,
               };
-              const view = await additions.add(asked, (id) =>
+              const view = await creating.additions.add(asked, (id) =>
                 trpc.catalog.createView.mutate({ id, ...asked }),
               );
               props.onCreated(view);

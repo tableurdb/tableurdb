@@ -1214,6 +1214,18 @@ msgstr "{count, plural, one {# of the {of} values read is not a number: “{firs
 msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# role} other {# roles}}"
 
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
+msgstr "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
+
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row keeps its place: someone else has moved it since.} other {# rows keep their places: someone else has moved them since.}}"
+msgstr "{count, plural, one {# row keeps its place: someone else has moved it since.} other {# rows keep their places: someone else has moved them since.}}"
+
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
+msgstr "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
+
 #: components/shell/base-activity.tsx
 #: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
@@ -1593,6 +1605,7 @@ msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# other field} other {# other fields}}"
 
 #: components/admin/attributes-tab.tsx
+#: components/table/use-row-writes.ts
 msgid "{more, plural, one {# other} other {# others}}"
 msgstr "{more, plural, one {# other} other {# others}}"
 
@@ -21517,6 +21530,10 @@ msgstr "The instance's certificate expires on {when}."
 #: lib/errors.ts
 msgid "The instance's database has no room left: nothing was saved. Tell its administrator."
 msgstr "The instance's database has no room left: nothing was saved. Tell its administrator."
+
+#: lib/errors.ts
+msgid "The instance's database is busy with another change: nothing was done. Try again in a moment."
+msgstr "The instance's database is busy with another change: nothing was done. Try again in a moment."
 
 #: lib/errors.ts
 msgid "The instance's environment sets this: its operator changes it where the instance is installed"

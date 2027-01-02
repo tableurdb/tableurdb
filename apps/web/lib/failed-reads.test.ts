@@ -128,6 +128,7 @@ describe("unreadable", () => {
 
   it("keeps a figure through what passes, where its page says so", async () => {
     for (const code of [
+      "database_busy",
       "database_unreachable",
       "rate_limited",
       "instance_maintenance",

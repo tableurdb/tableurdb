@@ -29,7 +29,13 @@ import { useTable } from "../table/table-context";
 import { useKeyboardLeft } from "./keyboard-left";
 import { ListLineView, nameAt } from "./list-line";
 import { useOpenRowInView } from "./open-row";
-import { LIST_CEILING, listLines, placeInList, withAdded } from "./list-lines";
+import {
+  LIST_CEILING,
+  listLines,
+  placeInList,
+  rowsOver,
+  withAdded,
+} from "./list-lines";
 import {
   type ListPlace,
   type ListWay,
@@ -204,10 +210,17 @@ export function ListView(props: ViewProps) {
     [lines],
   );
   useTellOrder(props.onOrder, order);
-  useOpenRowInView(props.indexOfRow, (_place, rowId) => {
-    const line = lines.findIndex(({ row }) => row.id === rowId);
-    if (line >= 0) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
-  });
+  useOpenRowInView(
+    // Its rows come page after page: until the last, one it is under may miss.
+    props.rows.length < read ? undefined : props.indexOfRow,
+    (_place, rowId) => {
+      const line = lines.findIndex(({ row }) => row.id === rowId);
+      if (line >= 0) {
+        virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
+      }
+    },
+    (_place, rowId) => folded.show(rowsOver(rows, parent, rowId)),
+  );
 
   // The row moved from the keyboard, until its move is saved and drawn, and
   // the line it was last followed to.
@@ -523,7 +536,9 @@ export function ListView(props: ViewProps) {
                         className="max-w-2xl max-md:flex-col md:items-center"
                         label={named.label}
                         under={adding.under}
-                        add={(text) => addTitle(text, named, adding.under)}
+                        add={(text, additions) =>
+                          addTitle(text, named, additions, adding.under)
+                        }
                         onOpen={table.openRecord}
                         onOpenEmpty={() => addEmpty(lines[above]?.row)}
                         findPlace={async (rowId) =>

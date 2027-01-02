@@ -1,3 +1,4 @@
+import { MAX_GROUPS } from "@tableurdb/core";
 import { useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import type { SearchMemory } from "./remembered-search";
@@ -6,9 +7,12 @@ import { sumOf } from "./sum-of";
 
 /** Where the browser keeps what is folded in its views. */
 const STORED_AS = "tableurdb_folds";
-/** Views kept, and folds of each: those folded longest ago are forgotten. */
+/**
+ * Views kept, and folds of each, as many as a view has groups: those folded
+ * longest ago are forgotten.
+ */
 const MOST_VIEWS = 50;
-const MOST_FOLDS = 1000;
+const MOST_FOLDS = MAX_GROUPS;
 
 /** What is folded, as far as a view's lines are laid out by it. */
 export type Folded = Pick<ReadonlySet<string>, "has">;
@@ -106,11 +110,56 @@ export function forgetFolds(): void {
   folds.forget();
 }
 
-export type Folds = Folded & {
+type Kept = Folded & {
   toggle: (key: string) => void;
   /** Folds these, and nothing else. */
   only: (keys: readonly string[]) => void;
 };
+
+export type Folds = Kept & {
+  /**
+   * Unfolds these for this visit alone, and says whether one was folded: a row
+   * opened by its address is shown where it is.
+   */
+  show: (keys: readonly string[]) => boolean;
+};
+
+const NOTHING: ReadonlySet<string> = new Set();
+
+/** What is kept folded, but for what is `shown` for this visit. */
+export function foldsBut(
+  kept: Kept,
+  shown: ReadonlySet<string>,
+  setShown: (shown: ReadonlySet<string>) => void,
+): Folds {
+  const has = (key: string) => kept.has(key) && !shown.has(key);
+  return {
+    has,
+    toggle: (key) => {
+      // Folded again: it was kept so all along.
+      if (kept.has(key) && shown.has(key)) {
+        setShown(new Set([...shown].filter((one) => one !== key)));
+      } else kept.toggle(key);
+    },
+    only: (keys) => {
+      setShown(NOTHING);
+      kept.only(keys);
+    },
+    show: (keys) => {
+      const folded = keys.filter(has);
+      if (folded.length > 0) setShown(new Set([...shown, ...folded]));
+      return folded.length > 0;
+    },
+  };
+}
+
+/** These folds, with what is unfolded for this visit, for as long as they are `of` this. */
+export function useVisit(kept: Kept, of: string): Folds {
+  const [visit, setVisit] = useState({ of, shown: NOTHING });
+  return foldsBut(kept, visit.of === of ? visit.shown : NOTHING, (shown) =>
+    setVisit({ of, shown }),
+  );
+}
 
 /**
  * What the person signed in folded in a view, found again when they come back
@@ -125,14 +174,17 @@ export function useFolds(view: string | undefined, by: string): Folds {
   const person = useSession().data?.id ?? "";
   const name = `${view ?? ""}:${sumOf(`${person}:${by}`)}`;
   const sums = useSyncExternalStore(store.listen, () => store.of(name));
-  return {
-    has: (key) => sums.has(sumOf(key)),
-    toggle: (key) => {
-      const next = new Set(store.of(name));
-      const sum = sumOf(key);
-      if (!next.delete(sum)) next.add(sum);
-      store.keep(name, next);
+  return useVisit(
+    {
+      has: (key) => sums.has(sumOf(key)),
+      toggle: (key) => {
+        const next = new Set(store.of(name));
+        const sum = sumOf(key);
+        if (!next.delete(sum)) next.add(sum);
+        store.keep(name, next);
+      },
+      only: (keys) => store.keep(name, new Set(keys.map((key) => sumOf(key)))),
     },
-    only: (keys) => store.keep(name, new Set(keys.map((key) => sumOf(key)))),
-  };
+    name,
+  );
 }

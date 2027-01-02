@@ -49,11 +49,14 @@ export function useOpenRowRead(
  * link: `goTo` is told what `find` gives of it, its place in the order read,
  * once the view has read it. Changed or moved meanwhile, it is not followed,
  * nor is it gone to once the person has gone on in the view: the page would
- * leave what they are looking at.
+ * leave what they are looking at. `unfold` opens what holds it, and says whether
+ * any was folded: the row then has its line at the next drawing. Folded again
+ * under the row still open, it stays so.
  */
 export function useOpenRowInView<Found>(
   find: ((rowId: string) => Found | undefined) | undefined,
   goTo: (found: Found, rowId: string) => void,
+  unfold?: (found: Found, rowId: string) => boolean,
 ): void {
   const { openRowId } = useTable();
   const brought = useRef<string>(undefined);
@@ -63,7 +66,7 @@ export function useOpenRowInView<Found>(
     if (openRowId === undefined) brought.current = undefined;
     if (openRowId === undefined || brought.current === openRowId) return;
     const found = find?.(openRowId);
-    if (found !== undefined) {
+    if (found !== undefined && !unfold?.(found, openRowId)) {
       brought.current = openRowId;
       goTo(found, openRowId);
       return;

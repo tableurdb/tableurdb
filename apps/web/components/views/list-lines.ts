@@ -43,6 +43,24 @@ function linksAbove(
   return linked;
 }
 
+/** The rows a row is under, among those read: folded, one of them hides it. */
+export function rowsOver(
+  rows: readonly RowItem[],
+  parent: string | undefined,
+  rowId: string,
+): string[] {
+  const linked = linksAbove(rows, parent);
+  const over = new Set<string>();
+  for (
+    let at = linked.get(rowId);
+    at !== undefined && !over.has(at);
+    at = linked.get(at)
+  ) {
+    over.add(at);
+  }
+  return [...over];
+}
+
 /**
  * The rows in the order a list draws them: each under the row its link
  * names, in the view's own order among the rows of one parent. A row whose

@@ -1,8 +1,8 @@
 /**
- * What an undo of the grid writes back, asked of the trail. The page sends
- * the values it held, and says that it undoes: one that its own cell held
- * before a write is given back as it was, past a limit its field was given
- * since (`givingBack`), under the name its option has now (ADR 0313). Any
+ * What an undo of the grid writes back. The page sends the values it held, and
+ * says that it undoes: each is read under the name its option has now (ADR
+ * 0313), and one that the trail says its own cell held before a write is given
+ * back as it was, past a limit its field was given since (`givingBack`). Any
  * other is held to every limit, as a value typed anew.
  */
 import {
@@ -14,13 +14,12 @@ import {
   type EngineColumn,
   givingBack,
   instantDigitsOf,
-  isListType,
   leavesEmpty,
   readUnderNamesNow,
   sameAsSeen,
 } from "@tableurdb/core";
 import { type Database, runStatement } from "@tableurdb/db";
-import { renamesSince } from "../data/option-renames.js";
+import { renamesAfter } from "../data/option-renames.js";
 import {
   assertFieldsInScope,
   assertFieldsWritable,
@@ -28,7 +27,20 @@ import {
 } from "../data/rows.js";
 import { type RowScope, type RowUpdate, scopeGivingBack } from "./rows.js";
 
-type Held = { rowId: string; field: string; event: string; held: unknown };
+/**
+ * A row of an undo, and when its two values were written, as their write
+ * answered it: nothing else says which option each names, once one of them
+ * has taken the name of another. Not said, they name those of now.
+ */
+type RowUndone = RowUpdate & { asOf?: string | null | undefined };
+
+/** What a cell held before a write, and the write's place among them all. */
+type Held = {
+  rowId: string;
+  field: string;
+  place: string | null;
+  held: unknown;
+};
 
 const cellKey = (rowId: string, field: string) => `${rowId} ${field}`;
 
@@ -36,7 +48,7 @@ const cellKey = (rowId: string, field: string) => `${rowId} ${field}`;
 export async function cellsUndone(
   db: Database,
   scope: RowScope,
-  given: readonly RowUpdate[],
+  given: readonly RowUndone[],
 ): Promise<{ scope: RowScope; updates: RowUpdate[] }> {
   const external = scope.table.storage === "external";
   const columns = new Map(
@@ -52,23 +64,47 @@ export async function cellsUndone(
         : [],
     ),
   );
-  const asked = given.flatMap(({ rowId, values }) =>
+  // The options of a client's table are never renamed.
+  const renames = external ? () => [] : await renamesAfter(db, scope.table.id);
+  const named = (
+    values: Readonly<Record<string, CellValue>>,
+    asOf: string | null,
+  ) =>
+    Object.fromEntries(
+      Object.entries(values).map(([field, value]) => {
+        const column = columns.get(field);
+        const since = renames(asOf, field);
+        const now =
+          column && readUnderNamesNow(column, value, since, (cell) => cell);
+        return [field, now ?? value];
+      }),
+    );
+  const updates = given.map(({ asOf, ...update }) =>
+    asOf === undefined
+      ? update
+      : {
+          ...update,
+          values: named(update.values, asOf),
+          ...(update.expected
+            ? { expected: named(update.expected, asOf) }
+            : {}),
+        },
+  );
+  const limited = updates.flatMap(({ rowId, values }) =>
     Object.entries(values).flatMap(([field, value]) => {
       const column = columns.get(field);
       if (!column || column.relation) return [];
       const filled = required.get(field);
-      const limited =
-        pastLimit(column, value) ||
-        (filled !== undefined && leavesEmpty(filled, values));
-      return limited || (!external && isListType(column.fieldType))
-        ? [{ rowId, field, column, value, limited }]
+      return pastLimit(column, value) ||
+        (filled !== undefined && leavesEmpty(filled, values))
+        ? [{ rowId, field, column, value }]
         : [];
     }),
   );
-  if (asked.length === 0) return { scope, updates: [...given] };
+  if (limited.length === 0) return { scope, updates };
   // What a cell held is told to nobody who may not write it.
-  const fields = [...new Set(asked.map(({ field }) => field))];
-  const rows = [...new Set(asked.map(({ rowId }) => rowId))];
+  const fields = [...new Set(limited.map(({ field }) => field))];
+  const rows = [...new Set(limited.map(({ rowId }) => rowId))];
   assertFieldsWritable(scope.engine, fields);
   await assertRowsInScope(db, scope.engine, rows, "rows.write");
   await assertFieldsInScope(db, scope.engine, rows, fields);
@@ -78,62 +114,29 @@ export async function cellsUndone(
     buildReadCellsHeld({
       tableId: scope.table.id,
       client: external,
-      cells: asked.map(({ rowId, field }) => ({ rowId, field })),
+      cells: limited.map(({ rowId, field }) => ({ rowId, field })),
     }),
   )) {
     const key = cellKey(cell.rowId, cell.field);
     held.set(key, [...(held.get(key) ?? []), cell]);
   }
-  // The write each value was there before: the last one, where several were.
-  const from = new Map(
-    asked.flatMap(({ rowId, field, column, value }) => {
-      const before = held
-        .get(cellKey(rowId, field))
-        ?.find((cell) =>
-          sameAsSeen(
-            column.fieldType,
-            cellFromAudit(column, cell.held) ?? null,
-            value,
-          ),
-        );
-      return before ? [[cellKey(rowId, field), before.event] as const] : [];
-    }),
+  const there = limited.every(({ rowId, field, column, value }) =>
+    held
+      .get(cellKey(rowId, field))
+      ?.some((cell) =>
+        sameAsSeen(
+          column.fieldType,
+          readUnderNamesNow(
+            column,
+            cell.held,
+            renames(cell.place, field),
+            (was) => cellFromAudit(column, was) ?? null,
+          ) ?? null,
+          value,
+        ),
+      ),
   );
-  const renames = external
-    ? () => []
-    : await renamesSince(db, [...from.values()]);
-  const named = (rowId: string, values: Readonly<Record<string, CellValue>>) =>
-    Object.fromEntries(
-      Object.entries(values).map(([field, value]) => {
-        const event = from.get(cellKey(rowId, field));
-        const column = columns.get(field);
-        return [
-          field,
-          event === undefined || !column
-            ? value
-            : readUnderNamesNow(
-                column,
-                value,
-                renames(event, field),
-                (cell) => cell,
-              ),
-        ];
-      }),
-    ) as Record<string, CellValue>;
-  const limited = asked.filter((cell) => cell.limited);
-  const there = limited.every(({ rowId, field }) =>
-    from.has(cellKey(rowId, field)),
-  );
-  return {
-    scope: there && limited.length > 0 ? scopeGivingBack(scope) : scope,
-    updates: given.map((update) => ({
-      ...update,
-      values: named(update.rowId, update.values),
-      ...(update.expected
-        ? { expected: named(update.rowId, update.expected) }
-        : {}),
-    })),
-  };
+  return { scope: there ? scopeGivingBack(scope) : scope, updates };
 }
 
 /** Whether a value is refused for a limit of its field alone. */

@@ -89,6 +89,30 @@ export async function renamesSince(
   return (event, field) => byField.get(key(event, field)) ?? [];
 }
 
+/**
+ * What the options of each field of a table were renamed after a place among
+ * the writes, in order: what was written there gives them the names of then.
+ * No place at all comes before every rename (`lastRename`).
+ */
+export async function renamesAfter(
+  db: Database,
+  tableId: string,
+): Promise<(place: string | null, field: string) => RenamesSince> {
+  const rows = await db
+    .selectFrom("optionRenames as r")
+    .innerJoin("dataColumns as c", "c.id", "r.columnId")
+    .select(["c.name as field", "r.renames", "r.writeOrder as place"])
+    .where("c.tableId", "=", tableId)
+    .orderBy("r.writeOrder")
+    .execute();
+  return (after, field) =>
+    rows.flatMap(({ renames, place, ...of }) =>
+      of.field === field && BigInt(place) > BigInt(after ?? 0)
+        ? [renames as OptionRename[]]
+        : [],
+    );
+}
+
 /** What the options of a base's fields were renamed since an event, in order. */
 export async function renamesOfBase(
   db: Database,
@@ -129,7 +153,7 @@ export async function renamesOfBase(
 
 /** The place of the last rename of a table's options among the writes. */
 export async function lastRename(
-  db: Database,
+  db: Database | AuditTx,
   tableId: string,
 ): Promise<string | null> {
   const last = await db

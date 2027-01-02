@@ -1093,6 +1093,7 @@ refusal base_creation_restricted 403
 refusal invitation_domain_not_allowed 403
 refusal instance_maintenance 503
 refusal database_unreachable 503
+refusal database_busy 503
 refusal database_full 507
 refusal instance_storage_full 507
 refusal storage_unavailable 503

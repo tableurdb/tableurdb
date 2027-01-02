@@ -16,6 +16,12 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+An undo takes back what you did, and nothing of what someone else has done since.
+A value they have changed stays as they left it, and so does a row you added that
+they have filled in, linked or commented, or one you moved that they have moved
+since: the page says which. An option renamed in between is the same value, under
+its new name, and a field renamed or converted is nobody's work on your row.
+
 A click chooses a cell, which stays on its row and its field while others add,
 delete or move some. An address, an e-mail or a phone number opens from the cell
 already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held. A
@@ -274,6 +280,8 @@ another field than the primary one.
 "Group", in the bar of a grid, a gallery or a timeline, puts its rows under a
 header for each value of a field, folded and unfolded by a click. What you fold
 there, or in a list, stays folded for you on this browser until you sign out.
+A row opened by its address unfolds what holds it, a kanban's column included,
+for that visit alone.
 "+" in a header adds a row to its group, and a row dropped on the header, or
 beside a row of the group, joins it: its fields take the group's values. The
 figure chosen under a field of a grid, on its last line, is told of each group
@@ -1148,8 +1156,8 @@ A write answers `change`. Sent to
 `POST /api/v1/tables/{tableId}/changes/{change}/undo`, it takes that write back,
 whole or not at all: the rows it changed take their values back, those it
 created go to the trash, those it deleted come back. It is refused once someone
-has changed what the write left, and only the account that made a write may undo
-it.
+has changed what the write left, or linked another row to one it created, and
+only the account that made a write may undo it.
 
 What is said of a row is read and written there too: `GET` and `POST` on
 `…/records/{recordId}/comments`. A comment of a program is in the name of the

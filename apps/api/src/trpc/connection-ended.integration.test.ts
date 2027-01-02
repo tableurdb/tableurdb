@@ -1,8 +1,8 @@
 /**
- * A row write whose connection to TableurDB's own database ends under it,
- * as when PostgreSQL stops or restarts mid-write: the person is told the
- * database could not be reached, never an internal error, and nothing of
- * the write is kept.
+ * A row write that TableurDB's own database does not take to its end: its
+ * connection ends under it, as when PostgreSQL stops or restarts mid-write, or
+ * another statement is in its way for too long. The person is told which, never
+ * an internal error, and nothing of the write is kept.
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
@@ -19,7 +19,7 @@ import {
 
 const suffix = randomBytes(6).toString("hex");
 
-describe("a write whose database connection ends under it", () => {
+describe("a write that the database does not take to its end", () => {
   let db: Database;
   let owner: pg.Pool;
   let close: (() => Promise<void>) | undefined;
@@ -107,5 +107,27 @@ describe("a write whose database connection ends under it", () => {
         writer.call().rows.insert({ tableId, values: { title: "kept" } }),
       ),
     ).toBe("ok");
+  });
+
+  it("answers database_busy when what it waits for is held too long, its commit included", async () => {
+    // What PostgreSQL says past `lock_timeout`, said as the write commits.
+    await owner.query(`
+      create function held_too_long() returns trigger language plpgsql as $$
+      begin
+        raise exception 'canceling statement due to lock timeout'
+          using errcode = '55P03';
+      end $$;
+      create constraint trigger held after insert on "${physical}"
+        deferrable initially deferred
+        for each row when (new.title = 'held') execute function held_too_long()
+    `);
+    const write = (title: string) =>
+      errorCode(writer.call().rows.insert({ tableId, values: { title } }));
+    expect(await write("held")).toBe("database_busy");
+    const { rows } = await owner.query<{ kept: string }>(
+      `select count(*) as kept from "${physical}" where title = 'held'`,
+    );
+    expect(rows[0]?.kept).toBe("0");
+    expect(await write("not held")).toBe("ok");
   });
 });

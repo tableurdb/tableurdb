@@ -91,6 +91,8 @@ export const ERRORS = {
   instance_maintenance: [503, "Instance under maintenance"],
   /** TableurDB's own database gave no connection: nothing was done. */
   database_unreachable: [503, "Database unreachable"],
+  /** Another change held what TableurDB's own database needed: nothing was done. */
+  database_busy: [503, "Database busy"],
   /** TableurDB's own database has no room left on its disk: nothing was saved. */
   database_full: [507, "Database full"],
   /** The volume that holds the instance's files has no room left: nothing was saved. */

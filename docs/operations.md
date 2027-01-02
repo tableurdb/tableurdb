@@ -1624,6 +1624,14 @@ one whose host is gone is found some 10 s later and the connection
 opened again, where a connection that only listens would never have
 known.
 
+While another change holds what a request needs (an index being built,
+a field converted), the request waits for it up to 15 s, then answers
+`503 database_busy` with `Retry-After`, and has done nothing. So does one
+of two changes that wait for each other. The log holds what PostgreSQL
+said (SQLSTATE `55P03`, `40P01` or `40001`): one now and then is ordinary;
+many at once come from a transaction left open, which `pg_stat_activity`
+shows.
+
 A full disk refuses writes, never what was written. The files' volume:
 an upload, an export or a snapshot answers `507 instance_storage_full`
 and keeps nothing of the file; the alert `storage_full` (`disk.low` on

@@ -73,6 +73,7 @@ import {
   readPrefix,
   lineOfRow,
   rowFrom,
+  unfoldOver,
   viewItems,
 } from "./group-layout";
 import { useRegroup } from "./use-regroup";
@@ -519,9 +520,13 @@ export function GridView(props: GridProps) {
       });
     },
   });
-  useOpenRowInView(rows.indexOfRow, (place) => {
-    rowVirtualizer.scrollToIndex(lineOfRow(items, place), { align: "auto" });
-  });
+  useOpenRowInView(
+    rows.indexOfRow,
+    (place) => {
+      rowVirtualizer.scrollToIndex(lineOfRow(items, place), { align: "auto" });
+    },
+    (place) => unfoldOver(items, place, collapsed),
+  );
 
   // Presence and the screen reader's active cell follow the selection
   // without re-rendering the grid.

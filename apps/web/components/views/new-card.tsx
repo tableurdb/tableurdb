@@ -1,6 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { Plus } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { NamedRow } from "./named-row";
 import { TitleForm } from "./title-form";
 import type { ViewProps } from "./view-common";
@@ -32,7 +38,7 @@ export function NewCard({
   drawn,
 }: {
   named: NamedRow | undefined;
-  add: (title: string) => Promise<string | undefined>;
+  add: ComponentProps<typeof TitleForm>["add"];
   /** Opens the row of a card. */
   onOpen: (rowId: string) => void;
   /** Adds a card that holds nothing yet, and opens it. */

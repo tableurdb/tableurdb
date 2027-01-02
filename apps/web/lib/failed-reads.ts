@@ -45,11 +45,12 @@ export function serverAway(error: unknown): boolean {
 
 /**
  * Whether it failed for a reason that says nothing of what was asked, and
- * passes: no server, no database behind it, or too many reads this minute.
+ * passes: no server, no database behind it or one that is busy, or too many
+ * reads this minute.
  */
 export function answersLater(error: unknown): boolean {
   return (
     serverAway(error) ||
-    refusedAs(error, "database_unreachable", "rate_limited")
+    refusedAs(error, "database_unreachable", "database_busy", "rate_limited")
   );
 }

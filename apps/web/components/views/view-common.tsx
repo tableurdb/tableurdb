@@ -23,7 +23,7 @@ import { drawnFields } from "./card-fields";
 import { EmptyState } from "../shell/notebook-page";
 import { formatClass } from "../table/cell-format";
 import type { DrawnOrder } from "../table/drawn-order";
-import type { SayRefusal } from "../table/row-writes";
+import type { HowAdded, SayRefusal } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
 import type { ViewPatch } from "../table/view-toolbar";
@@ -89,7 +89,7 @@ export type ViewProps = {
    */
   onAddFilled?: (
     values: Record<string, unknown>,
-    keep?: Keep,
+    how: Pick<HowAdded, "keep" | "additions">,
   ) => Promise<string | undefined>;
   /** The fields a new row has to hold something in. */
   needed?: readonly string[];

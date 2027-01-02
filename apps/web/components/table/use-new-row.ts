@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { Additions } from "../../lib/additions";
 import { type InOrder, useInOrder } from "../../lib/in-order";
 import type { RowPlace } from "../../lib/row-place";
 import { SubmitGuard } from "../../lib/submit-guard";
@@ -40,14 +41,15 @@ type Adding = {
 export async function addInTurn(
   values: NewValues,
   adding: Adding,
+  additions = new Additions(),
 ): Promise<string | undefined> {
   const { add, gesture, inTurn, open, mark, readsEnd } = adding;
   mark((rows) => [...rows, values]);
   const arrived = () => mark((rows) => rows.filter((row) => row !== values));
-  const again = () => void addInTurn(values, adding);
+  const again = () => void addInTurn(values, adding, additions);
   const added = gesture((keep) =>
     inTurn(async () => {
-      const id = await add(values, { keep, again });
+      const id = await add(values, { keep, again, additions });
       if (id) open(id);
       return id;
     }),

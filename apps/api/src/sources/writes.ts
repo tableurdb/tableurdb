@@ -294,13 +294,15 @@ function pick(
   );
 }
 
-/** A link's value is the target's key; anything else is the cell. */
+/**
+ * A link's value is the target's key, of a cell as it is read or of a list
+ * of ids as a page sends it; anything else is the cell.
+ */
 function linkKey(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    const [first] = value as Array<{ id?: unknown }>;
-    return first?.id ?? null;
-  }
-  return value;
+  if (!Array.isArray(value)) return value;
+  const [first] = value as unknown[];
+  if (first === null || typeof first !== "object") return first ?? null;
+  return "id" in first ? first.id : null;
 }
 
 function fieldTypeOf(

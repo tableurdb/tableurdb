@@ -139,7 +139,12 @@ describe("passes", () => {
 
   it("knows what a moment settles: no answer, or a server or a database busy or away", () => {
     expect(passes(new Unreached())).toBe(true);
-    for (const code of ["reads_busy", "source_unreachable", "source_timeout"])
+    for (const code of [
+      "database_busy",
+      "reads_busy",
+      "source_unreachable",
+      "source_timeout",
+    ])
       expect(passes(refused(code))).toBe(true);
   });
 

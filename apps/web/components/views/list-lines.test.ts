@@ -5,6 +5,7 @@ import {
   listLines,
   placeInList,
   placeUnder,
+  rowsOver,
   withAdded,
 } from "./list-lines";
 
@@ -89,6 +90,19 @@ describe("listLines", () => {
     const lines = listLines(chain, "parent", new Set());
     expect(lines).toHaveLength(4_000);
     expect(lines.at(-1)).toMatchObject({ level: 4_000, children: 0 });
+  });
+});
+
+describe("rowsOver", () => {
+  it("names every row a row is under, from the nearest to the top", () => {
+    const rows = [row("fruit"), row("apple", "fruit"), row("gala", "apple")];
+    expect(rowsOver(rows, "parent", "gala")).toEqual(["apple", "fruit"]);
+    expect(rowsOver(rows, "parent", "fruit")).toEqual([]);
+    expect(rowsOver(rows, undefined, "gala")).toEqual([]);
+    // One not read is over none, and a loop ends.
+    expect(rowsOver([row("gala", "apple")], "parent", "gala")).toEqual([]);
+    const loop = [row("a", "b"), row("b", "a"), row("c", "a")];
+    expect(rowsOver(loop, "parent", "c")).toEqual(["a", "b"]);
   });
 });
 

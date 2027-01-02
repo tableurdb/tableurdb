@@ -73,6 +73,7 @@ import {
   assertRecordsInScope,
   assertRowsInScope,
   bornValues,
+  deletedStill,
   deleteRows as deleteRowRecords,
   deleteRowsIn,
   hasRules,
@@ -90,6 +91,7 @@ import {
   saveRows as saveRowRecords,
   setRowStatus,
   shownAmong,
+  takeBackRows as takeBackRowRecords,
   updateRows as updateRowRecords,
   visibleFields,
   type KeptOrder,
@@ -1786,7 +1788,9 @@ async function assertUnchangedRowsExist(
  * Puts rows just before or just after another, keeping the order they had
  * among themselves, and says the place that puts them back. Nothing in them
  * changes: no webhook, automation, or notification hears of it, and open
- * tabs read the table again.
+ * tabs read the table again. `since` takes a move back, or makes it again, as
+ * `takeBackRows` does an addition: a row someone else has moved since stays,
+ * and one that is gone, or out of the writer's reach, is passed over.
  */
 export async function moveRows(
   deps: RowServiceDeps,
@@ -1794,10 +1798,17 @@ export async function moveRows(
   rowIds: readonly string[],
   place: RowPlace,
   meta: WriteMeta,
-): Promise<{ ids: string[]; former: RowPlace }> {
+  since?: string,
+): ReturnType<typeof moveRowRecords> {
   demandOnTable(scope, "rows.write");
   await assertPlace(deps, scope, place);
-  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+  let moving = rowIds;
+  if (since === undefined) {
+    await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+  } else {
+    moving = await rowsInScope(deps.db, scope.engine, rowIds, "rows.write");
+    if (moving.length === 0) return { ids: [], former: place, kept: [] };
+  }
   const moved = await moveRowRecords(
     deps.db,
     {
@@ -1805,11 +1816,23 @@ export async function moveRows(
       events: false,
     },
     scope.engine,
-    rowIds,
+    moving,
     place,
+    since,
   );
-  await announceRows(deps, scope.table.id, "refresh", moved.ids, []);
+  if (moved.ids.length > 0) {
+    await announceRows(deps, scope.table.id, "refresh", moved.ids, []);
+  }
   return moved;
+}
+
+function demandDelete(scope: RowScope): void {
+  // Every door a token has (REST, MCP, the app's own API) deletes rows
+  // through here: one that did not refuse it first is refused here.
+  if (scope.noDelete) throw new AppError("token_cannot_delete");
+  // Whoever acts holds the right on the table: a role that may write and
+  // not delete deletes nothing, by hand or through an automation it made.
+  demandOnTable(scope, "rows.delete");
 }
 
 async function assertMayDelete(
@@ -1817,12 +1840,7 @@ async function assertMayDelete(
   scope: RowScope,
   rowIds: readonly string[],
 ): Promise<void> {
-  // Every door a token has (REST, MCP, the app's own API) deletes rows
-  // through here: one that did not refuse it first is refused here.
-  if (scope.noDelete) throw new AppError("token_cannot_delete");
-  // Whoever acts holds the right on the table: a role that may write and
-  // not delete deletes nothing, by hand or through an automation it made.
-  demandOnTable(scope, "rows.delete");
+  demandDelete(scope);
   await assertRecordsInScope(deps.db, scope.engine, rowIds, "rows.delete");
 }
 
@@ -1908,6 +1926,32 @@ export async function deleteRows(
 }
 
 /**
+ * Takes back that the writer added rows, or put them back: none that someone
+ * else has worked on since, nor that has left the writer's reach. Those stay,
+ * and are answered as kept.
+ */
+export async function takeBackRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+  meta: WriteMeta,
+): Promise<{ ids: string[]; kept: string[] }> {
+  demandDelete(scope);
+  // A client's row has no trash, and nothing that added one is undone.
+  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  const { ids, kept, touchedTables } = await takeBackRowRecords(
+    deps.db,
+    writeContext(scope, resolveReason(scope, "all", meta), meta),
+    rowIds,
+    await rowsInScope(deps.db, scope.engine, rowIds, "rows.delete"),
+  );
+  if (ids.length > 0) {
+    await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
+  }
+  return { ids, kept };
+}
+
+/**
  * A deleted row is kept whole. A collaborator with field or row rules
  * sees and restores only the rows they deleted themselves, which were in
  * their reach; a client's table keeps its trash for those without rules.
@@ -1960,6 +2004,36 @@ export async function restoreRows(
     });
   await announceRows(deps, scope.table.id, "insert", ids, touchedTables);
   return { ids, linksNotRestored, valuesCleared };
+}
+
+/**
+ * Takes back that the writer deleted rows, as `takeBackRows` does that they
+ * added some: those they were the last to delete come back. One that is there
+ * already is passed over, and the others stay deleted (`left`).
+ */
+export async function putBackRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+  meta: WriteMeta,
+): Promise<Awaited<ReturnType<typeof restoreRows>> & { left: string[] }> {
+  demandOnTable(scope, "rows.delete");
+  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  if (rowIds.some((id) => !UUID.test(id))) {
+    throw new AppError("invalid_row_id");
+  }
+  const { id: tableId, physicalName } = scope.table;
+  const { mine, left } = await deletedStill(
+    deps.db,
+    { tableId, physicalName },
+    rowIds,
+    scope.actorId,
+  );
+  const back =
+    mine.length > 0
+      ? await restoreRows(deps, scope, mine, meta)
+      : { ids: [], linksNotRestored: 0, valuesCleared: 0 };
+  return { ...back, left };
 }
 
 /** A client's row keeps no list to change: its links are read, then set. */

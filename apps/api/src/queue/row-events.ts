@@ -124,9 +124,18 @@ export async function transactionEvents(
       )})
     order by occurred_at, id
   `.execute(db.withoutPlugins());
-  // A delete keeps its many-to-many links in an internal entry: not an event.
-  return [...rows]
-    .filter((row) => !isLinkMarker(row.old_value))
-    .map((row) => eventOf(row, depth))
-    .filter(changedSomething);
+  const keyOf = (row: AuditEntry) => `${row.table_id} ${row.record_id}`;
+  const added = new Set(
+    rows.filter((row) => row.action === "insert").map(keyOf),
+  );
+  return (
+    [...rows]
+      // A delete keeps its many-to-many links in an internal entry: not an event.
+      .filter((row) => !isLinkMarker(row.old_value))
+      // A row added with its links has an entry for them too: told as added, it
+      // is read with them, and nobody has changed it.
+      .filter((row) => row.action !== "update" || !added.has(keyOf(row)))
+      .map((row) => eventOf(row, depth))
+      .filter(changedSomething)
+  );
 }

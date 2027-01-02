@@ -28,7 +28,7 @@ import {
   rowSortSchema,
 } from "./query/read";
 import { parseIsoInstant } from "./query/iso-instant";
-import { MAX_BATCH_ROWS } from "./query/write";
+import { CHANGE_ID, MAX_BATCH_ROWS } from "./query/write";
 import { type Grant, INSTANCE_CALLERS, PERMISSIONS, ROLES } from "./rbac";
 import {
   MAX_VIEW_GROUPS,
@@ -534,6 +534,12 @@ export const moveRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(z.uuid()).min(1).max(MAX_BATCH_ROWS),
   place: rowPlaceSchema,
+  /**
+   * Takes back that the writer moved these rows, or moves them again: the
+   * `change` that first did. One that someone else has moved since stays, and
+   * is answered as `kept`.
+   */
+  since: z.string().regex(CHANGE_ID).optional(),
 });
 
 /**
@@ -545,6 +551,15 @@ const rowUpdateSchema = z.object({
   rowId: rowIdSchema,
   values: rowValuesSchema,
   expected: rowValuesSchema.optional(),
+  /**
+   * In an undo or a redo, the `asOf` answered by the write it takes back or
+   * makes again: the names its two values give their options are of then.
+   */
+  asOf: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .nullable()
+    .optional(),
 });
 export const updateRowsInputSchema = z.object({
   tableId: z.uuid(),
@@ -552,7 +567,8 @@ export const updateRowsInputSchema = z.object({
   reason: reasonSchema.optional(),
   /**
    * An undo or a redo in the grid: what its cells held before, by the trail,
-   * goes back past a limit their fields were given since.
+   * goes back past a limit their fields were given since, under the names its
+   * options were given since `asOf`.
    */
   undoes: z.boolean().optional(),
 });
@@ -560,12 +576,23 @@ export const deleteRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer added these rows, or put them back: one that
+   * someone else has worked on since stays, and is answered as `kept`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const restoreRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer deleted these rows: one that is there already
+   * is passed over, and one that someone else has deleted since, or that has
+   * left the trash, stays deleted and is answered as `left`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const trashInputSchema = z.object({
