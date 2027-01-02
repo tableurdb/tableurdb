@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCALES } from "./locales";
 import { columnNameSchema, labelSchema } from "./names";
 import {
   importIdSchema,
@@ -123,7 +124,10 @@ export const duplicateJobInputSchema = z
     tableId: z.uuid(),
     /** The base the copy goes to, when it is not the table's. */
     baseId: z.uuid().optional(),
-    name: labelSchema,
+    /** Left out, the copy takes the first free name as it is made. */
+    name: labelSchema.optional(),
+    /** The language of that name: whoever asked for the copy's. */
+    locale: z.enum(LOCALES).optional(),
     withData: z.boolean(),
   })
   .strict();

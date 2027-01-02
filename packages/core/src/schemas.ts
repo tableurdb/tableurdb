@@ -305,6 +305,16 @@ export const updateColumnInputSchema = z.object({
   reason: reasonSchema.optional(),
   /** Where a day and an instant meet, for a conversion between them. */
   timeZone: timeZoneInputSchema.optional(),
+  /**
+   * The settings as whoever saves others in their place was given them:
+   * refused when the field has others (ADR 0311).
+   */
+  opened: z
+    .object({
+      fieldType: fieldTypeSchema,
+      config: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
 });
 
 /** Options a list does not have yet, by the names someone typed or pasted. */
@@ -771,6 +781,8 @@ export const saveCircuitInputSchema = z.object({
   circuit: circuitDefinitionSchema,
   /** Where the rows of each state that goes are moved: its key to a kept one. */
   remap: z.record(circuitKeySchema, circuitKeySchema).optional(),
+  /** The one its editor was opened on: refused when it is another (ADR 0311). */
+  opened: circuitDefinitionSchema.optional(),
 });
 
 /**

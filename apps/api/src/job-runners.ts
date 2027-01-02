@@ -18,6 +18,7 @@ import {
   importAirtableJobInputSchema,
   importSnapshotJobInputSchema,
   type JobKind,
+  madeNames,
   MAX_SNAPSHOT_TABLES,
   resolveAttachmentMaxBytes,
   importWorkbookJobInputSchema,
@@ -44,6 +45,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { z } from "zod";
 import type { AuditTx } from "./data/audit-context.js";
+import { assertFieldAsOpened } from "./trpc/catalog-shared.js";
 import type { Bus } from "./realtime/bus.js";
 import { filenameOf } from "./attachments.js";
 import { findLiveTable } from "./services/rows.js";
@@ -614,6 +616,9 @@ const runDuplicate =
     const created = await duplicateTable(deps.db, userId, table, {
       files: deps.files,
       name: input.name,
+      names: input.locale
+        ? madeNames(input.locale)
+        : await madeNamesFor(deps.db),
       withData: input.withData,
       into: {
         baseId,
@@ -1315,6 +1320,12 @@ const runConvertColumn =
       job,
       progress,
       writesWhole: writesWhole(bindings, table, input.name),
+      // What somebody saved since it was asked, or since it failed, stays.
+      allowed: async (db) => {
+        const reader = { userId, bindings };
+        await assertFieldAsOpened(db, reader, table, input, input.opened);
+        return {};
+      },
     });
     await catalogChanged(deps, table.baseId);
     return { result: { tableId: table.id, converted, lost } };

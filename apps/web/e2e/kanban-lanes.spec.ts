@@ -359,6 +359,21 @@ async function addCircuit(
 test("a kanban by the rows' state has lanes too, and a card takes its step before it changes lanes", async ({
   page,
 }) => {
+  const states = [
+    state("draft", "Draft"),
+    state("review", "In review"),
+    state("kept", "Kept", false),
+    state("ready", "Ready"),
+  ];
+  const steps = [
+    step("submit", "Submit", "draft", "review", {
+      reason: true,
+      fields: ["team"],
+    }),
+    step("keep", "Keep", "draft", "kept"),
+    step("prepare", "Prepare", "draft", "ready"),
+    step("resume", "Resume", "ready", "draft"),
+  ];
   const { tableId, cards, card, lanesBy, undo } = await openTeams(
     page,
     "State Lanes",
@@ -368,26 +383,7 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
       { name: "Cedar", team: "Blue" },
       { name: "Dogwood" },
     ],
-    (tableId) =>
-      addCircuit(
-        page,
-        tableId,
-        [
-          state("draft", "Draft"),
-          state("review", "In review"),
-          state("kept", "Kept", false),
-          state("ready", "Ready"),
-        ],
-        [
-          step("submit", "Submit", "draft", "review", {
-            reason: true,
-            fields: ["team"],
-          }),
-          step("keep", "Keep", "draft", "kept"),
-          step("prepare", "Prepare", "draft", "ready"),
-          step("resume", "Resume", "ready", "draft"),
-        ],
-      ),
+    (tableId) => addCircuit(page, tableId, states, steps),
   );
   await page
     .getByRole("combobox", { name: "Columns by" })
@@ -497,6 +493,27 @@ test("a kanban by the rows' state has lanes too, and a card takes its step befor
   // Nothing changes there, and no step leads out of it: it has no handle.
   await expect.poll(() => cards("Draft", "Blue")).toEqual(["Cedar"]);
   await expect.poll(() => cards("Kept", "Blue")).toEqual([]);
+
+  // An owner takes a step away and adds another: the board follows at once.
+  const offered = page
+    .getByRole("group", { name: "Move to", exact: true })
+    .getByRole("menuitem");
+  const offers = async (to: string[]) => {
+    await page.getByRole("button", { name: "Actions for Ash" }).click();
+    await expect(offered).toHaveText(to, { timeout: 2_000 });
+    await page.keyboard.press("Escape");
+    await expect(offered).toHaveCount(0);
+  };
+  const back = step("return", "Return", "review", "draft");
+  const save = (more: typeof steps) =>
+    send(page, "catalog.saveCircuit", {
+      tableId,
+      circuit: { name: "Reviews", states, steps: [...steps, ...more] },
+    });
+  await save([back]);
+  await expect(() => offers(["Draft"])).toPass();
+  await save([step("prefer", "Prefer", "review", "ready")]);
+  await expect(() => offers(["Ready"])).toPass();
 
   // A step that wants the lane's field filled reads the row as it is.
   await carry(page, card("Dogwood"), place("In review, Red"), 90);

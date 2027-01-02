@@ -32,6 +32,8 @@ import { useLocale } from "../../lib/i18n";
 import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
+import { Unheard } from "../../lib/unheard";
+import { useLatest } from "../../lib/use-latest";
 import { Earlier } from "../history/earlier";
 import { CODE_FIELD_TYPES } from "./field-appearance";
 import {
@@ -42,6 +44,7 @@ import {
   defaultForType,
   DRAFT_SPOT_CONTROLS,
   draftOf,
+  draftOver,
   draftProblems,
   type FieldDraft,
   type FieldEditorTarget,
@@ -49,6 +52,7 @@ import {
   listToFill,
   nextMain,
   optionsNamed,
+  readsAs,
   SIDE_TYPES,
   typesOffered,
   withProposed,
@@ -76,10 +80,13 @@ import {
 } from "./field-settings";
 import { FieldTypePicker } from "./field-type-picker";
 import { LinkSelectionEditor } from "./link-selection";
-import { Refusal, useRefusal } from "../shell/dialogs";
+import { SavedMeanwhile, useAsking } from "../shell/dialogs";
 import { NO_PEOPLE } from "../../lib/people";
 
 export type { FieldEditorTarget } from "./field-draft";
+
+/** What the dialog was opened on: a field, or none, and what it shows of it. */
+type Opened = { column: CatalogColumn | null; draft: FieldDraft };
 
 /** The types whose day is written in a format the field chooses. */
 const DATED = new Set([
@@ -119,22 +126,21 @@ export function FieldEditor({
   onDelete: (column: CatalogColumn) => void;
 }) {
   const { t } = useLingui();
-  const refusal = useRefusal();
+  const { refusal, busy, ask } = useAsking();
   const api = useTRPC();
   const queryClient = useQueryClient();
   const { locale } = useLocale();
-  const editing = target.mode === "edit" ? target.column : null;
   const isNew = target.mode === "create";
-  const [opened] = useState(() =>
-    draftOf(
-      editing,
-      table,
-      tables,
-      locale,
-      target.mode === "create" ? target.fieldType : undefined,
-    ),
-  );
-  const [draft, setDraft] = useState(opened);
+  // The field as the dialog was given it: what is saved takes its place.
+  const [opened, setOpened] = useState((): Opened => {
+    const column = target.mode === "edit" ? target.column : null;
+    const starts = target.mode === "create" ? target.fieldType : undefined;
+    return { column, draft: draftOf(column, table, tables, locale, starts) };
+  });
+  const editing = opened.column;
+  const [draft, setDraft] = useState(opened.draft);
+  const latest = useLatest(draft);
+  const [unheard] = useState(() => new Unheard<FieldDraft>());
   const set = (change: Partial<FieldDraft>) =>
     setDraft((current) => ({ ...current, ...change }));
   const { fieldType } = draft;
@@ -167,7 +173,6 @@ export function FieldEditor({
     editing && !isPrimaryType(fieldType as FieldType)
       ? nextMain(table, editing)
       : undefined;
-  const [busy, setBusy] = useState(false);
   const scope = formulaScope(table, tables, editing?.name);
   // The server would refuse it: a formula that does not parse or type is not sent.
   const formulaBlocked =
@@ -193,7 +198,7 @@ export function FieldEditor({
     const list = listToFill(draft, editing, next, proposed);
     set({
       fieldType: next,
-      defaultValue: defaultForType(draft, opened, next),
+      defaultValue: defaultForType(draft, opened.draft, next),
       ...(list ? { options: [] } : {}),
     });
     setProposal(list ? "reading" : "none");
@@ -227,114 +232,181 @@ export function FieldEditor({
    */
   async function asksFirst(
     name: string,
+    next: string,
     config: Record<string, unknown> | undefined,
     timeZone: string,
   ): Promise<boolean> {
     const result = await trpc.catalog.previewConversion.query({
       tableId: table.id,
       name,
-      fieldType: fieldType as never,
+      fieldType: next as never,
       config,
       timeZone,
     });
     if (!conversionAsksFirst(result) && !handsOnTo) return false;
-    setConversion({ ...result, fieldType });
+    setConversion({ ...result, fieldType: next });
     return true;
   }
 
-  async function send() {
+  /** The field as it now is, whoever changed it; undefined once it is gone. */
+  async function readNow() {
+    const bases = await queryClient.query({
+      ...api.catalog.list.queryOptions(),
+      staleTime: 0,
+    });
+    const held = bases.flatMap((base) => base.tables);
+    const now = held.find((item) => item.id === table.id);
+    const column = now?.columns.find((item) => item.id === editing?.id);
+    return now && column
+      ? { column, draft: draftOf(column, now, held, draft.locale) }
+      : undefined;
+  }
+
+  /** Goes on from the field as it now is, with what was typed or without. */
+  function openOn(now: Opened, typed?: FieldDraft) {
+    setOpened(now);
+    setDraft(typed ?? now.draft);
+    setConversion(null);
+  }
+
+  /**
+   * What was typed, over what the dialog was opened on or, where someone else
+   * saved the field since and `over` says so, over what they left. Saved here
+   * before with no answer, it is one's own: the next goes over it unasked.
+   */
+  async function onto(over: boolean): Promise<Opened & { typed: FieldDraft }> {
+    if (!editing) return { ...opened, typed: draft };
+    const own = await unheard.made(
+      editing.id,
+      readNow,
+      (sent, now) => now !== undefined && readsAs(sent, now.column, table),
+    );
+    const was = own?.changes.at(-1) ?? opened.draft;
+    const now = own?.now ?? (over ? await readNow() : undefined);
+    if (!now) return { ...opened, typed: latest.current };
+    const typed = draftOver(latest.current, was, now.draft);
+    openOn(now, typed);
+    return { ...now, typed };
+  }
+
+  /**
+   * What the server would refuse without saying which part is said here,
+   * under that part, which takes the keyboard.
+   */
+  function lacks(held: FieldDraft): boolean {
+    const missing = draftProblems(held, isNew)[0];
+    if (!missing) return false;
+    setTried(true);
+    document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
+    return true;
+  }
+
+  async function send(over = false) {
+    const { column, typed } = await onto(over);
     refusal.clear();
+    if (lacks(typed)) return;
+    // What a conversion would do was said of the field the dialog had then.
+    const said = preview !== null && column === editing;
     const converted =
-      editing && convertsValues(draft, editing) && !preview
-        ? editing.name
+      column && convertsValues(typed, column) && !said
+        ? column.name
         : undefined;
-    const request = fieldRequest(draft, target, table);
-    const timeZone = conversionTimeZone(editing);
+    const request = fieldRequest(
+      typed,
+      column ? { mode: "edit", column } : target,
+      table,
+    );
+    const timeZone = conversionTimeZone(column);
     const toConfirm =
       converted !== undefined && request.call === "updateColumn"
         ? { name: converted, config: request.input.config }
         : null;
-    try {
-      if (toConfirm) {
-        const confirmFirst = await asksFirst(
-          toConfirm.name,
-          toConfirm.config,
-          timeZone,
-        );
-        if (confirmFirst) return;
-      }
-      let primary: string | undefined;
-      switch (request.call) {
-        case "addRelation":
-          await trpc.catalog.addRelation.mutate(request.input);
-          break;
-        case "addLookup":
-          await trpc.catalog.addLookup.mutate(request.input);
-          break;
-        case "addRollup":
-          await trpc.catalog.addRollup.mutate(request.input);
-          break;
-        case "addColumn": {
-          const created = await trpc.catalog.addColumn.mutate(request.input);
-          if (request.makePrimary) primary = created.name;
-          break;
-        }
-        case "updateColumn": {
-          const { jobId } = await trpc.catalog.updateColumn.mutate({
-            ...request.input,
-            timeZone,
-          });
-          // A large table: the field changes when its job ends.
-          if (jobId) {
-            void track(jobId, {
-              label: t`Converting ${{ field: draft.label.trim() }}`,
-              onDone: () => ({ message: t`Field converted` }),
-            });
-            onOpenChange(false);
-            return;
-          }
-          if (request.makePrimary) primary = request.input.name;
-          break;
-        }
-      }
-      if (primary !== undefined) {
-        await trpc.catalog.setPrimaryColumn.mutate({
-          tableId: table.id,
-          name: primary,
-        });
-      }
-      await queryClient.invalidateQueries({
-        queryKey: api.catalog.list.queryKey(),
-      });
-      onOpenChange(false);
-    } catch (cause) {
-      refusal.say(cause);
+    if (toConfirm) {
+      const confirmFirst = await asksFirst(
+        toConfirm.name,
+        typed.fieldType,
+        toConfirm.config,
+        timeZone,
+      );
+      if (confirmFirst) return;
     }
+    let primary: string | undefined;
+    switch (request.call) {
+      case "addRelation":
+        await trpc.catalog.addRelation.mutate(request.input);
+        break;
+      case "addLookup":
+        await trpc.catalog.addLookup.mutate(request.input);
+        break;
+      case "addRollup":
+        await trpc.catalog.addRollup.mutate(request.input);
+        break;
+      case "addColumn": {
+        const created = await trpc.catalog.addColumn.mutate(request.input);
+        if (request.makePrimary) primary = created.name;
+        break;
+      }
+      case "updateColumn": {
+        const { jobId } = await unheard.send(column?.id ?? "", typed, () =>
+          trpc.catalog.updateColumn.mutate({ ...request.input, timeZone }),
+        );
+        // A large table: the field changes when its job ends.
+        if (jobId) {
+          void track(jobId, {
+            label: t`Converting ${{ field: typed.label.trim() }}`,
+            onDone: () => ({ message: t`Field converted` }),
+          });
+          onOpenChange(false);
+          return;
+        }
+        if (request.makePrimary) primary = request.input.name;
+        break;
+      }
+    }
+    if (primary !== undefined) {
+      await trpc.catalog.setPrimaryColumn.mutate({
+        tableId: table.id,
+        name: primary,
+      });
+    }
+    await queryClient.invalidateQueries({
+      queryKey: api.catalog.list.queryKey(),
+    });
+    onOpenChange(false);
+  }
+
+  /** Shows the field as it now is, or closes where it is gone. */
+  async function readTheirs() {
+    const now = await readNow();
+    refusal.clear();
+    if (now) openOn(now);
+    else onOpenChange(false);
+  }
+
+  /**
+   * An earlier version was put back from here, or was not as the field had
+   * changed: what was typed goes on what it now is.
+   */
+  async function readPutBack() {
+    const now = await readNow();
+    if (now) openOn(now, draftOver(latest.current, opened.draft, now.draft));
   }
 
   function save() {
-    // What the server would refuse without saying which part: said here,
-    // under that part, which takes the keyboard.
-    const missing = draftProblems(draft, isNew)[0];
-    if (missing) {
-      setTried(true);
-      document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
-      return;
-    }
+    if (lacks(draft)) return;
     // A formula that does not parse or type says why under it, as it is
     // typed: the keyboard goes back there.
     if (formulaBlocked) {
       document.getElementById(DRAFT_SPOT_CONTROLS.formula)?.focus();
       return;
     }
-    setBusy(true);
-    void send().finally(() => setBusy(false));
+    void ask(send);
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={isNew ? t`New field` : t`Edit field`} wide>
-        <DialogDraft changed={!sameDocument(draft, opened)} />
+        <DialogDraft changed={!sameDocument(draft, opened.draft)} />
         <div className="flex flex-col gap-3">
           {isNew && external && table.external?.hosted ? (
             <p
@@ -642,7 +714,12 @@ export function FieldEditor({
               ) : null}
             </div>
           ) : null}
-          <Refusal text={refusal.text} />
+          <SavedMeanwhile
+            refusal={refusal}
+            busy={busy}
+            onMine={() => ask(() => send(true))}
+            onTheirs={() => ask(readTheirs)}
+          />
           <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               {t`Cancel`}
@@ -682,6 +759,8 @@ export function FieldEditor({
                 required: editing.required,
                 isUnique: editing.isUnique,
               })}
+              onReverted={() => ask(readPutBack)}
+              onStale={() => ask(readPutBack)}
             />
           ) : null}
         </div>

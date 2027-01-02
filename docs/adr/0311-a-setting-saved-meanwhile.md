@@ -87,6 +87,7 @@ ways hold each of those that could lose something.
 | What a client database's table lets be written                         | each of the three rights                                                                               |
 | A webhook                                                              | its name, its address, its events, its fields, its condition, its headers                              |
 | A client database's table, copied or watched                           | how often, in which mode, by which column, how many refreshes between two whole copies                 |
+| A field                                                                | its name, its description, each of its switches (required, unique, with a reason)                      |
 
 **Saved whole, and named by what its editor was opened on,** since its parts only mean something
 together:
@@ -96,9 +97,26 @@ together:
 | The rules of a table for a person or a group, taken off too               | the rules as the page was given them                                                            |
 | The mail relay, each identity provider, each collector, a client database | when it was last saved: a secret kept goes with the address it was typed for, and with no other |
 | A channel of the instance's notices                                       | what the page was given of it: its deliveries touch it too                                      |
+| The type and the settings of a field, its options among them              | what the page was given of them                                                                 |
+| The status circuit of a table                                             | the states and the steps as the page was given them                                             |
 
 In both, an editor is opened on what it showed when the first of it was typed: a list read again
 under it, which a colleague changed since, is not what its author had on screen.
+
+The options of a list are the exception to choosing: saved over a colleague's, they keep those the
+colleague added and the names they gave, since an option taken out takes its values out of every
+row. The options an import finds join those the field holds by then.
+
+What a field was opened on is compared in the line its table's changes wait in, with what the
+change before left. A conversion made in the background keeps it, and asks again as it begins,
+tried again included. So does an earlier version put back, with what may refuse it: the rules that
+read the field, and the names its options have by then. The list of a table made for an import takes
+the file's options there too, and goes without the one it started from only where nobody used it.
+
+A circuit goes over the one its editor has just read, and over no other. Two people who each add a
+state give it the same key, since a key is made before the name is typed: under another name, the
+colleague's is another state. It goes, and its editor is asked where the rows in it go, as for any
+state taken out; what they added takes a key of its own, a step as a state does.
 
 What holds a secret is not recognised by reading it, since the page is not given the secret: a
 colleague who changed that alone would be taken for oneself. A save whose answer was lost is sent

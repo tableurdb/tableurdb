@@ -3,6 +3,7 @@
  * everything that would stop or change without it is found, named to whom
  * may read it and counted for anyone else, and nothing is changed.
  */
+import { definitionOf } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withAudit } from "../data/audit-context.js";
@@ -31,6 +32,10 @@ const NONE = {
   dashboards: [],
   choosing: [],
   buttons: [],
+  addresses: [],
+  steps: [],
+  states: [],
+  templates: [],
   webhooks: 0,
   rules: 0,
   elsewhere: 0,
@@ -50,6 +55,7 @@ describe("what uses a field", () => {
   let keeperId = "";
   let flow = "";
   let board = "";
+  let template = "";
   const { browser, account, start } = adminBench("field_uses", PASSWORD);
 
   const uses = (who: TestBrowser, name: string, tableId = patients) =>
@@ -155,6 +161,43 @@ describe("what uses a field", () => {
         button: { label: "Call", action: "run_automation", when: NORTH },
       },
     });
+    await owner.call().catalog.addColumn({
+      tableId: patients,
+      name: "map",
+      label: "Map",
+      fieldType: "button",
+      config: {
+        button: {
+          label: "Map",
+          action: "open_url",
+          url: "https://example.org/{{ward}}/plan",
+        },
+      },
+    });
+    const circuit = definitionOf(
+      await owner.call().catalog.getCircuit({ tableId: patients }),
+    );
+    await owner.call().catalog.saveCircuit({
+      tableId: patients,
+      circuit: {
+        ...circuit,
+        states: circuit.states.map((state) =>
+          state.key === "locked"
+            ? { ...state, writableFields: ["ward"] }
+            : state,
+        ),
+        steps: circuit.steps.map((step) =>
+          step.key === "submit" ? { ...step, fields: ["ward"] } : step,
+        ),
+      },
+    });
+    template = (
+      await owner.call().catalog.createRowTemplate({
+        tableId: patients,
+        name: "From the north",
+        values: { ward: "north" },
+      })
+    ).id;
     await owner.call().catalog.addLookup({
       tableId: visits,
       name: "its_remark",
@@ -215,6 +258,10 @@ describe("what uses a field", () => {
       dashboards: [{ id: board, name: "Wards" }],
       choosing: [{ tableId: visits, name: "patient", label: "Patient" }],
       buttons: [{ tableId: patients, name: "call", label: "Call" }],
+      addresses: [{ tableId: patients, name: "map", label: "Map" }],
+      steps: [{ key: "submit", label: "Submit" }],
+      states: [{ key: "locked", label: "Locked" }],
+      templates: [{ id: template, name: "From the north" }],
       webhooks: 1,
       rules: 1,
       elsewhere: 0,
@@ -252,6 +299,10 @@ describe("what uses a field", () => {
       dashboards: [{ id: board, name: "Wards" }],
       choosing: [],
       buttons: [{ tableId: patients, name: "call", label: "Call" }],
+      addresses: [{ tableId: patients, name: "map", label: "Map" }],
+      steps: [{ key: "submit", label: "Submit" }],
+      states: [{ key: "locked", label: "Locked" }],
+      templates: [{ id: template, name: "From the north" }],
       webhooks: 1,
       rules: 1,
       elsewhere: 2,
@@ -330,11 +381,25 @@ describe("what uses a field", () => {
         },
       },
     });
+    await catalog.addColumn({
+      tableId: stays,
+      name: "file",
+      label: "File",
+      fieldType: "button",
+      config: {
+        button: {
+          label: "File",
+          action: "open_url",
+          url: "https://example.org/{{patient}}",
+        },
+      },
+    });
     expect(await uses(owner, name)).toEqual({
       ...NONE,
       views: [{ id: view.id, name: "Taken" }],
+      addresses: [{ tableId: stays, name: "file", label: "File" }],
     });
-    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 2 });
     // Read by one of its views alone.
     const other = await catalog.createView({
       tableId: stays,
@@ -351,7 +416,11 @@ describe("what uses a field", () => {
         viewIds: [viewId],
       });
     await opens(other.id);
-    expect(await uses(keeper, name)).toEqual({ ...NONE, elsewhere: 1 });
+    expect(await uses(keeper, name)).toEqual({
+      ...NONE,
+      addresses: [{ tableId: stays, name: "file", label: "File" }],
+      elsewhere: 1,
+    });
     await opens(view.id);
     expect(await uses(keeper, name)).toEqual(await uses(owner, name));
   });

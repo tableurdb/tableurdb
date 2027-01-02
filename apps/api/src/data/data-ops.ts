@@ -992,30 +992,58 @@ async function ownSelection(
   }
 }
 
-/**
- * The name a table's copy takes in a base, where no two tables share one:
- * the one asked, refused before anything is copied when a table has it; else
- * the table's own in another base, or the first of a copy's that is free.
- */
-export async function nameForCopy(
-  db: Database,
-  source: TableRow,
-  input: { baseId: string; name?: string | undefined; names: MadeNames },
-): Promise<string> {
+/** The names of a base's tables: no two of them share one. */
+async function tableNames(db: Database, baseId: string): Promise<Set<string>> {
   const tables = await db
     .selectFrom("dataTables")
     .select("name")
-    .where("baseId", "=", input.baseId)
+    .where("baseId", "=", baseId)
     .where("deletedAt", "is", null)
     .execute();
-  const taken = new Set(tables.map((table) => table.name));
-  if (input.name !== undefined) {
-    if (taken.has(input.name)) throw new AppError("table_already_exists");
-    return input.name;
+  return new Set(tables.map((table) => table.name));
+}
+
+/** Refuses a name a table of the base has, before anything is copied. */
+export async function assertNameFree(
+  db: Database,
+  baseId: string,
+  name: string,
+): Promise<void> {
+  if ((await tableNames(db, baseId)).has(name)) {
+    throw new AppError("table_already_exists");
   }
-  return input.baseId !== source.baseId && !taken.has(source.name)
-    ? source.name
-    : copyName(input.names, source.name, taken);
+}
+
+/**
+ * Makes the table of a copy under the name asked or, without one, under the
+ * table's own in another base, else the first of a copy's that is free. Two
+ * copies made at once may find the same one: the second takes the next.
+ */
+async function insertCopy(
+  db: Database,
+  userId: string,
+  source: TableRow,
+  input: Omit<Parameters<typeof insertTable>[2], "name"> & {
+    name?: string | undefined;
+    names: MadeNames;
+  },
+): Promise<{ id: string }> {
+  const { name: asked, names, ...table } = input;
+  for (let tried: string | undefined; ;) {
+    const taken = await tableNames(db, input.baseId);
+    const free =
+      input.baseId !== source.baseId && !taken.has(source.name)
+        ? source.name
+        : copyName(names, source.name, taken);
+    try {
+      return await insertTable(db, userId, { ...table, name: asked ?? free });
+    } catch (error) {
+      const meanwhile =
+        error instanceof AppError && error.code === "table_already_exists";
+      if (asked !== undefined || !meanwhile || free === tried) throw error;
+      tried = free;
+    }
+  }
 }
 
 /** Refuses a base in the trash, or one whose tables live in a source. */
@@ -1052,7 +1080,9 @@ export async function duplicateTable(
   input: {
     /** Where the files its rows hold are, and those of the copy go. */
     files: FileStore;
-    name: string;
+    /** Left out, the first free one, in the words of `names`. */
+    name?: string | undefined;
+    names?: MadeNames;
     withData: boolean;
     /** Another base than the table's, and who takes the copy there. */
     into?: { baseId: string; reader: Reader };
@@ -1121,9 +1151,10 @@ export async function duplicateTable(
     input.into && elsewhere
       ? await linksAsNames(db, source, own, input.into.reader)
       : undefined;
-  const created = await insertTable(db, userId, {
+  const created = await insertCopy(db, userId, source, {
     baseId,
     name: input.name,
+    names: input.names ?? madeNames(),
     later: taken.map((column) => column.name),
     description: source.description ?? undefined,
     trailReads: source.trailReads,
@@ -1299,6 +1330,7 @@ export async function duplicateTable(
               hiddenFields,
             } as Record<string, unknown>,
             name: firstView.name,
+            viewType: firstView.viewType,
           })
           .where("id", "=", copyView.id)
           .execute();

@@ -5784,6 +5784,10 @@ msgid "Button text"
 msgstr "Texto del botón"
 
 #: components/table/delete-field-dialog.tsx
+msgid "Buttons whose address it fills in, which will open without it: {names}"
+msgstr "Botones cuya dirección rellena, que se abrirá sin él: {names}"
+
+#: components/table/delete-field-dialog.tsx
 msgid "Buttons whose condition names it, which will act on no row: {names}"
 msgstr "Botones cuya condición lo nombra, que no actuarán en ninguna fila: {names}"
 
@@ -13417,12 +13421,20 @@ msgid "moved the row from {from} to {to}"
 msgstr "ha pasado la fila de {from} a {to}"
 
 #: components/record/row-history.tsx
+msgid "moved the row from {from} to {to}: {step}"
+msgstr "ha pasado la fila de {from} a {to}: {step}"
+
+#: components/record/row-history.tsx
 msgid "moved the row to another state"
 msgstr "ha pasado la fila a otro estado"
 
 #: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "ha pasado la fila a otro estado al cambiar el circuito de la tabla"
+
+#: components/record/row-history.tsx
+msgid "moved the row to another state: {step}"
+msgstr "ha pasado la fila a otro estado: {step}"
 
 #: components/views/use-card-moves.ts
 msgid "Moved to {name}"
@@ -17822,6 +17834,10 @@ msgstr "Plantillas de fila"
 msgid "Row templates of a table"
 msgstr "Plantillas de fila de una tabla"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Row templates that fill it in: {names}"
+msgstr "Plantillas de fila que lo rellenan: {names}"
+
 #: components/table/row-template-menu.tsx
 msgid "Row templates…"
 msgstr "Plantillas de fila…"
@@ -19916,6 +19932,10 @@ msgstr "Estado"
 msgid "States"
 msgstr "Estados"
 
+#: components/table/delete-field-dialog.tsx
+msgid "States in which it can still be changed: {names}"
+msgstr "Estados en los que aún se puede modificar: {names}"
+
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
 #: components/admin/people-file-dialog.tsx
@@ -19992,6 +20012,10 @@ msgstr "Pasos de la prueba"
 #: components/table/automation-runs.tsx
 msgid "Steps of this run"
 msgstr "Pasos de esta ejecución"
+
+#: components/table/delete-field-dialog.tsx
+msgid "Steps that ask for its value, and will go without: {names}"
+msgstr "Pasos que piden su valor, y prescindirán de él: {names}"
 
 #: components/admin/limits-tab.tsx
 msgid "Steps the trial of an automation tells"
@@ -25626,6 +25650,10 @@ msgstr "Escriba un comentario sobre {field}… (@ para mencionar)"
 #: components/record/row-comments.tsx
 msgid "Write a comment… (@ to mention)"
 msgstr "Escriba un comentario… (@ para mencionar)"
+
+#: components/fields/field-settings.tsx
+msgid "Write a currency's three letters, such as EUR."
+msgstr "Escriba las tres letras de una moneda, por ejemplo EUR."
 
 #: components/fields/field-settings.tsx
 msgid "Write a day as YYYY-MM-DD, or leave it empty."

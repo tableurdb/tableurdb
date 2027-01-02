@@ -109,6 +109,9 @@ test.describe("the field dialog", () => {
     await option.fill("Open");
     await option.press("Enter");
     await expect(dialog.getByLabel("Option name")).toHaveCount(2);
+    // A name stops where the server does.
+    await option.fill("x".repeat(100));
+    await expect(option).toHaveValue("x".repeat(80));
     await option.fill("");
     // The options keep the order they are put in: the last one moved up,
     // from the keyboard, which stays on the button it pressed.
@@ -135,7 +138,17 @@ test.describe("the field dialog", () => {
     await newField("Price", "Number");
     await dialog.getByLabel("Format").selectOption({ label: "Currency" });
     await dialog.getByLabel("Decimals").selectOption("2");
-    await dialog.getByLabel("Currency", { exact: true }).last().fill("usd");
+    // A currency cut short is said where it is, and typed again there.
+    const currency = dialog.getByLabel("Currency", { exact: true }).last();
+    await currency.fill("us");
+    await dialog.getByRole("button", { name: "Create field" }).click();
+    await expect(currency).toBeFocused();
+    await expect(currency).toHaveAttribute("aria-invalid", "true");
+    await expect(currency).toHaveAccessibleDescription(
+      "Write a currency's three letters, such as EUR.",
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await currency.fill("usd");
     await create();
     // The next one starts in the currency the table's money is in.
     await newField("Cost", "Number");
@@ -398,7 +411,7 @@ test.describe("a formatted text", () => {
     await signUpWithTable(page, "Fay Formatted");
     const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
     const typed =
-      "# Plan\n- **one**\n- [x] two\n\nSee [the site](https://example.org/a) <b>now</b>";
+      "# Plan\n- **one**\n- [x] two\n\nSee [the site](https://example.org/a) <b>now</b>\n\n| Kind | Price |\n|---|---|\n| One | 2 |";
     await send(page, "rows.insert", {
       tableId,
       values: { name: "First", notes: typed },
@@ -418,7 +431,7 @@ test.describe("a formatted text", () => {
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     await expect(cell).toHaveText(
-      "Plan\n• one\n☑ two\n\nSee the site <b>now</b>",
+      "Plan\n• one\n☑ two\n\nSee the site <b>now</b>\n\nKind · Price\nOne · 2",
       { useInnerText: false },
     );
 
@@ -433,6 +446,7 @@ test.describe("a formatted text", () => {
     await expect(link).toHaveAttribute("href", "https://example.org/a");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     await expect(panel.getByText("<b>now</b>")).toBeVisible();
+    await expect(panel.getByRole("cell", { name: "One" })).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
 
     // On paper, its words alone. The print dialog is the browser's: it
@@ -446,6 +460,7 @@ test.describe("a formatted text", () => {
     await expect(sheet).toContainText("☑ two");
     await expect(sheet).not.toContainText("# Plan");
     await expect(sheet).not.toContainText("**one**");
+    await expect(sheet).not.toContainText("|");
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect(sheet).toHaveCount(0);
 

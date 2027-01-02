@@ -179,10 +179,10 @@ function savingChecks(ctx: Context, userId: string): RevertChecks {
       assertSaving(ctx, table, input, userId, input),
     webhook: (tableId, input) =>
       assertWebhookColumns(ctx, tableId, userId, input),
-    column: async (table, input) =>
+    column: async (db, table, input) =>
       assertRulesHold(
-        ctx.db,
-        { userId, bindings: await loadBindings(ctx.db, userId) },
+        db,
+        { userId, bindings: await loadBindings(db, userId) },
         table,
         input,
       ),

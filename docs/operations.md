@@ -1625,7 +1625,8 @@ opened again, where a connection that only listens would never have
 known.
 
 While another change holds what a request needs (an index being built,
-a field converted), the request waits for it up to 15 s, then answers
+a field converted, an option renamed in a table of many rows), the
+request waits for it up to 15 s, then answers
 `503 database_busy` with `Retry-After`, and has done nothing. So does one
 of two changes that wait for each other. The log holds what PostgreSQL
 said (SQLSTATE `55P03`, `40P01` or `40001`): one now and then is ordinary;

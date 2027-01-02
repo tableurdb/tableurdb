@@ -776,6 +776,84 @@ test.describe("a field's menu", () => {
 // What happens to rows on a table's page, whichever view shows them: a
 // reason asked for, a summary under a field, rows ticked, copied, deleted,
 // brought back, and walked through in the row's panel.
+test("a field says what goes without it before it is deleted", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Una Used");
+  const tableId = tableIdOf(page);
+  const asked = async () => {
+    await fieldMenu(page, "Notes", "Delete field");
+    return page.getByRole("dialog", { name: "Delete the field “Notes”?" });
+  };
+  const dialog = await asked();
+  await expect(dialog).toContainText("Nothing else in the base uses it.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "go",
+    label: "Go",
+    fieldType: "button",
+    config: {
+      button: {
+        label: "Go",
+        action: "open_url",
+        url: "https://example.org/{{notes}}",
+      },
+    },
+  });
+  await send(page, "catalog.createRowTemplate", {
+    tableId,
+    name: "First visit",
+    values: { notes: "To call" },
+  });
+  const state = (key: string, label: string) => ({
+    key,
+    label,
+    initial: key === "draft",
+    writable: key !== "held",
+    writableFields: key === "held" ? ["notes"] : null,
+    delete: true,
+    seal: false,
+  });
+  // One step out of two states, as is usual: its name is said once.
+  const hold = (from: string) => ({
+    key: "hold",
+    label: "Hold",
+    from,
+    to: "held",
+    reason: false,
+    fields: ["notes"],
+    signature: "none",
+    fourEyes: false,
+    roles: ["owner"],
+    madeRoles: [],
+  });
+  await send(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      name: "Visits",
+      states: [
+        state("draft", "Draft"),
+        state("seen", "Seen"),
+        state("held", "Held"),
+      ],
+      steps: [hold("draft"), hold("seen")],
+    },
+  });
+  await page.reload();
+  await asked();
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Buttons whose address it fills in, which will open without it: Go",
+    "Steps that ask for its value, and will go without: Hold",
+    "States in which it can still be changed: Held",
+    "Row templates that fill it in: First visit",
+  ]);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(dialog).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 test.describe("a table's rows", () => {
   test("ask for a reason, add up, go to the trash and come back, and open one after another", async ({
     page,

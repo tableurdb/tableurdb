@@ -1,5 +1,6 @@
 import { ceilingOf } from "./limits";
 import { z } from "zod";
+import { formatNumber } from "./cell-display";
 import { isDecimalString, numberToDecimal } from "./decimal";
 import {
   boundsText,
@@ -38,6 +39,7 @@ import {
   isAmbiguousPoint,
   readDayText,
   readInstantText,
+  readNumberAsShown,
   readNumberText,
 } from "./typed-text";
 
@@ -434,6 +436,11 @@ type CoerceContext = {
   dayOrder?: DayOrder;
   /** Where a day alone starts, for a field with no zone of its own. */
   timeZone?: string;
+  /**
+   * The language whoever writes it reads the field in, on a screen that shows
+   * it: `1.234` is the number the field shows that way, where it does.
+   */
+  shownIn?: Locale;
 };
 
 /** Why a value was not taken, for whoever reports it. */
@@ -671,8 +678,12 @@ const CELL_RULES = {
     }),
     readScalar: (raw) =>
       typeof raw === "number" ? numberToDecimal(raw) : raw ? "1" : "0",
-    read: ({ trimmed }, _column, context) =>
-      readNumberText(trimmed, context.decimalMark),
+    read: ({ trimmed }, { config }, { decimalMark, shownIn }) =>
+      readNumberText(trimmed, decimalMark) ??
+      (shownIn &&
+        readNumberAsShown(trimmed, (value) =>
+          formatNumber(value, shownIn, config.number),
+        )),
     refusal: ambiguousNumber,
   },
   duration: {

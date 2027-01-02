@@ -7,8 +7,11 @@ import {
   keyFrom,
   leaveFrom,
   makeInitial,
+  movesSent,
+  overTheirs,
   removeState,
   setStateRules,
+  statesHeld,
   statesToMove,
 } from "./circuit-draft";
 
@@ -66,6 +69,24 @@ describe("a circuit's draft", () => {
     ).toEqual([{ key: "submitted", label: "Submitted", rows: 2 }]);
   });
 
+  it("moves the rows of a state that goes, to one that stays", () => {
+    const draft = addState(addState(empty, "Draft"), "Approved");
+    const saved = [{ key: "draft" }, { key: "submitted" }, { key: "locked" }];
+    expect(
+      movesSent(saved, draft, { submitted: "draft", locked: "approved" }),
+    ).toEqual({ submitted: "draft", locked: "approved" });
+    // Not to one that went since, nor from one that is back, or that the
+    // circuit in place never had.
+    expect(
+      movesSent(saved, draft, {
+        draft: "approved",
+        submitted: "reviewed",
+        reviewed: "draft",
+        locked: "",
+      }),
+    ).toEqual({});
+  });
+
   it("puts back a state whose rows are sealed, with the ways out of it", () => {
     const step = (from: string, key: string, to: string) => ({
       key,
@@ -104,6 +125,56 @@ describe("a circuit's draft", () => {
     // Already there, or never in the circuit in place: nothing to put back.
     expect(keepState(kept, saved, "locked")).toBe(kept);
     expect(keepState(other, saved, "elsewhere")).toBe(other);
+  });
+
+  it("keeps apart what two people added under one key", () => {
+    const opened = addState(addState(empty, "Draft"), "Sent");
+    /** A state and a step to it, added to `opened`, then named. */
+    const adding = (state: string, step: string): CircuitDefinition => {
+      const added = addStep(addState(opened, "New state"), "New step");
+      return {
+        ...setStateRules(added, "new_state", { label: state }),
+        steps: added.steps.map((one) => ({
+          ...one,
+          label: step,
+          to: "new_state",
+        })),
+      };
+    };
+    const theirs = adding("Refused", "Refuse");
+    const mine = { draft: adding("Approved", "Approve"), moves: {} };
+    const { draft, moves } = overTheirs(
+      { ...mine, moves: { sent: "new_state" } },
+      opened,
+      theirs,
+    );
+    expect(draft.states.map(({ key, label }) => [key, label])).toEqual([
+      ["draft", "Draft"],
+      ["sent", "Sent"],
+      ["approved", "Approved"],
+    ]);
+    expect(draft.steps).toMatchObject([
+      { key: "approve", label: "Approve", from: "draft", to: "approved" },
+    ]);
+    expect(moves).toEqual({ sent: "approved" });
+    // Their state goes, and where its rows go is asked.
+    expect(
+      statesToMove(theirs.states, draft, { new_state: 1 }).map(
+        ({ label }) => label,
+      ),
+    ).toEqual(["Refused"]);
+
+    // Of one name, it is one state and one step; so is what was there before,
+    // whoever gave it another name.
+    expect(overTheirs(mine, opened, adding(" Approved", "Approve"))).toEqual(
+      mine,
+    );
+    expect(overTheirs(mine, mine.draft, theirs)).toEqual(mine);
+    // A key neither of them has, when its name makes one that is taken.
+    const taken = addState(theirs, "Approved");
+    expect(
+      overTheirs(mine, opened, taken).draft.states.map(({ key }) => key),
+    ).toEqual(["draft", "sent", "approved_2"]);
   });
 
   it("keys a name by its words from the first letter, joined once, and kept short", () => {
@@ -175,6 +246,11 @@ describe("a circuit's draft", () => {
     const met = leaveFrom(draft, 1, "submitted");
     expect(met.steps.map(({ key }) => key)).toEqual(["reject", "reject_2"]);
     expect(met.steps[1]).toMatchObject({ label: "Reject", from: "submitted" });
+    // Nor one of the circuit in place, which an automation may name.
+    const saved = { steps: [...draft.steps, { ...reject, key: "reject_2" }] };
+    expect(leaveFrom(draft, 1, "submitted", saved).steps[1]?.key).toBe(
+      "reject_3",
+    );
     // Alone there, it keeps the one it had.
     expect(leaveFrom(draft, 0, "draft").steps[0]?.key).toBe("reject");
     expect(leaveFrom(draft, 9, "draft")).toBe(draft);
@@ -183,11 +259,7 @@ describe("a circuit's draft", () => {
   it("gives a new state no key that rows may hold", () => {
     const saved = addState(addState(empty, "Draft"), "New state");
     const without = removeState(saved, "new_state");
-    const added = addState(
-      without,
-      "New state",
-      saved.states.map((state) => state.key),
-    );
+    const added = addState(without, "New state", saved.states);
     expect(added.states.map((state) => state.key)).toEqual([
       "draft",
       "new_state_2",
@@ -199,11 +271,45 @@ describe("a circuit's draft", () => {
     ).toEqual([["new_state", 2]]);
   });
 
-  it("asks where rows go whose state the circuit in place has no longer", () => {
+  it("moves the rows whose state the circuit in place has no longer", () => {
     const draft = addState(empty, "Draft");
-    expect(statesToMove(draft.states, draft, { draft: 1, waiting: 4 })).toEqual(
-      [{ key: "waiting", rows: 4 }],
-    );
+    const counts = { draft: 1, new_state: 4 };
+    const held = statesHeld(draft.states, counts);
+    expect(statesToMove(held, draft, counts)).toEqual([
+      { key: "new_state", rows: 4 },
+    ]);
+    expect(movesSent(held, draft, { new_state: "draft" })).toEqual({
+      new_state: "draft",
+    });
+    // Nor does a new state take them, or one added before they were known of.
+    const added = addState(draft, "New state", held);
+    expect(added.states.map(({ key }) => key)).toEqual([
+      "draft",
+      "new_state_2",
+    ]);
+    expect(
+      overTheirs({ draft: addState(draft, "New state"), moves: {} }, draft, {
+        ...draft,
+        states: held,
+      }).draft,
+    ).toEqual(added);
+  });
+
+  it("asks nothing of a state someone added since, until theirs is read", () => {
+    const opened = addState(empty, "Draft").states;
+    const theirs = addState(addState(empty, "Draft"), "Late").states;
+    const counts = { late: 2, waiting: 4 };
+    const keys = (held: ReadonlyArray<{ key: string }>) =>
+      held.map(({ key }) => key);
+    expect(keys(statesHeld(opened, counts, theirs))).toEqual([
+      "draft",
+      "waiting",
+    ]);
+    expect(keys(statesHeld(theirs, counts))).toEqual([
+      "draft",
+      "late",
+      "waiting",
+    ]);
   });
 
   it("adds a state that writes and deletes, sealed by no one, first only alone", () => {

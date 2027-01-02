@@ -3,7 +3,7 @@ import { Button, Loading, SkeletonText, TableScroll } from "@tableurdb/ui";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useErrorText } from "../../lib/errors";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
 import { LoadFailed } from "../shell/load-failed";
 import { useLocale } from "../../lib/i18n";
@@ -220,6 +220,8 @@ export function Earlier(props: {
   /** The base, for settings that name fields of several of its tables. */
   baseId?: string | undefined;
   onReverted?: () => Promise<void> | void;
+  /** Refused, as what `seen` gives is no longer what is stored. */
+  onStale?: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const api = useTRPC();
@@ -249,6 +251,7 @@ export function Earlier(props: {
     } catch (cause) {
       sayAndReport(cause, errorText);
       await earlier.refetch();
+      if (refusedAs(cause, "revert_stale")) await props.onStale?.();
     }
   }
   if (earlier.isLoading) {

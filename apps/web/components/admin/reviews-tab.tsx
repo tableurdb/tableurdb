@@ -42,6 +42,7 @@ const BASES_NAMED = 500;
 
 /** A review's progress, in one line. */
 export function useReviewProgress() {
+  const { t } = useLingui();
   return (
     review: Pick<
       Review,
@@ -51,17 +52,17 @@ export function useReviewProgress() {
     const { lines, toAnswer, kept, removed } = review;
     return [
       review.closedAt
-        ? plural(toAnswer, {
+        ? t`${plural(toAnswer, {
             one: "# role not reviewed",
             other: "# roles not reviewed",
-          })
-        : plural(toAnswer, {
+          })}`
+        : t`${plural(toAnswer, {
             one: "# role to answer",
             other: "# roles to answer",
-          }),
-      plural(kept, { one: "# kept", other: "# kept" }),
-      plural(removed, { one: "# removed", other: "# removed" }),
-      plural(lines, { one: "of # role", other: "of # roles" }),
+          })}`,
+      t`${plural(kept, { one: "# kept", other: "# kept" })}`,
+      t`${plural(removed, { one: "# removed", other: "# removed" })}`,
+      t`${plural(lines, { one: "of # role", other: "of # roles" })}`,
     ].join(" · ");
   };
 }

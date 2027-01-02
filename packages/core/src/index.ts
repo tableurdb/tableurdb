@@ -151,6 +151,7 @@ export {
 export {
   type DayOrder,
   type DecimalMark,
+  hasPointDecimals,
   instantAtWall,
   isAmbiguousDate,
   isAmbiguousNumber,
@@ -741,6 +742,7 @@ export {
   takesTransition,
   stepBetween,
   hasStep,
+  circuitToCompare,
   definitionOf,
   initialState,
   stateAllows,

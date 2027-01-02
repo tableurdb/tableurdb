@@ -25,7 +25,7 @@ import {
 import type { ImportRequest } from "./import-request.js";
 import { lastRename, renamesBetween } from "./option-renames.js";
 import { bornValues, writeColumns } from "./rows.js";
-import { addColumn, assertColumnsAddable, updateColumn } from "./schema-ops.js";
+import { addColumn, assertColumnsAddable } from "./schema-ops.js";
 
 /** What a file's lines and a table's rows are matched by. */
 export type ImportKey = {
@@ -317,7 +317,7 @@ async function makeColumns(
 /**
  * Adds to the columns there were the options found; whether any was. Only
  * the names they lack are sent: what someone else makes of a list meanwhile
- * stays theirs.
+ * stays theirs, a list made for the file included.
  */
 async function addFoundOptions(
   db: Database,
@@ -329,21 +329,12 @@ async function addFoundOptions(
   let added = false;
   for (const [source, finder] of finders) {
     const name = targets.get(source);
-    const column = name ? before.get(name) : undefined;
-    if (!name || !column || finder.added.length === 0) continue;
-    // A list its people have changed since it was made keeps what they made
-    // of it, as any other.
-    if (made.has(source) && isFirstOption(column.config.options ?? [])) {
-      await updateColumn(db, input.userId, input.table, {
-        name,
-        config: { ...column.config, options: finder.added },
-      });
-    } else {
-      await addOptions(db, input.userId, input.table, {
-        name,
-        options: finder.added.map((option) => option.name),
-      });
-    }
+    if (!name || !before.has(name) || finder.added.length === 0) continue;
+    await addOptions(db, input.userId, input.table, {
+      name,
+      options: finder.added.map((option) => option.name),
+      made: made.has(source),
+    });
     added = true;
   }
   return added;

@@ -37,6 +37,7 @@ import {
   loadBaseRows,
   ownColumns,
   planColumnUpdate,
+  type Allowed,
   type ColumnPlan,
   type ColumnUpdate,
 } from "./schema-ops.js";
@@ -286,9 +287,11 @@ export async function runConversion(
     progress: (done: number, total?: number | null) => Promise<void>;
     /** Whether they may write the field on every row, when it runs. */
     writesWhole: boolean;
+    allowed?: Allowed;
   },
 ): Promise<{ converted: number; lost: number }> {
   const { userId, table, job, progress, writesWhole } = input;
+  const { allowed = () => Promise.resolve({}) } = input;
   const asked = {
     ...convertColumnJobInputSchema.parse(job.input),
     writesWhole,
@@ -307,7 +310,8 @@ export async function runConversion(
   const first = await changeFields(
     db,
     { userId, tableId: table.id, source: "web" },
-    (tx) => planColumnUpdate(tx, table, asked, job.id),
+    async (tx) =>
+      planColumnUpdate(tx, table, { ...asked, ...(await allowed(tx)) }, job.id),
   );
   // What a run that died may have left.
   await clearConversion(db, table.physicalName, asked.name);

@@ -11,6 +11,8 @@ import type { Permission } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withAudit } from "../data/audit-context.js";
+import { lockColumnPositions } from "../data/column-lock.js";
+import { openStep, settledOrWaiting } from "../data/races.test-helpers.js";
 import { DiskStore } from "../files/index.js";
 import { jobRunners } from "../job-runners.js";
 import { claimJob, enqueueJob, type JobRow } from "../jobs.js";
@@ -290,10 +292,13 @@ describe("the fields a rule reads", () => {
     let pays = "";
     /** A formula of the title, which nothing keeps from them. */
     let mood = "";
+    let staff = "";
+    /** On the staff: what the rule reads, a lookup of the sites' stand. */
+    let stands = "";
 
     beforeAll(async () => {
       const { catalog } = owner.call();
-      const { id: staff } = await catalog.createTable({
+      ({ id: staff } = await catalog.createTable({
         baseId,
         name: "Staff",
         columns: [
@@ -301,7 +306,7 @@ describe("the fields a rule reads", () => {
           { name: "region", label: "Region", fieldType: "text" },
           { name: "pay", label: "Pay", fieldType: "number" },
         ],
-      });
+      }));
       const keeper = await catalog.addRelation({
         tableId: sites,
         label: "Keeper",
@@ -338,12 +343,12 @@ describe("the fields a rule reads", () => {
           "relation_many_to_many",
         ])
         .executeTakeFirstOrThrow();
-      const stands = await catalog.addLookup({
+      ({ name: stands } = await catalog.addLookup({
         tableId: staff,
         relation: back.name,
         target: names.stand,
         label: "Stands",
-      });
+      }));
       builder = browser();
       const userId = await signUpProved(builder, db, account("builder"));
       await enrollTotp(builder);
@@ -354,9 +359,9 @@ describe("the fields a rule reads", () => {
         userId,
         rowFilter: {
           conjunction: "and",
-          conditions: [{ column: stands.name, op: "is_not_empty" }],
+          conditions: [{ column: stands, op: "is_not_empty" }],
         },
-        columns: ["name", "region", stands.name].map((column) => ({
+        columns: ["name", "region", stands].map((column) => ({
           column,
           access: "read" as const,
         })),
@@ -519,6 +524,49 @@ describe("the fields a rule reads", () => {
       expect(await formula(builder, mood, `{${pays}}`)).toBe(
         "field_in_shared_filter",
       );
+    });
+
+    it("keeps an earlier formula out once what it reads comes to follow it, as it waits", async () => {
+      // A rule of rows alone, so that every field's past is theirs to read.
+      const warden = browser();
+      const userId = await signUpProved(warden, db, account("warden"));
+      await enrollTotp(warden);
+      await madeOn(userId, ["rows.read", "schema.manage"]);
+      await madeOn(userId, ["rows.read"], staff);
+      await owner.call().catalog.setTableAcl({
+        tableId: staff,
+        userId,
+        rowFilter: {
+          conjunction: "and",
+          conditions: [{ column: stands, op: "is_not_empty" }],
+        },
+        columns: [],
+      });
+      const { name: tone } = await owner.call().catalog.addColumn({
+        tableId: sites,
+        label: "Tone",
+        fieldType: "formula",
+        formulaSource: "{title}",
+      });
+      expect(await formula(owner, tone, "UPPER({title})")).toBe("ok");
+      expect(await putBackSettings(warden, tone)).toBe("ok");
+      // The rule reads the stand, which the owner makes a formula of the tone.
+      const under = await openStep(
+        db,
+        { userId: ownerId, tableId: sites, source: "web" },
+        (tx) => lockColumnPositions(tx, sites),
+      );
+      const theirs = formula(owner, names.stand, `{${tone}}`);
+      await settledOrWaiting(db, theirs);
+      const back = putBackSettings(warden, tone);
+      await settledOrWaiting(db, back, 2);
+      under.release();
+      await under.done;
+      expect(await Promise.all([theirs, back])).toEqual([
+        "ok",
+        "field_in_rule",
+      ]);
+      expect(await formula(owner, names.stand, '"here"')).toBe("ok");
     });
 
     it("shows no earlier settings of a field that may name what it keeps", async () => {

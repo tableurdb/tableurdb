@@ -7,6 +7,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { NAME_CHARS } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withAudit } from "../data/audit-context.js";
+import { emptyStore } from "../files/store.test-helpers.js";
+import { jobRunners } from "../job-runners.js";
+import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -232,6 +235,41 @@ describe("the structure of a base", () => {
         .executeTakeFirstOrThrow();
       return (input as { name: string }).name;
     };
+    /** Makes the copies asked, as their jobs do, at once; gives their names. */
+    const copies = async (...asked: Array<Promise<{ jobId: string }>>) => {
+      const ids = (await Promise.all(asked)).map(({ jobId }) => jobId);
+      const jobs = await world.db
+        .deleteFrom("jobs")
+        .where("id", "in", ids)
+        .returningAll()
+        .execute();
+      const runners = jobRunners({
+        db: world.db,
+        bus: recordingBus().bus,
+        files: emptyStore,
+        log: () => undefined,
+      });
+      const made = await Promise.all(
+        jobs.map((job) =>
+          runners.duplicate_table({
+            job,
+            making: () => async () => undefined,
+            progress: async () => undefined,
+          }),
+        ),
+      );
+      const names = await world.db
+        .selectFrom("dataTables")
+        .select("name")
+        .where(
+          "id",
+          "in",
+          made.map(({ result }) => String(result?.["tableId"])),
+        )
+        .orderBy("name")
+        .execute();
+      return names.map(({ name }) => name);
+    };
 
     it("has a name no table of the base has, or is refused the one asked", async () => {
       const call = world.owner.call().catalog;
@@ -239,24 +277,58 @@ describe("the structure of a base", () => {
       const make = async (name: string) =>
         (await call.createTable({ baseId, name, columns: [title] })).id;
       const tableId = await make("Orders");
-      const copy = (name?: string) =>
-        named(call.duplicateTable({ tableId, ...(name ? { name } : {}) }));
-      expect(await copy()).toBe("Orders (copy)");
-      await make("Orders (copy)");
-      expect(await copy()).toBe("Orders (copy 2)");
-      expect(await copy("Orders of May")).toBe("Orders of May");
-      expect(await errorCode(copy("Orders (copy)"))).toBe(
+      const ask = (name?: string) =>
+        call.duplicateTable({
+          tableId,
+          withData: false,
+          ...(name ? { name } : {}),
+        });
+      expect(await copies(ask())).toEqual(["Orders (copy)"]);
+      // Two asked before either has begun: each takes a name of its own.
+      expect(await copies(ask(), ask())).toEqual([
+        "Orders (copy 2)",
+        "Orders (copy 3)",
+      ]);
+      expect(await copies(ask("Orders of May"))).toEqual(["Orders of May"]);
+      expect(await errorCode(ask("Orders (copy)"))).toBe(
         "table_already_exists",
       );
       // One in the trash holds its name no more.
       const { id: gone } = await call.createTable({
         baseId,
-        name: "Orders (copy 2)",
+        name: "Orders (copy 4)",
         columns: [title],
       });
-      expect(await copy()).toBe("Orders (copy 3)");
       await call.deleteTable({ tableId: gone });
-      expect(await copy()).toBe("Orders (copy 2)");
+      expect(await copies(ask())).toEqual(["Orders (copy 4)"]);
+    });
+
+    it("opens on the kind of view its table opens on", async () => {
+      const call = world.owner.call().catalog;
+      const { id: baseId } = await call.createBase({ name: "Boards" });
+      const { id: tableId } = await call.createTable({
+        baseId,
+        name: "Cards",
+        columns: [title, { name: "day", label: "Day", fieldType: "date" }],
+      });
+      const first = (await call.views({ tableId })).views[0]?.id ?? "";
+      await call.createView({
+        tableId,
+        name: "Month",
+        viewType: "calendar",
+        config: { startColumn: "day" },
+      });
+      await call.deleteView({ viewId: first });
+      const asked = await call.duplicateTable({ tableId, withData: false });
+      await copies(Promise.resolve(asked));
+      const copy = (await tablesOf(baseId)).find((id) => id !== tableId) ?? "";
+      expect((await call.views({ tableId: copy })).views).toMatchObject([
+        {
+          name: "Month",
+          viewType: "calendar",
+          config: { startColumn: "day" },
+        },
+      ]);
     });
 
     it("has a name as long as names may be, whatever its source is called", async () => {
@@ -268,7 +340,9 @@ describe("the structure of a base", () => {
         columns: [title],
       });
       const expected = `${"x".repeat(NAME_CHARS - 7)} (copy)`;
-      expect(await named(call.duplicateTable({ tableId }))).toBe(expected);
+      expect(
+        await copies(call.duplicateTable({ tableId, withData: false })),
+      ).toEqual([expected]);
       expect(await named(call.duplicateBase({ baseId }))).toBe(expected);
       const { views } = await call.views({ tableId });
       await call.updateView({ viewId: views[0]?.id ?? "", name: LONGEST });

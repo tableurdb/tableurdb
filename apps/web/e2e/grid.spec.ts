@@ -3736,7 +3736,11 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await editor
     .getByRole("button", { name: /^Remove the step/ })
     .first()
-    .click();
+    .press("Enter");
+  // The button pressed is gone: the keyboard goes to what adds another.
+  await expect(
+    editor.getByRole("button", { name: "Add a step" }),
+  ).toBeFocused();
   await expect(editor.getByLabel("Name of step 1")).not.toHaveValue("");
   await nothingSaid();
   await refused("Name of state 2");
@@ -3744,6 +3748,9 @@ test("a table takes another status circuit, and a row moves along it", async ({
     .getByRole("button", { name: /^Remove the state/ })
     .nth(1)
     .click();
+  await expect(
+    editor.getByRole("button", { name: "Add a state" }),
+  ).toBeFocused();
   await expect(editor.getByLabel("Name of state 2")).toHaveValue("Approved");
   await nothingSaid();
   await refused("Name of state 1");
@@ -3752,6 +3759,14 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await nothingSaid();
   await start.selectOption("simple_review");
   await expect(editor.getByLabel("Name of state 2")).toHaveValue("In review");
+  // Chosen from the keyboard, a state leaves it on its list.
+  const from = editor.getByLabel("From", { exact: true }).first();
+  for (const state of ["in_review", "draft"]) {
+    await from.focus();
+    await from.selectOption(state);
+    await expect(from).toBeFocused();
+    await expect(from).toHaveValue(state);
+  }
   await editor
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Reviews");
@@ -3915,31 +3930,29 @@ test("a step refused keeps what was typed, and a history names a link removed", 
     roles: ["owner"],
     madeRoles: [],
   });
-  await call(page, "catalog.saveCircuit", {
-    tableId,
-    circuit: {
-      name: "Two people",
-      states: [
-        state("draft", "Draft", true),
-        state("review", "In review", false),
-        state("approved", "Approved", false),
-        state("shelved", "Shelved", false),
-      ],
-      steps: [
-        {
-          ...step("submit", "Submit", "draft", "review"),
-          fields: ["notes"],
-          reason: true,
-        },
-        {
-          ...step("approve", "Approve", "review", "approved"),
-          reason: true,
-          fourEyes: true,
-        },
-        step("shelve", "Shelve", "draft", "shelved"),
-      ],
-    },
-  });
+  const circuit = {
+    name: "Two people",
+    states: [
+      state("draft", "Draft", true),
+      state("review", "In review", false),
+      state("approved", "Approved", false),
+      state("shelved", "Shelved", false),
+    ],
+    steps: [
+      {
+        ...step("submit", "Submit", "draft", "review"),
+        fields: ["notes"],
+        reason: true,
+      },
+      {
+        ...step("approve", "Approve", "review", "approved"),
+        reason: true,
+        fourEyes: true,
+      },
+      step("shelve", "Shelve", "draft", "shelved"),
+    ],
+  };
+  await call(page, "catalog.saveCircuit", { tableId, circuit });
   const first = await addRow(page, tableId, { name: "Opening" });
   const partner = await addRow(page, tableId, { name: "Closing" });
   const link = (targetIds: string[]) =>
@@ -3986,7 +3999,8 @@ test("a step refused keeps what was typed, and a history names a link removed", 
 
   // Another person must take the next one: said in the dialog, the reason
   // still there, and nowhere else.
-  await status.getByRole("button", { name: "Approve" }).click();
+  const approve = status.getByRole("button", { name: "Approve" });
+  await approve.click();
   await expect(dialog).toHaveAccessibleName("Approve");
   await reason.fill("Read twice");
   await dialog.getByRole("button", { name: "Confirm" }).click();
@@ -4000,6 +4014,62 @@ test("a step refused keeps what was typed, and a history names a link removed", 
     await page.locator("body").evaluate(letters),
   );
   expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(status).toContainText("In review");
+
+  // An owner saves the circuit while the reason is being written, then takes
+  // this very step away: the row open follows it, and the words stay.
+  await approve.click();
+  await reason.fill("Read twice");
+  const review = (label: string, steps = circuit.steps) =>
+    call(page, "catalog.saveCircuit", {
+      tableId,
+      circuit: {
+        ...circuit,
+        states: circuit.states.map((one) =>
+          one.key === "review" ? { ...one, label } : one,
+        ),
+        steps,
+      },
+    });
+  await review("Being read");
+  await expect(page.getByText("Being read", { exact: true })).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await reason.fill("Read twice");
+  await review(
+    "Read by nobody",
+    circuit.steps.filter(({ key }) => key !== "approve"),
+  );
+  await expect(page.getByText("Read by nobody")).toBeAttached();
+  await expect(reason).toHaveValue("Read twice");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  // The circuit in place names the state its save moved the row to.
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      ...circuit,
+      states: [circuit.states[0], state("aside", "Set aside", false)],
+      steps: [step("return", "Return", "aside", "draft")],
+    },
+    remap: { review: "aside" },
+  });
+  await expect(
+    dialog.getByText(
+      "Someone moved this row on meanwhile: it is now “Set aside”.",
+    ),
+  ).toBeVisible();
+  await expect(reason).toHaveValue("Read twice");
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit,
+    remap: { aside: "review" },
+  });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(status).toContainText("In review");
@@ -4018,7 +4088,84 @@ test("a step refused keeps what was typed, and a history names a link removed", 
   await page.goto(`${page.url().split("?")[0]}?row=${partner}`);
   await expect(status).toContainText("Shelved");
   await panel.getByRole("tab", { name: "History" }).click();
-  await expect(history).toContainText("moved the row from Draft to Shelved");
+  await expect(history).toContainText(
+    "moved the row from Draft to Shelved: Shelve",
+  );
+
+  // An owner gives the state and its step other names and adds a step out of
+  // it: the row open follows, its history with it.
+  await call(page, "catalog.saveCircuit", {
+    tableId,
+    circuit: {
+      ...circuit,
+      states: [
+        ...circuit.states.slice(0, 3),
+        state("shelved", "Put aside", false),
+      ],
+      steps: [
+        step("submit", "Send", "draft", "review"),
+        step("shelve", "Put away", "draft", "shelved"),
+        step("resume", "Resume", "shelved", "draft"),
+      ],
+    },
+  });
+  await expect(status).toContainText("Put aside");
+  await expect(history).toContainText(
+    "moved the row from Draft to Put aside: Put away",
+  );
+  await status.getByRole("button", { name: "Resume" }).click();
+  await expect(status).toHaveCount(0);
+  await panel.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Send", exact: true }).click();
+  await expect(status).toContainText("In review");
+  // One of the steps the first circuit ships says as much as the others.
+  await page.reload();
+  await panel.getByRole("tab", { name: "History" }).click();
+  await expect(history).toContainText(
+    "moved the row from Draft to In review: Send",
+  );
+});
+
+// A shipped name reads in the owner's language until another is typed, which
+// is kept letter for letter.
+test("a circuit's names are kept as they are typed, in the owner's language", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Circuit Namer");
+  const [, table = "", tableId = ""] =
+    /^(.*\/t\/([^/?]+))/.exec(page.url()) ?? [];
+  await call(page, "auth.setLanguage", { locale: "fr" });
+  await page.goto(`${table}/circuit`);
+  const main = page.getByRole("main");
+  const name = (what: "de l’état" | "de l’étape", n: number) =>
+    main.getByLabel(`Nom ${what} ${n}`, { exact: true });
+  await expect(name("de l’état", 1)).toHaveValue("Brouillon");
+  const typed = [
+    ["de l’état", 2, "Submitted to QA"],
+    ["de l’état", 3, "Locked by law"],
+    ["de l’état", 4, "Signed by both"],
+    ["de l’étape", 2, "Lock for good"],
+  ] as const;
+  for (const [what, n, words] of typed) {
+    const box = name(what, n);
+    await box.press("ControlOrMeta+a");
+    await box.pressSequentially(words);
+    await expect(box).toHaveValue(words);
+  }
+  await main.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(main.getByText(/^Enregistré à /)).toBeVisible();
+  for (const [what, n, words] of typed) {
+    await expect(name(what, n)).toHaveValue(words);
+  }
+  // One left as it was stays the shipped one, in each reader's language.
+  const stored = await page.request.get(
+    `/trpc/catalog.getCircuit?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+  );
+  const words = JSON.stringify(await stored.json());
+  for (const label of ["Draft", "Submit", ...typed.map(([, , said]) => said)]) {
+    expect(words).toContain(`"label":"${label}"`);
+  }
+  await expect(name("de l’étape", 1)).toHaveValue("Soumettre");
 });
 
 test("a value typed is kept when the page is left at once", async ({

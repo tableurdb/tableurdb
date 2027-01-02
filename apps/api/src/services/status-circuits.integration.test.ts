@@ -691,17 +691,29 @@ describe("a table's status circuit", () => {
       const { tableId, physicalName, rowId, save } = await queue("Under way");
       const other = await addRow(tableId, "Q-2");
       expect(await take(tableId, other, "wait")).toBe("ok");
+      const userId = await ownerId();
+      let end: () => Promise<unknown> = () => Promise.resolve();
       const under = await openStep(
         db,
-        { userId: await ownerId(), tableId, action: "wait" },
-        (tx) =>
-          sql`
+        { userId, tableId, action: "wait" },
+        (tx) => {
+          end = async () => {
+            await sql`set local lock_timeout = '500ms'`.execute(tx);
+            await tx
+              .insertInto("rowFollowers")
+              .values({ tableId, rowId, userId })
+              .execute();
+          };
+          return sql`
             update ${sql.table(physicalName)} set "tableurdb_status" = 'waiting'
              where id = ${rowId}
-          `.execute(tx),
+          `.execute(tx);
+        },
       );
       const saved = save(WITHOUT, { waiting: "done" });
       await settledOrWaiting(db, saved);
+      // What it still writes names the table, and does not wait for the save.
+      await end();
       under.release();
       await under.done;
       expect(await saved).toBe("ok");

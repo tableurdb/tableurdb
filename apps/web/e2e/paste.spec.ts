@@ -1,6 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "./journey";
-import { accessibilityViolations, answered, signUpWithTable } from "./setup.ts";
+import {
+  accessibilityViolations,
+  answered,
+  readIn,
+  signUpWithTable,
+} from "./setup.ts";
 
 const tableOf = (page: Page) =>
   /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
@@ -788,6 +793,54 @@ test("a block pasted on more cells is repeated while it fits them", async ({
   await expect
     .poll(names)
     .toEqual(["North", "South", "East", "East", "Row 5", "Row 6"]);
+});
+
+// Copied in one window and pasted in another, which has the text alone.
+test("a number is typed and pasted as the sheet shows it, in German", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Paul Punkt");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "price",
+    label: "Price",
+    fieldType: "number",
+    config: { number: { style: "currency", currency: "JPY", precision: 0 } },
+  });
+  await call(page, "rows.insertMany", {
+    tableId,
+    rows: [{ price: "1000" }, { price: "1234567" }, {}, {}],
+  });
+  await readIn(page, "de");
+  const shown = await Promise.all(
+    [0, 1].map(async (row) =>
+      (await cell(page, row, "price").innerText()).trim(),
+    ),
+  );
+  expect(shown.map((text) => text.replace(/\s/g, " "))).toEqual([
+    "1.000 ¥",
+    "1.234.567 ¥",
+  ]);
+  await cell(page, 2, "price").click();
+  await paste(page, { text: shown.join("\n") });
+  await expect
+    .poll(() => held(page, "price"))
+    .toEqual(["1000", "1234567", "1000", "1234567"]);
+
+  await cell(page, 0, "price").click();
+  await page.keyboard.type("12.000");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 0, "price")).toContainText("12.000");
+  await expect.poll(async () => (await held(page, "price"))[0]).toBe("12000");
+
+  // A point writes the decimals of what is pasted: it is not taken for both.
+  await cell(page, 2, "price").click();
+  await paste(page, { text: "2.500\n2.5" });
+  await expect(page.getByText(/Zeile 3, „2.500“/)).toBeVisible();
+  await expect
+    .poll(() => held(page, "price"))
+    .toEqual(["12000", "1234567", "1000", "2.5"]);
 });
 
 test("several cells are copied as a table too, named when asked", async ({

@@ -15,6 +15,7 @@ import {
   convertsValues,
   defaultForType,
   draftOf as draftIn,
+  draftOver,
   draftProblems,
   fieldRequest,
   formulaConfigOf,
@@ -23,6 +24,7 @@ import {
   misnamedOptions,
   moveOption,
   optionsNamed,
+  readsAs,
   typesOffered,
   type FieldDraft,
   withProposed,
@@ -863,7 +865,7 @@ describe("fieldRequest", () => {
     const request = fieldRequest(
       fresh({ fieldType: "single_select", label: "Status", options: [] }),
       { mode: "edit", column: column({ fieldType: "text" }) },
-      { id: "t1", external: null } as unknown as CatalogTable,
+      table,
     );
     expect(request.call).toBe("updateColumn");
     expect(
@@ -879,7 +881,7 @@ describe("fieldRequest", () => {
         options: [{ name: "Open", color: "gray" }],
       }),
       { mode: "edit", column: column({ fieldType: "text" }) },
-      { id: "t1", external: null } as unknown as CatalogTable,
+      table,
     );
     expect(
       request.call === "updateColumn" ? request.input.config : undefined,
@@ -1024,8 +1026,11 @@ describe("fieldRequest", () => {
         table,
       );
     expect(sent({ label: "Once placed" })).toMatchObject({
-      input: { label: "Once placed", formulaSource: undefined },
+      input: { tableId: "t1", name: "placed", label: "Once placed" },
     });
+    expect(sent({ label: "Once placed" }).input).not.toHaveProperty(
+      "formulaSource",
+    );
     expect(sent({ formula: "{amount} & 1" })).toMatchObject({
       input: { formulaSource: "{amount} & 1" },
     });
@@ -1055,15 +1060,14 @@ describe("fieldRequest", () => {
       input: {
         tableId: "t1",
         name: "stage",
-        label: "Stage",
-        description: null,
-        requireReason: false,
-        required: false,
-        unique: false,
         fieldType: undefined,
         config: { options: [{ name: "Opened", color: "gray" }] },
         formulaSource: undefined,
         optionRenames: [{ from: "Open", to: "Opened" }],
+        opened: {
+          fieldType: "single_select",
+          config: { options: [{ name: "Open", color: "gray" }] },
+        },
       },
       makePrimary: true,
     });
@@ -1079,31 +1083,62 @@ describe("fieldRequest", () => {
     });
   });
 
-  it("sends a link its selection only, and a lookup its condition only", () => {
-    const link = column({
-      name: "project",
-      fieldType: "relation_many_to_many",
-    });
+  it("sends each thing alone, and the settings only where one changed", () => {
+    const number = { precision: 2, style: "decimal" };
+    const held: Array<[FieldType, Record<string, unknown>]> = [
+      ["text", { maxLength: 4, defaultValue: "" }],
+      ["number", { number, min: "0", defaultValue: 5 }],
+      ["single_select", { options: [{ name: "Open", color: "gray" }] }],
+      ["date", { date: { format: "iso" }, max: "2026-12-31" }],
+      ["button", { button: { label: "Go", color: "red", url: "https://a" } }],
+      ["relation_many_to_many", { selectFrom: { view: "v1" } }],
+      ["lookup", { relation: "project", target: "name", number }],
+      ["formula", { appearance: "qr" }],
+      ["last_modified_by", { watch: [] }],
+    ];
+    for (const [fieldType, config] of held) {
+      const editing = column({
+        name: "f",
+        label: "F",
+        fieldType,
+        config,
+        formulaSource: fieldType === "formula" ? "1 + 1" : null,
+      });
+      const sent = (change: Partial<FieldDraft>) =>
+        fieldRequest(
+          { ...draftOf(editing, table, tables), ...change },
+          { mode: "edit", column: editing },
+          table,
+        ).input;
+      const named = { tableId: "t1", name: "f" };
+      expect(sent({})).toEqual(named);
+      expect(sent({ label: " Ref " })).toEqual({ ...named, label: "Ref" });
+      expect(sent({ description: "Why" })).toEqual({
+        ...named,
+        description: "Why",
+      });
+      expect(sent({ requireReason: true })).toEqual({
+        ...named,
+        requireReason: true,
+      });
+    }
+    const described = column({ name: "f", description: "Old", required: true });
+    const draft = draftOf(described, table, tables);
     expect(
       fieldRequest(
-        draftOf(link, table, tables),
-        { mode: "edit", column: link },
+        { ...draft, description: "", required: false, unique: true },
+        { mode: "edit", column: described },
         table,
-      ),
-    ).toMatchObject({ input: { fieldType: undefined, config: {} } });
-    const lookup = column({
-      name: "project_name",
-      fieldType: "lookup",
-      config: { relation: "project", target: "name" },
+      ).input,
+    ).toEqual({
+      tableId: "t1",
+      name: "f",
+      description: null,
+      required: false,
+      unique: true,
     });
-    expect(
-      fieldRequest(
-        draftOf(lookup, table, tables),
-        { mode: "edit", column: lookup },
-        table,
-      ),
-    ).toMatchObject({ input: { config: {} } });
   });
+
   it("makes a formula with its code, and a link to many rows", () => {
     expect(
       fieldRequest(
@@ -1187,30 +1222,40 @@ describe("fieldRequest", () => {
     });
     const options = [{ name: "Open", color: "gray" }];
     expect(
-      sent("single_select", {
-        options,
-        preventNewOptions: true,
-        defaultValue: "Open",
-        appearance: "radio",
-      }),
+      sent(
+        "single_select",
+        { options, preventNewOptions: true, defaultValue: "Open" },
+        { appearance: "radio" },
+      ),
     ).toEqual({
       options,
       preventNewOptions: true,
       defaultValue: "Open",
       appearance: "radio",
     });
-    expect(sent("long_text", { richText: true, defaultValue: "-" })).toEqual({
-      richText: true,
-      defaultValue: "-",
-    });
     expect(
-      sent("rollup", {
-        relation: "project",
-        target: "name",
-        fn: "count",
-        number: { precision: 1 },
-      }),
-    ).toEqual({ number: { precision: 1 } });
+      sent(
+        "long_text",
+        { richText: true, defaultValue: "-" },
+        { defaultValue: "+" },
+      ),
+    ).toEqual({ richText: true, defaultValue: "+" });
+    const paid = {
+      conjunction: "and" as const,
+      conditions: [{ column: "paid", op: "is" as const, value: true }],
+    };
+    expect(
+      sent(
+        "rollup",
+        {
+          relation: "project",
+          target: "name",
+          fn: "count",
+          number: { precision: 1 },
+        },
+        { linkedFilter: paid },
+      ),
+    ).toEqual({ number: { precision: 1 }, filter: paid });
     // A long text begins to be drawn from its Markdown, and ends.
     expect(sent("long_text", {}, { formatted: true })).toEqual({
       richText: true,
@@ -1280,6 +1325,7 @@ describe("fieldRequest", () => {
     const link = column({
       name: "project",
       fieldType: "relation_many_to_many",
+      config: { selectFrom: { view: "v0" } },
     });
     const condition = {
       conjunction: "and" as const,
@@ -1332,6 +1378,184 @@ describe("fieldRequest", () => {
         expect(config).toEqual({ appearance: "radio" });
       }
     }
+  });
+});
+
+describe("draftOver", () => {
+  const option = (
+    name: string,
+    color: (typeof OPTION_COLORS)[number] = "gray",
+  ) => ({ name, color });
+  const stage = (
+    options: Array<{ name: string; color: (typeof OPTION_COLORS)[number] }>,
+    more: Partial<CatalogColumn> = {},
+  ) =>
+    column({
+      name: "stage",
+      label: "Stage",
+      fieldType: "single_select",
+      ...more,
+      config: { options, ...more.config },
+    });
+  const opened = stage([option("Open"), option("Shut")]);
+  const was = draftOf(opened, table, tables);
+  /** What is sent of `typed` once the field is `now`. */
+  const over = (
+    change: (draft: FieldDraft) => Partial<FieldDraft>,
+    now: CatalogColumn,
+  ) => {
+    const typed = { ...was, ...change(was) };
+    const draft = draftOver(typed, was, draftOf(now, table, tables));
+    const request = fieldRequest(draft, { mode: "edit", column: now }, table);
+    return { draft, input: request.input as Record<string, unknown> };
+  };
+  const renamed = (from: string, name: string) => (draft: FieldDraft) => ({
+    options: draft.options.map((item) =>
+      item.name === from ? { ...item, name } : item,
+    ),
+  });
+  const theirs = stage([
+    option("To do"),
+    option("Waiting", "blue"),
+    option("Shut", "red"),
+  ]);
+
+  it("keeps what was changed here, and what someone else left of the rest", () => {
+    const { draft, input } = over(
+      () => ({ description: "Where it stands", appearance: "radio" }),
+      stage([option("Open"), option("Late")], { label: "State" }),
+    );
+    expect(draft).toMatchObject({ label: "State", appearance: "radio" });
+    expect(input).toEqual({
+      tableId: "t1",
+      name: "stage",
+      description: "Where it stands",
+      config: {
+        options: [option("Open"), option("Late")],
+        appearance: "radio",
+      },
+      opened: {
+        fieldType: "single_select",
+        config: { options: [option("Open"), option("Late")] },
+      },
+    });
+  });
+
+  it("loses no option added or renamed meanwhile, which rows hold", () => {
+    const { input } = over(
+      (draft) => ({
+        options: [
+          ...draft.options,
+          { ...option("Late", "green"), id: "new" },
+        ].reverse(),
+      }),
+      theirs,
+    );
+    expect((input.config as { options: unknown }).options).toEqual([
+      option("To do"),
+      option("Waiting", "blue"),
+      option("Late", "green"),
+      option("Shut", "red"),
+    ]);
+    expect(input.optionRenames).toBeUndefined();
+    // Renamed here, its rows follow; one renamed there stays beside it.
+    const shut = over(renamed("Shut", "Closed"), theirs).input;
+    expect(shut).toMatchObject({
+      config: {
+        options: [
+          option("To do"),
+          option("Waiting", "blue"),
+          option("Closed", "red"),
+        ],
+      },
+      optionRenames: [{ from: "Shut", to: "Closed" }],
+    });
+    const open = over(renamed("Open", "Doing"), theirs).input;
+    expect(open.optionRenames).toBeUndefined();
+    expect(
+      (open.config as { options: Array<{ name: string }> }).options.map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["To do", "Waiting", "Doing", "Shut"]);
+  });
+
+  it("takes an option away where it was taken away here, or there", () => {
+    const names = (input: Record<string, unknown>) =>
+      (input.config as { options: Array<{ name: string }> }).options.map(
+        ({ name }) => name,
+      );
+    const late = (draft: FieldDraft) => ({
+      options: [...draft.options.slice(1), { ...option("Late"), id: "new" }],
+    });
+    expect(
+      names(over(late, stage([option("Open"), option("Shut")])).input),
+    ).toEqual(["Shut", "Late"]);
+    expect(
+      names(
+        over(
+          (draft) => ({
+            options: [...draft.options, ...late(draft).options.slice(-1)],
+          }),
+          stage([option("Open"), option("Held")]),
+        ).input,
+      ),
+    ).toEqual(["Open", "Held", "Late"]);
+    // Both added one of the same name: it is one.
+    expect(
+      names(over(late, stage([option("Late"), option("Shut")])).input),
+    ).toEqual(["Shut", "Late"]);
+  });
+
+  it("keeps the option chosen for a new row, whatever it is called since", () => {
+    const { input } = over(
+      (draft) => ({
+        ...renamed("Shut", "Closed")(draft),
+        defaultValue: "Shut",
+      }),
+      theirs,
+    );
+    expect(input.config).toMatchObject({ defaultValue: "Closed" });
+  });
+
+  it("goes on from what was saved here with no answer heard", () => {
+    // Renamed twice, the first time saved without its answer.
+    const sent = { ...was, ...renamed("Open", "To do")(was) };
+    const typed = { ...was, ...renamed("Open", "Doing")(was) };
+    const now = stage([option("To do"), option("Shut")]);
+    expect(readsAs(sent, now, table)).toBe(true);
+    expect(readsAs(typed, now, table)).toBe(false);
+    expect(readsAs(sent, opened, table)).toBe(false);
+    const draft = draftOver(typed, sent, draftOf(now, table, tables));
+    expect(
+      fieldRequest(draft, { mode: "edit", column: now }, table).input,
+    ).toMatchObject({
+      config: { options: [option("Doing"), option("Shut")] },
+      optionRenames: [{ from: "To do", to: "Doing" }],
+    });
+  });
+
+  it("brings back the type its settings were typed for, and no other", () => {
+    const text = column({ name: "ref", label: "Ref", fieldType: "text" });
+    const now = column({
+      name: "ref",
+      label: "Number",
+      fieldType: "number",
+      config: { min: "0" },
+    });
+    const from = draftOf(text, table, tables);
+    const next = draftOf(now, table, tables);
+    expect(
+      draftOver({ ...from, textMaxLength: "4" }, from, next),
+    ).toMatchObject({
+      label: "Number",
+      fieldType: "text",
+      textMaxLength: "4",
+      numberMin: "",
+    });
+    expect(draftOver({ ...from, description: "Why" }, from, next)).toEqual({
+      ...next,
+      description: "Why",
+    });
   });
 });
 
@@ -1388,6 +1612,16 @@ describe("draftProblems", () => {
     expect(number("ten", "")).toEqual(["numberMin"]);
     expect(number("", "1.2.3")).toEqual(["numberMax"]);
     expect(number("10", "9.99")).toEqual(["numberMax"]);
+    // Money is in a currency of three letters; any other number in none.
+    const money = (currency: string, numberStyle = "currency") =>
+      draftProblems(
+        labelled({ fieldType: "number", numberStyle, currency }),
+        true,
+      );
+    expect(money("XOF")).toEqual([]);
+    expect(money("XO")).toEqual(["currency"]);
+    expect(money("")).toEqual(["currency"]);
+    expect(money("", "percent")).toEqual([]);
     const dated = (
       fieldType: "date" | "datetime",
       dateMin: string,

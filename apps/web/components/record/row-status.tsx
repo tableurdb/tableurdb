@@ -39,11 +39,13 @@ export function useFirstSteps(
   const { t, i18n } = useLingui();
   const table = useTable();
   const circuit = useTableCircuit(table.table.id).data;
+  const submit = circuitWord(i18n, "transition", { key: "submit" });
   return firstSteps(row ?? {}, table.role, circuit).map((step) => ({
     key: step.key,
-    // In a menu, "Submit" alone says too little.
+    // In a menu, "Submit" alone says too little; a name of the owner's own
+    // is said as it is.
     label:
-      step.key === "submit"
+      step.key === "submit" && circuitWord(i18n, "transition", step) === submit
         ? t`Submit the row for review`
         : circuitWord(i18n, "transition", step),
     take: () => {
@@ -56,8 +58,8 @@ export function useFirstSteps(
  * A row's status once its review has begun, and what moves it on through the
  * table's circuit. A draft is submitted from the panel's menu. On a client's
  * row, a seal locks values; drift since then shows here (ADR 0033). What a
- * step asks is drawn by the panel: a button goes as soon as the row takes
- * another step, and its dialog would go with it, half written.
+ * step asks is drawn by the panel: a button goes as soon as the row or its
+ * circuit changes, and its dialog would go with it, half written.
  */
 export function RowStatus({ row, steps }: { row: RowItem; steps: Steps }) {
   const { t, i18n } = useLingui();
@@ -104,7 +106,7 @@ export function RowStatus({ row, steps }: { row: RowItem; steps: Steps }) {
           {circuit
             ? actions.map((transition) => (
                 <TransitionAction
-                  key={transition.id}
+                  key={transition.key}
                   row={row}
                   circuit={circuit}
                   transition={transition}

@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { toast } from "sonner";
-import { readingIn, useRefusedText } from "../../lib/cell-reading";
+import { readingInCell, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
 import { filesPasted } from "../../lib/pasted-files";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -471,7 +471,7 @@ export function useRangeEdits(input: {
       planPaste({
         matrix,
         exact,
-        reading: readingIn(table.locale),
+        reading: readingInCell(table.locale),
         canInsert: input.canInsert,
         external,
         rows: loadedRows,
