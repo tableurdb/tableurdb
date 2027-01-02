@@ -1372,6 +1372,14 @@ msgstr "{field}: „{date}“ braucht ein Jahr mit vier Ziffern. Nichts wurde ge
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
+#: components/fields/watched-fields.tsx
+msgid "{fields}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: nicht angeboten, denn eine Änderung dessen, was aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus."
+
+#: components/fields/watched-fields.tsx
+msgid "{fields}: not offered, since a change of what is worked out on a client's table starts nothing."
+msgstr "{fields}: nicht angeboten, denn eine Änderung dessen, was auf der Tabelle eines Kunden berechnet wird, löst nichts aus."
+
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
 msgid "{figure}: see the rows"
@@ -1743,6 +1751,10 @@ msgstr "{name} hat {rows} in {table} verschoben"
 #: components/shell/base-activity.tsx
 msgid "{name} moved a row in {table}"
 msgstr "{name} hat eine Zeile in {table} verschoben"
+
+#: components/shell/notification-items.ts
+msgid "{name} no longer starts: its step was taken out of the circuit of {table}"
+msgstr "{name} startet nicht mehr: Der Schritt wurde aus dem Ablauf von {table} entfernt"
 
 #: components/shell/base-activity.tsx
 msgid "{name} opened {table}"
@@ -2445,8 +2457,16 @@ msgid "A change made in Administration asks for your password or second factor a
 msgstr "Eine Änderung in der Administration verlangt erneut Ihr Passwort oder Ihren zweiten Faktor. Der Nachweis gilt fünf Minuten lang."
 
 #: lib/errors.ts
+msgid "A change of “{detail}” starts nothing: watch the fields it is made from."
+msgstr "Eine Änderung von „{detail}“ löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
+
+#: lib/errors.ts
 msgid "A change of this field cannot be proposed: it is computed, a link or a file"
 msgstr "Für dieses Feld kann keine Änderung vorgeschlagen werden: Es ist berechnet, eine Verknüpfung oder eine Datei"
+
+#: lib/errors.ts
+msgid "A change of this field starts nothing: watch the fields it is made from"
+msgstr "Eine Änderung dieses Feldes löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird"
 
 #: components/admin/limits-tab.tsx
 msgid "A channel"
@@ -7911,6 +7931,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder, Ansichten und Dashboards warten dort
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
+#: components/fields/watched-fields.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
@@ -11752,6 +11773,14 @@ msgstr "Sie wird ab sofort nicht mehr ausgeführt und behält ihre Einstellungen
 #: components/admin/accesses-tab.tsx
 msgid "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
 msgstr "Der Zugriff funktioniert ab sofort nicht mehr, egal wer ihn besitzt. Was er erreicht, bleibt unverändert; sein Ersteller kann einen neuen anlegen."
+
+#: components/fields/watched-fields.tsx
+msgid "It waits for a change of {fields}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "Wartet auf eine Änderung von {fields}, doch eine Änderung dessen, was aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
+
+#: components/fields/watched-fields.tsx
+msgid "It waits for a change of {fields}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from."
+msgstr "Wartet auf eine Änderung von {fields}, doch eine Änderung dessen, was auf der Tabelle eines Kunden berechnet wird, löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -19813,6 +19842,10 @@ msgstr "Schritt"
 msgid "Step {step} of {steps}"
 msgstr "Schritt {step} von {steps}"
 
+#: components/table/automations-page.tsx
+msgid "Step no longer in the circuit"
+msgstr "Schritt nicht mehr im Ablauf"
+
 #: components/admin/change-labels.ts
 msgid "Step taken"
 msgstr "Schritt ausgeführt"
@@ -22031,6 +22064,10 @@ msgstr "Der Anfang liegt nach dem Ende."
 #: components/table/table-pages.tsx
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Die Status, die eine Zeile durchläuft, und die Schritte dazwischen: was jeder Schritt verlangt und wer ihn ausführt."
+
+#: components/table/automations-page.tsx
+msgid "The step it starts on is no longer in the circuit: it does not start until another is chosen."
+msgstr "Der Schritt, mit dem sie startet, ist nicht mehr im Ablauf: Sie startet nicht, bis ein anderer gewählt wird."
 
 #: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
@@ -24662,13 +24699,9 @@ msgstr "Warnungen"
 msgid "Watched fields"
 msgstr "Überwachte Felder"
 
-#: components/settings/webhooks-panel.tsx
+#: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Überwachte Felder (nichts angekreuzt: alle)"
-
-#: components/table/automations-page.tsx
-msgid "Watched fields (none: all)"
-msgstr "Überwachte Felder (keines: alle)"
 
 #: components/admin/trails.tsx
 msgid "Watched table"

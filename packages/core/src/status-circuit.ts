@@ -116,6 +116,10 @@ export function stepBetween(
   );
 }
 
+/** Whether a circuit has this step, by its key. */
+export const hasStep = (circuit: StatusCircuit, key: string): boolean =>
+  circuit.transitions.some((step) => step.key === key);
+
 /**
  * A circuit as its editor holds it (`circuitDefinitionSchema`): states and
  * steps in their order, each step with the roles it names. Its name is the

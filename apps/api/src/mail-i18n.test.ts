@@ -287,6 +287,22 @@ describe("an automation's notice", () => {
     }
   });
 
+  it("says that one waits for a step its circuit no longer has", () => {
+    const gone = { ...held, code: "step_gone" };
+    expect(notificationMailBody(EN, "automation_failed", gone, link)).toMatch(
+      /^Automation "Tell the desk" no longer starts: its step was taken out of the circuit of "Sales"\.\n/,
+    );
+    for (const locale of LOCALES) {
+      const voice = mailVoice(INSTANCE_DEFAULTS, locale);
+      const said = notificationMailSubject(voice, "automation_failed", gone);
+      expect(said, locale).toContain("Tell the desk");
+      expect(said, locale).not.toBe(
+        notificationMailSubject(voice, "automation_failed", held),
+      );
+      if (locale === "fr") expect(frenchTypographySlip(said)).toBe(null);
+    }
+  });
+
   it("says where it ran when its row's values left the message empty", () => {
     expect(
       notificationMailBody(EN, "automation", { ...held, message: "" }, link),

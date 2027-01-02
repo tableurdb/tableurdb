@@ -37,6 +37,7 @@ import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { useHeaderWords } from "../table/header-words";
 import { RowLink } from "../table/row-link";
 import { Earlier } from "../history/earlier";
+import { UntoldNotice, WatchedFields } from "../fields/watched-fields";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { CopyField } from "../shell/copy-field";
@@ -463,6 +464,7 @@ function WebhookForm(props: {
   tableId: string;
   hook: Hook | null;
   columns: readonly CatalogColumn[];
+  connected: boolean;
   people: People;
   /** With the secret a new one's calls are signed with; none by email. */
   onSaved: (secret: string) => void;
@@ -651,41 +653,12 @@ function WebhookForm(props: {
         ))}
       </fieldset>
       {draft.events.includes("update") ? (
-        <fieldset className="flex flex-wrap gap-3 text-xs">
-          <legend className="mb-1 text-xs font-medium text-muted-foreground">
-            {t`Watched fields (none checked: all)`}
-          </legend>
-          {props.columns.map((column) => (
-            <label key={column.name} className="flex items-center gap-1">
-              <Checkbox
-                checked={draft.watch.includes(column.name)}
-                onChange={(event) =>
-                  change({
-                    watch: event.target.checked
-                      ? [...draft.watch, column.name]
-                      : draft.watch.filter((value) => value !== column.name),
-                  })
-                }
-              />
-              {column.label}
-            </label>
-          ))}
-          {draft.watch
-            .filter((name) => !props.columns.some((c) => c.name === name))
-            .map((name) => (
-              <label key={name} className="flex items-center gap-1 text-danger">
-                <Checkbox
-                  checked
-                  onChange={() =>
-                    change({
-                      watch: draft.watch.filter((kept) => kept !== name),
-                    })
-                  }
-                />
-                {t`Deleted field`}
-              </label>
-            ))}
-        </fieldset>
+        <WatchedFields
+          columns={props.columns}
+          connected={props.connected}
+          watched={draft.watch}
+          onChange={(watch) => change({ watch })}
+        />
       ) : null}
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted-foreground">
@@ -757,6 +730,8 @@ export function WebhooksPanel(props: {
   baseId: string;
   tableId: string;
   columns: readonly CatalogColumn[];
+  /** Whether the table is a client's, read live. */
+  connected: boolean;
   people: People;
 }) {
   const { t } = useLingui();
@@ -947,6 +922,13 @@ export function WebhooksPanel(props: {
                 ? ` · ${t`created by ${{ name: hook.createdBy }}`}`
                 : ""}
             </p>
+            <UntoldNotice
+              columns={props.columns}
+              connected={props.connected}
+              watched={
+                hook.events.includes("update") ? (hook.watchColumns ?? []) : []
+              }
+            />
             {hook.authorGone ? (
               <p className="text-xs text-danger">
                 {t`Whoever made it no longer has the rights it needs: it sends no row. Change it, or save it as it is: it sends what you read.`}
@@ -1011,6 +993,7 @@ export function WebhooksPanel(props: {
                 tableId={props.tableId}
                 hook={hook}
                 columns={props.columns}
+                connected={props.connected}
                 people={props.people}
                 onSaved={() => {
                   setEditing(null);
@@ -1059,6 +1042,7 @@ export function WebhooksPanel(props: {
           tableId={props.tableId}
           hook={null}
           columns={props.columns}
+          connected={props.connected}
           people={props.people}
           onSaved={(secret) => {
             setMade(secret ? { secret, hook: null } : undefined);

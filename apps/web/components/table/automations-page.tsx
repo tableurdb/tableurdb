@@ -13,6 +13,7 @@ import {
   answersCall,
   callProofOf,
   hasScript,
+  hasStep,
   CREATED_KEYS,
   LINK_KEY,
   DASHBOARD_KEY,
@@ -59,6 +60,7 @@ import { lazy, Suspense, use, useId, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
+import { UntoldNotice, WatchedFields } from "../fields/watched-fields";
 import { FilterBuilder } from "./filter-builder";
 import { useTableFrame } from "./table-page";
 import { plural } from "@lingui/core/macro";
@@ -1280,50 +1282,12 @@ function TriggerEditor(props: {
     case "row_updated":
       return (
         <div className="flex flex-col gap-2 text-xs">
-          <fieldset className="flex flex-wrap gap-3">
-            <legend className="mb-1 text-xs text-muted-foreground">
-              {t`Watched fields (none: all)`}
-            </legend>
-            {table.columns.map((column) => (
-              <label key={column.name} className="flex items-center gap-1">
-                <Checkbox
-                  checked={trigger.columns?.includes(column.name) ?? false}
-                  onChange={(event) =>
-                    props.onChange({
-                      ...trigger,
-                      columns: event.target.checked
-                        ? [...(trigger.columns ?? []), column.name]
-                        : (trigger.columns ?? []).filter(
-                            (name) => name !== column.name,
-                          ),
-                    })
-                  }
-                />
-                {column.label}
-              </label>
-            ))}
-            {(trigger.columns ?? [])
-              .filter((name) => !table.columns.some((c) => c.name === name))
-              .map((name) => (
-                <label
-                  key={name}
-                  className="flex items-center gap-1 text-danger"
-                >
-                  <Checkbox
-                    checked
-                    onChange={() =>
-                      props.onChange({
-                        ...trigger,
-                        columns: (trigger.columns ?? []).filter(
-                          (kept) => kept !== name,
-                        ),
-                      })
-                    }
-                  />
-                  {name === REMOVED_FIELD ? t`Deleted field` : name}
-                </label>
-              ))}
-          </fieldset>
+          <WatchedFields
+            columns={table.columns}
+            connected={Boolean(table.table.external)}
+            watched={trigger.columns ?? []}
+            onChange={(columns) => props.onChange({ ...trigger, columns })}
+          />
           <label className="flex items-center gap-1">
             <Checkbox
               checked={trigger.created ?? false}
@@ -1412,6 +1376,13 @@ function TriggerEditor(props: {
           }
         >
           <option value="">{t`Any step`}</option>
+          {/* Kept chosen: another shown in its place would pass for it. */}
+          {trigger.transition &&
+          !(circuit.data && hasStep(circuit.data, trigger.transition)) ? (
+            <option value={trigger.transition}>
+              {circuit.data ? t`Step no longer in the circuit` : "…"}
+            </option>
+          ) : null}
           {[
             ...new Map(
               (circuit.data?.transitions ?? []).map((step) => [step.key, step]),
@@ -1596,6 +1567,36 @@ function FieldsGoneNotice(props: { automation: Automation }) {
   return (
     <p className="text-xs text-danger">
       {t`Its script may read a field that was deleted (${{ fields: scriptFields.join(", ") }}): it does not run until it is read and saved again.`}
+    </p>
+  );
+}
+
+/** That it waits for fields whose changes start nothing. */
+function UntoldFieldsNotice({ trigger }: { trigger: AutomationTrigger }) {
+  const table = useTableFrame();
+  return trigger.type === "row_updated" ? (
+    <UntoldNotice
+      columns={table.columns}
+      connected={Boolean(table.table.external)}
+      watched={trigger.columns ?? []}
+    />
+  ) : null;
+}
+
+/** That the step it waits for was taken out of the table's circuit. */
+function StepGoneNotice({ trigger }: { trigger: AutomationTrigger }) {
+  const { t } = useLingui();
+  const api = useTRPC();
+  const tableId = useTableFrame().table.id;
+  const step = trigger.type === "step_taken" ? trigger.transition : undefined;
+  const circuit = useQuery({
+    ...api.catalog.getCircuit.queryOptions({ tableId }),
+    enabled: step !== undefined,
+  });
+  if (!step || !circuit.data || hasStep(circuit.data, step)) return null;
+  return (
+    <p className="text-xs text-danger">
+      {t`The step it starts on is no longer in the circuit: it does not start until another is chosen.`}
     </p>
   );
 }
@@ -1929,6 +1930,8 @@ function AutomationEditor(props: {
             <AuthorGoneNotice automation={props.initial} />
           ) : null}
           {start ? <FieldsGoneNotice automation={start} /> : null}
+          <UntoldFieldsNotice trigger={trigger} />
+          <StepGoneNotice trigger={trigger} />
           {props.initial ? (
             <CallsStoppedNotice automation={props.initial} />
           ) : null}
@@ -2468,6 +2471,8 @@ export function AutomationsPage(props: {
                   <AsideCount count={countAside(automation.actions)} />
                   <AuthorGoneNotice automation={automation} />
                   <FieldsGoneNotice automation={automation} />
+                  <UntoldFieldsNotice trigger={automation.trigger} />
+                  <StepGoneNotice trigger={automation.trigger} />
                   <CallsStoppedNotice automation={automation} />
                 </div>
                 {/* Run by hand: what waits for no row. */}

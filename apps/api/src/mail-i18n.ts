@@ -465,6 +465,20 @@ function isDoneBy(done: string): done is keyof typeof DONE_BY {
   return Object.hasOwn(DONE_BY, done);
 }
 
+/** An automation that waits for a step its table's circuit no longer has. */
+const STEP_GONE: Record<MailLocale, (name: string, table: string) => string> = {
+  en: (name, table) =>
+    `Automation ${name} no longer starts: its step was taken out of the circuit of ${table}`,
+  fr: (name, table) =>
+    `L’automatisation ${name} ne démarre plus\u00a0: son étape a été retirée du circuit de ${table}`,
+  de: (name, table) =>
+    `Automatisierung ${name} startet nicht mehr: Ihr Schritt wurde aus dem Ablauf von ${table} entfernt`,
+  es: (name, table) =>
+    `La automatización ${name} ya no se inicia: su paso se ha quitado del circuito de ${table}`,
+  pt: (name, table) =>
+    `A automatização ${name} já não se inicia: o seu passo foi retirado do circuito de ${table}`,
+};
+
 /** A notice's subject; of one that writes its own mail, the table's name. */
 export function notificationSubject(
   voice: MailVoice,
@@ -492,6 +506,12 @@ export function notificationSubject(
   }
   if (answered) return PROPOSAL_ANSWERED[locale][answered](tableName);
   const name = data.name ?? "—";
+  if (kind === "automation_failed" && data.code === "step_gone") {
+    return STEP_GONE[locale](
+      tableQuoted(locale, name),
+      tableQuoted(locale, tableName),
+    );
+  }
   // A webhook may bear its address for a name, as did those without one in
   // what waits since an earlier version: a mail carries none of its path.
   const host = kind.startsWith("webhook_") ? hostOf(name) : null;

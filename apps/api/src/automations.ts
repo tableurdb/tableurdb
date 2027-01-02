@@ -109,6 +109,8 @@ import {
   waitsIn,
   withShortAddresses,
   sameDocument,
+  hasStep,
+  type StatusCircuit,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import {
@@ -175,6 +177,12 @@ import {
   writeColumns,
   type RowRecord,
 } from "./data/rows.js";
+import {
+  assertTold,
+  type FormulasChanged,
+  formulasChanged,
+  toldTo,
+} from "./data/watched-formulas.js";
 import { addNamesOf } from "./data/people-named.js";
 import {
   linkColumns,
@@ -418,28 +426,34 @@ const NO_FIELD = "";
  * is refused where a name the table does not have is, by the same error.
  * A text that puts in a field deleted, or in the trash, is refused too:
  * the automation would not run. An action set aside is held to its names
- * alone, and to nothing where the automation `had` it just so.
+ * alone, and to nothing where the automation `had` it just so, as a field it
+ * already waits for may be one whose changes nothing tells.
  */
 export async function assertAutomation(
   db: Database,
   table: TableRow,
   input: { trigger: AutomationTrigger; actions: AutomationAction[] },
   authorId: string,
-  had: readonly AutomationAction[] = [],
+  had: Partial<Pick<AutomationParts, "trigger" | "actions">> = {},
 ): Promise<void> {
   const { trigger } = input;
   await assertNames(
     db,
     table,
-    { trigger, actions: actionsDone(input.actions) },
+    { trigger, actions: actionsDone(input.actions), waited: had.trigger },
     authorId,
   );
-  const aside = newlyAside(input.actions, had, table.id);
+  const aside = newlyAside(input.actions, had.actions ?? [], table.id);
   if (aside.length === 0) return;
   await assertNames(
     db,
     table,
-    { trigger, actions: aside, among: input.actions },
+    {
+      trigger,
+      actions: aside,
+      among: input.actions,
+      waited: had.trigger,
+    },
     authorId,
   );
 }
@@ -453,6 +467,8 @@ async function assertNames(
     actions: AutomationAction[];
     /** All of the automation's, when these are some of them. */
     among?: readonly AutomationAction[];
+    /** What it started on before this save. */
+    waited?: AutomationTrigger | undefined;
   },
   authorId: string,
 ): Promise<void> {
@@ -473,11 +489,16 @@ async function assertNames(
       .map((column) => [column.name, column]),
   );
   const trigger = input.trigger;
-  if (
-    trigger.type === "row_updated" &&
-    trigger.columns?.some((name) => !own.has(name))
-  ) {
-    throw new AppError("invalid_automation");
+  if (trigger.type === "row_updated" && trigger.columns) {
+    if (trigger.columns.some((name) => !own.has(name))) {
+      throw new AppError("invalid_automation");
+    }
+    const waited =
+      input.waited?.type === "row_updated" ? input.waited.columns : undefined;
+    assertTold(
+      engine.table,
+      trigger.columns.filter((name) => !waited?.includes(name)),
+    );
   }
   /**
    * A filter its run will read as it is written: a condition without the
@@ -3380,10 +3401,42 @@ export async function tellStopped(
   }
 }
 
+/**
+ * Tells the author of each automation that waits for a step its table's
+ * circuit had `before` this save, and has no longer: it starts no more, and
+ * no run says so.
+ */
+export async function tellStepsGone(
+  deps: NoticeDeps,
+  tableId: string,
+  before: StatusCircuit,
+  now: StatusCircuit,
+): Promise<void> {
+  const waiting = await deps.db
+    .selectFrom("automations")
+    .select(["id", "name", "tableId", "createdBy", "trigger"])
+    .where("tableId", "=", tableId)
+    .where("enabled", "=", true)
+    .execute();
+  for (const automation of waiting) {
+    const read = automationTriggerSchema.safeParse(automation.trigger);
+    if (!read.success || read.data.type !== "step_taken") continue;
+    const step = read.data.transition;
+    if (!step || !hasStep(before, step) || hasStep(now, step)) continue;
+    await tell(deps, automation, automation.createdBy, { code: "step_gone" });
+  }
+}
+
+/** What a notice about an automation goes out with. */
+type NoticeDeps = Pick<
+  AutomationDeps,
+  "db" | "bus" | "smtp" | "webOrigin" | "log" | "key"
+>;
+
 /** A notice about the automation itself: to whoever made it, or started it. */
 async function tell(
-  deps: AutomationDeps,
-  automation: RunnableAutomation,
+  deps: NoticeDeps,
+  automation: Pick<RunnableAutomation, "id" | "name" | "tableId">,
   userId: string | null | undefined,
   data: Record<string, string>,
 ): Promise<void> {
@@ -5851,8 +5904,7 @@ async function changedAsAwaited(
   actions: readonly AutomationAction[],
   event: RowEvent & { rowId: string },
 ): Promise<boolean> {
-  const { createdBy, tableId } = automation;
-  if (!createdBy || !event.auditId) return false;
+  if (!event.auditId) return false;
   const entry = await deps.db
     .selectFrom("auditEvents")
     .select(["oldValue", "newValue"])
@@ -5865,21 +5917,52 @@ async function changedAsAwaited(
   if (!isAwaitedChange(trigger, held(entry?.oldValue), held(entry?.newValue))) {
     return false;
   }
+  const hidden = await hiddenFromAuthor(deps, automation, actions, event.rowId);
+  return hidden !== null && !hidden(trigger.column);
+}
+
+/**
+ * Which fields of a row's past the automation's author is kept from, or null
+ * where they do not read the row.
+ */
+async function hiddenFromAuthor(
+  deps: AutomationDeps,
+  { createdBy, tableId }: AutomationRow,
+  actions: readonly AutomationAction[],
+  rowId: string,
+): Promise<((name: string) => boolean) | null> {
+  if (!createdBy) return null;
   const engine = await conditionEngine(deps.db, {
     createdBy,
     tableId,
     actions,
   });
-  if (!engine) return false;
+  if (!engine) return null;
   const page = await readPage(
     deps.db,
     engine,
-    { rowIds: [event.rowId], limit: 1, timeZone: "UTC", me: createdBy },
+    { rowIds: [rowId], limit: 1, timeZone: "UTC", me: createdBy },
     { total: false },
   );
-  if (page.rows.length === 0) return false;
-  const hidden = await hiddenInPast(deps.db, engine, event.rowId);
-  return !hidden(trigger.column);
+  return page.rows.length === 0 ? null : hiddenInPast(deps.db, engine, rowId);
+}
+
+/**
+ * Whether an update changed a formula the automation waits for, which its
+ * author reads with all it is made of.
+ */
+async function formulaAsAwaited(
+  deps: AutomationDeps,
+  automation: AutomationRow,
+  watched: readonly string[] | undefined,
+  actions: readonly AutomationAction[],
+  rowId: string,
+  formulas: FormulasChanged,
+): Promise<boolean> {
+  const changed = watched?.filter((name) => formulas.has(name)) ?? [];
+  if (changed.length === 0) return false;
+  const hidden = await hiddenFromAuthor(deps, automation, actions, rowId);
+  return hidden !== null && changed.some(toldTo(hidden, formulas));
 }
 
 /**
@@ -5940,11 +6023,21 @@ export async function handleAutomationEvent(
   ) {
     await lookAtFiguresSoon(deps.db, event.tableId);
   }
+  const formulas = await formulasChanged(
+    deps,
+    event,
+    listening.map(({ parsed: { trigger } }) =>
+      trigger.type === "row_updated" ? trigger.columns : [],
+    ),
+  );
   await deps.db.transaction().execute(async (tx) => {
-    const fired = await matchAutomations(deps, tx, listening, {
-      ...event,
-      rowId,
-    });
+    const fired = await matchAutomations(
+      deps,
+      tx,
+      listening,
+      { ...event, rowId },
+      formulas,
+    );
     for (const automationId of fired) {
       await addJob(
         tx,
@@ -7034,6 +7127,7 @@ async function matchAutomations(
   tx: AuditTx,
   listening: readonly Listening[],
   event: RowEvent & { rowId: string },
+  formulas: FormulasChanged,
 ): Promise<string[]> {
   const fired: string[] = [];
   const putBack = rowPutBack(event);
@@ -7051,7 +7145,15 @@ async function matchAutomations(
         fire =
           (created && trigger.created === true) ||
           (event.event === "update" &&
-            touchesWatched(trigger.columns, event.columns));
+            (touchesWatched(trigger.columns, event.columns) ||
+              (await formulaAsAwaited(
+                deps,
+                automation,
+                trigger.columns,
+                parsed.actions,
+                event.rowId,
+                formulas,
+              ))));
         break;
       case "value_changed":
         fire =
