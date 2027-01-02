@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -223,6 +224,9 @@ export function useReconnect(): () => void {
   }, [connection]);
 }
 
+/** Tabs that come together are answered together. */
+const MEETING_DELAY_MS = 200;
+
 /** Who else is on a table, tab by tab, refreshed by a heartbeat. */
 export function usePresence(
   channel: string | undefined,
@@ -232,27 +236,35 @@ export function usePresence(
   const send = useSocketSend();
   const [peers, setPeers] = useState<Peers>(new Map());
   const { viewId, rowId, column } = mine;
+  const tell = useCallback(() => {
+    if (channel) send({ type: "presence", channel, viewId, rowId, column });
+  }, [channel, viewId, rowId, column, send]);
+  const meeting = useRef<ReturnType<typeof oncePerBurst>>(undefined);
+  const answer = useEffectEvent(() => tell());
+  useEffect(() => {
+    const burst = oncePerBurst(() => answer(), MEETING_DELAY_MS);
+    meeting.current = burst;
+    return () => burst.cancel();
+  }, []);
   useChannel(channel, {
     message: (message) => {
       if (message.type !== "presence" || message.userId === selfId) return;
+      // It did not hear what this page said before it came: told now, it
+      // shows who is here at once rather than in 15 s.
+      if (!message.gone && !peers.has(message.tab)) meeting.current?.soon();
       const now = Date.now();
       setPeers((current) => peersAfter(current, message, now));
     },
     resync: () => undefined,
     // A page just opened, or back after a gap: what it said before was not
     // heard, and is said now rather than in 15 s.
-    followed: () => {
-      if (channel) send({ type: "presence", channel, viewId, rowId, column });
-    },
+    followed: tell,
   });
   useEffect(() => {
-    if (!channel) return;
-    const beat = () =>
-      send({ type: "presence", channel, viewId, rowId, column });
-    beat();
-    const timer = setInterval(beat, 15_000);
+    tell();
+    const timer = setInterval(tell, 15_000);
     return () => clearInterval(timer);
-  }, [channel, viewId, rowId, column, send]);
+  }, [tell]);
   useEffect(() => {
     const timer = setInterval(() => {
       const now = Date.now();

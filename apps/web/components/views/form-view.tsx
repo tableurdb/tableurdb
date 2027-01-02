@@ -244,8 +244,8 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const after = steps[at + 1];
+    const here = steps[at]?.parts.flatMap(({ asked }) => asked) ?? [];
     if (after) {
-      const here = steps[at]?.parts.flatMap(({ asked }) => asked) ?? [];
       if (answers.read(here)) places.turn(after.id);
       return;
     }
@@ -254,7 +254,9 @@ export function FormView(props: ViewProps & { viewId?: string }) {
     if (!out) return;
     setBusy(true);
     try {
-      const id = await props.onCreate(out);
+      const id = await props.onAnswer(out, (cause) =>
+        answers.refusedIn(here, cause),
+      );
       if (id) {
         const texts =
           formEnding(

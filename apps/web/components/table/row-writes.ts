@@ -43,12 +43,19 @@ export type Along = Partial<
   carries?: boolean;
 };
 
+/**
+ * Says why a row was refused where it is being written; `false` leaves it to
+ * the page's notice.
+ */
+export type SayRefusal = (cause: unknown) => boolean;
+
 /** Where rows are added, and as part of what. */
 export type HowAdded = {
   place?: RowPlace | undefined;
   keep?: Keep | undefined;
   /** Asks for them again, from the notice of a refusal. */
   again?: (() => void) | undefined;
+  refused?: SayRefusal | undefined;
 };
 
 /**

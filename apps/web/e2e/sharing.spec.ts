@@ -3877,8 +3877,14 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
   expect(await accessibilityViolations(guest)).toEqual([]);
 
   // In the owner's grid the row carries the mark of a change that waits,
-  // and the table lists it: each opens the row on its proposals.
+  // and the table lists it: each opens the row on its proposals. Who was on
+  // the table before them is shown as they come, not at its next word.
   await page.goto(tablePath);
+  await expect(
+    page
+      .getByRole("group", { name: "People here" })
+      .getByRole("button", { name: `Guest ${stamp}` }),
+  ).toBeVisible({ timeout: 5_000 });
   await expect(
     page.getByRole("button", {
       name: "Expand row, 1 proposed change waiting",

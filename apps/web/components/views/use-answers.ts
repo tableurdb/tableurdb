@@ -6,6 +6,7 @@ import {
 } from "@tableurdb/core";
 import { useState } from "react";
 import { readingIn } from "../../lib/cell-reading";
+import { reasonOf, useErrorText } from "../../lib/errors";
 import type { LinkValue } from "../../lib/format";
 import type { SentFile } from "../../lib/send-file";
 import type { CatalogColumn } from "../../lib/types";
@@ -85,11 +86,17 @@ export function useAnswers(options: {
   const [sending, setSending] = useState<ReadonlySet<string>>(NONE);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const problemText = useAnswerProblemText();
+  const errorText = useErrorText();
   // A changed answer clears what the last send said about it.
   const answer = (name: string, value: FormAnswer) => {
     onAnswer?.();
     setValues((current) => ({ ...current, [name]: value }));
     setProblems((current) => without(current, name));
+  };
+  /** Says under a field why its answer was refused, and goes to it. */
+  const refuse = (name: string, text: string) => {
+    setProblems((current) => ({ ...current, [name]: text }));
+    seek(name);
   };
   return {
     values,
@@ -171,10 +178,16 @@ export function useAnswers(options: {
       if (drawn[0]) seek(drawn[0].column);
       return read.problems.length > 0 ? undefined : read.values;
     },
-    /** Says under a field why its answer was refused, and goes to it. */
-    refuse: (name: string, text: string) => {
-      setProblems((current) => ({ ...current, [name]: text }));
-      seek(name);
+    refuse,
+    /**
+     * Says a refusal of the server under the field it names; `false` where
+     * that is none of these.
+     */
+    refusedIn: (asked: readonly AskedField[], cause: unknown): boolean => {
+      const { field } = reasonOf(cause);
+      if (!asked.some(({ column }) => column.name === field)) return false;
+      refuse(field ?? "", errorText(cause));
+      return true;
     },
     /** Back to what it opened with, less what was begun, once it is sent. */
     clear: () => {

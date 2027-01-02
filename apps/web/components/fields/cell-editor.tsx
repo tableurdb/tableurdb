@@ -71,7 +71,11 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import { holdUntilSent } from "../../lib/unsent-changes";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { LinkedRowDialog } from "../table/linked-row-dialog";
-import { type HeldValue, sentValues } from "../table/row-writes";
+import {
+  type HeldValue,
+  type SayRefusal,
+  sentValues,
+} from "../table/row-writes";
 import { useTable, type CellValue } from "../table/table-context";
 import { optionsOf } from "./cell-value";
 import { lackingOptions } from "./new-options";
@@ -1138,10 +1142,10 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   // Being filled, where the other table requires more than what was typed.
   const [filling, setFilling] = useState<typeof draft>();
   /** Adds a row to the other table, for it to be linked; none once refused. */
-  async function addLinked({
-    tableId,
-    values,
-  }: NonNullable<typeof draft>): Promise<LinkItem | undefined> {
+  async function addLinked(
+    { tableId, values }: NonNullable<typeof draft>,
+    refused?: SayRefusal,
+  ): Promise<LinkItem | undefined> {
     try {
       const asked = {
         tableId,
@@ -1165,7 +1169,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
           : "",
       };
     } catch (cause) {
-      sayAndReport(cause, errorText);
+      if (!refused?.(cause)) sayAndReport(cause, errorText);
       return undefined;
     }
   }
@@ -1208,11 +1212,9 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
           )}
           initial={filling.values}
           onClose={() => setFilling(undefined)}
-          onCreate={async (values) => {
-            const item = await addLinked({
-              ...filling,
-              values: sentValues(values as Record<string, HeldValue>),
-            });
+          onCreate={async (values, refused) => {
+            const held = sentValues(values as Record<string, HeldValue>);
+            const item = await addLinked({ ...filling, values: held }, refused);
             if (!item) return undefined;
             // The form goes first: the link may end the edit, and the form
             // would take with it the keyboard given back to the grid.

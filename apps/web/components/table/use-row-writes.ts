@@ -699,11 +699,11 @@ export function useRowWrites(input: {
     async (
       list: Array<Record<string, CellValue>>,
       reason: string | undefined,
-      place?: RowPlace,
       /** The number the view gives the first of them, when it does. */
       firstNumber?: number,
-      again?: () => void,
+      how: HowAdded = {},
     ): Promise<string[]> => {
+      const { place, again, refused } = how;
       const ids: string[] = [];
       const outcome = await inParts(list, async (part) => {
         const last = ids.at(-1);
@@ -720,15 +720,15 @@ export function useRowWrites(input: {
         );
         ids.push(...created.ids);
       });
-      if (outcome.refused) {
+      if (!outcome.refused) {
+        setSavedAt(new Date());
+        setSaveStatus("saved");
+      } else if (!refused?.(outcome.cause)) {
         sayRefused(
           outcome,
           (at) => (firstNumber === undefined ? undefined : firstNumber + at),
           again,
         );
-      } else {
-        setSavedAt(new Date());
-        setSaveStatus("saved");
       }
       return ids;
     },
@@ -747,13 +747,7 @@ export function useRowWrites(input: {
           return false as const;
         });
         if (reason === false) return [];
-        const ids = await addRows(
-          list,
-          reason,
-          how.place,
-          how.firstNumber,
-          how.again,
-        );
+        const ids = await addRows(list, reason, how.firstNumber, how);
         // A client's row has no trash to come back from: no undo there.
         if (!external && ids.length > 0) {
           keep({
@@ -812,7 +806,7 @@ export function useRowWrites(input: {
       const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
-          ids.push(...(await addRows(list, why, undefined, firstNumber)));
+          ids.push(...(await addRows(list, why, firstNumber)));
         },
         undo: (why) => removeAsStep(ids, why),
         redo: (why) => restoreAsStep(ids, why),

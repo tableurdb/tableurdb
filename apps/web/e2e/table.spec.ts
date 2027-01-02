@@ -11,6 +11,7 @@ import {
   accessibilityViolations,
   signUpWithTable,
   watchPolicy,
+  uniqueStamp,
 } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
@@ -2666,6 +2667,79 @@ test("two options that exchange their names keep their rows, and the view its ow
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
   await page.reload();
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
+});
+
+test("a value another row has is said under its field, wherever the row is filled", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Taken Value");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "code",
+    label: "Code",
+    fieldType: "text",
+    required: true,
+    unique: true,
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Bolt", code: "B-1" }],
+  });
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "part_of",
+    label: "Part of",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const taken =
+    "Another row already holds this value, in a field of unique values: Code";
+  /** Sends a code another row has: said under it, which the keyboard is in. */
+  const refused = async (form: Locator, submit: string) => {
+    const code = form.getByLabel("Code");
+    await code.fill("B-1");
+    await form.getByRole("button", { name: submit }).click();
+    await expect(code).toHaveAttribute("aria-invalid", "true");
+    await expect(code).toHaveAccessibleDescription(new RegExp(taken));
+    await expect(code).toBeFocused();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    // Another is taken, with the rest as it was typed.
+    await code.fill(`B-${uniqueStamp()}`);
+    await form.getByRole("button", { name: submit }).click();
+  };
+  await page.reload();
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  const filling = page.getByRole("dialog", { name: "New row" });
+  await filling.getByLabel("Name", { exact: true }).fill("Nut");
+  await refused(filling, "Add the row");
+  await expect(filling).toHaveCount(0);
+  await expect(cells(page, "name")).toHaveText(["Bolt", "Nut"]);
+
+  // The same for a row made from a link, and in a form.
+  const link = page
+    .locator('[role="gridcell"][data-column^="part_of"]')
+    .first();
+  await link.click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Box");
+  await page.getByRole("option", { name: "Create “Box”" }).click();
+  const linked = page.getByRole("dialog", { name: /^New row in / });
+  await refused(linked, "Add the row");
+  await expect(linked).toHaveCount(0);
+  await expect(link).toContainText("Box");
+
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Ask",
+    viewType: "form",
+    config: { form: { fields: [{ column: "name" }, { column: "code" }] } },
+  });
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await page.goto(`/b/${baseId}/t/${tableId}/${id}`);
+  await refused(page.getByRole("main").locator("form").first(), "Submit");
+  await expect(page.getByText("Thank you")).toBeVisible();
 });
 
 test("a view of many conditions says them on one line, and keeps its rows", async ({

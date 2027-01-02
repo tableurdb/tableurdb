@@ -149,6 +149,10 @@ export function GridCell(props: {
                       other: "# comments",
                     })}`
                   : ""
+              }${
+                props.peer
+                  ? `, ${t`${{ name: props.peer.name }} is on this cell`}`
+                  : ""
               }`
             : column.label
       }
@@ -284,16 +288,19 @@ export function GridCell(props: {
       {props.peer && !active ? (
         // A colleague's cell: the purple of the options' palette, its
         // label at AA contrast in both themes. Over the cell; inside it on
-        // the first row, where the fields' names would cover it.
-        <span className="pointer-events-none absolute inset-0 z-mark border-2 border-dashed border-[var(--tdb-series-7)]">
+        // the first row, where the fields' names would cover it. Drawn and
+        // not written: the cell's own name says who it is.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-mark border-2 border-dashed border-[var(--tdb-series-7)]"
+        >
           <span
+            data-name={props.peer.name}
             className={cn(
-              "opt-purple absolute rounded-sm px-1 text-micro leading-4 font-medium",
+              "opt-purple absolute rounded-sm px-1 text-micro leading-4 font-medium before:content-[attr(data-name)]",
               position === 0 ? "top-0 right-0" : "-top-4 left-0",
             )}
-          >
-            {props.peer.name}
-          </span>
+          />
         </span>
       ) : null}
       {(flags & CORNER) !== 0 && props.canEdit ? (

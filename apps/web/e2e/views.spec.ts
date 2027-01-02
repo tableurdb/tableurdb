@@ -5065,9 +5065,16 @@ test("the header counts the people it has no room to name", async ({
   const arrive = (names: string[]) => {
     for (const name of names) come.at(-1)?.(name);
   };
-  arrive(others.slice(0, 6));
+  // Whoever comes is told at once who was there: once for all who come at
+  // once, and not again for those already heard of.
+  const answered = async (names: string[]) => {
+    const before = come.length;
+    arrive(names);
+    await expect.poll(() => come.length, { timeout: 5_000 }).toBe(before + 1);
+  };
+  await answered(others.slice(0, 6));
   await expect(here.getByRole("button")).toHaveCount(6);
-  arrive(others.slice(6));
+  await answered([...others.slice(6), "Ada"]);
   const more = here.getByRole("button", { name: "+2 Gus and Hal" });
   await expect(more).toHaveText("+2");
   await expect(here.getByRole("button")).toHaveCount(7);

@@ -1,8 +1,10 @@
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { createElement, useState } from "react";
+import { TRPCClientError } from "@trpc/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { CatalogColumn } from "../../lib/types";
 import type { FormAnswer } from "./form-answers";
 import { type Answers, useAnswers } from "./use-answers";
 
@@ -56,6 +58,50 @@ describe("what was answered", () => {
       linked: {},
     });
     expect(answersAfter([{ opens }]).answered().begun).toEqual({});
+  });
+});
+
+describe("a refusal of the server", () => {
+  it("is said under the field it names, where that is one of those asked", () => {
+    const asked = ["code", "note"].map((name) => ({
+      column: { name } as CatalogColumn,
+      label: name,
+      required: false,
+    }));
+    const refusal = (field: string) =>
+      TRPCClientError.from({
+        error: {
+          message: "x",
+          code: -32603,
+          data: { reason: { code: "value_duplicate", field } },
+        },
+      });
+    const said: boolean[] = [];
+    let problems: Answers["problems"] = {};
+    const Form = () => {
+      const [sent, setSent] = useState(false);
+      const answers = useAnswers({
+        given: {},
+        locale: "en",
+        seek: () => undefined,
+      });
+      if (!sent) {
+        setSent(true);
+        said.push(
+          answers.refusedIn(asked, refusal("code")),
+          answers.refusedIn(asked, refusal("other")),
+          answers.refusedIn(asked, new Error("gone")),
+        );
+      }
+      problems = answers.problems;
+      return null;
+    };
+    renderToStaticMarkup(
+      createElement(I18nProvider, { i18n }, createElement(Form)),
+    );
+    expect(said).toEqual([true, false, false]);
+    expect(Object.keys(problems)).toEqual(["code"]);
+    expect(problems["code"]).toContain("Another row already holds this value");
   });
 });
 

@@ -1740,6 +1740,10 @@ msgstr "Menú del campo {name}"
 msgid "{name} fields"
 msgstr "Campos de {name}"
 
+#: components/grid/grid-cell.tsx
+msgid "{name} is on this cell"
+msgstr "{name} está en esta celda"
+
 #: components/shell/base-activity.tsx
 msgid "{name} locked “{row}” in {table}"
 msgstr "{name} ha bloqueado «{row}» en {table}"
