@@ -215,6 +215,7 @@ function OptionsEditor({
           className="h-8"
           placeholder={t`New option`}
           aria-label={t`New option`}
+          maxLength={OPTION_NAME_CHARS}
           {...missingProps(DRAFT_SPOT_CONTROLS.options, missing)}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -438,15 +439,25 @@ export function NumberSettings({ draft, set, problems }: SettingsProps) {
         </div>
         {draft.numberStyle === "currency" ? (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="number-currency">{t`Currency`}</Label>
+            <Label htmlFor={DRAFT_SPOT_CONTROLS.currency}>{t`Currency`}</Label>
             <Input
-              id="number-currency"
+              id={DRAFT_SPOT_CONTROLS.currency}
               maxLength={3}
               value={draft.currency}
               onChange={(event) =>
                 set({ currency: event.target.value.toUpperCase() })
               }
+              {...missingProps(
+                DRAFT_SPOT_CONTROLS.currency,
+                problems?.has("currency") === true,
+              )}
             />
+            {problems?.has("currency") ? (
+              <Missing
+                control={DRAFT_SPOT_CONTROLS.currency}
+                text={t`Write a currency's three letters, such as EUR.`}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>

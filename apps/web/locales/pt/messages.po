@@ -25636,6 +25636,10 @@ msgid "Write a comment… (@ to mention)"
 msgstr "Escreva um comentário… (@ para mencionar)"
 
 #: components/fields/field-settings.tsx
+msgid "Write a currency's three letters, such as EUR."
+msgstr "Escreva as três letras de uma moeda, por exemplo EUR."
+
+#: components/fields/field-settings.tsx
 msgid "Write a day as YYYY-MM-DD, or leave it empty."
 msgstr "Escreva um dia no formato AAAA-MM-DD ou deixe vazio."
 

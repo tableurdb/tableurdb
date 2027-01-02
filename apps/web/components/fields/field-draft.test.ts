@@ -1612,6 +1612,16 @@ describe("draftProblems", () => {
     expect(number("ten", "")).toEqual(["numberMin"]);
     expect(number("", "1.2.3")).toEqual(["numberMax"]);
     expect(number("10", "9.99")).toEqual(["numberMax"]);
+    // Money is in a currency of three letters; any other number in none.
+    const money = (currency: string, numberStyle = "currency") =>
+      draftProblems(
+        labelled({ fieldType: "number", numberStyle, currency }),
+        true,
+      );
+    expect(money("XOF")).toEqual([]);
+    expect(money("XO")).toEqual(["currency"]);
+    expect(money("")).toEqual(["currency"]);
+    expect(money("", "percent")).toEqual([]);
     const dated = (
       fieldType: "date" | "datetime",
       dateMin: string,

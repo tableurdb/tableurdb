@@ -1120,6 +1120,7 @@ export type DraftSpot =
   | "relation"
   | "target"
   | "buttonUrl"
+  | "currency"
   | "numberMin"
   | "numberMax"
   | "dateMin"
@@ -1137,6 +1138,7 @@ export const DRAFT_SPOT_CONTROLS: Record<DraftSpot, string> = {
   relation: "lookup-relation",
   target: "lookup-target",
   buttonUrl: "button-url",
+  currency: "number-currency",
   numberMin: "number-min",
   numberMax: "number-max",
   dateMin: "date-min",
@@ -1184,11 +1186,17 @@ const linkMissing: Problems = (draft, isNew) =>
       ]
     : [];
 
-/** A number's bounds: each a number, the largest not below the smallest. */
-const boundsWrong: Problems = (draft) => {
+/**
+ * A number's currency, its three letters, and its bounds: each a number, the
+ * largest not below the smallest.
+ */
+const numberWrong: Problems = (draft) => {
   const min = typedBound(draft.numberMin, draft.locale);
   const max = typedBound(draft.numberMax, draft.locale);
   return [
+    ...(draft.numberStyle === "currency" && !/^[A-Z]{3}$/.test(draft.currency)
+      ? (["currency"] as const)
+      : []),
     ...(min === undefined ? (["numberMin"] as const) : []),
     ...(max === undefined ||
     (typeof min === "string" &&
@@ -1263,7 +1271,7 @@ function textRulesMistyped(draft: FieldDraft, length: string): DraftSpot[] {
 const PROBLEMS: Record<FieldType, Problems> = {
   text: textRulesWrong,
   long_text: NONE,
-  number: boundsWrong,
+  number: numberWrong,
   boolean: NONE,
   date: dateBoundsWrong,
   datetime: dateBoundsWrong,

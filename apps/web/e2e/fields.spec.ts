@@ -109,6 +109,9 @@ test.describe("the field dialog", () => {
     await option.fill("Open");
     await option.press("Enter");
     await expect(dialog.getByLabel("Option name")).toHaveCount(2);
+    // A name stops where the server does.
+    await option.fill("x".repeat(100));
+    await expect(option).toHaveValue("x".repeat(80));
     await option.fill("");
     // The options keep the order they are put in: the last one moved up,
     // from the keyboard, which stays on the button it pressed.
@@ -135,7 +138,17 @@ test.describe("the field dialog", () => {
     await newField("Price", "Number");
     await dialog.getByLabel("Format").selectOption({ label: "Currency" });
     await dialog.getByLabel("Decimals").selectOption("2");
-    await dialog.getByLabel("Currency", { exact: true }).last().fill("usd");
+    // A currency cut short is said where it is, and typed again there.
+    const currency = dialog.getByLabel("Currency", { exact: true }).last();
+    await currency.fill("us");
+    await dialog.getByRole("button", { name: "Create field" }).click();
+    await expect(currency).toBeFocused();
+    await expect(currency).toHaveAttribute("aria-invalid", "true");
+    await expect(currency).toHaveAccessibleDescription(
+      "Write a currency's three letters, such as EUR.",
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await currency.fill("usd");
     await create();
     // The next one starts in the currency the table's money is in.
     await newField("Cost", "Number");
