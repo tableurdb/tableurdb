@@ -316,7 +316,14 @@ async function listRecords(node, index, path) {
   const options = node.getNodeParameter("listOptions", index, {});
   const query = {};
   for (const [key, name] of LIST_OPTIONS) {
+    if (!(key in options)) continue;
     const value = options[key];
+    // Left blank by hand, it is an empty text: an expression gave this.
+    if (value === undefined || value === null) {
+      throw new Error(
+        `${name} was given no value. Check its expression, or take the option out.`,
+      );
+    }
     const given = textGiven(
       key === "filter" && isObject(value) ? JSON.stringify(value) : value,
       name,

@@ -86,16 +86,21 @@ test("what an expression gives as a number or an object is asked for, and the re
     filter: JSON.stringify(filter),
     limit: 5,
   });
-  // Nothing given asks for nothing, as an option left empty.
-  assert.deepEqual(
-    await asked({ search: undefined, filter: null, sort: "", view: " " }),
-    { limit: 5 },
-  );
+  // An option left blank asks for nothing.
+  assert.deepEqual(await asked({ sort: "", view: " " }), { limit: 5 });
   for (const [options, said] of [
     [{ filter: [filter] }, "Filter takes a text, not a list."],
     [{ search: true }, "Search takes a text, not a boolean."],
     [{ search: Number.NaN }, "Search takes a text, not a number."],
     [{ view: { id: "v1" } }, "View ID takes a text, not an object."],
+    // What an item lacks would have every record read in place of its own.
+    ...[
+      [{ filter: undefined }, "Filter"],
+      [{ search: null }, "Search"],
+    ].map(([options, name]) => [
+      options,
+      `${name} was given no value. Check its expression, or take the option out.`,
+    ]),
   ]) {
     await assert.rejects(asked(options), { message: said });
   }
