@@ -273,9 +273,13 @@ grant select, insert on erp.customers to tableurdb;
   confirmed.
 - Changes made by other applications are not in that history.
 - A row added under the key of one that another program deleted starts with
-  nothing of it: no status, no signature, no value of a field TableurDB adds,
-  no comment; a form's link that completed that row is revoked, and a run that
-  waited on it ends. The row's history says so, and still gives the comments.
+  nothing of it, in every base that shows the table: no status, no signature,
+  no value of a field TableurDB adds, no comment; a form's link that completed
+  that row is revoked, and a run that waited on it ends. The row's history says
+  so, and still gives the comments. One put back from the trash finds its own
+  again, and nothing of a row that had its key since. A row that another
+  program adds under that key is taken for the one before: nothing tells them
+  apart.
 - The primary key is given when a row is added, and is not changed after: what
   TableurDB keeps for a row (its status, its signatures, its comments, its
   history) is kept under that key, and the client's database may use it in
@@ -426,11 +430,19 @@ until the fields are refreshed; then drop them if you wish.
   and says why, above its rows and in the source's **Tables**: a column of the
   former key is gone, several rows share it, its type changed, or the account
   cannot create the table of the added fields again. Put that right, or give
-  the former key back, then refresh the fields again.
+  the former key back, then refresh the fields again. Where an earlier version
+  took the key away and nothing says any more which it was, delete the table in
+  TableurDB, which leaves its rows where they are, and expose it again: it
+  starts with nothing.
 - Without a primary key the table is read-only. What was kept for its rows
   comes back with the key.
 - What was kept for a row that is gone is not given to another. The history of
   a row says when its key changed.
+- A webhook, an automation and the rest of a run that failed go on with the row
+  under its new key; the address of a row kept elsewhere, a bookmark or a
+  program's, names it by the former one: take it again.
+- A key names the row, so whoever reads the row reads it: the refresh names the
+  fields of the new key that a rule hides from someone.
 - The fields added in the side schema move to a new table there, whose name
   ends in `_2`, `_3`. TableurDB no longer reads the one before: drop it when
   you want.
@@ -438,7 +450,8 @@ until the fields are refreshed; then drop them if you wish.
   new primary key. One whose foreign key names other columns becomes a plain
   field of the values it holds, its list on the other side goes, and the
   refresh names it. When its foreign key names the new primary key, refresh the
-  fields of the table it is in: it is a link again.
+  fields of the table it is in: it is a link again. Where the key was changed
+  under an earlier version, refresh the fields of the tables that lead to it.
 
 A table dropped or renamed there, or that the source's account may no longer
 read, says so instead, and no refresh brings it back: give it its name or its

@@ -26,19 +26,33 @@ that met it could not be drawn at all.
 - **Until then it has no key.** It is read, as one without a primary key is, and nothing is written
   in it nor kept for its rows. It says which of its former key's columns is missing, no longer
   unique or of another type, and what the DBA does about it; a refresh tries again. The former key
-  given back is enough.
-- **What was kept for a row that is gone goes to no other:** it is set aside under a name that no row
-  can have, as when another row takes its key, and comes back with the row where the trash brings
-  it back.
+  given back is enough. Where a version before this one had taken that key away without a word, the
+  change trail still says which it was; where nothing does, the table stays so.
+- **A table is held to the key a row was read by while something is kept for that row,** to the end
+  of the transaction that keeps it: the rows take no other key meanwhile. Read by a key the table
+  has left, the row is refused, and nothing is kept.
+- **What is told later of a row names the key it was read by too:** an event, a run, the wait of one,
+  the rows that a loop has left. Once the table goes by another, the trail says what the row is
+  called, and it is told of that one. Where nothing says, it is told of none; while the table has no
+  key, it waits.
+- **What was kept for a row that is gone goes to no other,** in every base that shows the table: it is
+  set aside under a name that no row can have, when another row takes its key as when the table
+  takes another. A row that the trash brings back under its own key finds what was kept for it until
+  it was deleted, and nothing of one that had that key since; under another, the values it was
+  deleted with.
 - **What the trail alone names holds nothing back.** A table whose rows have a history here and
   nothing else takes its new key at once, and the history of a row that cannot be told is set aside.
-- **The trail follows its row, and says so.** An entry `rekeyed` gives the key the row had, and the
-  entries before it are renamed: the name alone, never what was done, by whom or when. Only a
+- **The trail follows its row, and says so.** An entry `rekeyed` gives the name the row had and the
+  columns of both keys, and the entries before it are renamed: the name alone, never what was done, by whom or when. Only a
   function of the role that owns the trail does it, from the entries `rekeyed` of its own
   transaction, and only where they name as many rows after as before. A copy of the trail that
   left earlier keeps the names it left with, and receives the entry that links them.
 - **A link ends at the key the rows go by.** One whose foreign key no longer names it whole becomes
-  a plain field of what its column holds, its list on the other side goes, and the refresh names it.
+  a plain field of what its column holds, its list on the other side goes, and the refresh names it:
+  the refresh of the table it ends at, or of the one it is in, whichever comes first. One that a
+  version before this one left behind is set right so too.
+- **A key is shown to whoever reads the row,** whatever a rule says of its field, since it names the
+  row: the refresh names the fields of the new key that a rule hides.
 - **A table that cannot be built is listed with its fields in error,** never the reason a base's list
   of tables fails. A rule or a filter that reads such a field lets no row through.
 
@@ -47,7 +61,12 @@ that met it could not be drawn at all.
 - A refresh reads the key of every row something is kept for, 500 at a time, on the primary.
 - The side table is made again in the client's database under another name, and the one before is
   left there: the account may not be allowed to drop it, and its values are the DBA's to keep.
-- A change to a row that is being written while the key changes ends first, or is refused.
+- A write under way ends before the rows are read by their new key. One that does not end within half
+  a minute leaves the table without a key, until the next refresh.
+- A notice written in the moment after the table takes its new key, of a change made just before, may
+  still name the row by the former one.
+- A row that another program adds under the key of one that is gone is not told from it: only what
+  TableurDB adds starts anew.
 - A table held this way for good is exposed anew, and starts with nothing.
 
 ## Rejected
