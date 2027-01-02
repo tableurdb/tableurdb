@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { completeField, completeFunction } from "./formula-completion";
+import {
+  completeField,
+  completeFunction,
+  explanationStyle,
+} from "./formula-completion";
 
 /** Chooses a completion where `|` stands, over what was typed since `start`. */
 function chosen(
@@ -15,6 +19,48 @@ function chosen(
     formula.slice(0, start) + edit.insert + after.slice(edit.to - at);
   return `${written.slice(0, edit.cursor)}|${written.slice(edit.cursor)}`;
 }
+
+describe("the explanation of a completion", () => {
+  const box = (left: number, top: number, width: number, height: number) => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+  });
+  const explanation = box(0, 0, 280, 60);
+  const wide = box(0, 0, 1440, 900);
+  const phone = box(0, 0, 390, 844);
+
+  it("stands beside the list where there is room, level with its option", () => {
+    const list = box(500, 300, 250, 160);
+    const option = box(500, 340, 250, 20);
+    expect(explanationStyle(list, option, explanation, wide)).toBe(
+      "top: 40px; left: 100%",
+    );
+    const atTheEdge = box(1180, 300, 250, 160);
+    expect(explanationStyle(atTheEdge, option, explanation, wide)).toBe(
+      "top: 40px; right: 100%",
+    );
+    // Near the page's foot, it stays on the page.
+    const low = box(500, 740, 250, 160);
+    const last = box(500, 880, 250, 20);
+    expect(explanationStyle(low, last, explanation, wide)).toBe(
+      "top: 100px; left: 100%",
+    );
+  });
+
+  it("covers no option on a phone: under the list, or over it", () => {
+    const list = box(40, 300, 250, 160);
+    const option = box(40, 300, 250, 20);
+    expect(explanationStyle(list, option, explanation, phone)).toBe(
+      "top: 100%; left: 0; max-width: 350px",
+    );
+    const low = box(40, 660, 250, 160);
+    expect(explanationStyle(low, option, explanation, phone)).toBe(
+      "bottom: 100%; left: 0; max-width: 350px",
+    );
+  });
+});
 
 describe("a completion chosen in a formula", () => {
   it("writes a field, and over the rest of the reference it stands in", () => {

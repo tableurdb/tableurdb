@@ -51,6 +51,27 @@ describe("words not sent when a session ended", () => {
     expect(words.holdsComments()).toBe(false);
   });
 
+  it("finds a form again as it was, for who was filling it alone", () => {
+    const words = new UnsentWords();
+    words.keepForm("proposal:row", { note: "nobody's" });
+    expect(words.signedIn("ada")).toEqual([]);
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+    words.keepForm("proposal:row", { note: "Too low" });
+    words.signedIn("ada");
+    expect(words.formOf("ada", "proposal:row")).toEqual({ note: "Too low" });
+    expect(words.formOf("ada", "proposal:other")).toBeUndefined();
+    expect(words.formOf("grace", "proposal:row")).toBeUndefined();
+    expect(words.formOf(undefined, "proposal:row")).toBeUndefined();
+    // Open again, it holds the rest itself.
+    words.formOpened("proposal:row");
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+    words.keepForm("proposal:row", { note: "Too low" });
+    words.signedIn("grace");
+    expect(words.formOf("grace", "proposal:row")).toBeUndefined();
+    words.signedIn("ada");
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
+  });
+
   it("keeps nothing once signed out, nor a blank", () => {
     const words = new UnsentWords();
     words.keepText("nobody's");
@@ -62,10 +83,12 @@ describe("words not sent when a session ended", () => {
     expect(words.signedIn("ada")).toEqual([]);
     words.keepText("typed");
     words.keepComment("row", draft);
+    words.keepForm("proposal:row", { note: "typed" });
     words.forget();
     words.keepText("after");
     expect(words.signedIn("ada")).toEqual([]);
     expect(words.commentsOf("ada")).toEqual({});
+    expect(words.formOf("ada", "proposal:row")).toBeUndefined();
   });
 });
 
@@ -109,6 +132,11 @@ describe("the page while words wait on it", () => {
     unsent.keepText("typed");
     expect(held.now).toBe(1);
     unsent.signedIn("ada");
+    expect(held.now).toBe(0);
+    unsent.keepForm("automation:new", { name: "Tell" });
+    unsent.signedIn("ada");
+    expect(held.now).toBe(1);
+    unsent.formOpened("automation:new");
     expect(held.now).toBe(0);
     unsent.keepComment("row", draft);
     unsent.signedIn("ada");

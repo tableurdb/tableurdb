@@ -140,6 +140,31 @@ test("a formula field written with completion computes in the grid", async ({
   await expect(page.getByRole("alertdialog")).toBeHidden();
   await expect(editor).toBeFocused();
 
+  // On a phone what explains one function covers none of the others.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("dat");
+  await expect(page.locator(".cm-completionInfo")).toBeVisible();
+  const covered = () =>
+    list.getByRole("option").evaluateAll((options) =>
+      options
+        .filter((option) => {
+          const { left, top, width, height } = option.getBoundingClientRect();
+          const at = document.elementFromPoint(
+            left + width / 2,
+            top + height / 2,
+          );
+          return !option.contains(at);
+        })
+        .map((option) => option.textContent),
+    );
+  expect(await list.getByRole("option").count()).toBeGreaterThan(3);
+  await expect.poll(covered).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await editor.click();
+
   // Start again with completion: a function, then a field.
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");

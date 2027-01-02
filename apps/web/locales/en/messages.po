@@ -1579,6 +1579,10 @@ msgstr "{more, plural, one {# more in your notifications} other {# more in your 
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {# more table} other {# more tables}}"
 
+#: components/table/view-tools.tsx
+msgid "{more, plural, one {# more} other {# more}}"
+msgstr "{more, plural, one {# more} other {# more}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# other field} other {# other fields}}"
@@ -1735,6 +1739,10 @@ msgstr "{name} field menu"
 #: components/settings/api-docs.tsx
 msgid "{name} fields"
 msgstr "{name} fields"
+
+#: components/grid/grid-cell.tsx
+msgid "{name} is on this cell"
+msgstr "{name} is on this cell"
 
 #: components/shell/base-activity.tsx
 msgid "{name} locked “{row}” in {table}"
@@ -19602,6 +19610,10 @@ msgstr "Someone holds this role, or an invitation waits with it: give them anoth
 msgid "Someone made an owner"
 msgstr "Someone made an owner"
 
+#: components/record/take-step.tsx
+msgid "Someone moved this row on meanwhile: it is now “{state}”."
+msgstr "Someone moved this row on meanwhile: it is now “{state}”."
+
 #: lib/errors.ts
 msgid "Someone other than whoever took the last step must take this one"
 msgstr "Someone other than whoever took the last step must take this one"
@@ -22027,6 +22039,10 @@ msgstr "The seconds."
 #: components/settings/webhooks-panel.tsx
 msgid "The secret it has"
 msgstr "The secret it has"
+
+#: components/table/automations-page.tsx
+msgid "The secrets typed before your session ended were not kept: type them again."
+msgstr "The secrets typed before your session ended were not kept: type them again."
 
 #: lib/errors.ts
 msgid "The server could not be reached. Check your connection, then try again."

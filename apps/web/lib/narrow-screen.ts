@@ -1,4 +1,7 @@
+import { dialogOpen, onDialogsClosed } from "@tableurdb/ui";
 import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { endEdit } from "./edit-ends-on-back";
 
 /** Under this width a page holds one thing at a time: a phone. */
 const NARROW_SCREEN = "(max-width: 767px)";
@@ -30,9 +33,64 @@ export function watched(query: string) {
   };
 }
 
-const narrowScreen = watched(NARROW_SCREEN);
-const foldedNavigation = watched(FOLDED_NAVIGATION);
-const foldedTools = watched(FOLDED_TOOLS);
+/**
+ * A width the page takes another shape at, where part of it is drawn anew. A
+ * dialog goes with what opened it, and so would what is typed in it: under an
+ * open one the page stays as it is, and takes its shape once it is closed.
+ * `turn` is what is done around the drawing.
+ */
+export function pageShape(
+  query: string,
+  turn: (draw: () => void) => void = (draw) => draw(),
+) {
+  const width = watched(query);
+  const drawn = new Set<() => void>();
+  let narrow: boolean | undefined;
+  let leave: () => void;
+  const follow = () => {
+    if (width.matches() === narrow || dialogOpen()) return;
+    turn(() => {
+      narrow = width.matches();
+      for (const draw of [...drawn]) draw();
+    });
+  };
+  return {
+    subscribe: (onChange: () => void): (() => void) => {
+      if (drawn.size === 0) {
+        narrow = width.matches();
+        const offWidth = width.subscribe(follow);
+        // Once the page is drawn without the dialog, or with the next one.
+        const offDialogs = onDialogsClosed(() => queueMicrotask(follow));
+        leave = () => {
+          offWidth();
+          offDialogs();
+          narrow = undefined;
+        };
+      }
+      drawn.add(onChange);
+      return () => {
+        drawn.delete(onChange);
+        if (drawn.size === 0) leave();
+      };
+    },
+    matches: () => narrow ?? width.matches(),
+  };
+}
+
+/**
+ * A phone turned on its side is a wide screen. The field one is writing in is
+ * left first, or it would go without having saved its words; still there once
+ * the page is drawn, it has the keyboard again.
+ */
+export function keepingWords(draw: () => void): void {
+  const field = endEdit(document);
+  flushSync(draw);
+  if (field?.isConnected) field.focus({ preventScroll: true });
+}
+
+const narrowScreen = pageShape(NARROW_SCREEN, keepingWords);
+const foldedNavigation = pageShape(FOLDED_NAVIGATION);
+const foldedTools = pageShape(FOLDED_TOOLS);
 
 /**
  * Where the navigation stands: beside the page on a wide screen; under

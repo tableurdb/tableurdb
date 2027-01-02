@@ -22,7 +22,10 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     [
       "zone",
       "Zone",
-      { fieldType: "single_select", options: ["North", "South"] },
+      {
+        fieldType: "single_select",
+        options: ["North", "South", "Northern shore"],
+      },
     ],
   ] as const) {
     await send(page, "catalog.addColumn", { tableId, name, label, ...more });
@@ -129,6 +132,14 @@ test("a grouped grid tells each group's figures under their fields, at every lev
   await expect(
     header("To do 8").getByRole("button", { name: "To do 8" }),
   ).toBeInViewport({ ratio: 1 });
+  // Further in too, a group keeps its name whole beside one.
+  await elsewhere(ids[0], { zone: "Northern shore" });
+  await page.reload();
+  const inner = header("Northern shore 1").getByTitle("Northern shore");
+  await expect(inner).toBeVisible();
+  expect(
+    await inner.evaluate((name) => name.scrollWidth - name.clientWidth),
+  ).toBeLessThanOrEqual(0);
 
   // On a phone the rows are cards, and a group says its figures in words.
   await page.setViewportSize({ width: 320, height: 640 });
@@ -148,6 +159,80 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     ),
   ).toBeLessThanOrEqual(0);
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// Drawn over the figure of the first field, a group's title hid its first
+// digits: what was left read as another number.
+test("a long figure of the first field is whole, or seen to be cut, beside its group's name", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Long Figures");
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const { id: tableId } = await send<{ id: string }>(
+    page,
+    "catalog.createTable",
+    {
+      baseId,
+      name: "Sales",
+      columns: [
+        { name: "amount", label: "Amount", fieldType: "number" },
+        ...["zone", "kind", "shade"].map((name) => ({
+          name,
+          label: name,
+          fieldType: "text",
+        })),
+      ],
+    },
+  );
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { amount: 12_345_678, zone: "North", kind: "Wholesale", shade: "Blue" },
+      { amount: 87_000, zone: "North", kind: "Gift", shade: "Red" },
+    ],
+  });
+  const { id: viewId } = await send<{ id: string }>(
+    page,
+    "catalog.createView",
+    {
+      tableId,
+      name: "By all three",
+      viewType: "grid",
+      config: {
+        groupBy: ["zone", "kind", "shade"].map((column) => ({
+          column,
+          direction: "asc",
+        })),
+        aggregations: { amount: "sum" },
+      },
+    },
+  );
+  await page.goto(`/b/${baseId}/t/${tableId}/${viewId}`);
+  /** What hides the figure of a group's line, and whether it is cut. */
+  const line = async (name: string, figure: string) => {
+    const row = page.getByRole("row").filter({
+      has: page.getByRole("button", { name, exact: true }),
+    });
+    const shown = row.getByTitle(figure, { exact: true });
+    await expect(shown).toHaveText(figure);
+    const title = await row
+      .getByRole("button", { name, exact: true })
+      .locator("..")
+      .boundingBox();
+    const digits = await shown.boundingBox();
+    return {
+      covered: (title?.x ?? 0) + (title?.width ?? 0) > (digits?.x ?? 0),
+      cut: await shown.evaluate((box) => box.scrollWidth > box.clientWidth),
+    };
+  };
+  const whole = { covered: false, cut: false };
+  expect(await line("North 2", "12,432,678")).toEqual(whole);
+  expect(await line("Wholesale 1", "12,345,678")).toEqual(whole);
+  expect(await line("Blue 1", "12,345,678")).toEqual({
+    covered: false,
+    cut: true,
+  });
+  expect(await line("Red 1", "87,000")).toEqual(whole);
 });
 
 // The groups are counted up to so many at once, whichever they are: those a

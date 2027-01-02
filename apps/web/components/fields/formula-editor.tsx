@@ -54,7 +54,11 @@ import { useLingui } from "@lingui/react/macro";
 import { sendText, useTextFromPage } from "../../lib/editor-text";
 import { useErrorText } from "../../lib/errors";
 import { distinctLimits, useLimitText } from "../../lib/limits";
-import { completeField, completeFunction } from "./formula-completion";
+import {
+  completeField,
+  completeFunction,
+  explanationStyle,
+} from "./formula-completion";
 import { FORMULA_DOCS } from "./formula-docs";
 import { LimitNotice } from "./limit-notice";
 
@@ -330,7 +334,13 @@ export default function FormulaEditor(props: {
           closeBrackets(),
           bracketMatching(),
           highlighting,
-          autocompletion({ override: [complete], icons: false }),
+          autocompletion({
+            override: [complete],
+            icons: false,
+            positionInfo: (_, list, option, explanation, space) => ({
+              style: explanationStyle(list, option, explanation, space),
+            }),
+          }),
           linter(lint, { delay: 250 }),
           // Tab leaves the editor, as in any form field.
           keymap.of([

@@ -3877,8 +3877,20 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
   expect(await accessibilityViolations(guest)).toEqual([]);
 
   // In the owner's grid the row carries the mark of a change that waits,
-  // and the table lists it: each opens the row on its proposals.
+  // and the table lists it: each opens the row on its proposals. Who was on
+  // the table before them is shown as they come, not at its next word.
   await page.goto(tablePath);
+  await expect(
+    page
+      .getByRole("group", { name: "People here" })
+      .getByRole("button", { name: `Guest ${stamp}` }),
+  ).toBeVisible({ timeout: 5_000 });
+  // The cell they are on says so, to whoever hears it too.
+  await expect(
+    page.getByRole("gridcell", {
+      name: `Name: Chair, Guest ${stamp} is on this cell`,
+    }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", {
       name: "Expand row, 1 proposed change waiting",
@@ -3961,6 +3973,18 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
       name: /^Olive Owner accepted the change you proposed in Samples/,
     }),
   ).toBeVisible();
+
+  // The base given another name has it on the pages already open.
+  const baseId = base.slice("/b/".length);
+  for (const name of ["Laboratory", "Lab"]) {
+    const renamed = await page.request.post("/trpc/catalog.updateBase", {
+      data: { baseId, name },
+    });
+    expect(renamed.ok(), await renamed.text()).toBe(true);
+    await expect(
+      guest.getByRole("main").getByText(name, { exact: true }),
+    ).toBeVisible({ timeout: 5_000 });
+  }
 
   // Read in one tab, a notice is read in the others; and the table taken
   // away, what an open page says of it goes, with no one loading it again.

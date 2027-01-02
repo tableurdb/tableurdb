@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { groupTitleRoom, SCROLL_ROOM, sheetGeometry } from "./grid-geometry";
+import {
+  figureInset,
+  groupTitleRoom,
+  SCROLL_ROOM,
+  sheetGeometry,
+} from "./grid-geometry";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 
 const GUTTER = 72;
@@ -78,13 +83,41 @@ describe("groupTitleRoom", () => {
   const widths = [200, 120, 120];
 
   it("stops the title at the first figure", () => {
-    expect(groupTitleRoom(offsets, widths, 1)).toBe(280);
-    expect(groupTitleRoom(offsets, widths, 2)).toBe(400);
-    expect(groupTitleRoom(offsets, widths, -1)).toBeUndefined();
+    expect(groupTitleRoom(offsets, widths, 1, 0, "8")).toBe(280);
+    expect(groupTitleRoom(offsets, widths, 2, 3, "8")).toBe(400);
+    expect(groupTitleRoom(offsets, widths, -1, 0, undefined)).toBeUndefined();
   });
 
   it("shares the first field with its figure, and keeps the title some room", () => {
-    expect(groupTitleRoom(offsets, widths, 0)).toBe(184);
-    expect(groupTitleRoom([80], [40], 0)).toBe(96);
+    expect(groupTitleRoom(offsets, widths, 0, 0, undefined)).toBe(184);
+    expect(groupTitleRoom([80], [40], 0, 0, undefined)).toBe(96);
+    // A level further in begins further in, and keeps as much.
+    expect(groupTitleRoom([80], [40], 0, 2, undefined)).toBe(136);
+  });
+
+  it("leaves a figure what it takes, and the title the rest", () => {
+    expect(groupTitleRoom(offsets, widths, 0, 2, "8")).toBe(248);
+    expect(groupTitleRoom(offsets, widths, 0, 2, "12,345")).toBe(208);
+    // A long one leaves the title its least room, and is cut.
+    expect(groupTitleRoom(offsets, widths, 0, 2, "1,234,567,890.12")).toBe(136);
+  });
+
+  it("begins the figure past the title, in what its cell has left", () => {
+    /** What the figure is drawn in, its cell's padding on the right aside. */
+    const left = (figure: string, depth: number, width: number) => {
+      const room = groupTitleRoom([72], [width], 0, depth, figure) ?? 0;
+      const inset = figureInset(room, 72, width);
+      expect(72 + inset).toBeGreaterThanOrEqual(room);
+      return width - inset - 8;
+    };
+    // The room of its digits, whatever the level, in a wide field.
+    for (const depth of [0, 1, 2])
+      expect(left("12,345,678", depth, 400)).toBeGreaterThanOrEqual(10 * 8);
+    // In a narrow one, less than they take at the third level.
+    expect(left("12,345,678", 2, 120)).toBe(48);
+    // None at all rather than a cell wider than its field.
+    expect(figureInset(136, 72, 40)).toBe(32);
+    // A title that ends before the cell takes nothing of it.
+    expect(figureInset(60, 72, 120)).toBe(8);
   });
 });

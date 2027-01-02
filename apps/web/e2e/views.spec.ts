@@ -1947,6 +1947,23 @@ test.describe("a dashboard", () => {
     await trash.getByRole("button", { name: "Close" }).last().click();
     await expect(listed).toBeVisible();
 
+    // Opened again, it shows nothing of its list of before while it is read.
+    await page
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
+      .click();
+    await asking.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(listed).toHaveCount(0);
+    const release = await holdReplies(page, /^catalog\.trash$/);
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Trash" }).click();
+    await expect(trash).toBeVisible();
+    await expect(trash.getByText("The trash is empty.")).toHaveCount(0);
+    await release();
+    await expect(thrown).toContainText("Board");
+
     expect(blocked).toEqual([]);
   });
 });
@@ -4836,7 +4853,15 @@ test("a calendar's address is cut only once it is confirmed", async ({
     name: "Subscribe to this calendar",
   });
   const address = dialog.getByLabel("Calendar address");
-  await dialog.getByRole("button", { name: "Create the address" }).click();
+  // Read at 400 %, what it explains leaves its button in reach.
+  const create = dialog.getByRole("button", { name: "Create the address" });
+  await page.setViewportSize({ width: 320, height: 256 });
+  await dialog.hover();
+  await page.mouse.wheel(0, 2_000);
+  await expect(create).toBeInViewport({ ratio: 1 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await create.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(address).toHaveValue(/^https:\/\//);
   const first = await address.inputValue();
   const says = async (of: string) =>
@@ -5057,9 +5082,16 @@ test("the header counts the people it has no room to name", async ({
   const arrive = (names: string[]) => {
     for (const name of names) come.at(-1)?.(name);
   };
-  arrive(others.slice(0, 6));
+  // Whoever comes is told at once who was there: once for all who come at
+  // once, and not again for those already heard of.
+  const answered = async (names: string[]) => {
+    const before = come.length;
+    arrive(names);
+    await expect.poll(() => come.length, { timeout: 5_000 }).toBe(before + 1);
+  };
+  await answered(others.slice(0, 6));
   await expect(here.getByRole("button")).toHaveCount(6);
-  arrive(others.slice(6));
+  await answered([...others.slice(6), "Ada"]);
   const more = here.getByRole("button", { name: "+2 Gus and Hal" });
   await expect(more).toHaveText("+2");
   await expect(here.getByRole("button")).toHaveCount(7);

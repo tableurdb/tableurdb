@@ -59,10 +59,11 @@ export function TrashDialog(props: {
   const api = useTRPC();
   const { restore, refresh } = useTrashActions();
   const trackJob = useTrackJob();
-  // Deletes happen elsewhere, by anyone: read the trash afresh each time.
+  // Deletes happen elsewhere, by anyone: read afresh each time it opens. A list
+  // kept from before would move under the pointer once the new one came.
   const list = useQuery({
     ...api.catalog.trash.queryOptions({ baseId: props.baseId }),
-    refetchOnMount: "always",
+    gcTime: 0,
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [purging, setPurging] = useState<Entry | "all" | null>(null);

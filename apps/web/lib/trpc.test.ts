@@ -16,6 +16,7 @@ import {
   isLongRead,
   outlivingFetch,
   queryClient,
+  reads,
 } from "./trpc";
 import { hasUnsentChanges } from "./unsent-changes";
 
@@ -317,6 +318,32 @@ describe("a call the server refuses before its procedure runs", () => {
       // Not a connection lost: the page would say to check it.
       expect(unreached(failure)).toBe(false);
     }
+  });
+});
+
+describe("a call refused for want of a session", () => {
+  const sessionKey = reads.session.current.queryKey();
+  afterEach(() => queryClient.clear());
+
+  /** Whether the page asks again who is signed in, once refused so. */
+  async function asksWho(code: string): Promise<boolean | undefined> {
+    const refusal = new Response(JSON.stringify({ error: "Refused", code }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+    vi.stubGlobal("window", { fetch: () => Promise.resolve(refusal) });
+    const failure: unknown = await createClient()
+      .rows.updateMany.mutate({ tableId: "t", updates: [] })
+      .catch((cause: unknown) => cause);
+    expect(refusedAs(failure, code as never)).toBe(true);
+    return queryClient.getQueryState(sessionKey)?.isInvalidated;
+  }
+
+  it("has the page that holds one read it again, and no other", async () => {
+    expect(await asksWho("unauthenticated")).toBeUndefined();
+    queryClient.setQueryData(sessionKey, { id: "u1" } as never);
+    expect(await asksWho("rate_limited")).toBe(false);
+    expect(await asksWho("unauthenticated")).toBe(true);
   });
 });
 

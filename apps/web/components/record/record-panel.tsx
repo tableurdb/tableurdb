@@ -98,10 +98,11 @@ import { panelDrawing } from "./panel-value";
 import { RowComments } from "./row-comments";
 import { RowHistory } from "./row-history";
 import { proposesOnly } from "./row-proposal-model";
-import { ProposeDialog, RowProposals } from "./row-proposals";
+import { ProposeDialog, RowProposals, useBegunProposal } from "./row-proposals";
 import type { ReasonAnswer } from "../table/use-reason";
 import { printAlone } from "../../lib/print-alone";
 import { RowStatus, useFirstSteps } from "./row-status";
+import { useTakeStep } from "./take-step";
 import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import { tableAddress } from "../../lib/table-address";
@@ -491,7 +492,8 @@ export function RecordPanel({
   const { t } = useLingui();
   const table = useTable();
   const copy = useCopy();
-  const review = useFirstSteps(row);
+  const steps = useTakeStep(row);
+  const review = useFirstSteps(row, steps);
   // While the print dialog is open, the record is rendered under <body>
   // for the print style to show alone.
   const [printing, setPrinting] = useState(false);
@@ -514,7 +516,9 @@ export function RecordPanel({
   // and stays where the person puts it after.
   const [answered, setAnswered] = useState(asked);
   const proposalAsked = asked?.tab === "proposals" && asked.propose === true;
-  const [proposing, setProposing] = useState(proposalAsked);
+  // One the session ended under is open again as its row is.
+  const begun = useBegunProposal(row?.id);
+  const [proposing, setProposing] = useState(proposalAsked || begun);
   if (asked !== answered) {
     setAnswered(asked);
     if (asked) {
@@ -756,7 +760,7 @@ export function RecordPanel({
                 {t`Propose a change…`}
               </DropdownMenuItem>
             ) : null}
-            {review.offered.map((step) => (
+            {review.map((step) => (
               <DropdownMenuItem key={step.key} onSelect={step.take}>
                 <Send className="h-4 w-4" aria-hidden />
                 {step.label}
@@ -782,8 +786,8 @@ export function RecordPanel({
           <X className="h-4 w-4" aria-hidden />
         </Button>
       </header>
-      <RowStatus row={row} />
-      {review.dialogs}
+      <RowStatus row={row} steps={steps} />
+      {steps.dialogs}
       <div className="@container flex-1 overflow-y-auto px-4">
         {/* Wide, what is said of the row stands beside its fields. */}
         <div className="mx-auto max-w-6xl gap-x-10 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -936,6 +940,7 @@ export function RecordPanel({
                   key={row.id}
                   row={row}
                   askReason={askReason}
+                  onPropose={() => setProposing(true)}
                   onRead={showAsked}
                 />
               ) : (

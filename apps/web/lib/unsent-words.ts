@@ -53,6 +53,7 @@ export class UnsentWords {
   private writer: string | null = null;
   private comments: Readonly<Record<string, CommentDraft>> = {};
   private texts: readonly string[] = [];
+  private forms: Readonly<Record<string, unknown>> = {};
   private release: (() => void) | null = null;
 
   constructor(private readonly hold: () => () => void = holdUntilSent) {}
@@ -60,6 +61,7 @@ export class UnsentWords {
   private holdPage(): void {
     if (
       this.texts.length > 0 ||
+      Object.keys(this.forms).length > 0 ||
       Object.values(this.comments).some(saysSomething)
     ) {
       this.release ??= this.hold();
@@ -111,10 +113,32 @@ export class UnsentWords {
     this.holdPage();
   }
 
+  /** What a form held when the session ended under it, by its own name. */
+  keepForm(form: string, held: unknown): void {
+    if (this.writer === null) return;
+    this.forms = { ...this.forms, [form]: held };
+    this.holdPage();
+  }
+
+  /** What this person had begun in a form, for it to open on. */
+  formOf(person: string | undefined, form: string): unknown {
+    return person !== undefined && person === this.writer
+      ? this.forms[form]
+      : undefined;
+  }
+
+  /** The form is there again, and holds the rest itself. */
+  formOpened(form: string): void {
+    const { [form]: _, ...others } = this.forms;
+    this.forms = others;
+    this.holdPage();
+  }
+
   forget(): void {
     this.writer = null;
     this.comments = {};
     this.texts = [];
+    this.forms = {};
     this.holdPage();
   }
 }

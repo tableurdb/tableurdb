@@ -683,12 +683,9 @@ function OpenTable({
     canEdit: writable,
     canAdd,
     onPatch: (patch: ViewPatch) => void patchView(patch),
-    // A form fills its own fields; a card or a day added elsewhere opens
-    // the new row with what it already knows.
-    onCreate:
-      viewType === "form"
-        ? (values: Record<string, unknown>) => addRow(values)
-        : newRow.addOne,
+    // A card or a day added opens the new row with what it already knows.
+    onCreate: newRow.addOne,
+    onAnswer: (values, refused) => addRow(values, { refused }),
     coming: newRow.coming,
     ...(external === null
       ? {
@@ -1111,7 +1108,9 @@ function OpenTable({
             ...newRow.filling,
           }}
           onClose={newRow.stopFilling}
-          onCreate={(values) => addRow(values, { place: newRow.place })}
+          onCreate={(values, refused) =>
+            addRow(values, { place: newRow.place, refused })
+          }
         />
       ) : null}
     </TableContext.Provider>

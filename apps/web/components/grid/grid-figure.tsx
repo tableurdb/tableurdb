@@ -24,9 +24,13 @@ export function GridFigure(props: {
       </span>
     );
   }
+  const figure = formatAggregate(props.value, props.fn, props.column, locale);
   return (
-    <span className="truncate font-medium text-foreground tabular-nums">
-      {formatAggregate(props.value, props.fn, props.column, locale)}
+    <span
+      title={figure}
+      className="truncate font-medium text-foreground tabular-nums"
+    >
+      {figure}
     </span>
   );
 }

@@ -625,13 +625,8 @@ function FormFilled({
       const detail = fieldOf(field)?.label || label;
       setError(errorText(detail ? { code, detail } : cause));
       return;
-    } else if (
-      field !== undefined &&
-      drawn.some(({ column }) => column.name === field)
-    ) {
-      answers.refuse(field, errorText(cause));
-      return;
     }
+    if (answers.refusedIn(drawn, cause)) return;
     // Asked since the page was opened: it is read again, and draws it.
     if (code === "value_required" && field && !prefill.hidden.has(field)) {
       door.refresh();

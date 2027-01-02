@@ -1579,6 +1579,10 @@ msgstr "{more, plural, one {Mais # nas suas notificações} other {Mais # nas su
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {mais # tabela} other {mais # tabelas}}"
 
+#: components/table/view-tools.tsx
+msgid "{more, plural, one {# more} other {# more}}"
+msgstr "{more, plural, one {mais #} other {mais #}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# outro campo} other {# outros campos}}"
@@ -1735,6 +1739,10 @@ msgstr "Menu do campo {name}"
 #: components/settings/api-docs.tsx
 msgid "{name} fields"
 msgstr "Campos de {name}"
+
+#: components/grid/grid-cell.tsx
+msgid "{name} is on this cell"
+msgstr "{name} está nesta célula"
 
 #: components/shell/base-activity.tsx
 msgid "{name} locked “{row}” in {table}"
@@ -19602,6 +19610,10 @@ msgstr "Alguém tem este papel ou há um convite pendente com ele: atribua prime
 msgid "Someone made an owner"
 msgstr "Alguém passou a proprietário"
 
+#: components/record/take-step.tsx
+msgid "Someone moved this row on meanwhile: it is now “{state}”."
+msgstr "Entretanto, alguém fez avançar esta linha: está agora no estado «{state}»."
+
 #: lib/errors.ts
 msgid "Someone other than whoever took the last step must take this one"
 msgstr "Este passo tem de ser dado por uma pessoa diferente da que deu o último"
@@ -22027,6 +22039,10 @@ msgstr "Os segundos."
 #: components/settings/webhooks-panel.tsx
 msgid "The secret it has"
 msgstr "O segredo atual"
+
+#: components/table/automations-page.tsx
+msgid "The secrets typed before your session ended were not kept: type them again."
+msgstr "Os segredos escritos antes do fim da sua sessão não foram conservados: escreva-os de novo."
 
 #: lib/errors.ts
 msgid "The server could not be reached. Check your connection, then try again."

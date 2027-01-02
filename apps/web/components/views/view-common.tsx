@@ -23,6 +23,7 @@ import { drawnFields } from "./card-fields";
 import { EmptyState } from "../shell/notebook-page";
 import { formatClass } from "../table/cell-format";
 import type { DrawnOrder } from "../table/drawn-order";
+import type { SayRefusal } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
 import type { ViewPatch } from "../table/view-toolbar";
@@ -68,11 +69,16 @@ export type ViewProps = {
   /** A form's fields, title and submit copy: only who may change the view. */
   canDesign?: boolean;
   onPatch: (patch: ViewPatch) => void;
-  /** Adds a row, and opens it but where the view is a form. */
+  /** Adds a row, and opens it. */
   onCreate: (
     values: Record<string, unknown>,
     /** It was drawn over its days: it waits for those before it. */
     drawn?: boolean,
+  ) => Promise<string | undefined>;
+  /** Adds the row a form was answered with, its fields filled there. */
+  onAnswer: (
+    values: Record<string, unknown>,
+    refused: SayRefusal,
   ) => Promise<string | undefined>;
   /** What the rows on their way hold, until the view has read them. */
   coming?: readonly Readonly<Record<string, unknown>>[];

@@ -19,6 +19,7 @@ import {
   newRowDefaults,
   newRowFields,
 } from "./new-row-fields";
+import type { SayRefusal } from "./row-writes";
 import { useTableLinks } from "./table-links";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
@@ -28,8 +29,8 @@ import { useAnswers } from "../views/use-answers";
  * A new row filled before it is sent: a client's database checks it as a
  * whole (a required value, a linked row), and a table of TableurDB's own
  * with a required field refuses an empty row. A row either would refuse
- * is never tried. What is refused is said in a message, and the values
- * stay for another try.
+ * is never tried. What is refused is said under the field it names, or in a
+ * message, and the values stay for another try.
  */
 export function NewRowDialog(props: {
   open: boolean;
@@ -41,7 +42,10 @@ export function NewRowDialog(props: {
   /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
-  onCreate: (values: Record<string, unknown>) => Promise<string | undefined>;
+  onCreate: (
+    values: Record<string, unknown>,
+    refused: SayRefusal,
+  ) => Promise<string | undefined>;
 }) {
   const { t } = useLingui();
   const { people, peopleFailed, locale, table } = useTable();
@@ -86,7 +90,9 @@ export function NewRowDialog(props: {
     });
     setBusy(true);
     try {
-      const id = await props.onCreate(out);
+      const id = await props.onCreate(out, (cause) =>
+        answers.refusedIn(asked, cause),
+      );
       if (id) {
         // The row appears in the grid: that is the confirmation.
         answers.clear();

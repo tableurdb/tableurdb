@@ -2363,7 +2363,8 @@ function groupKeyEntries(
  * live (a pivot table's cells and totals): `k0`, `k1`, and `a0` per group.
  * The median, which reads each group's rows again, is not one of them.
  * They come in the order of their keys, the latest dates first: past the
- * limit, a table by month lacks its oldest months.
+ * limit, a table by month lacks its oldest months. One more than `MAX_GROUPS`
+ * may be asked for, which says whether there are others.
  */
 export function buildGroupAggregates(
   catalog: EngineCatalog,
@@ -2387,7 +2388,7 @@ export function buildGroupAggregates(
       ? `(case when ${by} is null then 0 else 1 end), ${by} desc`
       : by;
   });
-  const limit = Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS);
+  const limit = Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS + 1);
   return finish(
     prepared,
     `select ${d.row([

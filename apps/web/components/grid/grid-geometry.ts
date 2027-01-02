@@ -9,27 +9,56 @@ const END_ROOM = 120;
  */
 export const SCROLL_ROOM = 240;
 
-/** What a figure under the first field keeps beside a group's title. */
+/** What a figure under the first field keeps before it is read. */
 const FIGURE_ROOM = 96;
-/** What the title keeps, however narrow that field. */
+/** A digit of it, at most, and the padding of its cell on each side. */
+const DIGIT = 8;
+const FIGURE_PADDING = 8;
+/** What the title keeps, however narrow that field, past its indent. */
 const TITLE_ROOM = 96;
+
+/** How far in a group's title begins, by its level. */
+export const groupIndent = (depth: number): number => 8 + depth * 20;
 
 /**
  * How far a group's title may reach before the first figure of its line,
  * `first` being the place of the field that figure is of (-1 for none). Under
- * the first field of all, the title and the figure share its width.
+ * the first field of all, the two share its width: the title leaves the
+ * `figure` what it takes, where it is known, and keeps the same room at every
+ * level, where the figure is cut (`figureInset`).
  */
 export function groupTitleRoom(
   offsets: readonly number[],
   widths: readonly number[],
   first: number,
+  depth: number,
+  figure: string | undefined,
 ): number | undefined {
   if (first < 0) return undefined;
   const start = offsets[first] ?? 0;
-  return first > 0
-    ? start
-    : Math.max(TITLE_ROOM, start + (widths[0] ?? 0) - FIGURE_ROOM);
+  if (first > 0) return start;
+  const taken =
+    figure === undefined
+      ? FIGURE_ROOM
+      : 3 * FIGURE_PADDING + figure.length * DIGIT;
+  return Math.max(
+    TITLE_ROOM + groupIndent(depth) - groupIndent(0),
+    start + (widths[0] ?? 0) - taken,
+  );
 }
+
+/**
+ * How far into its cell, `width` wide from `start`, the figure of the first
+ * field begins: past the group's title, which is drawn over the cell and would
+ * hide its first digits. What is left is smaller than a long figure, which is
+ * then cut as in any cell, where it can be seen to be.
+ */
+export const figureInset = (
+  titleRoom: number,
+  start: number,
+  width: number,
+): number =>
+  Math.max(FIGURE_PADDING, Math.min(titleRoom - start, width - FIGURE_PADDING));
 
 /**
  * Where a grid's columns stand, from their widths. The sheet starts after

@@ -5,7 +5,6 @@ import { useLingui } from "@lingui/react/macro";
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { AlertTriangle, Lock, PenLine, Unlock } from "lucide-react";
-import type { ReactNode } from "react";
 import { cellDisplay, formatInstant } from "../../lib/format";
 import { grants, type RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -17,7 +16,7 @@ import {
 } from "./row-status-model";
 import { circuitWord } from "./circuit-labels";
 import { useTableCircuit } from "./use-table-circuit";
-import { useTakeStep } from "./take-step";
+import type { useTakeStep } from "./take-step";
 
 const STATUS_LABELS: Record<string, MessageDescriptor> = {
   draft: msg`Draft`,
@@ -26,41 +25,41 @@ const STATUS_LABELS: Record<string, MessageDescriptor> = {
   signed: msg`Signed`,
 };
 
+/** Takes the steps of the row a panel shows. */
+type Steps = ReturnType<typeof useTakeStep>;
+
 /**
  * The steps out of the circuit's first state, for the menu of a row's panel
- * (`firstSteps`), with what each asks (`dialogs`). None while the circuit is
- * not read.
+ * (`firstSteps`). None while the circuit is not read.
  */
-export function useFirstSteps(row: RowItem | undefined): {
-  offered: Array<{ key: string; label: string; take: () => void }>;
-  dialogs: ReactNode;
-} {
+export function useFirstSteps(
+  row: RowItem | undefined,
+  steps: Steps,
+): Array<{ key: string; label: string; take: () => void }> {
   const { t, i18n } = useLingui();
   const table = useTable();
   const circuit = useTableCircuit(table.table.id).data;
-  const steps = useTakeStep();
-  return {
-    offered: firstSteps(row ?? {}, table.role, circuit).map((step) => ({
-      key: step.key,
-      // In a menu, "Submit" alone says too little.
-      label:
-        step.key === "submit"
-          ? t`Submit the row for review`
-          : circuitWord(i18n, "transition", step),
-      take: () => {
-        if (row && circuit) void steps.take(row, circuit, step);
-      },
-    })),
-    dialogs: steps.dialogs,
-  };
+  return firstSteps(row ?? {}, table.role, circuit).map((step) => ({
+    key: step.key,
+    // In a menu, "Submit" alone says too little.
+    label:
+      step.key === "submit"
+        ? t`Submit the row for review`
+        : circuitWord(i18n, "transition", step),
+    take: () => {
+      if (row && circuit) void steps.take(row, circuit, step);
+    },
+  }));
 }
 
 /**
  * A row's status once its review has begun, and what moves it on through the
  * table's circuit. A draft is submitted from the panel's menu. On a client's
- * row, a seal locks values; drift since then shows here (ADR 0033).
+ * row, a seal locks values; drift since then shows here (ADR 0033). What a
+ * step asks is drawn by the panel: a button goes as soon as the row takes
+ * another step, and its dialog would go with it, half written.
  */
-export function RowStatus({ row }: { row: RowItem }) {
+export function RowStatus({ row, steps }: { row: RowItem; steps: Steps }) {
   const { t, i18n } = useLingui();
   const table = useTable();
   const circuitQuery = useTableCircuit(table.table.id);
@@ -110,6 +109,7 @@ export function RowStatus({ row }: { row: RowItem }) {
                   circuit={circuit}
                   transition={transition}
                   drift={drift}
+                  steps={steps}
                 />
               ))
             : null}
@@ -144,34 +144,32 @@ function TransitionAction(props: {
   circuit: StatusCircuit;
   transition: StatusTransition;
   drift: RowItem["tableurdb_drift"];
+  steps: Steps;
 }) {
   const { i18n } = useLingui();
-  const steps = useTakeStep();
+  const { steps } = props;
   const label = circuitWord(i18n, "transition", props.transition);
   const iconKey = props.transition.key;
   const disabled =
     steps.busy || (props.transition.key === "sign" && props.drift !== null);
   return (
-    <>
-      <Button
-        size="xs"
-        variant={props.transition.key === "unlock" ? "ghost" : "outline"}
-        disabled={disabled}
-        onClick={() =>
-          void steps.take(props.row, props.circuit, props.transition)
-        }
-      >
-        {iconKey === "lock" ? (
-          <Lock className="h-3.5 w-3.5" aria-hidden />
-        ) : iconKey === "unlock" ? (
-          <Unlock className="h-3.5 w-3.5" aria-hidden />
-        ) : iconKey === "sign" ? (
-          <PenLine className="h-3.5 w-3.5" aria-hidden />
-        ) : null}
-        {label}
-      </Button>
-      {steps.dialogs}
-    </>
+    <Button
+      size="xs"
+      variant={props.transition.key === "unlock" ? "ghost" : "outline"}
+      disabled={disabled}
+      onClick={() =>
+        void steps.take(props.row, props.circuit, props.transition)
+      }
+    >
+      {iconKey === "lock" ? (
+        <Lock className="h-3.5 w-3.5" aria-hidden />
+      ) : iconKey === "unlock" ? (
+        <Unlock className="h-3.5 w-3.5" aria-hidden />
+      ) : iconKey === "sign" ? (
+        <PenLine className="h-3.5 w-3.5" aria-hidden />
+      ) : null}
+      {label}
+    </Button>
   );
 }
 

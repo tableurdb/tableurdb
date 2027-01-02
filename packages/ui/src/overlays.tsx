@@ -6,6 +6,7 @@
  */
 import { keepKeyboard } from "./kept-keyboard";
 import { asksForMenu } from "./menu-key";
+import { holdDialog } from "./open-dialogs";
 import { useTabStop } from "./scroll-area";
 import { useUiText } from "./text";
 import { DialogWork, isTypedField } from "./typed";
@@ -132,7 +133,9 @@ export function Dialog(props: {
 
 /**
  * A dialog's body. What overflows with nothing in it to focus takes Tab
- * itself, so that the arrows can read it to its end (WCAG 2.1.1).
+ * itself, so that the arrows can read it to its end (WCAG 2.1.1). In a low
+ * window the dialog scrolls whole: a long explanation would leave the body,
+ * and the buttons in it, no height to scroll in (WCAG 1.4.10).
  */
 function DialogBody(props: {
   label: ReactNode;
@@ -146,7 +149,7 @@ function DialogBody(props: {
   return (
     <div
       ref={body}
-      className="overflow-y-auto px-5 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="overflow-y-auto px-5 py-4 low:overflow-visible focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       {...(tabStop
         ? {
             tabIndex: 0,
@@ -226,6 +229,8 @@ export function DialogContent({
   const descriptionId = useId();
   const [work] = useState(() => new DialogWork());
   const [asking, setAsking] = useState(false);
+  const open = state?.open === true;
+  useEffect(() => (open ? holdDialog() : undefined), [open]);
   if (!state) throw new Error("DialogContent must be inside a Dialog");
   const holds = () => !disposable && work.held();
   return (
@@ -255,7 +260,7 @@ export function DialogContent({
           )}
         >
           <KeptDialog
-            className="flex min-h-0 flex-1 flex-col outline-none"
+            className="flex min-h-0 flex-1 flex-col outline-none low:overflow-y-auto"
             aria-describedby={description ? descriptionId : undefined}
           >
             <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
