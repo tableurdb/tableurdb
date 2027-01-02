@@ -214,7 +214,7 @@ function ordered(value: unknown): string {
 function instantOf(value: unknown): string | null {
   const text = value instanceof Date ? value.toISOString() : value;
   if (typeof text !== "string") return null;
-  const parsed = parseIsoInstant(text, 1, 7);
+  const parsed = parseIsoInstant(text, 7);
   if (!parsed) return null;
   const [whole = "", fraction = ""] = parsed.timestamp.split(".");
   return `${whole}.${fraction.padEnd(7, "0")}`;

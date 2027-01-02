@@ -139,6 +139,16 @@ const STATE_OPERATORS: ReadonlySet<FilterOperator> = new Set([
   "is_none_of",
 ]);
 
+/**
+ * The fields a rule or an automation's condition reads: a field kept in
+ * TableurDB beside a client's rows filters a view and nothing else.
+ */
+export function conditionFields(
+  columns: readonly CatalogColumn[],
+): CatalogColumn[] {
+  return columns.filter((column) => !column.controlPlane);
+}
+
 export function operatorsFor(column: CatalogColumn): FilterOperator[] {
   const ops = filterOperatorsFor(column.kind);
   if (column.kind === "links") return ops.filter((op) => !SET_OPS.has(op));

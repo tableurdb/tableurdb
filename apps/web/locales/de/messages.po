@@ -19335,6 +19335,10 @@ msgstr "Anmeldung abgelehnt"
 msgid "Sign-in refused: check the account and the password"
 msgstr "Anmeldung abgelehnt: Prüfen Sie Konto und Passwort"
 
+#: lib/errors.ts
+msgid "Sign-in refused: check the account and the password. The server may also take this account over an encrypted connection only."
+msgstr "Anmeldung abgelehnt: Prüfen Sie Konto und Passwort. Möglicherweise nimmt der Server dieses Konto auch nur über eine verschlüsselte Verbindung an."
+
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Sign-in trail"
@@ -22194,9 +22198,17 @@ msgstr "Auf dem Server läuft nicht die gewählte Engine: MySQL und MariaDB unte
 msgid "The server is slow to answer. This page opens as soon as it does."
 msgstr "Der Server antwortet nur langsam. Diese Seite öffnet sich, sobald er antwortet."
 
+#: lib/errors.ts
+msgid "The server takes encrypted connections only: do not allow an unencrypted one for this source"
+msgstr "Der Server nimmt nur verschlüsselte Verbindungen an: Lassen Sie für diese Quelle keine unverschlüsselte zu"
+
 #: components/admin/source-page.tsx
 msgid "The server's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted."
 msgstr "Die interne Zertifizierungsstelle des Servers oder sein selbstsigniertes Zertifikat. Ohne Angabe wird den Zertifizierungsstellen des Systems vertraut."
+
+#: lib/errors.ts
+msgid "The server's TLS is too old: allow TLS 1.2 or later on it"
+msgstr "Das TLS des Servers ist zu alt: Lassen Sie dort TLS 1.2 oder höher zu"
 
 #: lib/errors.ts
 msgid "The sign-in stopped at your organization: it was cancelled there, or you are not given access to this application."

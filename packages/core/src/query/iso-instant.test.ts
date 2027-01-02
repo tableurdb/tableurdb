@@ -40,13 +40,13 @@ describe("parseIsoInstant", () => {
       expect(parseIsoInstant(text), text).toBeNull();
     }
     expect(parseIsoInstant("2024-02-29")).not.toBeNull();
-    expect(parseIsoInstant("0999-01-01", 1000)).toBeNull();
+    expect(parseIsoInstant("0000-12-31")).toBeNull();
   });
 });
 
 describe("an instant's calendar and clock, at their edges", () => {
-  const reads = (text: string, minYear?: number, digits?: number) =>
-    parseIsoInstant(text, minYear, digits) !== null;
+  const reads = (text: string, digits?: number) =>
+    parseIsoInstant(text, digits) !== null;
 
   it("knows the leap years: every fourth, not every hundredth, every four hundredth", () => {
     expect(reads("2024-02-29")).toBe(true);
@@ -84,11 +84,21 @@ describe("an instant's calendar and clock, at their edges", () => {
     expect(reads("2026-01-10T12:00+01:60")).toBe(false);
   });
 
+  it("never passes the ends of the calendar by an offset", () => {
+    for (const [text, timestamp] of [
+      ["0001-01-01T00:30+02:00", "0001-01-01 00:30:00"],
+      ["0001-01-02T00:30+02:00", "0001-01-01 22:30:00"],
+      ["9999-12-31T23:30-02:00", "9999-12-31 23:30:00"],
+    ] as const) {
+      expect(parseIsoInstant(text)).toEqual({ timestamp, utc: true });
+    }
+  });
+
   it("reads from its first year and to its decimals, no further", () => {
-    expect(reads("1000-01-01", 1000)).toBe(true);
+    expect(reads("0001-01-01")).toBe(true);
     expect(reads("2026-01-10T09:30:00.123456")).toBe(true);
     expect(reads("2026-01-10T09:30:00.1234567")).toBe(false);
-    expect(reads("2026-01-10T09:30:00.1234567", 1, 7)).toBe(true);
+    expect(reads("2026-01-10T09:30:00.1234567", 7)).toBe(true);
     expect(reads("x2026-01-10")).toBe(false);
   });
 });

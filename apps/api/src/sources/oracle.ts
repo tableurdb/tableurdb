@@ -7,6 +7,7 @@ import { AppError } from "@tableurdb/core";
 import oracledb, { type Connection } from "oracledb";
 import { issueClient, type Issued } from "../tls/certificate.js";
 import { helloFailure } from "../outbound/source-hello.js";
+import { ANSWER_GRACE_MS } from "./answer-limit.js";
 import { connectionError } from "./connection-error.js";
 import type { CheckOptions, SourceCheck, SourceConnection } from "./types.js";
 
@@ -46,6 +47,61 @@ export type OracleRow = Record<string, unknown>;
 // (`tableurdb_row`), and exact decimals stay strings (ADR 0023).
 oracledb.fetchAsString = [oracledb.NUMBER, oracledb.CLOB];
 
+/** The connections whose server stopped answering, their sockets closed. */
+const silent = new WeakSet<Connection>();
+
+/**
+ * Closes a connection's socket at once. The driver has no public way: its
+ * `close()` says goodbye first, and waits for an answer without a limit.
+ */
+function abandon(connection: Connection): void {
+  silent.add(connection);
+  const { _impl: thin } = connection as unknown as {
+    _impl?: { nscon?: { forceDisconnect?: () => void } };
+  };
+  thin?.nscon?.forceDisconnect?.();
+}
+
+/** Whether a connection may serve again. */
+export const oracleAnswers = (connection: Connection): boolean =>
+  !silent.has(connection) && connection.isHealthy();
+
+/**
+ * What a connection is asked, within its time limit and the grace every
+ * engine has. At its own limit the driver asks the server to stop, then waits
+ * for its answer for ever: a server gone silent would hold the read, and its
+ * place among the source's connections. Nothing more is sent on one that did
+ * not answer, a rollback included.
+ */
+export async function oracleAnswered<T>(
+  connection: Connection,
+  asked: () => Promise<T>,
+): Promise<T> {
+  if (silent.has(connection)) throw new AppError("source_timeout");
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => {
+        reject(new AppError("source_timeout"));
+        abandon(connection);
+      },
+      (connection.callTimeout ?? 0) + ANSWER_GRACE_MS,
+    );
+  });
+  try {
+    return await Promise.race([asked(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Closes a connection: politely while its server answers. */
+export async function closeOracle(connection: Connection): Promise<void> {
+  await oracleAnswered(connection, () => connection.close()).catch(
+    () => undefined,
+  );
+}
+
 /**
  * Runs one statement; binds are positional (`:1`, `:2`, … in order). A
  * PL/SQL block's rows come back through DBMS_SQL.RETURN_RESULT.
@@ -55,10 +111,12 @@ export async function oracleExecute(
   text: string,
   values: readonly unknown[] = [],
 ): Promise<{ rows: OracleRow[]; affected: number }> {
-  const result = await connection.execute<OracleRow>(text, [...values], {
-    outFormat: oracledb.OUT_FORMAT_OBJECT,
-    autoCommit: false,
-  });
+  const result = await oracleAnswered(connection, () =>
+    connection.execute<OracleRow>(text, [...values], {
+      outFormat: oracledb.OUT_FORMAT_OBJECT,
+      autoCommit: false,
+    }),
+  );
   const [returned] = (result.implicitResults ?? []) as OracleRow[][];
   return {
     rows: result.rows ?? returned ?? [],
@@ -140,7 +198,7 @@ async function explained(
 ): Promise<AppError> {
   const same =
     mapped.code === "source_tls_failed"
-      ? ["source_tls_failed", "source_tls_unavailable"]
+      ? ["source_tls_failed", "source_tls_unavailable", "source_tls_too_old"]
       : mapped.code === "source_unreachable" && mapped.detail === undefined
         ? ["source_unreachable"]
         : [];
@@ -161,7 +219,7 @@ export async function connectOracle(
   try {
     connection = await openThin(source, options);
     connection.callTimeout = source.queryTimeoutMs;
-    await connection.execute(SESSION);
+    await oracleExecute(connection, SESSION);
     // The release, from the sign-in itself: `23.26.0.0.0`.
     const serverVersion = connection.oracleServerVersionString;
     const major = Number(/^(\d+)\./.exec(serverVersion)?.[1] ?? 0);
@@ -186,7 +244,7 @@ export async function connectOracle(
     }
     return { connection, serverVersion };
   } catch (error) {
-    await connection?.close().catch(() => undefined);
+    if (connection) await closeOracle(connection);
     throw await explained(source, oracleSourceError(error));
   }
 }
@@ -220,7 +278,7 @@ export async function checkOracle(
   } catch (error) {
     throw oracleSourceError(error);
   } finally {
-    await connection.close().catch(() => undefined);
+    await closeOracle(connection);
   }
 }
 

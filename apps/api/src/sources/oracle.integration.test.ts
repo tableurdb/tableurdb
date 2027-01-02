@@ -32,7 +32,7 @@ import {
   Wait,
   type StartedTestContainer,
 } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import { loadEngine } from "../data/engine.js";
 import { readPage } from "../data/rows.js";
@@ -47,7 +47,9 @@ import {
   SourcePools,
   toOracle,
   wasRolledBack,
+  type Run,
 } from "./pools.js";
+import { settledWithin, startRelay } from "./relay.test-helpers.js";
 import { checkConnection, createSource } from "./sources.js";
 import { oracleSkewedDefaults } from "./source-defaults.test-helpers.js";
 import { introspectOracle } from "./oracle-schema.js";
@@ -732,6 +734,63 @@ describe("Oracle sources", () => {
       await local.close();
     }
   }, 60_000);
+
+  it("frees a read and a write whose server stops answering, at the source's limit", async () => {
+    const relay = await startRelay({ host: "localhost", port });
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    try {
+      const { id } = await createSource({ db, key, settings }, admin, {
+        name: "Frozen oracle",
+        ...connection(),
+        host: "127.0.0.1",
+        port: relay.port,
+        connectionLimit: 2,
+        queryTimeoutMs: 1_000,
+        timeZone: "UTC",
+      });
+      const one = { text: "select 1 as one from dual", values: [] };
+      // Both connections open, each held until the other is, then nothing
+      // comes back on them.
+      let open = 0;
+      const both = async (run: Run) => {
+        await run(one);
+        open += 1;
+        await vi.waitFor(() => {
+          expect(open).toBe(2);
+        });
+      };
+      await Promise.all([local.read(id, both), local.read(id, both)]);
+      expect(relay.reached()).toBe(2);
+      relay.freeze();
+      const frozenAt = Date.now();
+      const ended = (work: Promise<unknown>) =>
+        settledWithin(outcome(work), 20_000);
+      expect(
+        await Promise.all([
+          ended(local.read(id, (run) => run(one))),
+          ended(local.write(id, (run) => run(one))),
+        ]),
+      ).toEqual(["source_timeout", "source_timeout"]);
+      expect(Date.now() - frozenAt).toBeLessThan(10_000);
+      // Closed at once, with no goodbye that nobody would answer.
+      await vi.waitFor(() => {
+        expect(relay.reached()).toBe(0);
+      });
+      relay.thaw();
+      expect(
+        await settledWithin(
+          local.read(id, (run) => run(one)),
+          20_000,
+        ),
+      ).toEqual([{ ONE: "1" }]);
+      // One left idle when the server goes silent holds no one who closes.
+      relay.freeze();
+      expect(await settledWithin(local.close(), 10_000)).not.toBe("hung");
+    } finally {
+      await relay.close();
+      await local.close();
+    }
+  }, 90_000);
 
   it("searches rows whose link leads to one named by a large text", async () => {
     const deps = { db, key, settings };

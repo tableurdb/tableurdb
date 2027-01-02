@@ -67,8 +67,11 @@ export function sourceTrouble(
       return "host";
     case "source_tls_failed":
     case "source_tls_unavailable":
+    case "source_tls_too_old":
+    case "source_tls_required":
       return "encryption";
     case "source_auth_failed":
+    case "source_auth_failed_in_clear":
     case "source_address_refused":
       return "sign_in";
     case "source_unknown_database":

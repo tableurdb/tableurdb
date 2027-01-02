@@ -1176,7 +1176,7 @@ function prepare(
 /**
  * `q` with the first rows of each group alone, `count` of them at most: each
  * row the read keeps is numbered in its group, in the read's order. The groups
- * are those a summary counts (`groupMark`).
+ * are those a summary counts.
  */
 function firstOfGroups(
   prepared: Prepared,
@@ -1191,8 +1191,7 @@ function firstOfGroups(
     throw new AppError("invalid_limit");
   }
   const keys = groupBy.map(({ column, span }) =>
-    groupMark(
-      prepared,
+    prepared.d.groupKeyOrder(
       groupKeySql(prepared, lookupRef(prepared, column, "group"), span),
     ),
   );
@@ -1419,7 +1418,7 @@ function groupKeySql(
   span?: DateSpan,
 ): string {
   const { sql, kind } = groupShared(prepared, ref, span);
-  return prepared.d.groupKey(sql, kind);
+  return prepared.d.groupKey(sql, kind, ref.column.physical);
 }
 
 /** The same before it is written as a key: its value, and what it is. */
@@ -1451,11 +1450,6 @@ function groupShared(
       ? `(case when ${emptySql(ref, d)} then null else ${x} end)`
       : x;
   return { sql: value, kind: ref.kind === "number" ? "number" : jsonKind(ref) };
-}
-
-/** What two rows of one group share, and no two groups. */
-function groupMark({ d }: Pick<Prepared, "d">, key: string): string {
-  return d.groupIdentity?.(key) ?? d.groupKeyOrder(key);
 }
 
 /**
@@ -1506,7 +1500,7 @@ function groupKeptSql(
         // that ignores case there may still group apart by the key.
         const text = ref.kind === "user" ? `(${sql})::text` : sql;
         const mark = (value: string) =>
-          groupMark(read, d.groupKey(value, "text"));
+          d.groupKeyOrder(d.groupKey(value, "text", ref.column.physical));
         return `${d.inTexts(
           text,
           d.textList(held, (key) => params.bind(key)),
@@ -1651,9 +1645,7 @@ function orderClause(
     // Where the key is the value itself, it already orders the rows (and
     // SQL Server refuses a term twice).
     if (key !== order) {
-      parts.push(
-        firsts ? groupMark(prepared, key) : prepared.d.groupKeyOrder(key),
-      );
+      parts.push(prepared.d.groupKeyOrder(key));
     }
     // A sort by the field itself still orders what its group holds as one.
     if (shared === undefined) seen.add(group.column);

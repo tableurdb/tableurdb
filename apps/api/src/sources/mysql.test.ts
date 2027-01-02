@@ -150,8 +150,7 @@ describe("mysqlSourceError", () => {
     expect(
       handshake("error:0A:SSL routines::tlsv1 alert protocol version"),
     ).toMatchObject({
-      code: "source_tls_unavailable",
-      detail: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
+      code: "source_tls_too_old",
     });
   });
 

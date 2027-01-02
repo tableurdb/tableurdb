@@ -26,6 +26,7 @@ import {
   type EngineTable,
   MAX_READ_LIMIT,
   namingRecords,
+  refusedAt,
   type Permission,
   placeTarget,
   resolveChangeReason,
@@ -1779,15 +1780,25 @@ async function assertUnchangedRowsExist(
     ),
   ];
   // The same refusal as with a field to write.
-  if (!isExternal(scope) && asked.some((id) => !UUID.test(id))) {
-    throw new AppError("invalid_row_id");
+  const misnamed = isExternal(scope)
+    ? undefined
+    : asked.find((id) => !UUID.test(id));
+  if (misnamed !== undefined) {
+    throw refusedAt(
+      "invalid_row_id",
+      updates.findIndex((update) => update.rowId === misnamed),
+    );
   }
   for (let start = 0; start < asked.length; start += MAX_READ_LIMIT) {
     const ids = asked.slice(start, start + MAX_READ_LIMIT);
     const found = await readByIds(deps.db, scope.engine, ids, "UTC", []);
     const read = new Set(found.map((row) => row.id.toLowerCase()));
-    if (ids.some((id) => !read.has(id.toLowerCase()))) {
-      throw new AppError("no_row");
+    const gone = ids.find((id) => !read.has(id.toLowerCase()));
+    if (gone !== undefined) {
+      throw refusedAt(
+        "no_row",
+        updates.findIndex((update) => update.rowId === gone),
+      );
     }
   }
 }

@@ -586,7 +586,9 @@ describe("records written by the filter that matches them", () => {
           { timeout: 10_000, interval: 50 },
         );
         await other.query("commit");
-        expect((await asked).toLowerCase()).toBe(`source_conflict ${named}`);
+        expect((await asked).toLowerCase()).toBe(
+          `source_conflict ${named}, record 2`,
+        );
       } finally {
         await other.end();
       }

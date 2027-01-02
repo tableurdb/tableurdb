@@ -5,6 +5,7 @@
  * parsers (`textToInstant` in each dialect), which read a field's text.
  */
 import { trimRuns } from "../plain-text";
+import { LAST_DAY } from "./calendar";
 
 /** `YYYY-MM-DD`, then `T` or a space and `HH:MM[:SS[.fffffff]]`, then a zone. */
 const ISO =
@@ -21,14 +22,10 @@ const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
 /**
  * The instant a text names, or null when it is not one: a day that does
- * not exist, an hour past 23, a year before `minYear`, more decimals of
- * a second than `digits`.
+ * not exist, an hour past 23, the year 0, more decimals of a second than
+ * `digits`.
  */
-export function parseIsoInstant(
-  text: string,
-  minYear = 1,
-  digits = 6,
-): IsoInstant | null {
+export function parseIsoInstant(text: string, digits = 6): IsoInstant | null {
   // The engines trim spaces only.
   const match = ISO.exec(trimRuns(text, " "));
   if (!match) return null;
@@ -47,7 +44,7 @@ export function parseIsoInstant(
   const last =
     month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
   if (
-    year < minYear ||
+    year < 1 ||
     month < 1 ||
     month > 12 ||
     day < 1 ||
@@ -68,7 +65,14 @@ export function parseIsoInstant(
   const offsetHours = Number(match[10] ?? 0);
   const offsetMinutes = Number(match[11] ?? 0);
   if (offsetHours > 23 || offsetMinutes > 59) return null;
-  const sign = match[9] === "-" ? -1 : 1;
+  // On the calendar's first and last day an offset would pass its end.
+  const named = `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
+  const sign =
+    named === "0001-01-01" || named === LAST_DAY
+      ? 0
+      : match[9] === "-"
+        ? -1
+        : 1;
   const instant = new Date(0);
   instant.setUTCFullYear(year, month - 1, day);
   instant.setUTCHours(

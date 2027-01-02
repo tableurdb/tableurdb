@@ -1449,8 +1449,11 @@ refusal source_time_zones_missing 400
 refusal source_unreachable 400
 refusal source_timeout 400
 refusal source_tls_unavailable 400
+refusal source_tls_too_old 400
+refusal source_tls_required 400
 refusal source_tls_failed 400
 refusal source_auth_failed 400
+refusal source_auth_failed_in_clear 400
 refusal source_address_refused 400
 refusal source_unknown_database 400
 refusal source_admin_account 400

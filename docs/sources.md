@@ -128,7 +128,10 @@ TableurDB reads or writes.
   take `e` for `É`. Use a `_bin` or `_as_cs` collation to tell them apart.
   Formulas always compare by code point.
 - A search compares letter by letter: `strasse` does not find `Straße`, nor
-  `coeur` `cœur`, which the other databases find.
+  `coeur` `cœur`, nor `cafe` a `café` whose accent is written apart from its
+  `e`. The other databases find them.
+- Groups, charts and **Unique** tell apart two texts that differ by their case
+  or an accent, whatever the collation.
 - On MySQL a link between tables needs `FOREIGN KEY … REFERENCES`: it
   ignores an inline `REFERENCES`, which MariaDB applies.
 - A view the server cannot open for the account is not listed: one whose
@@ -222,18 +225,20 @@ point, literals as written (`CURSOR_SHARING = EXACT`).
 
 ## When the connection is refused
 
-| The form says                              | What to look at                                                                                                                                                                                                                                          |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| This host is not allowed                   | `TABLEURDB_SOURCES_ALLOWED_HOSTS` names neither this host nor its domain or range (step 3)                                                                                                                                                               |
-| Source unreachable                         | `ENOTFOUND`: the name does not resolve from TableurDB's container. `ECONNREFUSED`: nothing listens on that port. `ETIMEDOUT`: nobody answers, most often a firewall                                                                                      |
-| The source does not offer TLS              | TLS is off on the server, or the port is its listener in clear (Oracle's 1521). `…PROTOCOL…` after it: the server's TLS is older than 1.2                                                                                                                |
-| The source's certificate is not trusted, … | `ERR_TLS_CERT_ALTNAME_INVALID`: the certificate does not name this host. `CERT_HAS_EXPIRED`: renew it. `CERT_TOO_WEAK`: make one with a key of 2,048 bits or more, signed with SHA-256. Any other: paste the certificate of the authority that signed it |
-| This text is not a whole certificate       | What was pasted lost a line, or is not a PEM certificate                                                                                                                                                                                                 |
-| The server does not let TableurDB in       | No line of `pg_hba.conf` takes this account, on this database, from the address shown; on MySQL and MariaDB, no account is open to that address. The address is TableurDB's, as the server sees it                                                       |
-| Sign-in refused                            | The account or the password. MySQL and MariaDB say the same of an account that exists for another host only                                                                                                                                              |
-| Database not found on the source           | The database's name; on Oracle, the service's                                                                                                                                                                                                            |
-| This account is an administrator           | Make an account for TableurDB alone (step 1)                                                                                                                                                                                                             |
-| The server has no time zone tables         | Load them: [MySQL and MariaDB](#mysql-8016-or-later-and-mariadb-106-or-later)                                                                                                                                                                            |
+| The form says                               | What to look at                                                                                                                                                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| This host is not allowed                    | `TABLEURDB_SOURCES_ALLOWED_HOSTS` names neither this host nor its domain or range (step 3)                                                                                                                                                               |
+| Source unreachable                          | `ENOTFOUND`: the name does not resolve from TableurDB's container. `ECONNREFUSED`: nothing listens on that port. `ETIMEDOUT`: nobody answers, most often a firewall                                                                                      |
+| The source does not offer TLS               | TLS is off on the server, or the port is its listener in clear (Oracle's 1521)                                                                                                                                                                           |
+| The server's TLS is too old                 | It offers nothing later than TLS 1.1                                                                                                                                                                                                                     |
+| The server takes encrypted connections only | The source is allowed to connect in clear, and the server wants TLS of everyone: take that permission back                                                                                                                                               |
+| The source's certificate is not trusted, …  | `ERR_TLS_CERT_ALTNAME_INVALID`: the certificate does not name this host. `CERT_HAS_EXPIRED`: renew it. `CERT_TOO_WEAK`: make one with a key of 2,048 bits or more, signed with SHA-256. Any other: paste the certificate of the authority that signed it |
+| This text is not a whole certificate        | What was pasted lost a line, or is not a PEM certificate                                                                                                                                                                                                 |
+| The server does not let TableurDB in        | No line of `pg_hba.conf` takes this account, on this database, from the address shown; on MySQL and MariaDB, no account is open to that address. The address is TableurDB's, as the server sees it                                                       |
+| Sign-in refused                             | The account or the password. MySQL and MariaDB say the same of an account that exists for another host only, and, in clear, of one that TLS alone lets in                                                                                                |
+| Database not found on the source            | The database's name; on Oracle, the service's                                                                                                                                                                                                            |
+| This account is an administrator            | Make an account for TableurDB alone (step 1)                                                                                                                                                                                                             |
+| The server has no time zone tables          | Load them: [MySQL and MariaDB](#mysql-8016-or-later-and-mariadb-106-or-later)                                                                                                                                                                            |
 
 **A server that cannot speak TLS** may be reached in clear once an
 administrator of the instance allows it for that source and confirms the risk
