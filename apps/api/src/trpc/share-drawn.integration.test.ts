@@ -414,6 +414,7 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      lane: null,
     });
     expect(await calendarOf(token)).toBeNull();
     expect(await board(token)).toEqual({
@@ -493,6 +494,7 @@ describe("a public link drawn as its view", () => {
       stack: "hall",
       byLinkedRow: true,
       hideEmpty: false,
+      lane: null,
     });
     expect(await board(token)).toEqual({
       stacks: { [first]: ["Early", "Noon"], [second]: ["Night"], "": ["Lost"] },
@@ -520,6 +522,7 @@ describe("a public link drawn as its view", () => {
       stack: "stage",
       byLinkedRow: false,
       hideEmpty: false,
+      lane: null,
     });
   });
 
@@ -540,6 +543,134 @@ describe("a public link drawn as its view", () => {
     ]);
     expect(answers).toContain("Doing");
     expect(answers).not.toContain("Done");
+  });
+
+  it("lays its cards in lanes, while it shows their field, and names no person by one", async () => {
+    const call = owner.call();
+    const { baseId } = await db
+      .selectFrom("dataTables")
+      .select("baseId")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const list = (name: string, label: string, ...options: string[]) => ({
+      name,
+      label,
+      fieldType: "single_select" as const,
+      config: { options },
+    });
+    const talks = await call.catalog.createTable({
+      baseId,
+      name: "Lectures",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    for (const column of [
+      list("stage", "Stage", "Asked", "Agreed"),
+      list("track", "Track", "Water", "Soil"),
+      { name: "host", label: "Host", fieldType: "user" as const },
+    ]) {
+      await call.catalog.addColumn({ tableId: talks.id, ...column });
+    }
+    await call.rows.insertMany({
+      tableId: talks.id,
+      rows: [
+        { title: "Rain", stage: "Asked", track: "Water" },
+        { title: "Rivers", stage: "Agreed", track: "Water" },
+        { title: "Lakes", stage: "Agreed", track: "Water" },
+        { title: "Clay", stage: "Agreed", track: "Soil" },
+        { title: "Opening" },
+      ],
+    });
+    const view = await call.catalog.createView({
+      tableId: talks.id,
+      name: "Programme",
+      viewType: "kanban",
+    });
+    const config = { stackColumn: "stage", laneColumn: "track" };
+    await call.catalog.updateView({ viewId: view.id, config });
+    const { token } = await call.catalog.createShare({ viewId: view.id });
+    const rows = (asked: object) =>
+      visitor.call().share.rows({ token, ...asked });
+    expect(await kanbanOf(token)).toMatchObject({
+      stack: "stage",
+      lane: { column: "track", byLinkedRow: false },
+    });
+
+    // Each lane counted, and each stack in it: the rows of a place are as
+    // many as it says, and those of a stack asked alone are of every lane.
+    const counted = await rows({ stacks: true, limit: 1 });
+    const inOrder = <T extends { count: number }>(
+      all: readonly T[],
+      ...by: (keyof T)[]
+    ) =>
+      all
+        .map((one) => [...by.map((key) => String(one[key])), one.count])
+        .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    expect(inOrder(counted.lanes, "value")).toEqual([
+      ["", 1],
+      ["Soil", 1],
+      ["Water", 3],
+    ]);
+    expect(inOrder(counted.stacks, "value")).toEqual([
+      ["", 1],
+      ["Agreed", 3],
+      ["Asked", 1],
+    ]);
+    expect(inOrder(counted.places, "lane", "stack")).toEqual([
+      ["", "", 1],
+      ["Soil", "Agreed", 1],
+      ["Water", "Agreed", 2],
+      ["Water", "Asked", 1],
+    ]);
+    expect(counted.untold).toBe(false);
+    const titles = async (asked: object) => {
+      const page = await rows(asked);
+      expect(page.places).toEqual([]);
+      return page.rows.map((row) => row.title).sort();
+    };
+    expect(await titles({ stack: "Agreed", lane: "Water" })).toEqual([
+      "Lakes",
+      "Rivers",
+    ]);
+    expect(await titles({ stack: "", lane: "" })).toEqual(["Opening"]);
+    expect(await titles({ stack: "Asked", lane: "Soil" })).toEqual([]);
+    expect(await titles({ stack: "Agreed" })).toEqual([
+      "Clay",
+      "Lakes",
+      "Rivers",
+    ]);
+    // A lane is asked of a stack, and of no list of rows.
+    for (const asked of [{ lane: "Water" }, { lane: "Water", stacks: true }]) {
+      expect(await errorCode(rows(asked))).toBe("invalid_group");
+    }
+
+    // A search is counted in lanes as well.
+    const found = await rows({ stacks: true, limit: 1, search: "Clay" });
+    expect(inOrder(found.places, "lane", "stack")).toEqual([
+      ["Soil", "Agreed", 1],
+    ]);
+
+    // Its field hidden, or a person's, the board has no lanes, and no row is
+    // chosen by what that field holds.
+    for (const without of [
+      { ...config, hiddenFields: ["track"] },
+      { ...config, laneColumn: "host" },
+    ]) {
+      await call.catalog.updateView({ viewId: view.id, config: without });
+      expect(await kanbanOf(token)).toMatchObject({
+        stack: "stage",
+        lane: null,
+      });
+      const plain = await rows({ stacks: true, limit: 1 });
+      expect(plain).toMatchObject({ lanes: [], places: [], untold: false });
+      expect(inOrder(plain.stacks, "value")).toEqual([
+        ["", 1],
+        ["Agreed", 3],
+        ["Asked", 1],
+      ]);
+      expect(await errorCode(rows({ stack: "Agreed", lane: "Water" }))).toBe(
+        "invalid_group",
+      );
+    }
   });
 
   it("is no board, and takes no stacks, when the link does not show the field", async () => {

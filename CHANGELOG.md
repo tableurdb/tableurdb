@@ -8,6 +8,18 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A kanban's lane tells its figures, and is hidden from its head:** the sum, the mean or the
+  count chosen for the columns is told under each lane's name too, over all its rows, and stays
+  when the lane is folded: what each person carries is read at a glance. "⋯" beside the name
+  hides the lane, or shows it alone, as it does for a column.
+- **The public link of a kanban has its lanes:** each is drawn with its columns, its count and
+  its cards, and folded by a press on its name, while the link shows the field they are made by.
+  A link names no one: a board in lanes of people keeps its columns alone there, as before.
+  An option that the view's filter leaves out is no longer among those the link gives for the
+  field of the lanes.
+
 ## 0.44.0 - 2027-01-02
 
 **To do before upgrading from 0.43.0, in one case:** a table of a connected database that was

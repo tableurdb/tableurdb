@@ -3840,6 +3840,10 @@ msgstr "Acciones para {widget}"
 msgid "Actions for the column {name}"
 msgstr "Acciones de la columna {name}"
 
+#: components/views/stack-menu.tsx
+msgid "Actions for the lane {name}"
+msgstr "Acciones del carril {name}"
+
 #: components/admin/limits-tab.tsx
 msgid "Actions in an automation"
 msgstr "Acciones de una automatización"
@@ -10884,6 +10888,10 @@ msgstr "Ocultar los consejos"
 msgid "Hide this column"
 msgstr "Ocultar esta columna"
 
+#: components/views/stack-menu.tsx
+msgid "Hide this lane"
+msgstr "Ocultar este carril"
+
 #: components/table/view-tools.tsx
 msgid "Hide those found"
 msgstr "Ocultar los encontrados"
@@ -14515,6 +14523,7 @@ msgstr "Ninguna notificación sin leer"
 #: components/dashboards/key-label.ts
 #: components/grid/group-words.ts
 #: components/grid/replace-dialog.tsx
+#: components/public/public-kanban.tsx
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
 #: components/views/card-menu.tsx
@@ -19139,6 +19148,10 @@ msgstr "Mostrar una sola línea"
 msgid "Show only this column"
 msgstr "Mostrar solo esta columna"
 
+#: components/views/stack-menu.tsx
+msgid "Show only this lane"
+msgstr "Mostrar solo este carril"
+
 #: components/table/view-toolbar.tsx
 msgid "Show or hide fields"
 msgstr "Mostrar u ocultar campos"
@@ -19174,6 +19187,10 @@ msgstr "Mostrar los encontrados"
 #: components/views/stack-figures.tsx
 msgid "Shown at the head of each column"
 msgstr "Se muestran al principio de cada columna"
+
+#: components/views/stack-figures.tsx
+msgid "Shown at the head of each column and each lane"
+msgstr "Se muestran al principio de cada columna y de cada carril"
 
 #: components/admin/settings-tab.tsx
 msgid "Shown at the top of the app to everyone signed in"
@@ -22817,6 +22834,10 @@ msgstr "Esta base ya conserva todos los puntos de restauración que puede tener:
 #: components/views/kanban-parts.tsx
 msgid "This board has more lanes than are drawn: filter the view to see the others."
 msgstr "Este tablero tiene más carriles de los que se muestran: filtre la vista para ver los demás."
+
+#: components/views/kanban-parts.tsx
+msgid "This board has more lanes than are drawn: search to see the others."
+msgstr "Este tablero tiene más carriles de los que se muestran: busque para ver los demás."
 
 #: components/fields/field-settings.tsx
 #: lib/errors.ts

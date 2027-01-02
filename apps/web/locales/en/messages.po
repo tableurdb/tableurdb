@@ -3840,6 +3840,10 @@ msgstr "Actions for {widget}"
 msgid "Actions for the column {name}"
 msgstr "Actions for the column {name}"
 
+#: components/views/stack-menu.tsx
+msgid "Actions for the lane {name}"
+msgstr "Actions for the lane {name}"
+
 #: components/admin/limits-tab.tsx
 msgid "Actions in an automation"
 msgstr "Actions in an automation"
@@ -10884,6 +10888,10 @@ msgstr "Hide the tips"
 msgid "Hide this column"
 msgstr "Hide this column"
 
+#: components/views/stack-menu.tsx
+msgid "Hide this lane"
+msgstr "Hide this lane"
+
 #: components/table/view-tools.tsx
 msgid "Hide those found"
 msgstr "Hide those found"
@@ -14515,6 +14523,7 @@ msgstr "No unread notifications"
 #: components/dashboards/key-label.ts
 #: components/grid/group-words.ts
 #: components/grid/replace-dialog.tsx
+#: components/public/public-kanban.tsx
 #: components/record/record-panel.tsx
 #: components/table/automation-change.tsx
 #: components/views/card-menu.tsx
@@ -19139,6 +19148,10 @@ msgstr "Show one line"
 msgid "Show only this column"
 msgstr "Show only this column"
 
+#: components/views/stack-menu.tsx
+msgid "Show only this lane"
+msgstr "Show only this lane"
+
 #: components/table/view-toolbar.tsx
 msgid "Show or hide fields"
 msgstr "Show or hide fields"
@@ -19174,6 +19187,10 @@ msgstr "Show those found"
 #: components/views/stack-figures.tsx
 msgid "Shown at the head of each column"
 msgstr "Shown at the head of each column"
+
+#: components/views/stack-figures.tsx
+msgid "Shown at the head of each column and each lane"
+msgstr "Shown at the head of each column and each lane"
 
 #: components/admin/settings-tab.tsx
 msgid "Shown at the top of the app to everyone signed in"
@@ -22817,6 +22834,10 @@ msgstr "This base keeps as many restore points as it may: delete one to make ano
 #: components/views/kanban-parts.tsx
 msgid "This board has more lanes than are drawn: filter the view to see the others."
 msgstr "This board has more lanes than are drawn: filter the view to see the others."
+
+#: components/views/kanban-parts.tsx
+msgid "This board has more lanes than are drawn: search to see the others."
+msgstr "This board has more lanes than are drawn: search to see the others."
 
 #: components/fields/field-settings.tsx
 #: lib/errors.ts

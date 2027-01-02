@@ -295,19 +295,22 @@ theirs; by a link, each row your cards are linked to has one. A kanban draws
 a count at the head of each column, of all its rows. "Lanes by" names a second
 field: the columns are drawn once more under each of its values, for each
 person or each project. A card dropped in another lane takes that value too, in
-one step to undo; dropped on a lane's name, it stays in its column. Press the
-name to fold the lane, for you alone. A public link keeps the columns and leaves
-the lanes out. By state, a card that changes columns takes a step of the
-circuit, which Undo does not take back: it says so, and leaves the card where
-it is, its lane included.
+one step to undo; dropped on a lane's name, it stays in its column. Each lane
+tells under its name the figures chosen for the columns, over all its rows.
+Press the name to fold the lane, for you alone: its figures stay. A public link
+has the lanes too while it shows their field, but for those of people: a link
+names no one. By state, a card that changes columns takes a step of the circuit,
+which Undo does not take back: it says so, and leaves the card where it is, its
+lane included.
 
 Drag a card by its handle, or press "⋯" beside it to send it to
 another column, one off the screen or hidden included, or to the top or the
 bottom of its own. "Add a card" asks for a title: press Enter to add it and
 type the next one, or "Add and open" to fill in the rest. "Cover" shows a
-picture of the row's files on each card. "⋯" at the head of a column hides it,
-or shows it alone: the view's filter then leaves its rows out, on the view's
-link too, and brings them back once the condition is taken away.
+picture of the row's files on each card. "⋯" at the head of a column, or beside
+the name of a lane, hides it, or shows it alone: the view's filter then leaves
+its rows out, on the view's link too, and brings them back once the condition is
+taken away.
 
 On a card of a kanban or a gallery and on a line of a list, press a choice, a
 person, a linked row, a date or a rating to change it there, and a box to tick

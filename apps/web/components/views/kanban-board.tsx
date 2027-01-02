@@ -33,7 +33,7 @@ import {
   tallyOf,
   wholeLanes,
 } from "./kanban-lanes";
-import { LanesLeftOut, StacksLeftOut } from "./kanban-parts";
+import { LANES, LanesLeftOut, StacksLeftOut } from "./kanban-parts";
 import { type Cover, type SoughtCard, Stack } from "./kanban-stack";
 import {
   type KanbanStack,
@@ -313,24 +313,61 @@ export function KanbanBoard({
       laned ? across.map((item) => item.id) : undefined,
     );
   const leaves = useStackLeft(scroller, has);
-  // A filter put aside would hide nothing.
-  const choosable =
-    visible.length > 1 && !filtersDisabled && namesStacks(stack);
   /**
-   * Filters the view by its stacks from the place `id`, and leaves the
-   * keyboard on the nearest that is there next: a lane may go with a stack.
+   * Filters the view by its stacks or its lanes, and leaves the keyboard on
+   * the first of `next` that is there then.
    */
-  function choose(
-    asked: FilterGroup,
-    id: string,
-    stays: (stackId: string) => boolean,
-  ) {
-    const next = near(id).filter((one) => stays(partsOf(one, laned).stack));
+  function choose(asked: FilterGroup, next: readonly string[]) {
     onceMenuGivesBack(() => {
       awaitStack(next);
       props.onPatch({ filter: asked });
     });
   }
+  /**
+   * What hides one of `all`, the stacks or the lanes drawn, or shows it alone:
+   * none for the only one, nor where the filter is put aside and would hide
+   * nothing. `nearest` are the places the keyboard may go to next, among those
+   * whose stack, or lane, stays.
+   */
+  const menuOf = (
+    of: "column" | "lane",
+    column: CatalogColumn,
+    all: readonly KanbanStack[],
+    item: KanbanStack,
+    nearest: (stays: (id: string) => boolean) => string[],
+  ) =>
+    all.length > 1 && !filtersDisabled && namesStacks(column) ? (
+      <StackMenu
+        of={of}
+        label={item.label}
+        onHide={
+          mayBeLeftOut(column, item)
+            ? () =>
+                choose(
+                  filterWithout(filter, column, item),
+                  nearest((id) => id !== item.id),
+                )
+            : undefined
+        }
+        onOnly={() =>
+          choose(
+            filterToOnly(filter, column, item),
+            nearest((id) => id === item.id),
+          )
+        }
+      />
+    ) : null;
+  /** The figures of a place or of a lane, told by the database. */
+  const figuresOf = (id: string, across?: boolean) => (
+    <StackFigures
+      columns={measured}
+      asked={asked}
+      values={props.figures?.groups.values?.get(id)}
+      read={props.figures?.groups.values !== undefined}
+      failed={props.figures?.groups.failed === true}
+      across={across}
+    />
+  );
 
   const folding = laned
     ? {
@@ -390,39 +427,11 @@ export function KanbanBoard({
           titleColumn={props.config.titleColumn}
           cover={cards.cover}
           tintOf={props.tintOf}
-          menu={
-            choosable ? (
-              <StackMenu
-                label={item.label}
-                onHide={
-                  mayBeLeftOut(stack, item)
-                    ? () =>
-                        choose(
-                          filterWithout(filter, stack, item),
-                          id,
-                          (stackId) => stackId !== item.id,
-                        )
-                    : undefined
-                }
-                onOnly={() =>
-                  choose(
-                    filterToOnly(filter, stack, item),
-                    id,
-                    (stackId) => stackId === item.id,
-                  )
-                }
-              />
-            ) : null
-          }
-          figures={
-            <StackFigures
-              columns={measured}
-              asked={asked}
-              values={props.figures?.groups.values?.get(id)}
-              read={props.figures?.groups.values !== undefined}
-              failed={props.figures?.groups.failed === true}
-            />
-          }
+          // A lane may go with a stack: the keyboard then goes to another's.
+          menu={menuOf("column", stack, visible, item, (stays) =>
+            near(id).filter((one) => stays(partsOf(one, laned).stack)),
+          )}
+          figures={figuresOf(id)}
           onToggle={() => stackFolds.toggle(item.id)}
           {...(added
             ? {
@@ -494,14 +503,11 @@ export function KanbanBoard({
         ref={scroller}
         className={cn(
           VIEW_BODY,
-          // What is brought into view stays clear of its lane's name.
-          laned
-            ? "overflow-auto scroll-pt-12 [overflow-anchor:none]"
-            : "flex gap-3 overflow-x-auto p-4",
+          laned ? LANES : "flex gap-3 overflow-x-auto p-4",
         )}
       >
         {nothing}
-        {laned ? (
+        {lane ? (
           <div
             style={{
               // Folded all, they have nothing across to go to.
@@ -524,6 +530,14 @@ export function KanbanBoard({
                   ),
                 )}
                 folded={laneFolds.has(item.id)}
+                menu={menuOf("lane", lane, across, item, (stays) =>
+                  placesNear(
+                    item.id,
+                    across.map(({ id }) => id),
+                    undefined,
+                  ).filter(stays),
+                )}
+                figures={asked.size > 0 ? figuresOf(item.id, true) : null}
                 onToggle={() => laneFolds.toggle(item.id)}
                 onDrop={(rowId, seen) => moves.toLane(rowId, item.id, seen)}
                 board={scroller}

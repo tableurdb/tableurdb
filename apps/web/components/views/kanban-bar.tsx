@@ -85,6 +85,7 @@ export function KanbanBar({
         <FiguresPicker
           columns={measured}
           asked={asked}
+          laned={lane !== undefined}
           onChange={(column, fn) => onPatch(aggregatePatch(config, column, fn))}
         />
       </ViewChoices>
