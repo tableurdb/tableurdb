@@ -3335,13 +3335,14 @@ msgstr "Archiv eines Snapshots, entpackt"
 msgid "A source already has this name"
 msgstr "Eine Quelle hat bereits diesen Namen"
 
+#: components/admin/alerts-section.tsx
 #: components/admin/notify-common.tsx
-msgid "A source is reachable again"
-msgstr "Eine Quelle ist wieder erreichbar"
+msgid "A source cannot be read"
+msgstr "Eine Quelle kann nicht gelesen werden"
 
 #: components/admin/notify-common.tsx
-msgid "A source is unreachable"
-msgstr "Eine Quelle ist nicht erreichbar"
+msgid "A source is read again"
+msgstr "Eine Quelle wird wieder gelesen"
 
 #: components/admin/auth-labels.ts
 msgid "A source without TLS"
@@ -19620,10 +19621,6 @@ msgstr "Rolle „Quellenverwaltung“ entzogen"
 msgid "Source not found"
 msgstr "Quelle nicht gefunden"
 
-#: components/admin/alerts-section.tsx
-msgid "Source out of reach"
-msgstr "Quelle nicht erreichbar"
-
 #: components/admin/sources-tab.tsx
 msgid "Source type"
 msgstr "Typ in der Quelle"
@@ -21988,8 +21985,20 @@ msgid "The sort, the filters and the fields you choose here are shown to you alo
 msgstr "Sortierung, Filter und Felder, die Sie hier wählen, sehen nur Sie, bis Sie sie für alle speichern oder die Tabelle verlassen."
 
 #: components/admin/alerts-section.tsx
+msgid "The source {name} answers, and refuses to let some of its watched tables be read: the source's page says why for each."
+msgstr "Die Quelle {name} antwortet, verweigert aber das Lesen überwachter Tabellen: Die Seite der Quelle nennt für jede den Grund."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
+msgstr "Die Quelle {name} antwortet, aber ihre Datenbank ist dort nicht mehr zu finden: Ihre überwachten Tabellen konnten nicht gelesen werden."
+
+#: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."
 msgstr "Die Quelle {name} antwortet nicht: Ihre überwachten Tabellen konnten nicht gelesen werden."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
+msgstr "Die Quelle {name} lehnt die Anmeldung ab: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie das Konto, sein Passwort und die Adressen, von denen es sich anmelden darf."
 
 #: components/admin/relaxations-tab.tsx
 msgid "The source connects over verified TLS again. If its database offers none, its tables stop answering until it does."

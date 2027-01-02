@@ -4,6 +4,7 @@ import {
   isLocale,
   MAIL_INVITATION_KEYS,
   MAIL_SIGNATURE_KEYS,
+  sourceTrouble,
   type InstanceCaller,
   type Locale,
   type Role,
@@ -1579,6 +1580,48 @@ type MailedAlert = {
   detail: Record<string, string | number | null>;
 };
 
+/** Why a source's watched tables could not be read, in its own words. */
+function sourceLine(
+  locale: MailLocale,
+  name: string,
+  trouble: ReturnType<typeof sourceTrouble>,
+): string {
+  switch (trouble) {
+    case "silent":
+      return phrase(locale, {
+        en: `The source ${name} does not answer: its watched tables could not be read.`,
+        fr: `La source ${name} ne répond pas\u00a0: ses tables surveillées n’ont pas pu être lues.`,
+        de: `Die Quelle ${name} antwortet nicht: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
+        es: `La fuente ${name} no responde: no se han podido leer sus tablas vigiladas.`,
+        pt: `A fonte ${name} não responde: as tabelas vigiadas não puderam ser lidas.`,
+      });
+    case "sign_in":
+      return phrase(locale, {
+        en: `The source ${name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from.`,
+        fr: `La source ${name} refuse la connexion\u00a0: ses tables surveillées n’ont pas pu être lues. Vérifiez le compte, son mot de passe et les adresses d’où il peut se connecter.`,
+        de: `Die Quelle ${name} lehnt die Anmeldung ab: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie das Konto, sein Passwort und die Adressen, von denen es sich anmelden darf.`,
+        es: `La fuente ${name} rechaza el inicio de sesión: no se han podido leer sus tablas vigiladas. Compruebe la cuenta, su contraseña y las direcciones desde las que puede conectarse.`,
+        pt: `A fonte ${name} recusa o início de sessão: as tabelas vigiadas não puderam ser lidas. Verifique a conta, a palavra-passe e os endereços de onde pode ligar-se.`,
+      });
+    case "database":
+      return phrase(locale, {
+        en: `The source ${name} answers, without the database it reads: its watched tables could not be read.`,
+        fr: `La source ${name} répond, mais la base qu’elle lit n’y est plus\u00a0: ses tables surveillées n’ont pas pu être lues.`,
+        de: `Die Quelle ${name} antwortet, aber ihre Datenbank ist dort nicht mehr zu finden: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
+        es: `La fuente ${name} responde, pero su base de datos ya no está allí: no se han podido leer sus tablas vigiladas.`,
+        pt: `A fonte ${name} responde, mas a base de dados já não está lá: as tabelas vigiadas não puderam ser lidas.`,
+      });
+    case "tables":
+      return phrase(locale, {
+        en: `The source ${name} answers, and refuses to let some of its watched tables be read: the source's page says why for each.`,
+        fr: `La source ${name} répond, mais refuse la lecture de tables surveillées\u00a0: la page de la source dit pourquoi pour chacune.`,
+        de: `Die Quelle ${name} antwortet, verweigert aber das Lesen überwachter Tabellen: Die Seite der Quelle nennt für jede den Grund.`,
+        es: `La fuente ${name} responde, pero no deja leer algunas de sus tablas vigiladas: la página de la fuente dice el motivo de cada una.`,
+        pt: `A fonte ${name} responde, mas não deixa ler algumas das tabelas vigiadas: a página da fonte diz o motivo de cada uma.`,
+      });
+  }
+}
+
 function alertLine(clock: Clock, alert: MailedAlert): string {
   const { locale } = clock;
   const { detail } = alert;
@@ -1633,13 +1676,7 @@ function alertLine(clock: Clock, alert: MailedAlert): string {
       });
     }
     case "source_unreachable":
-      return phrase(locale, {
-        en: `The source ${name} does not answer: its watched tables could not be read.`,
-        fr: `La source ${name} ne répond pas\u00a0: ses tables surveillées n’ont pas pu être lues.`,
-        de: `Die Quelle ${name} antwortet nicht: Ihre überwachten Tabellen konnten nicht gelesen werden.`,
-        es: `La fuente ${name} no responde: no se han podido leer sus tablas vigiladas.`,
-        pt: `A fonte ${name} não responde: as tabelas vigiadas não puderam ser lidas.`,
-      });
+      return sourceLine(locale, name, sourceTrouble(detail.code));
     case "failures":
       return phrase(locale, {
         en: `${count} jobs, deliveries, and automation runs failed in 24 hours (alert at ${threshold}).`,
@@ -1708,11 +1745,11 @@ const ALERT_TITLES: Record<AlertKind, Record<MailLocale, string>> = {
     pt: "o certificado está perto de expirar",
   },
   source_unreachable: {
-    en: "a source does not answer",
-    fr: "une source ne répond pas",
-    de: "eine Quelle antwortet nicht",
-    es: "una fuente no responde",
-    pt: "uma fonte não responde",
+    en: "a source cannot be read",
+    fr: "une source ne peut pas être lue",
+    de: "eine Quelle kann nicht gelesen werden",
+    es: "no se puede leer una fuente",
+    pt: "não é possível ler uma fonte",
   },
   failures: {
     en: "failures are piling up",

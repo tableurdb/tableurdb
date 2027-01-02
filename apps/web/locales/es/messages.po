@@ -3335,13 +3335,14 @@ msgstr "Archivo comprimido de una instantánea, descomprimido"
 msgid "A source already has this name"
 msgstr "Ya hay una fuente con este nombre"
 
+#: components/admin/alerts-section.tsx
 #: components/admin/notify-common.tsx
-msgid "A source is reachable again"
-msgstr "Se vuelve a tener acceso a una fuente"
+msgid "A source cannot be read"
+msgstr "No se puede leer una fuente"
 
 #: components/admin/notify-common.tsx
-msgid "A source is unreachable"
-msgstr "Una fuente está inaccesible"
+msgid "A source is read again"
+msgstr "Una fuente vuelve a leerse"
 
 #: components/admin/auth-labels.ts
 msgid "A source without TLS"
@@ -19620,10 +19621,6 @@ msgstr "Rol de gestor de fuentes quitado"
 msgid "Source not found"
 msgstr "Fuente no encontrada"
 
-#: components/admin/alerts-section.tsx
-msgid "Source out of reach"
-msgstr "Fuente inaccesible"
-
 #: components/admin/sources-tab.tsx
 msgid "Source type"
 msgstr "Tipo en la fuente"
@@ -21988,8 +21985,20 @@ msgid "The sort, the filters and the fields you choose here are shown to you alo
 msgstr "El orden, los filtros y los campos que elige aquí solo los ve usted, hasta que los guarde para todos o salga de la tabla."
 
 #: components/admin/alerts-section.tsx
+msgid "The source {name} answers, and refuses to let some of its watched tables be read: the source's page says why for each."
+msgstr "La fuente {name} responde, pero no deja leer algunas de sus tablas vigiladas: la página de la fuente dice el motivo de cada una."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} answers, without the database it reads: its watched tables could not be read."
+msgstr "La fuente {name} responde, pero su base de datos ya no está allí: no se han podido leer sus tablas vigiladas."
+
+#: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."
 msgstr "La fuente {name} no responde: no se han podido leer sus tablas vigiladas."
+
+#: components/admin/alerts-section.tsx
+msgid "The source {name} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from."
+msgstr "La fuente {name} rechaza el inicio de sesión: no se han podido leer sus tablas vigiladas. Compruebe la cuenta, su contraseña y las direcciones desde las que puede conectarse."
 
 #: components/admin/relaxations-tab.tsx
 msgid "The source connects over verified TLS again. If its database offers none, its tables stop answering until it does."

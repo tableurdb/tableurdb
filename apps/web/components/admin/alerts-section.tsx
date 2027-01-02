@@ -11,6 +11,7 @@ import {
   type AlertChoice,
   type AlertKind,
   type InstanceSettingsChange,
+  sourceTrouble,
 } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -37,6 +38,21 @@ export function useAlertText(): (
   const { instant } = useWhen();
   const when = (value: string | number | null | undefined) =>
     typeof value === "string" ? instant(value) : null;
+  const sourceText = (
+    name: Alert["detail"][string] | undefined,
+    code: typeof name,
+  ) => {
+    switch (sourceTrouble(code)) {
+      case "silent":
+        return t`The source ${{ name }} does not answer: its watched tables could not be read.`;
+      case "sign_in":
+        return t`The source ${{ name }} refuses the sign-in: its watched tables could not be read. Check the account, its password, and the addresses it may come from.`;
+      case "database":
+        return t`The source ${{ name }} answers, without the database it reads: its watched tables could not be read.`;
+      case "tables":
+        return t`The source ${{ name }} answers, and refuses to let some of its watched tables be read: the source's page says why for each.`;
+    }
+  };
   return ({ kind, detail }) => {
     switch (kind) {
       case "backup_late": {
@@ -52,7 +68,7 @@ export function useAlertText(): (
       case "certificate_expiring":
         return t`The instance's certificate expires on ${{ when: when(detail.expiresAt) ?? "" }}.`;
       case "source_unreachable":
-        return t`The source ${{ name: detail.name }} does not answer: its watched tables could not be read.`;
+        return sourceText(detail.name, detail.code);
       case "failures":
         return plural(Number(detail.count ?? 0), {
           one: "# job, delivery, or automation run failed in the last 24 hours.",
@@ -126,7 +142,7 @@ export function AlertsSection() {
     backup_failed: t`Backup failed`,
     storage_full: t`Storage nearly full`,
     certificate_expiring: t`Certificate close to expiry`,
-    source_unreachable: t`Source out of reach`,
+    source_unreachable: t`A source cannot be read`,
     failures: t`Failures piling up`,
     indexes_waiting: t`Indexes waiting for the tables' owner`,
   };

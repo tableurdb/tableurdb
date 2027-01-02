@@ -1226,6 +1226,8 @@ export {
   ALERT_CHOICES,
   alertMailDue,
   dueAlerts,
+  sourceTrouble,
+  unreadCode,
   type AlertChoice,
   type AlertFacts,
   type AlertKind,

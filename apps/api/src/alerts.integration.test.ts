@@ -313,16 +313,17 @@ describe("alerts for administrators", () => {
     }
   });
 
-  it("keeps a source's alert open while its watch cannot read it, refused or unanswered", async () => {
-    const { id: baseId } = await insertBase(db, adminId, { name: "Ward" });
-    const tableId = await withAudit(
+  /** A source with one watched table, and what the watch's last check left. */
+  const watchedSource = async (name: string) => {
+    const { id: baseId } = await insertBase(db, adminId, { name });
+    const made = await withAudit(
       db,
       { userId: adminId, source: "web" },
       async (tx) => {
         const source = await tx
           .insertInto("sources")
           .values({
-            name: "Ward records",
+            name,
             engine: "postgres",
             host: "ward.example.org",
             port: 5432,
@@ -338,7 +339,7 @@ describe("alerts for administrators", () => {
           .values({
             baseId,
             name: "Patients",
-            physicalName: `x_${suffix}`,
+            physicalName: `x_${randomBytes(6).toString("hex")}`,
             storage: "external",
             sourceId: source.id,
             externalSchema: "public",
@@ -355,17 +356,24 @@ describe("alerts for administrators", () => {
             columnName: "updated_at",
           })
           .execute();
-        return table.id;
+        return { sourceId: source.id, tableId: table.id };
       },
     );
-    const watchSays = (code: string | null) =>
-      db
-        .updateTable("externalWatches")
-        .set({ errorCode: code, errorAt: code ? start : null })
-        .where("tableId", "=", tableId)
-        .execute();
-    const open = async () =>
-      (await listOpenAlerts(db)).map((alert) => [alert.kind, alert.id]);
+    return {
+      sourceId: made.sourceId,
+      says: (code: string | null) =>
+        db
+          .updateTable("externalWatches")
+          .set({ errorCode: code, errorAt: code ? start : null })
+          .where("tableId", "=", made.tableId)
+          .execute(),
+    };
+  };
+  const open = async () =>
+    (await listOpenAlerts(db)).map((alert) => [alert.kind, alert.id]);
+
+  it("keeps a source's alert open while its watch cannot read it, refused or unanswered", async () => {
+    const { says: watchSays } = await watchedSource("Ward records");
 
     // The server refused the connection: the source does not answer.
     await watchSays("source_unreachable");
@@ -391,6 +399,86 @@ describe("alerts for administrators", () => {
     ]);
     await watchSays(null);
     await checkAlerts(deps, later(4));
+  });
+
+  it("tells of a source that refuses in its own words, once, until it is read again", async () => {
+    // A channel that keeps a failure up until its end hears both.
+    const channel = await db
+      .insertInto("instanceIntegrations")
+      .values({
+        provider: "alertmanager",
+        name: "Ops",
+        enabled: true,
+        status: "active",
+        events: ["datasource.unreachable"],
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const { says, sourceId } = await watchedSource("Lab results");
+    const detail = async () =>
+      (await listOpenAlerts(db)).map((alert) => alert.detail);
+    for (const [hour, code, words] of [
+      [10, "source_auth_failed", "refuses the sign-in"],
+      [40, "source_unknown_database", "without the database it reads"],
+      [70, "source_query_failed", "refuses to let some of its watched tables"],
+      [
+        100,
+        "source_table_missing",
+        "refuses to let some of its watched tables",
+      ],
+    ] as const) {
+      smtp.received.length = 0;
+      await says(code);
+      await checkAlerts(deps, later(hour));
+      expect(await detail()).toEqual([{ name: "Lab results", code }]);
+      expect(
+        mailText(smtp.received[0] ?? { from: "", to: [], data: "" }),
+      ).toContain(words);
+      // The same trouble an hour after is no news.
+      smtp.received.length = 0;
+      await checkAlerts(deps, later(hour + 1));
+      expect(mailed()).toEqual([]);
+      await says(null);
+      await checkAlerts(deps, later(hour + 2));
+      expect(await open()).toEqual([]);
+    }
+    // One trouble that becomes another is the same alert, with its new words.
+    await says("source_timeout");
+    await checkAlerts(deps, later(130));
+    const [first] = await open();
+    await says("source_auth_failed");
+    await checkAlerts(deps, later(131));
+    expect(await open()).toEqual([first]);
+    expect(await detail()).toEqual([
+      { name: "Lab results", code: "source_auth_failed" },
+    ]);
+    // What a check notes of rows it read all the same is no trouble.
+    await says("source_watch_future");
+    await checkAlerts(deps, later(132));
+    expect(await open()).toEqual([]);
+    const told = await db
+      .selectFrom("deliveries")
+      .select(["event", "subject", "payload"])
+      .where("integrationId", "=", channel.id)
+      .orderBy("createdAt")
+      .execute();
+    expect(
+      told.map(({ event, subject, payload }) => {
+        expect(subject).toBe(sourceId);
+        return [event, (payload as { code?: string }).code];
+      }),
+    ).toEqual([
+      ["datasource.unreachable", "source_auth_failed"],
+      ["datasource.recovered", undefined],
+      ["datasource.unreachable", "source_unknown_database"],
+      ["datasource.recovered", undefined],
+      ["datasource.unreachable", "source_query_failed"],
+      ["datasource.recovered", undefined],
+      ["datasource.unreachable", "source_table_missing"],
+      ["datasource.recovered", undefined],
+      ["datasource.unreachable", "source_timeout"],
+      ["datasource.recovered", undefined],
+    ]);
   });
 
   it("tells of the indexes waiting for the tables' owner until they are built", async () => {
