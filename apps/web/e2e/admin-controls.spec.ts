@@ -2512,11 +2512,11 @@ test("an administrator makes a role, and whoever holds it does what it gives", a
   await page.getByLabel("Export", { exact: true }).check();
   // Another administrator, whose page is opened on it too, lets them comment.
   const listed = await page.request.get("/trpc/admin.roles.list");
-  const held = (await listed.json()) as {
+  const roles = (await listed.json()) as {
     result: { data: { made: Array<{ id: string; name: string }> } };
   };
   await makingAs(page)("admin.roles.update", {
-    id: held.result.data.made.find((role) => role.name === name)?.id,
+    id: roles.result.data.made.find((role) => role.name === name)?.id,
     permissions: { "rows.comment": true },
   });
   const roleChanged = answered(page, "admin.roles.update");

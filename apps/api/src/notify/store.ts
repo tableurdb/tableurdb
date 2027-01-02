@@ -1,5 +1,6 @@
 import {
   AppError,
+  compareCodeUnits,
   INSTANCE_EVENT_TYPES,
   MAX_INTEGRATIONS,
   notifyProvider,
@@ -509,8 +510,8 @@ type Shown = {
 /** Two lists of the same choices are the same, whatever their order. */
 const shown = (channel: Shown): Shown => ({
   ...channel,
-  events: [...channel.events].sort(),
-  schedules: [...channel.schedules].sort(),
+  events: [...channel.events].sort(compareCodeUnits),
+  schedules: [...channel.schedules].sort(compareCodeUnits),
 });
 
 async function schedulesOf(db: Database, id: string): Promise<string[]> {
