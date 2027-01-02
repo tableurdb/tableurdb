@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 
 // The API serves the built app on its own origin, as in production
@@ -29,6 +30,19 @@ const repeatEach = Number(process.env.E2E_REPEAT_EACH ?? "1");
 if (!Number.isInteger(repeatEach) || repeatEach < 1) {
   throw new Error("E2E_REPEAT_EACH is a whole number from 1");
 }
+// "1/2" plays the first half of the journeys, every other file by name: CI
+// plays each half on an instance of its own. Not `--shard`, for the same
+// reason: Playwright shares out the last project of a chain alone.
+const [part = 0, parts = 0] = (process.env.E2E_PART ?? "1/1")
+  .split("/")
+  .map(Number);
+if (!Number.isInteger(part) || !(part >= 1 && part <= parts)) {
+  throw new Error("E2E_PART is one part of several, as 1/2");
+}
+const journeys = readdirSync(new URL("e2e", import.meta.url))
+  .filter((name) => /(?<!maintenance|security)\.spec\.ts$/.test(name))
+  .sort()
+  .filter((_, at) => at % parts === part - 1);
 const serve = coverageDir
   ? `NODE_V8_COVERAGE=${JSON.stringify(`${coverageDir}/server-raw`)} pnpm exec tsx src/index.ts`
   : "pnpm exec tsx src/index.ts";
@@ -69,22 +83,26 @@ export default defineConfig({
     },
     {
       name: "journeys",
-      testIgnore: /(maintenance|security)\.spec\.ts/,
+      testMatch: journeys.map((name) => `**/${name}`),
       dependencies: ["first-account"],
     },
-    // The security policy changes instance settings (ADR 0043): alone,
-    // after the journeys.
-    {
-      name: "security",
-      testMatch: /security\.spec\.ts/,
-      dependencies: ["journeys"],
-    },
-    // Maintenance signs everyone else out: after every other journey.
-    {
-      name: "maintenance",
-      testMatch: /maintenance\.spec\.ts/,
-      dependencies: ["security"],
-    },
+    // With the last part, the two that leave no room for others. The
+    // security policy changes instance settings (ADR 0043): alone, after
+    // the journeys. Maintenance signs everyone else out: after them all.
+    ...(part === parts
+      ? [
+          {
+            name: "security",
+            testMatch: /security\.spec\.ts/,
+            dependencies: ["journeys"],
+          },
+          {
+            name: "maintenance",
+            testMatch: /maintenance\.spec\.ts/,
+            dependencies: ["security"],
+          },
+        ]
+      : []),
   ],
   webServer: [
     {
