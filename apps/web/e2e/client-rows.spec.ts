@@ -62,7 +62,7 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
   const outside = async (statement: string) => {
     const erp = new pg.Client({ connectionString: erpUrl.toString() });
     await erp.connect();
-    const answer = await erp.query<{ label: string }>(statement);
+    const answer = await erp.query<Record<string, unknown>>(statement);
     await erp.end();
     return answer;
   };
@@ -86,7 +86,15 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
       insert into parcels values (1, 'A&1', 'Pencils'), (1, 'B#2', 'Rulers');
       create table codes (code varchar(20) primary key, label varchar(40));
       insert into codes values ('', 'No code'), ('B' || chr(13), 'From a file');
-      grant select, insert, update on orders, parcels, codes to ${account};
+      create table vans (id int primary key, name varchar(10) not null);
+      insert into vans values (1, 'Red'), (2, 'Blue'), (3, 'Green');
+      create table rounds (
+        id int primary key, day varchar(10), van_id int references vans (id)
+      );
+      insert into rounds values
+        (1, 'Monday', 1), (2, 'Tuesday', 3), (3, 'Friday', 1);
+      grant select, insert, update on orders, parcels, codes, vans, rounds
+        to ${account};
     `);
 
     // An administrator declares the source and shows the table in a base.
@@ -120,12 +128,15 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
           { schema: "public", name: "orders" },
           { schema: "public", name: "parcels" },
           { schema: "public", name: "codes" },
+          { schema: "public", name: "vans" },
+          { schema: "public", name: "rounds" },
         ],
       }),
     ) as { tableIds: string[] };
     const tableId = exposed.tableIds[0] ?? "";
     const codesId = exposed.tableIds[2] ?? "";
-    for (const written of [tableId, codesId]) {
+    const roundsId = exposed.tableIds[4] ?? "";
+    for (const written of [tableId, codesId, roundsId]) {
       ok(
         await call(page, "admin.sources.setWrites", {
           tableId: written,
@@ -135,6 +146,54 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
         }),
       );
     }
+
+    // A link is the client's own key: undone and redone while it holds what
+    // the step left there, and left as it is once it was changed or emptied.
+    const bar = page.getByRole("main");
+    const undo = bar.getByLabel("Undo", { exact: true });
+    const changed = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: /changed in the client's database/ });
+    const vans = async () =>
+      (await outside("select van_id from rounds order by id")).rows.map(
+        ({ van_id }) => van_id,
+      );
+    await page.goto(`/b/${baseId ?? ""}/t/${roundsId}`);
+    const van = page.locator('[role="gridcell"][data-column="van_id"]').first();
+    await van.click();
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: /Blue/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await expect(van).toContainText("Blue");
+    await expect.poll(vans).toEqual([2, 3, 1]);
+    await undo.click();
+    await expect.poll(vans).toEqual([1, 3, 1]);
+    await bar.getByLabel("Redo", { exact: true }).click();
+    await expect.poll(vans).toEqual([2, 3, 1]);
+    await expect(changed).toHaveCount(0);
+    await outside("update rounds set van_id = null where id = 1");
+    await undo.click();
+    await expect(changed).toHaveCount(1);
+    expect(await vans()).toEqual([null, 3, 1]);
+
+    // So is a card carried on a board by that link.
+    const board = ok(
+      await call(page, "catalog.createView", {
+        tableId: roundsId,
+        name: "Board",
+        viewType: "kanban",
+        config: { stackColumn: "van_id" },
+      }),
+    ) as { id: string };
+    await page.goto(`/b/${baseId ?? ""}/t/${roundsId}/${board.id}`);
+    await page.getByRole("button", { name: "Actions for 2" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: /Red/ }).click();
+    await expect.poll(vans).toEqual([null, 1, 1]);
+    await undo.click();
+    await expect.poll(vans).toEqual([null, 3, 1]);
+    await expect(changed).toHaveCount(0);
 
     // A link to a row whose key is two columns, as a message carries it.
     const parcel = encodeURIComponent('[1, "B#2"]');
