@@ -22,7 +22,10 @@ test("a grouped grid tells each group's figures under their fields, at every lev
     [
       "zone",
       "Zone",
-      { fieldType: "single_select", options: ["North", "South"] },
+      {
+        fieldType: "single_select",
+        options: ["North", "South", "Northern shore"],
+      },
     ],
   ] as const) {
     await send(page, "catalog.addColumn", { tableId, name, label, ...more });
@@ -129,6 +132,14 @@ test("a grouped grid tells each group's figures under their fields, at every lev
   await expect(
     header("To do 8").getByRole("button", { name: "To do 8" }),
   ).toBeInViewport({ ratio: 1 });
+  // Further in too, a group keeps its name whole beside one.
+  await elsewhere(ids[0], { zone: "Northern shore" });
+  await page.reload();
+  const inner = header("Northern shore 1").getByTitle("Northern shore");
+  await expect(inner).toBeVisible();
+  expect(
+    await inner.evaluate((name) => name.scrollWidth - name.clientWidth),
+  ).toBeLessThanOrEqual(0);
 
   // On a phone the rows are cards, and a group says its figures in words.
   await page.setViewportSize({ width: 320, height: 640 });

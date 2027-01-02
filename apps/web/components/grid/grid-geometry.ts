@@ -9,26 +9,42 @@ const END_ROOM = 120;
  */
 export const SCROLL_ROOM = 240;
 
-/** What a figure under the first field keeps beside a group's title. */
+/** What a figure under the first field keeps beside a group's title, at most. */
 const FIGURE_ROOM = 96;
-/** What the title keeps, however narrow that field. */
+/** A digit of it, and its cell's padding with a gap before it. */
+const DIGIT = 8;
+const FIGURE_EDGES = 24;
+/** What the title keeps, however narrow that field, past its indent. */
 const TITLE_ROOM = 96;
+
+/** How far in a group's title begins, by its level. */
+export const groupIndent = (depth: number): number => 8 + depth * 20;
 
 /**
  * How far a group's title may reach before the first figure of its line,
  * `first` being the place of the field that figure is of (-1 for none). Under
- * the first field of all, the title and the figure share its width.
+ * the first field of all, the two share its width: the title leaves the
+ * `figure` what it takes, where it is known, and keeps the same room at every
+ * level.
  */
 export function groupTitleRoom(
   offsets: readonly number[],
   widths: readonly number[],
   first: number,
+  depth: number,
+  figure: string | undefined,
 ): number | undefined {
   if (first < 0) return undefined;
   const start = offsets[first] ?? 0;
-  return first > 0
-    ? start
-    : Math.max(TITLE_ROOM, start + (widths[0] ?? 0) - FIGURE_ROOM);
+  if (first > 0) return start;
+  const taken =
+    figure === undefined
+      ? FIGURE_ROOM
+      : Math.min(FIGURE_ROOM, FIGURE_EDGES + figure.length * DIGIT);
+  return Math.max(
+    TITLE_ROOM + groupIndent(depth) - groupIndent(0),
+    start + (widths[0] ?? 0) - taken,
+  );
 }
 
 /**

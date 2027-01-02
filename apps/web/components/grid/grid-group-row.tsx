@@ -11,12 +11,12 @@ import {
 import { useRef } from "react";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { useRowDrop } from "../../lib/drag";
-import { formatNumber } from "../../lib/format";
+import { formatAggregate, formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import type { CatalogColumn } from "../../lib/types";
 import { GridFigure } from "./grid-figure";
-import { groupTitleRoom } from "./grid-geometry";
+import { groupIndent, groupTitleRoom } from "./grid-geometry";
 import type { Line } from "./grid-rows";
 import type { GridItem } from "./group-layout";
 
@@ -71,6 +71,12 @@ export function GridGroupRow(props: {
     { enabled: onTake !== undefined },
   );
   const first = columns.findIndex((column) => asked.has(column.name));
+  const beside = columns[0];
+  const fnBeside = beside && asked.get(beside.name);
+  const firstFigure =
+    fnBeside && props.values && !props.failed
+      ? formatAggregate(props.values.get(beside.name), fnBeside, beside, locale)
+      : undefined;
   const Arrow = folded ? ChevronRight : ChevronDown;
   const FoldAll = props.allFolded ? ChevronsUpDown : ChevronsDownUp;
   const foldAll = props.allFolded ? t`Expand all` : t`Collapse all`;
@@ -137,8 +143,14 @@ export function GridGroupRow(props: {
         <div
           className="absolute inset-y-0 left-0 flex w-max items-center bg-head pr-1"
           style={{
-            paddingLeft: 8 + item.depth * 20,
-            maxWidth: groupTitleRoom(props.offsets, props.widths, first),
+            paddingLeft: groupIndent(item.depth),
+            maxWidth: groupTitleRoom(
+              props.offsets,
+              props.widths,
+              first,
+              item.depth,
+              firstFigure,
+            ),
           }}
         >
           {/* Named by what it shows; folded or not, it says. */}
@@ -150,6 +162,7 @@ export function GridGroupRow(props: {
           >
             <Arrow className="h-4 w-4 shrink-0" aria-hidden />
             <span
+              title={props.title}
               className={cn(
                 "min-w-0 truncate",
                 item.color &&

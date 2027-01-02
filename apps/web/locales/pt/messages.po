@@ -1579,6 +1579,10 @@ msgstr "{more, plural, one {Mais # nas suas notificações} other {Mais # nas su
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {mais # tabela} other {mais # tabelas}}"
 
+#: components/table/view-tools.tsx
+msgid "{more, plural, one {# more} other {# more}}"
+msgstr "{more, plural, one {mais #} other {mais #}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# outro campo} other {# outros campos}}"

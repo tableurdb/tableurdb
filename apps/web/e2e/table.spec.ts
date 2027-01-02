@@ -2668,6 +2668,75 @@ test("two options that exchange their names keep their rows, and the view its ow
   await expect(cells(page, "name")).toHaveText(["Bravo", "Charlie"]);
 });
 
+test("a view of many conditions says them on one line, and keeps its rows", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Many Conditions");
+  await threeRows(page);
+  const tableId = tableIdOf(page);
+  const { id } = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Sifted",
+    viewType: "grid",
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: Array.from({ length: 60 }, (_, at) => ({
+          column: "name",
+          op: "is_not",
+          value: `Nobody ${String(at + 1)}`,
+        })),
+      },
+    },
+  });
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await page.goto(`/b/${baseId}/t/${tableId}/${id}`);
+  const line = page.getByRole("group", { name: "Active filters" });
+  const chips = line.getByRole("button", { name: /^Name / });
+  const more = line.getByRole("button", { name: /more$/ });
+  const row = page.getByRole("main").getByText("Alpha").first();
+  for (const [width, height] of [
+    [1280, 640],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => (await line.boundingBox())?.height)
+      .toBeLessThan(40);
+    // Those shown and those counted make them all.
+    await expect
+      .poll(
+        async () =>
+          (await chips.count()) + parseInt((await more.textContent()) ?? ""),
+      )
+      .toBe(60);
+    await expect(
+      line.getByRole("button", { name: "Clear filters" }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(await accessibilityViolations(page)).toEqual([]);
+  }
+  await more.click();
+  const filter = page.getByRole("dialog");
+  await expect(filter.getByRole("button", { name: "Apply" })).toBeVisible();
+  await expect(filter.getByLabel("Value", { exact: true })).toHaveCount(60);
+  await page.keyboard.press("Escape");
+  await expect(filter).toHaveCount(0);
+
+  // A few are all said.
+  await send(page, "catalog.updateView", {
+    viewId: id,
+    config: {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "name", op: "is_not", value: "Nobody" }],
+      },
+    },
+  });
+  await expect(chips).toHaveCount(1);
+  await expect(more).toHaveCount(0);
+});
+
 test.describe("a row's panel", () => {
   test("takes the whole view when it is asked to, and stays so", async ({
     page,

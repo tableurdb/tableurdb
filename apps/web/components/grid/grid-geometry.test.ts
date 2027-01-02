@@ -78,13 +78,22 @@ describe("groupTitleRoom", () => {
   const widths = [200, 120, 120];
 
   it("stops the title at the first figure", () => {
-    expect(groupTitleRoom(offsets, widths, 1)).toBe(280);
-    expect(groupTitleRoom(offsets, widths, 2)).toBe(400);
-    expect(groupTitleRoom(offsets, widths, -1)).toBeUndefined();
+    expect(groupTitleRoom(offsets, widths, 1, 0, "8")).toBe(280);
+    expect(groupTitleRoom(offsets, widths, 2, 3, "8")).toBe(400);
+    expect(groupTitleRoom(offsets, widths, -1, 0, undefined)).toBeUndefined();
   });
 
   it("shares the first field with its figure, and keeps the title some room", () => {
-    expect(groupTitleRoom(offsets, widths, 0)).toBe(184);
-    expect(groupTitleRoom([80], [40], 0)).toBe(96);
+    expect(groupTitleRoom(offsets, widths, 0, 0, undefined)).toBe(184);
+    expect(groupTitleRoom([80], [40], 0, 0, undefined)).toBe(96);
+    // A level further in begins further in, and keeps as much.
+    expect(groupTitleRoom([80], [40], 0, 2, undefined)).toBe(136);
+  });
+
+  it("leaves a figure what it takes, and the title the rest", () => {
+    expect(groupTitleRoom(offsets, widths, 0, 2, "8")).toBe(248);
+    expect(groupTitleRoom(offsets, widths, 0, 2, "12,345")).toBe(208);
+    // A long one is cut, as any cell, before the title is.
+    expect(groupTitleRoom(offsets, widths, 0, 2, "1,234,567,890.12")).toBe(184);
   });
 });

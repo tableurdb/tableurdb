@@ -4836,7 +4836,15 @@ test("a calendar's address is cut only once it is confirmed", async ({
     name: "Subscribe to this calendar",
   });
   const address = dialog.getByLabel("Calendar address");
-  await dialog.getByRole("button", { name: "Create the address" }).click();
+  // Read at 400 %, what it explains leaves its button in reach.
+  const create = dialog.getByRole("button", { name: "Create the address" });
+  await page.setViewportSize({ width: 320, height: 256 });
+  await dialog.hover();
+  await page.mouse.wheel(0, 2_000);
+  await expect(create).toBeInViewport({ ratio: 1 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await create.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(address).toHaveValue(/^https:\/\//);
   const first = await address.inputValue();
   const says = async (of: string) =>
