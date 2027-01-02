@@ -966,7 +966,6 @@ export {
   viewConfigSchema,
   type ViewConfigPatch,
   partialSettings,
-  viewConfigSchema,
   viewConfigShown,
   viewConfigToRead,
   viewConfigWithin,
