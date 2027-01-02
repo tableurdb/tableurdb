@@ -26,19 +26,36 @@ export class DatabaseNotPrepared extends Error {
 }
 
 /**
+ * What the pool and the driver say without a code, in words of their own,
+ * and the system's code for the same: nothing came back in the time a
+ * connection is given (a machine that is off, a network that drops what it is
+ * sent), or it was closed before the sign-in (a forwarder whose server is
+ * not up).
+ */
+const CODE_OF_WORDS = new Map([
+  ["Connection terminated due to connection timeout", "ETIMEDOUT"],
+  ["Connection terminated unexpectedly", "ECONNRESET"],
+]);
+
+/**
  * The start got no connection to its database: PostgreSQL is not there,
  * refused the sign-in, or its TLS did not hold. Nothing was asked of it,
  * so there is nothing to tell through it either. Says the code of what
  * failed, never its words, which may quote the address or the role.
  */
 export class NoDatabaseConnection extends Error {
+  readonly code: string | undefined;
+
   constructor(cause: unknown) {
-    const { code } = loggedError(cause);
+    const code =
+      loggedError(cause).code ??
+      (cause instanceof Error ? CODE_OF_WORDS.get(cause.message) : undefined);
     super(
       `TableurDB got no connection to its database${code ? ` (${code})` : ""}. Check that PostgreSQL runs and answers at the address in DATABASE_URL, and that the user, the password and the TLS settings given there are the server's.`,
       { cause },
     );
     this.name = "NoDatabaseConnection";
+    this.code = code;
   }
 }
 
@@ -106,11 +123,13 @@ export async function assertSessionConnection(
 
 /**
  * What a server that is on its way up refuses a connection with: nothing
- * listens yet, its socket is not made, it is starting or recovering, or its
- * machine or its name is not on the network yet.
+ * listens yet, its socket is not made, it is starting or recovering, its
+ * machine or its name is not on the network yet, or what forwards to it closes
+ * the connection.
  */
 const COMING_UP = new Set([
   "ECONNREFUSED",
+  "ECONNRESET",
   "ENOENT",
   "57P03",
   "EAI_AGAIN",
@@ -138,9 +157,7 @@ export async function awaitSessionConnection(
       return;
     } catch (error) {
       const code =
-        error instanceof NoDatabaseConnection
-          ? loggedError(error.cause).code
-          : undefined;
+        error instanceof NoDatabaseConnection ? error.code : undefined;
       if (!code || !COMING_UP.has(code) || Date.now() >= until) throw error;
       if (!told) waiting(code);
     }
@@ -209,10 +226,10 @@ export async function assertPrepared(
 
 /**
  * Writes down, before the process answers anyone, that this database is
- * served. `scripts/restore.sh` takes the row out of what it restores and
- * goes by it when it was cut: a database with no such row was used by
- * nobody, and one that has it may hold someone's work. Written first: what
- * anyone writes after it is never kept without it.
+ * served. A restore takes the row out of what it gives, and the one after it
+ * goes by it (`scripts/restore-switch.sh`): a database with no such row was
+ * used by nobody, and one that has it may hold someone's work. Written first:
+ * what anyone writes after it is never kept without it.
  */
 export async function markServed(db: Database, now: Date): Promise<void> {
   await db

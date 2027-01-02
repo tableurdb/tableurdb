@@ -1,3 +1,6 @@
+import { createDb } from "@tableurdb/db";
+import { readFile } from "node:fs/promises";
+import { type AddressInfo, createServer, type Socket } from "node:net";
 import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -108,6 +111,76 @@ describe("the wait for a database that is not up yet", () => {
     expect(failure).toBeInstanceOf(NoDatabaseConnection);
     expect(pool.connect).toHaveBeenCalledOnce();
     expect(told).toEqual([]);
+  });
+});
+
+describe("the wait, through the pool the start really has", () => {
+  const PASSWORD_REFUSED = Buffer.from("SFATAL\0C28P01\0Mrefused\0\0");
+
+  // Neither comes with a code: only the pool's and the driver's own words.
+  it.each([
+    ["answers nothing", "ETIMEDOUT", 500, () => undefined],
+    [
+      "closes the connection",
+      "ECONNRESET",
+      10_000,
+      (socket: Socket) => {
+        socket.end();
+      },
+    ],
+  ])(
+    "asks again of a machine that %s",
+    async (_what, code, waitMs, first) => {
+      const sockets: Socket[] = [];
+      const server = createServer((socket) => {
+        sockets.push(socket);
+        socket.on("error", () => undefined);
+        // Read, as what it holds must be for its end to be seen.
+        socket.resume();
+        if (sockets.length === 1) {
+          first(socket);
+          return;
+        }
+        // PostgreSQL is there the next time, and refuses the sign-in.
+        const length = Buffer.alloc(4);
+        length.writeInt32BE(4 + PASSWORD_REFUSED.length);
+        socket.end(Buffer.concat([Buffer.from("E"), length, PASSWORD_REFUSED]));
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      const { port } = server.address() as AddressInfo;
+      const { pool, close } = createDb(
+        `postgres://grid@127.0.0.1:${String(port)}/grid`,
+        { max: 1, waitMs },
+      );
+      const told: string[] = [];
+      try {
+        await expect(
+          awaitSessionConnection(pool, 60_000, (said) => {
+            told.push(said);
+          }),
+        ).rejects.toThrow("got no connection to its database (28P01)");
+        expect(told).toEqual([code]);
+      } finally {
+        await close();
+        for (const socket of sockets) socket.destroy();
+        server.close();
+      }
+    },
+    30_000,
+  );
+});
+
+describe("the mark that a database is served", () => {
+  // `scripts/restore-switch.sh` goes by it: written after, or not at all, a
+  // restore that people have used would be undone.
+  it("is written by the process before it listens", async () => {
+    const start = await readFile(new URL("index.ts", import.meta.url), "utf8");
+    const marked = start.indexOf("\nawait markServed(db, new Date());\n");
+    expect(marked).toBeGreaterThan(0);
+    expect(start.indexOf("app.listen(")).toBeGreaterThan(marked);
+    expect(start.match(/\.listen\(/g)).toHaveLength(1);
   });
 });
 
