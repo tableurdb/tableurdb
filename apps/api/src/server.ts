@@ -52,7 +52,7 @@ import { registerRestApi } from "./rest-api.js";
 import { calendarFeedDocument } from "./data/calendar-feeds.js";
 import { shareEmbedOriginsForToken } from "./data/sharing.js";
 import { callWebhookAutomation } from "./automations.js";
-import { logUrl } from "./log-url.js";
+import { logUrl, routeNames } from "./log-url.js";
 import { failureReporter } from "./notify/failure-reports.js";
 import { logDestination, processLog } from "./process-log.js";
 import { trustProxy } from "./trust-proxy.js";
@@ -161,6 +161,10 @@ export async function createApp(deps: {
   const first = deps.tls;
   let tls = first;
   let secure: Http2SecureServer | undefined;
+  const routes = routeNames(Object.keys(appRouter._def.procedures));
+  // Where each request came from, read as it arrives: over HTTP/2, nothing
+  // says it any more once the answer has left.
+  const addresses = new WeakMap<FastifyRequest, string>();
   const app = Fastify({
     ...(first
       ? {
@@ -212,6 +216,26 @@ export async function createApp(deps: {
           host: request.host,
           remoteAddress: request.ip,
         }),
+        // A refusal says which request it was on the line that says so: the
+        // ring keeps that line, and not the one the request came in with.
+        res: ({
+          statusCode,
+          request,
+        }: {
+          statusCode: number;
+          request?: FastifyRequest;
+        }) => ({
+          statusCode,
+          ...(request && statusCode >= 400
+            ? {
+                request: {
+                  method: request.method,
+                  url: routes.of(request.url, request.routeOptions.url),
+                  remoteAddress: addresses.get(request) ?? request.ip,
+                },
+              }
+            : {}),
+        }),
         // An error's kind, code and frames: never its message or what it
         // carried (an address, a row). Every `{ err }` goes through here.
         err: serializeError,
@@ -234,6 +258,9 @@ export async function createApp(deps: {
   app.addHook("onClose", async () => {
     deaf();
     await failures.close();
+  });
+  app.addHook("onRoute", ({ url }) => {
+    routes.learn(url);
   });
   // Every route says what it asks; one that does not stops the start.
   declareRoutes(app);
@@ -375,6 +402,7 @@ export async function createApp(deps: {
   // HSTS only for a certificate browsers trust on their own: with the
   // instance's authority not yet installed, it would lock people out.
   app.addHook("onRequest", async (request, reply) => {
+    addresses.set(request, request.ip);
     applyApiSecurityHeaders(reply, tls?.mode === "operator");
     requestStarted(request, request.method, logUrl(request.url));
   });

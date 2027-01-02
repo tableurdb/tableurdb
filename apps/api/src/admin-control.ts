@@ -954,18 +954,18 @@ export async function instanceRuntime(deps: {
   ]);
   const operator = operatorFixedFromEnv(env);
   return {
-    publicUrl: operator.publicUrl,
+    https: operator.publicUrl.startsWith("https:"),
     storage: deps.files.driver,
-    trustedProxies: operator.trustedProxies,
+    trustedProxies: operator.trustedProxies.length,
     proxyPlaintext: operator.proxyPlaintext,
-    outboundProxy: operator.outboundProxy,
+    outboundProxy: operator.outboundProxy !== null,
     smtp: smtpReady(smtp.config),
     oidc: live.has("oidc"),
     saml: live.has("saml"),
     github: live.has("github"),
     siem: siem !== null,
     syslog: env.SYSLOG !== undefined,
-    sourceHosts: [...deps.sources.allowedHosts],
+    sourceHosts: deps.sources.allowedHosts.length,
     signup: settings.signup,
     maintenance: settings.maintenance,
     // The security policy (ADR 0043); domains as a count only.

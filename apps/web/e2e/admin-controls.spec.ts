@@ -1637,10 +1637,23 @@ test("an auditor reads every page of Administration and changes nothing", async 
       return answer.status;
     });
     expect(refused).toBe(403);
+    // And the recent lines say what was refused, and to which address.
+    await openAdmin(auditor, "Instance", "Logs");
+    await auditor.getByLabel("Search the lines").fill("updateSettings");
+    await expect(
+      auditor
+        .getByRole("row")
+        .filter({ hasText: "POST /trpc/admin.updateSettings" })
+        .filter({ hasText: "403" })
+        .first(),
+    ).toContainText("198.51.100.35");
 
     await theirs.close();
     expect(blocked).toEqual([]);
   } finally {
+    await control.query(
+      "delete from auth_events where occurred_at = '2001-02-03T04:05:06Z'",
+    );
     await control.end();
   }
 });

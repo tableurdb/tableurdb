@@ -394,7 +394,7 @@ function keep(
   if (procedure) line.procedure = procedure;
   const task = token(raw.task);
   if (task) line.task = task;
-  const request = requestOf(raw.req);
+  const request = requestOf(raw.req) ?? requestOf(answerOf(raw)?.request);
   if (request) line.request = request;
   const error = failureOf(raw.err, 0);
   if (error) line.error = error;
@@ -443,10 +443,20 @@ function field(source: object, name: string): unknown {
 function statusOf(raw: Record<string, unknown>): number | undefined {
   const direct = raw.status;
   if (typeof direct === "number" && httpStatus(direct)) return direct;
-  const res = raw.res;
-  if (res === null || typeof res !== "object") return undefined;
-  const code = field(res, "statusCode");
+  const code = answerOf(raw)?.statusCode;
   return typeof code === "number" && httpStatus(code) ? code : undefined;
+}
+
+/** What a line says of the answer, and of the request it refused. */
+function answerOf(
+  raw: Record<string, unknown>,
+): { statusCode: unknown; request: unknown } | undefined {
+  const { res } = raw;
+  if (res === null || typeof res !== "object") return undefined;
+  return {
+    statusCode: field(res, "statusCode"),
+    request: field(res, "request"),
+  };
 }
 
 function httpStatus(status: number): boolean {
