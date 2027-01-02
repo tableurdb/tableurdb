@@ -16,6 +16,11 @@ first.
   field by field, the first ten by name, and the base comes all the same. "Copy the attached
   files" is unticked to keep the names only. An instance behind a proxy or a firewall that
   names its hosts lets `v5.airtableusercontent.com` through.
+- **A trail longer than its file says so, and goes on from there:** the change trail and the
+  sign-in trail, exported as CSV, stop at 10,000 events a file. The page now says at which
+  event the file ends, the file's last line says it too, and the same button exports what
+  follows, event by event, where no choice of dates could part an import's. A program that
+  reads these files meets one last line whose `action` is `cut`.
 - **A timeline is sent as a timeline:** its public link shows its bars, its groups and the
   arrows between its rows, over four weeks, a month, a quarter or a year, in place of a
   list of cards. Its reader changes nothing; a bar opens the fields the link shows. A row
@@ -164,6 +169,15 @@ first.
 - **A day is written one way on every screen:** as a cell writes it, its zeros with it, in
   the logs, the alerts, the backups, the certificates and the notifications too, where
   some named the month and some left the zeros out. An instant gives its seconds.
+- **The support bundle holds no address:** it says whether the instance is served over
+  HTTPS and whether its calls leave by a proxy, how many trusted proxies and how many
+  addresses a source may be at, in place of each of them, and names a notification channel
+  by its service, no longer by what it was called. In `runtime`, `publicUrl` is now `https`
+  (true or false), `outboundProxy` is true or false, `trustedProxies` and `sourceHosts` are
+  numbers.
+- **`datasource.unreachable` is sent for a source that refuses, too:** a password changed, a
+  certificate expired, a database gone, a right taken away. Its `code` field says which;
+  `datasource.recovered` ends it, as before.
 - The guide says where a modified build gives the address of its own source,
   `apps/web/lib/source-address.ts`: it named a setting, `SOURCE_URL`, that nothing read.
 - **Without a container, a backup is restored by a script of the release,**
@@ -629,6 +643,41 @@ first.
   holds an `@` included, and the link opens the webhooks of that table, as the bell's does.
   Administration's list of webhooks gives the host of such an address too, where it gave a
   dash.
+- **A webhook or an automation waiting for a formula starts when the formula changes:** told
+  to watch a field worked out of its own row, it never started, and said nothing. It now does
+  when a change of the row gives the formula another value; on a client's table, which keeps
+  no former value, as soon as a field the formula reads changes. What other rows, today's date
+  or the instance change (a lookup, a rollup, when a row was last changed) is no longer
+  offered, and the form says why in one sentence; an automation or a webhook already saved on
+  one is marked on its page, and saving one is refused with `field_never_told`. A webhook's
+  `changed` names the formulas it watches.
+- **Deleting an account counts the bases it owns through a group:** when a group alone made
+  someone a base's only owner, the question did not count that base, the hand-over did not
+  offer it, and the base was left without an owner; an account its own holder deleted did the same. It
+  is counted and handed over as one owned directly.
+- **An alert is raised for a source that refuses:** only one that did not answer raised one. A
+  source whose password changed, whose certificate expired, whose host is no longer allowed,
+  whose database is gone, or whose watched tables can no longer be read is told of once, in
+  words that say which, and again when it is read as before.
+- **An automation whose step left the circuit says so:** its page showed "Any step", while it
+  no longer started. The step is shown as gone, in the list and in its form, and its author is
+  told when the circuit is saved without it.
+- **The recent lines say which request was refused:** in Administration, Logs, a request the
+  API or a page's call saw refused shows its method, its route and the address it came from,
+  where it showed a status alone. The route is the instance's own, such as
+  `/api/v1/tables/:tableId/records/:recordId`: no identifier, no value and no secret of the
+  address asked for. The line `request completed` of the container's output carries the same
+  under `res.request`, for a status from 400.
+- **A digest that was stopped no longer leaves:** after "Stop this daily digest", or once a
+  kind of notice was no longer chosen for any mail, what was already waiting was mailed the
+  next morning. What waits for a digest left for the other one leaves in that one, and what
+  is chosen to come at once from now on leaves in the last of its digest.
+- **A group of fields stays within its dialog:** in "Add a person", a base with a long name
+  pushed its role and the button that takes it back out of sight; the same in "Add a program"
+  and in a review's bases.
+- **A long address in the note of the sign-in page is read whole on a phone,** and in the
+  announcement shown there during maintenance.
+- **Initials that begin with an emoji, a flag, or a rare ideograph, are drawn whole.**
 - **The sign-in page keeps the keyboard:** "Forgot your password?" and the way back put it in
   the form they open. Why an earlier sign-in was refused is no longer said over the second
   step that a right password opens.
