@@ -329,11 +329,13 @@ first.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
   had left the screen, a list, a gallery and a kanban went no further, and Tab started the
   page over.
-- **The wheel and the End key go to the last card in Safari:** in a gallery, a list and a
-  kanban's column longer than the screen, they stopped on the way, at a card that took its
-  own height.
+- **The wheel goes to the last card in Safari:** in a gallery, a list and a kanban's column
+  longer than the screen, it stopped on the way, at a card that took its own height.
+- **Home and End go to the first row and to the last in one press,** in the same views: they
+  stopped on the way, in every browser.
 - **A gallery opened by a row's address shows that row's card:** the panel takes some of the
-  width, and the card, gone to another line, was out of sight.
+  width, and the card, gone to another line, was out of sight. The card one is on stays in
+  sight as the panel opens and closes.
 - **A row someone else adds on top while one goes down leaves no copies behind:** in a grid,
   a kanban and a gallery, the last row read by then was drawn twice, and its copies lay over
   the other rows until one left the view.

@@ -20,7 +20,7 @@ import {
   useRowDrop,
   useRowPlaceDrop,
 } from "../../lib/drag";
-import { observeDown } from "../../lib/scrolled-down";
+import { observeDown, useEndKeys } from "../../lib/scrolled-down";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useNear } from "../../lib/near";
 import { type OwnScrolls, showCard } from "../../lib/own-scrolls";
@@ -372,6 +372,10 @@ export function Stack({
     rangeExtractor: near || wanted ? defaultRangeExtractor : NO_CARDS,
   });
   const cards = virtualizer.getVirtualItems();
+  const onEnds = useEndKeys(
+    virtualizer,
+    cards.every(({ index }) => rowAt(start + index)),
+  );
   const { height, learn } = cardHeight;
   useLayoutEffect(() => {
     const drawn = listRef.current?.querySelectorAll<HTMLElement>("[data-card]");
@@ -465,6 +469,7 @@ export function Stack({
         ref={listRef}
         data-list=""
         tabIndex={-1}
+        onKeyDown={onEnds}
         className={cn("min-h-12 flex-1 overflow-y-auto", LIST_FOCUS)}
       >
         <div

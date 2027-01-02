@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { GESTURES } from "../../lib/gestures";
+import { atGesture } from "../../lib/gestures";
 import type { RowsState } from "../grid/use-rows";
 import type { RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -43,64 +43,98 @@ export function useOpenRowRead(
   }, [openRowId, unread, placeOf, waitFor]);
 }
 
-/** Whether a gesture is made in the view, and not in the row's panel. */
-const inView = ({ target }: Event) =>
-  !(target instanceof Element && target.closest("aside"));
-
-/** Acts at the next gesture made in the view, unless told not to any more. */
-export function atGesture(act: () => void): () => void {
-  const waiting = new AbortController();
-  for (const gesture of GESTURES) {
-    window.addEventListener(
-      gesture,
-      (event) => {
-        if (!inView(event)) return;
-        waiting.abort();
-        act();
-      },
-      { capture: true, passive: true, signal: waiting.signal },
-    );
-  }
-  return () => waiting.abort();
-}
-
 /**
  * Brings the row open in the panel into view as it is opened, by "Next" or a
  * link: `goTo` is told what `find` gives of it, its place in the order read,
  * once the view has read it. Changed or moved meanwhile, it is not followed,
  * nor is it gone to once the person has gone on in the view: the page would
  * leave what they are looking at.
- *
- * `laidOut` says how the view places its rows, where that changes: the panel
- * takes some of its width, and the card goes to another line; the cards over
- * it are read, and push it down. It is gone to again then, and not at all
- * while `laidOut` is null, before the view is measured.
  */
 export function useOpenRowInView<Found>(
   find: ((rowId: string) => Found | undefined) | undefined,
   goTo: (found: Found, rowId: string) => void,
-  laidOut: number | null = 0,
 ): void {
   const { openRowId } = useTable();
-  /** The last one gone to, and how the rows were; left, it is not any more. */
-  const brought = useRef<{ rowId: string; at: number | "left" }>(undefined);
+  const brought = useRef<string>(undefined);
   // Asked at each drawing until it is known: `find` may stay the same function
   // while the rows it looks among are read.
   useEffect(() => {
     if (!openRowId) brought.current = undefined;
-    if (!openRowId) return;
-    const last = brought.current;
-    const at = last?.rowId === openRowId ? last.at : undefined;
-    if (at === "left") return;
-    if (laidOut !== null && at !== laidOut) {
-      const found = find?.(openRowId);
-      if (found !== undefined) {
-        brought.current = { rowId: openRowId, at: laidOut };
-        goTo(found, openRowId);
-      }
+    if (!openRowId || brought.current === openRowId) return;
+    const found = find?.(openRowId);
+    if (found !== undefined) {
+      brought.current = openRowId;
+      goTo(found, openRowId);
+      return;
     }
     return atGesture(() => {
-      brought.current = { rowId: openRowId, at: "left" };
+      brought.current = openRowId;
+    });
+  });
+}
+
+/**
+ * Keeps in sight the card one is on, in a view whose lines hold as many cards as
+ * its width takes: the panel opens or closes beside them, and every card goes to
+ * another line. It is the one open in the panel, or that was last, until the
+ * person goes on in the view; the first in sight, else.
+ */
+export function useCardHeld({
+  lanes,
+  read,
+  find,
+  first,
+  goTo,
+}: {
+  /** How many cards a line holds; null before the view is measured. */
+  lanes: number | null;
+  /** Whether the cards drawn are read: each is then as tall as it says. */
+  read: boolean;
+  find: ((rowId: string) => number | undefined) | undefined;
+  /** The place of the first card in sight. */
+  first: () => number;
+  goTo: (place: number, align: "auto" | "start") => void;
+}): void {
+  const { openRowId } = useTable();
+  const opened = useRef<string>(undefined);
+  /** The card opened last, until the person goes on. */
+  const on = useRef<string>(undefined);
+  /** How the cards were at the last drawing, and which was gone to. */
+  const was = useRef<{
+    lanes: number;
+    read: boolean;
+    on: string | undefined;
+    first: number;
+  }>(undefined);
+  useEffect(() => {
+    if (openRowId !== opened.current) {
+      opened.current = openRowId;
+      if (openRowId) on.current = openRowId;
+    }
+    if (lanes !== null) {
+      const before = was.current;
+      const cut = before !== undefined && before.lanes !== lanes;
+      const place = on.current === undefined ? undefined : find?.(on.current);
+      if (place === undefined) {
+        if (cut && before.first > 0) goTo(before.first, "start");
+      } else if (
+        !before ||
+        before.on !== on.current ||
+        cut ||
+        (read && !before.read)
+      ) {
+        // Those over it take their height as they are read, and push it down.
+        goTo(place, "auto");
+      }
+      was.current = {
+        lanes,
+        read,
+        on: place === undefined ? undefined : on.current,
+        first: first(),
+      };
+    }
+    return atGesture(() => {
+      on.current = undefined;
     });
   });
 }

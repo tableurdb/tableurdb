@@ -653,6 +653,74 @@ test("a row opened by its address has its card brought into view in a gallery", 
         }),
       ).toBeInViewport({ ratio: 1 });
     }
+    // Closed, the cards take the width again, and it is on another line.
     await page.getByRole("button", { name: "Close" }).click();
+    await expect(
+      main.getByRole("button", { name: "Row 201", exact: true }),
+    ).toBeInViewport();
   }
+});
+
+test("the card one is on stays in sight as the panel opens and closes beside a gallery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signUpWithTable(page, "Card Holder");
+  const tableId = tableIdOf(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 500 }, (_, at) => ({
+      name: `Row ${String(at + 1)}`,
+      status: "To do",
+    })),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Cards",
+    viewType: "gallery",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Cards", exact: true }).click();
+  const main = page.getByRole("main");
+  const names = main.getByRole("button", { name: /^Row \d+$/ });
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  /** The first card whole in sight, once the cards have come to rest. */
+  const first = async () => {
+    let seen = "";
+    await expect
+      .poll(async () => {
+        const before = seen;
+        seen = await names.evaluateAll(
+          (all) =>
+            all.find((one) => one.getBoundingClientRect().top > 200)
+              ?.textContent ?? "",
+        );
+        return seen !== "" && seen === before;
+      })
+      .toBe(true);
+    return main.getByRole("button", { name: seen, exact: true });
+  };
+  await expect(names.first()).toBeVisible();
+  await names.first().hover();
+  await page.mouse.wheel(0, 9_000);
+  await expect(main.getByText("Row 1", { exact: true })).toHaveCount(0);
+
+  const card = await first();
+  await card.click();
+  await expect(panel).toBeVisible();
+  await expect(card).toBeInViewport();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(card).toBeInViewport();
+
+  // Gone on in the cards meanwhile, it is where one has come to that stays.
+  await card.click();
+  await expect(panel).toBeVisible();
+  await card.hover();
+  await page.mouse.wheel(0, 4_000);
+  await expect(card).toHaveCount(0);
+  const further = await first();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(further).toBeInViewport();
 });

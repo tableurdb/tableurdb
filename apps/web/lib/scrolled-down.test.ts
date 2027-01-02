@@ -1,6 +1,7 @@
 import { Virtualizer } from "@tanstack/react-virtual";
+import type { KeyboardEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { observeDown } from "./scrolled-down";
+import { endAsked, observeDown } from "./scrolled-down";
 
 /** A list of 100 rows guessed at 140 each, of which 500 are in sight. */
 function listOf() {
@@ -76,5 +77,35 @@ describe("a list scrolled while its rows take their height", () => {
     virtualizer.resizeItem(21, 110);
     expect(written).toEqual([4_470, 5_970]);
     leave();
+  });
+});
+
+describe("the keys that go to the ends of a list", () => {
+  const asked = (
+    key: string,
+    { inside = true, typed = false, ...more }: Record<string, unknown> = {},
+  ) =>
+    endAsked({
+      key,
+      currentTarget: { contains: () => inside },
+      target: { closest: () => (typed ? {} : null) },
+      isDefaultPrevented: () => false,
+      ...more,
+    } as unknown as KeyboardEvent);
+
+  it("are Home and End", () => {
+    expect(asked("Home")).toBe("first");
+    expect(asked("End")).toBe("last");
+  });
+
+  it.each([
+    ["another key", ["PageDown"]],
+    ["a selection of text", ["End", { shiftKey: true }]],
+    ["the browser's own", ["Home", { altKey: true }]],
+    ["what is typed in a card", ["Home", { typed: true }]],
+    ["a menu drawn elsewhere", ["End", { inside: false }]],
+    ["one taken already", ["End", { isDefaultPrevented: () => true }]],
+  ] as Array<[string, Parameters<typeof asked>]>)("leave %s", (_what, keys) => {
+    expect(asked(...keys)).toBeNull();
   });
 });

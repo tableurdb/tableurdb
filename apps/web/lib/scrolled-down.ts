@@ -2,6 +2,8 @@ import {
   observeElementOffset,
   type Virtualizer,
 } from "@tanstack/react-virtual";
+import { type KeyboardEvent, useEffect, useRef } from "react";
+import { atGesture } from "./gestures";
 
 type Scrolled = Virtualizer<HTMLDivElement, Element>;
 
@@ -35,4 +37,73 @@ export function observeDown(
     }
     tell(offset, isScrolling);
   });
+}
+
+/** What keeps these keys for the text typed in it, or for its own choices. */
+const TYPED_IN = "input, textarea, select, [contenteditable]";
+
+/** Which end of the list it is made in a press of Home or End asks for. */
+export function endAsked(press: KeyboardEvent): "first" | "last" | null {
+  const { key, currentTarget } = press;
+  const target = press.target as Element;
+  if (
+    (key !== "Home" && key !== "End") ||
+    press.altKey ||
+    press.metaKey ||
+    press.shiftKey ||
+    // Taken already, in a menu or a panel drawn elsewhere, or by what is typed.
+    press.isDefaultPrevented() ||
+    !currentTarget.contains(target) ||
+    target.closest(TYPED_IN)
+  ) {
+    return null;
+  }
+  return key === "Home" ? "first" : "last";
+}
+
+/**
+ * Has the Home and End keys go to the first row of such a list, and to its last.
+ * Left to the browser, they go to where that was as the key was pressed: End fell
+ * short of the last row, and Home stopped at each row that took its height on the
+ * way up. `read`: whether the rows drawn are, which are then as tall as they say.
+ */
+export function useEndKeys(
+  list: Scrolled,
+  read = true,
+): (press: KeyboardEvent) => void {
+  /** Going to the last row, which is not read yet, or not measured. */
+  const going = useRef(false);
+  useEffect(() => {
+    if (!going.current || !read) return;
+    // Asked of the list here: it is the same object at each drawing, and what it
+    // says while drawing would be kept from the first.
+    const drawn = list.getVirtualItems();
+    if (drawn.at(-1)?.index !== list.options.count - 1) return;
+    // It puts measuring off while it is scrolled, and would be at its end before
+    // the last rows have their height: they are drawn again with it first.
+    let measured = true;
+    for (const { index, key, size } of drawn) {
+      const line = list.elementsCache.get(key);
+      if (!(line instanceof HTMLElement) || line.offsetHeight === size)
+        continue;
+      measured = false;
+      list.resizeItem(index, line.offsetHeight);
+    }
+    if (!measured) return;
+    going.current = false;
+    list.scrollToEnd();
+  });
+  return (press) => {
+    const end = endAsked(press);
+    if (!end) return;
+    press.preventDefault();
+    if (end === "first") list.scrollToOffset(0);
+    else {
+      going.current = true;
+      atGesture(() => {
+        going.current = false;
+      });
+      list.scrollToEnd();
+    }
+  };
 }

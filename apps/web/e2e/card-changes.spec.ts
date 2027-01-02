@@ -804,6 +804,75 @@ test("a line's fields are changed where a list shows them", async ({
   await expect(panel.getByRole("heading", { name: "Walls" })).toBeVisible();
 });
 
+// An arrow pressed between a drawing and what that leaves for after, as happens
+// on a slow machine, goes to the next line all the same.
+test("the keyboard goes from line to line while a list is drawn again", async ({
+  page,
+}) => {
+  const { tableId } = await openCards(page, "Arrow Presser", []);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: Array.from({ length: 60 }, (_, at) => ({
+      name: `Task ${String(at + 1).padStart(3, "0")}`,
+    })),
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Lines",
+    viewType: "list",
+    config: {},
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Lines", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "Rows" });
+  const line = (name: string) =>
+    tree.getByRole("treeitem", { name: new RegExp(`^${name}`) });
+  await line("Task 001").focus();
+  await page.keyboard.press("End");
+  await expect(line("Task 060")).toBeFocused();
+
+  await tree.evaluate(async (list) => {
+    const after = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    // Each piece of work takes its whole turn: the next one waits for another.
+    const now = performance.now.bind(performance);
+    let slow = 0;
+    performance.now = () => now() + (slow += 3);
+    let left: (() => void) | undefined;
+    const post = Reflect.get(MessagePort.prototype, "postMessage") as (
+      ...sent: unknown[]
+    ) => void;
+    MessagePort.prototype.postMessage = function (...sent: unknown[]) {
+      Reflect.apply(post, this, sent);
+      left?.();
+    };
+    let over = list.parentElement;
+    while (over && !/auto/.test(getComputedStyle(over).overflowY)) {
+      over = over.parentElement;
+    }
+    for (let press = 0; press < 6; press += 1) {
+      // A list is drawn once more when it has come to rest.
+      over?.scrollBy(0, press % 2 ? 3 : -3);
+      await after(120);
+      let turns = press % 3;
+      await Promise.race([
+        after(600),
+        new Promise<void>((resolve) => {
+          left = () => {
+            if (turns === 0) resolve();
+            turns -= 1;
+          };
+        }),
+      ]);
+      left = undefined;
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      );
+    }
+  });
+  await expect(line("Task 054")).toBeFocused();
+});
+
 // Its row sorted far from there, or its field gone, a line keeps the keyboard.
 test("a line changed keeps the keyboard wherever its row goes", async ({
   page,

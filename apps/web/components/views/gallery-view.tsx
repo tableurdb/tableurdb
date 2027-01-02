@@ -1,7 +1,7 @@
 import { Paperclip, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { observeDown } from "../../lib/scrolled-down";
+import { observeDown, useEndKeys } from "../../lib/scrolled-down";
 import { type OnPlace, useRowDrag, useRowPlaceDrop } from "../../lib/drag";
 import type { RowPlace } from "../../lib/row-place";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -21,7 +21,7 @@ import { cardColumns } from "./card-fields";
 import { CardMenu } from "./card-menu";
 import { CardOpener } from "./card-opener";
 import { LIST_FOCUS, useCardLeft } from "./keyboard-left";
-import { OPEN_CARD, useOpenRowInView } from "./open-row";
+import { OPEN_CARD, useCardHeld } from "./open-row";
 import {
   CardFields,
   CardFieldsPicker,
@@ -278,17 +278,21 @@ export function GalleryView(props: ViewProps) {
     const line = layout.at(virtual.index);
     return line?.type === "cards" ? line.places : [];
   });
+  const drawnRead = drawn.every((place) => props.rowAt(place));
+  const onEnds = useEndKeys(virtualizer, drawnRead);
   const endInView =
     (lines.at(-1)?.index ?? 0) >= layout.count - 1 - (canAdd ? 1 : 0);
   useRowsInView(props.ensure, drawn, endInView ? readOn : undefined);
+  /** The first card in sight. */
+  const topCard = () =>
+    layout.rowFrom(
+      virtualizer.getVirtualItemForOffset(scrollRef.current?.scrollTop ?? 0)
+        ?.index ?? 0,
+    );
   useKeptPlace({
     at: props.placeOf,
     scroller: scrollRef,
-    topLine: () =>
-      layout.rowFrom(
-        virtualizer.getVirtualItemForOffset(scrollRef.current?.scrollTop ?? 0)
-          ?.index ?? 0,
-      ),
+    topLine: topCard,
     goTo: (card) => {
       if (measured === null) return false;
       const line = card > 0 ? layout.lineOf(card) : 0;
@@ -297,16 +301,15 @@ export function GalleryView(props: ViewProps) {
       return true;
     },
   });
-  useOpenRowInView(
-    props.indexOfRow,
-    (place) => {
-      virtualizer.scrollToIndex(layout.lineOf(place), { align: "auto" });
+  useCardHeld({
+    lanes: measured,
+    read: drawnRead,
+    find: props.indexOfRow,
+    first: topCard,
+    goTo: (place, align) => {
+      virtualizer.scrollToIndex(layout.lineOf(place), { align });
     },
-    // The cards above it are as tall as what they show once they are read.
-    measured && drawn.some((place) => !props.rowAt(place))
-      ? -measured
-      : measured,
-  );
+  });
   const leaves = useCardLeft(
     scrollRef,
     (rowId) => props.indexOfRow?.(rowId),
@@ -352,6 +355,7 @@ export function GalleryView(props: ViewProps) {
       <div
         ref={scrollRef}
         tabIndex={-1}
+        onKeyDown={onEnds}
         className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto p-4")}
       >
         <div
