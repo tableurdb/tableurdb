@@ -219,20 +219,22 @@ test("an option renamed meanwhile is undone and redone under its new name", asyn
   await names.first().click({ button: "right" });
   await ben.getByRole("menuitem", { name: "Duplicate row" }).click();
   await expect(states).toHaveText(["Done", "Done"]);
-  await made(page, "catalog.updateColumn", {
-    tableId,
-    name: "status",
-    config: {
-      options: ["Planned", "In progress", "Finished"].map((name) => ({
-        name,
-        color: "gray",
-      })),
-    },
-    optionRenames: [
-      { from: "To do", to: "Planned" },
-      { from: "Done", to: "Finished" },
-    ],
-  });
+  const rename = (first: string, last: string, former: [string, string]) =>
+    made(page, "catalog.updateColumn", {
+      tableId,
+      name: "status",
+      config: {
+        options: [first, "In progress", last].map((name) => ({
+          name,
+          color: "gray",
+        })),
+      },
+      optionRenames: [
+        { from: former[0], to: first },
+        { from: former[1], to: last },
+      ],
+    });
+  await rename("Planned", "Finished", ["To do", "Done"]);
   await expect(states).toHaveText(["Finished", "Finished"]);
 
   // The copy goes: nobody has worked on it. The choice is the one it was.
@@ -240,15 +242,29 @@ test("an option renamed meanwhile is undone and redone under its new name", asyn
   await expect(names).toHaveText(["Ash"]);
   const held = async () =>
     (await rowsOf(page, tableId)).map(({ status }) => status);
-  for (const [button, now] of [
+  const inTurn = async (
+    steps: ReadonlyArray<readonly [typeof undo, string]>,
+  ) => {
+    for (const [button, now] of steps) {
+      await button(ben).click();
+      await expect.poll(held).toEqual([now]);
+      await expect(states).toHaveText([now]);
+    }
+  };
+  await inTurn([
     [undo, "Planned"],
     [redo, "Finished"],
     [undo, "Planned"],
-  ] as const) {
-    await button(ben).click();
-    await expect(states).toHaveText([now]);
-    expect(await held()).toEqual([now]);
-  }
+  ]);
+  // Each choice then takes the name the other had when the step was made.
+  await rename("Done", "To do", ["Planned", "Finished"]);
+  await expect(states).toHaveText(["Done"]);
+  await inTurn([
+    [redo, "To do"],
+    [undo, "Done"],
+    [redo, "To do"],
+    [undo, "Done"],
+  ]);
   await expect(notices(ben)).toHaveCount(0);
   await ben.context().close();
 });

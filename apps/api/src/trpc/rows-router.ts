@@ -705,18 +705,27 @@ export const rowsRouter = t.router({
             ...(update.expected !== undefined
               ? { expected: update.expected }
               : {}),
+            asOf: update.asOf,
           };
         });
         const written = input.undoes
           ? await cellsUndone(ctx.db, scope, updates)
           : { scope, updates };
+        let asOf = null as string | null;
         const ids = await updateRows(
           serviceDeps(ctx),
           written.scope,
           written.updates,
-          { reason: input.reason, source: "web" },
+          {
+            reason: input.reason,
+            source: "web",
+            // No option is renamed while the write holds the table.
+            also: async (tx) => {
+              asOf = await lastRename(tx, scope.table.id);
+            },
+          },
         );
-        return { ids };
+        return { ids, asOf };
       }),
     ),
   deleteMany: asking({ asks: ["rows.delete"] })

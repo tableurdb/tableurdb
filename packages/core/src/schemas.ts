@@ -551,6 +551,15 @@ const rowUpdateSchema = z.object({
   rowId: rowIdSchema,
   values: rowValuesSchema,
   expected: rowValuesSchema.optional(),
+  /**
+   * In an undo or a redo, the `asOf` answered by the write it takes back or
+   * makes again: the names its two values give their options are of then.
+   */
+  asOf: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .nullable()
+    .optional(),
 });
 export const updateRowsInputSchema = z.object({
   tableId: z.uuid(),
@@ -558,7 +567,8 @@ export const updateRowsInputSchema = z.object({
   reason: reasonSchema.optional(),
   /**
    * An undo or a redo in the grid: what its cells held before, by the trail,
-   * goes back past a limit their fields were given since.
+   * goes back past a limit their fields were given since, under the names its
+   * options were given since `asOf`.
    */
   undoes: z.boolean().optional(),
 });

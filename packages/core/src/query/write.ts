@@ -790,8 +790,8 @@ export function buildReadFilesHeld(input: {
 const CELL_VALUES_READ = 50;
 
 /**
- * What these cells held before each of their latest writes (`held`), and what
- * it left there (`left`), the last first, by the trail of the table or, for a
+ * What these cells held before each of their latest writes, with its place
+ * among the writes, the last first, by the trail of the table or, for a
  * `client`'s, of what was written there through TableurDB, since a row was last
  * added under that key: before it, another had it. One put back from the trash
  * is the one it was. A cell is given as `buildReadHeldCells` gives it.
@@ -820,10 +820,8 @@ export function buildReadCellsHeld(input: {
   const writes = input.client
     ? `"external_writes" e where e."table_id" = ${table}::uuid and e."row_id" = f."rowId" and not exists (select 1 from "external_write_steps" s where s."write_id" = e."id" and s."step" = 'abandoned') and (came."place" is null or e."write_order" > came."place")`
     : `"audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = f."rowId"::uuid`;
-  const cell = (side: string) =>
-    `(select ${HELD_CELL} from (values (h."${side}")) c(v)) as "${side}"`;
   return {
-    text: `select f."rowId", f."field", h."event", ${cell("held")}, ${cell("left")} from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text)${added} cross join lateral (select e."id" as "event", e."write_order", e."old_value" -> f."field" as "held", e."new_value" -> f."field" as "left" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
+    text: `select f."rowId", f."field", h."write_order"::text as "place", (select ${HELD_CELL} from (values (h."held")) c(v)) as "held" from jsonb_to_recordset(${cells}::text::jsonb) as f("rowId" text, "field" text)${added} cross join lateral (select e."write_order", e."old_value" -> f."field" as "held" from ${writes} and jsonb_exists(e."old_value", f."field") order by e."write_order" desc nulls last limit ${CELL_VALUES_READ}) h order by h."write_order" desc nulls last`,
     values: params.values,
   };
 }

@@ -21,6 +21,7 @@ import {
   TABLE_ACTIVITY_MAX,
   tableActivityInputSchema,
   updateCommentInputSchema,
+  updateRowsInputSchema,
   updateWebhookInputSchema,
   REASON_CHARS,
   reasonSchema,
@@ -332,6 +333,21 @@ describe("moveRowsInputSchema", () => {
     expect(takes("742")).toBe(true);
     for (const since of ["0", "first", 742, "1".repeat(20)]) {
       expect(takes(since)).toBe(false);
+    }
+  });
+});
+
+describe("updateRowsInputSchema", () => {
+  it("takes when the values of an undo were written, as their write answered it", () => {
+    const takes = (asOf: unknown) =>
+      updateRowsInputSchema.safeParse({
+        tableId: TABLE,
+        updates: [{ rowId: TABLE, values: { state: "Open" }, asOf }],
+        undoes: true,
+      }).success;
+    for (const asOf of ["742", null, undefined]) expect(takes(asOf)).toBe(true);
+    for (const asOf of ["-1", "then", 742, "1".repeat(20)]) {
+      expect(takes(asOf)).toBe(false);
     }
   });
 });

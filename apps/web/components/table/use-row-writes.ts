@@ -70,6 +70,12 @@ import { prefillFromFilter } from "./view-read";
 import { sayAndReport } from "../../lib/act";
 import type { People } from "../../lib/people";
 
+/**
+ * When each row of a change was written, as the server answered it: the names
+ * its values give their options are of then, and the undo of it says so.
+ */
+type WrittenAsOf = ReadonlyMap<string, string | null>;
+
 /** Rows added where a paste counts them: the number the view gives the first. */
 type HowInserted = HowAdded & { firstNumber?: number | undefined };
 
@@ -225,7 +231,7 @@ export function useRowWrites(input: {
   /**
    * Shows a change of cells at once and saves it behind. Refused, the rows
    * not saved go back to what they held, and the page says why. Says how
-   * many of `updates` were saved, from the first: a change of more rows
+   * many of `updates` were `written`, from the first: a change of more rows
    * than one request takes goes request by request, and one refused after
    * the first keeps what the ones before it wrote. `seen` is what the
    * person saw in the fields they change. What was not saved is not lost
@@ -244,15 +250,16 @@ export function useRowWrites(input: {
       how: {
         resendable?: boolean;
         carries?: boolean | undefined;
-        /** It puts back what the cells held: the server asks their history. */
-        undoes?: boolean;
+        /** It takes back, or makes again, a change that was written then. */
+        undoes?: WrittenAsOf;
         alone?: {
           send: () => Promise<unknown>;
           again?: (() => void) | undefined;
         };
       } = {},
-    ): Promise<number> => {
+    ): Promise<{ written: number; asOf: WrittenAsOf }> => {
       const rowIds = updates.map((update) => update.rowId);
+      const asOf = new Map<string, string | null>();
       const save = cellSaves.begin(updates, previous, seen);
       for (const update of updates)
         rows.patchLocal(update.rowId, update.values);
@@ -270,17 +277,18 @@ export function useRowWrites(input: {
             rowId: update.rowId,
             values: sentValues(update.values),
             expected: said[index] ?? {},
+            asOf: how.undoes?.get(update.rowId),
           }));
-          return writeInParts(sent, WRITE_BATCH, (part) =>
-            how.alone
-              ? how.alone.send()
-              : trpc.rows.updateMany.mutate({
-                  tableId,
-                  updates: part,
-                  reason,
-                  ...(how.undoes ? { undoes: true } : {}),
-                }),
-          );
+          return writeInParts(sent, WRITE_BATCH, async (part) => {
+            if (how.alone) return how.alone.send();
+            const saved = await trpc.rows.updateMany.mutate({
+              tableId,
+              updates: part,
+              reason,
+              ...(how.undoes ? { undoes: true } : {}),
+            });
+            for (const { rowId } of part) asOf.set(rowId, saved.asOf);
+          });
         });
       // Written in several requests, one after the other: a page left
       // meanwhile would send none of the rest, and asks first.
@@ -294,7 +302,7 @@ export function useRowWrites(input: {
         void rows.readEdited(rowIds, how.carries);
         setSavedAt(new Date());
         setSaveStatus("saved");
-        return updates.length;
+        return { written: updates.length, asOf };
       }
       const { written, cause } = outcome;
       for (const update of save.settle(written))
@@ -357,7 +365,7 @@ export function useRowWrites(input: {
           action,
         }),
       );
-      return written;
+      return { written, asOf };
     },
     [
       columns,
@@ -379,13 +387,15 @@ export function useRowWrites(input: {
    * needs, and not kept a second time. `left` is what the step it reverses
    * left in those cells: the write is refused if someone changed them
    * since, as any change to a value that moved is, and left out where the
-   * person did meanwhile. `why` is the reason already given for the whole
-   * step, if it was asked. Says whether every cell was written back.
+   * person did meanwhile. Both are of when the change was first made (`asOf`),
+   * undone and redone since or not. `why` is the reason already given for the
+   * whole step, if it was asked. Says whether every cell was written back.
    */
   const replayCells = useCallback(
     async (
       given: CellUpdate[],
       left: CellUpdate[],
+      asOf: WrittenAsOf,
       why?: string,
       carries?: boolean,
     ): Promise<boolean> => {
@@ -393,12 +403,12 @@ export function useRowWrites(input: {
       if (still.updates.length === 0) return false;
       const updates = writeValues(still.updates, columns);
       const reason = why ?? (await askForStep(touchedFields(updates)));
-      const written = await saveCells(
+      const { written } = await saveCells(
         updates,
         valuesBefore(updates, rowsNow()),
         reason,
         valuesLeft(still.left, columns),
-        { carries, undoes: true },
+        { carries, undoes: asOf },
       );
       return written === updates.length;
     },
@@ -422,20 +432,20 @@ export function useRowWrites(input: {
       within(part, async (keep) => {
         const shown = valuesBefore(updates, rowsNow(), given);
         const previous = valuesReplaced(shown, given, columns);
-        const rows = await saveCells(
+        const { written, asOf } = await saveCells(
           updates,
           shown,
           reason,
           valuesSeen(given, shown, columns),
           { resendable: true, carries: along?.carries },
         );
-        const whole = rows === updates.length;
+        const whole = written === updates.length;
         if (whole) await along?.save?.(reason);
         // What was saved is taken back: all of it, or the rows before a
         // refusal.
         const [after, before] = [
-          updates.slice(0, rows),
-          previous.slice(0, rows),
+          updates.slice(0, written),
+          previous.slice(0, written),
         ];
         const why = async () =>
           along?.adds ? await askForStep(everyField) : undefined;
@@ -444,17 +454,17 @@ export function useRowWrites(input: {
           undo: async () => {
             const given = await why();
             const values = () =>
-              replayCells(before, after, given, along?.carries);
+              replayCells(before, after, asOf, given, along?.carries);
             await undoGesture(values, along, given);
           },
           redo: async () => {
             const given = await why();
             const values = () =>
-              replayCells(after, before, given, along?.carries);
+              replayCells(after, before, asOf, given, along?.carries);
             await redoGesture(values, along, given);
           },
         };
-        if (rows > 0) keep(step);
+        if (written > 0) keep(step);
         return whole;
       }),
     [
@@ -548,7 +558,7 @@ export function useRowWrites(input: {
       const cell = (links: LinkValue[]) => [
         { rowId, values: { [column.name]: links } },
       ];
-      const saved = await saveCells(
+      const { written } = await saveCells(
         cell(changedLinks(held, change)),
         cell(held),
         reason,
@@ -567,7 +577,7 @@ export function useRowWrites(input: {
           },
         },
       );
-      return saved === 1;
+      return written === 1;
     },
     [tableId, rowNow, saveCells],
   );
@@ -584,7 +594,12 @@ export function useRowWrites(input: {
         const holding = (links: readonly LinkValue[]) => [
           { rowId, values: { [column.name]: [...links] } },
         ];
-        await replayCells(holding(change.add), holding(change.remove));
+        // A link names no option.
+        await replayCells(
+          holding(change.add),
+          holding(change.remove),
+          new Map(),
+        );
         return;
       }
       const reason = await askForStep([column.name]);
