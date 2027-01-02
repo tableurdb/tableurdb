@@ -25,6 +25,7 @@ import { useWeekStart } from "../../lib/week";
 import { CellValueView } from "../fields/cell-value";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import { rowContext } from "../table/filter-values";
+import { HiddenReadingNote } from "../table/hidden-reading";
 import { NotReadSince } from "./figures-read";
 import { READ_FIGURE } from "./read-again";
 import { WidgetFaultNote } from "./widget-fault-note";
@@ -152,6 +153,10 @@ export function ViewWidget(props: {
       )}
       aria-busy={read.isPlaceholderData || undefined}
     >
+      <HiddenReadingNote
+        reading={read.data?.hiddenReading}
+        className="shrink-0 text-xs text-muted-foreground"
+      />
       {rows.length === 0 ? (
         <p className="flex-1 text-sm text-muted-foreground">
           {props.filter

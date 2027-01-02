@@ -23388,6 +23388,10 @@ msgstr "Dieser Wert passt nicht in die Spalte der Kundendatenbank"
 msgid "This value holds more digits than a field can be given back: it was left as it is"
 msgstr "Dieser Wert hat mehr Ziffern, als einem Feld zurückgegeben werden können: Er wurde unverändert gelassen"
 
+#: components/table/hidden-reading.tsx
+msgid "This view filters on a field hidden from you, which reads as empty: the rows here may not be those others see."
+msgstr "Diese Ansicht filtert nach einem Feld, das für Sie ausgeblendet ist und als leer gelesen wird: Die Zeilen hier sind möglicherweise nicht die, die andere sehen."
+
 #: components/table/table-workspace.tsx
 msgid "This view filters on a field that was deleted: it shows no rows until its filter is saved without it."
 msgstr "Diese Ansicht filtert nach einem gelöschten Feld: Sie zeigt keine Zeilen, bis ihr Filter ohne dieses Feld gespeichert wird."
@@ -23411,6 +23415,10 @@ msgstr "Diese Ansicht gehört nicht zu denen, die Sie öffnen dürfen, oder ist 
 #: components/table/view-actions.tsx
 msgid "This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table."
 msgstr "Sie können diese Ansicht nicht ändern: Sortierung, Filter und Felder, die Sie hier wählen, sehen nur Sie, bis Sie die Tabelle verlassen."
+
+#: components/table/hidden-reading.tsx
+msgid "This view sorts or groups by a field hidden from you, which reads as empty: the order here may not be the one others see."
+msgstr "Diese Ansicht sortiert oder gruppiert nach einem Feld, das für Sie ausgeblendet ist und als leer gelesen wird: Die Reihenfolge hier ist möglicherweise nicht die, die andere sehen."
 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."

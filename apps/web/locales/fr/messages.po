@@ -23388,6 +23388,10 @@ msgstr "Cette valeur ne convient pas à la colonne de la base du client"
 msgid "This value holds more digits than a field can be given back: it was left as it is"
 msgstr "Cette valeur a plus de chiffres qu’un champ ne peut en reprendre : elle est restée telle quelle"
 
+#: components/table/hidden-reading.tsx
+msgid "This view filters on a field hidden from you, which reads as empty: the rows here may not be those others see."
+msgstr "Cette vue filtre sur un champ qui vous est masqué, lu comme vide : les lignes affichées ici ne sont peut-être pas celles que voient les autres."
+
 #: components/table/table-workspace.tsx
 msgid "This view filters on a field that was deleted: it shows no rows until its filter is saved without it."
 msgstr "Cette vue filtre sur un champ supprimé : elle n’affiche aucune ligne tant que son filtre n’est pas enregistré sans lui."
@@ -23411,6 +23415,10 @@ msgstr "Cette vue n’est pas de celles que vous pouvez ouvrir, ou n’est plus 
 #: components/table/view-actions.tsx
 msgid "This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table."
 msgstr "Vous ne pouvez pas modifier cette vue : le tri, les filtres et les champs que vous choisissez ici ne s’affichent que pour vous, jusqu’à ce que vous quittiez la table."
+
+#: components/table/hidden-reading.tsx
+msgid "This view sorts or groups by a field hidden from you, which reads as empty: the order here may not be the one others see."
+msgstr "Cette vue trie ou regroupe selon un champ qui vous est masqué, lu comme vide : l’ordre affiché ici n’est peut-être pas celui que voient les autres."
 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."

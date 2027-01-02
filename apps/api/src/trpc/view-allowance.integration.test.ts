@@ -433,6 +433,9 @@ describe("a member limited to some views", () => {
     });
     expect(page.total).toBe(1);
     expect(page.rows[0]).not.toHaveProperty("team");
+    // Kept to what the field holds, the rows are the view's own: nothing to
+    // say of it.
+    expect(page.hiddenReading).toBeUndefined();
 
     const counted = await as(ninaToken).rows.aggregate({
       tableId,

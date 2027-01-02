@@ -1124,6 +1124,7 @@ describe("rows store, page by page", () => {
       groups: [],
       recounted: null,
       viewFilterBroken: undefined,
+      hiddenReading: undefined,
       apart: null,
     });
     table(25);
@@ -1206,7 +1207,7 @@ describe("rows store, page by page", () => {
     });
   });
 
-  it("keeps what the first page said of a broken filter", async () => {
+  it("keeps what the first page said of a broken filter, or of a hidden field", async () => {
     read.mockImplementation((input: { offset: number }) =>
       Promise.resolve({
         rows: Array.from({ length: 10 }, (_, index) => ({
@@ -1216,12 +1217,14 @@ describe("rows store, page by page", () => {
         totalEstimated: false,
         groups: [],
         viewFilterBroken: input.offset === 0 ? "gone" : undefined,
+        hiddenReading: input.offset === 0 ? "filter" : undefined,
       }),
     );
+    const said = { viewFilterBroken: "gone", hiddenReading: "filter" };
     const store = await opened();
-    expect(store.getSnapshot().viewFilterBroken).toBe("gone");
+    expect(store.getSnapshot()).toMatchObject(said);
     await store.waitFor(10, 19);
-    expect(store.getSnapshot().viewFilterBroken).toBe("gone");
+    expect(store.getSnapshot()).toMatchObject(said);
   });
 
   describe("a read that fails", () => {

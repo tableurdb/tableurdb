@@ -398,7 +398,9 @@ the same permissions.
 A rule can hide a field, keep it read-only, or limit which rows a person
 reaches. It holds everywhere that person reads: the grid, an export, and
 the API. "Today", in a rule on rows, is the day it is where the instance is,
-whatever the time zone of whoever reads. Someone whose role is on one table alone can also be kept to some
+whatever the time zone of whoever reads. A shared view that filters, sorts or groups by a
+field hidden from someone reads it as empty for them, and says above its rows that they, or
+their order, may not be those others see. Someone whose role is on one table alone can also be kept to some
 of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members. What they set on
@@ -563,7 +565,8 @@ remove them. For a form, start from its table: each answer is a row there.
 
 A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
-a field hidden from you says so, and shows nothing.
+a field hidden from you says so, and shows nothing. The first rows of a view that reads such a
+field say that others may see different ones.
 
 A figure may be of a period, this month or this week, told by a date of its table. It
 then goes as far as today, and says what it was in the period before as far as the same

@@ -340,6 +340,58 @@ describe("a field hidden from its reader", () => {
     await as(memberToken).catalog.deleteView({ viewId: copy.id });
   });
 
+  it("tells its reader of a view that filters, sorts or groups by it, and no one else", async () => {
+    const reading = async (
+      token: string,
+      config: Record<string, unknown>,
+      more: { ignoreViewFilter?: boolean } = {},
+    ) => {
+      const { id } = await as(ownerToken).catalog.createView({
+        tableId,
+        name: "Read",
+        viewType: "grid",
+        config,
+      });
+      const { hiddenReading } = await as(token).rows.read({
+        tableId,
+        viewId: id,
+        ...more,
+      });
+      await as(ownerToken).catalog.deleteView({ viewId: id });
+      return hiddenReading;
+    };
+    const on = (column: string, value: string | number = 1) => ({
+      filter: {
+        conjunction: "and",
+        conditions: [
+          { column, op: typeof value === "string" ? "is" : "gt", value },
+        ],
+      },
+    });
+    const by = (column: string) => [{ column, direction: "asc" }];
+    const seen = { ...on("team", "North"), sort: by("title") };
+    expect([
+      await reading(memberToken, on(FIELD)),
+      // Worked out from it, a field reads as empty too.
+      await reading(memberToken, on("band", "high")),
+      await reading(memberToken, { ...seen, sort: by(FIELD) }),
+      await reading(memberToken, { ...seen, groupBy: by(FIELD) }),
+      await reading(memberToken, seen),
+      await reading(memberToken, { ...on(FIELD), filtersDisabled: true }),
+      await reading(memberToken, on(FIELD), { ignoreViewFilter: true }),
+      await reading(ownerToken, { ...on(FIELD), sort: by(FIELD) }),
+    ]).toEqual([
+      "filter",
+      "filter",
+      "order",
+      "order",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("leaves the field out of a dashboard's widgets", async () => {
     const seen = await as(memberToken).dashboards.get({ dashboardId });
     expect(JSON.stringify(seen.widgets)).not.toContain(FIELD);

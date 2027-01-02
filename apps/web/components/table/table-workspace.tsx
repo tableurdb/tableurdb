@@ -38,6 +38,7 @@ import type { ViewProps } from "../views/view-common";
 import { DEFAULT_FROZEN, orderColumns, visibleColumns } from "./column-layout";
 import { fieldTakesChanges } from "./cell-lets";
 import { EmptyTableHint } from "./empty-table-hint";
+import { HiddenReadingNote } from "./hidden-reading";
 import { emptyTableHint, type EmptyStartPlace } from "./empty-table-hint-model";
 import {
   aggregatePatch,
@@ -479,6 +480,8 @@ function OpenTable({
           // not empty for that.
           filtered:
             rows.viewFilterBroken !== undefined ||
+            // Nor is one that compares what they do not see.
+            rows.hiddenReading === "filter" ||
             // Nor for a figure whose rows have gone since.
             figure.state === "found" ||
             (!config.filtersDisabled &&
@@ -902,6 +905,12 @@ function OpenTable({
             </Button>
           </div>
         ) : null}
+        {viewType === "form" ? null : (
+          <HiddenReadingNote
+            reading={rows.hiddenReading}
+            className="border-b border-border bg-marked px-3 py-2 text-sm"
+          />
+        )}
         {settings.editable &&
         activeView?.config.unreadable?.some((key) => key !== "filter") ? (
           <div

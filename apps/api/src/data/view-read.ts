@@ -8,6 +8,8 @@ import {
   AppError,
   type EngineCatalog,
   type EngineColumn,
+  fieldsKept,
+  filterColumnNames,
   type RowSort,
   inViewOrder,
   type LinkedFrom,
@@ -16,6 +18,7 @@ import {
   type ReadSpec,
   type RowsKept,
   type ViewConfig,
+  viewFilter,
   withPageSettings,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -44,6 +47,29 @@ export function viewColumns(
   return inViewOrder(columns, config.fieldOrder, primaryColumn).filter(
     (column) => !hidden.has(column.name),
   );
+}
+
+/** What a view settles by a field its reader does not see, if anything. */
+export type HiddenReading = "filter" | "order" | undefined;
+
+/**
+ * What a view settles by a field kept from its reader altogether, or worked
+ * out from one: to them it reads as empty (ADR 0016), so the rows they are
+ * shown, or their order and groups, are not those others see, and the page
+ * says so. The filter of a view they are limited to is read on what the field
+ * holds: it leaves them the rows it leaves others.
+ */
+export function readsHidden(
+  engine: EngineCatalog,
+  view: { id: string; config: ViewConfig },
+): HiddenReading {
+  const filter = limitedToView(engine, view.id)
+    ? undefined
+    : viewFilter(view.config);
+  if (filter && fieldsKept(engine, filterColumnNames(filter))) return "filter";
+  const { sort = [], groupBy = [] } = view.config;
+  const names = [...sort, ...groupBy].map(({ column }) => column);
+  return fieldsKept(engine, names) ? "order" : undefined;
 }
 
 /**
