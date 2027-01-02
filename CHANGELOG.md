@@ -228,6 +228,9 @@ first.
 - **Pasting a picture no longer empties cells:** a screenshot, or anything else without a
   text, pasted on cells wrote an empty text over each of them. Nothing is written, and the
   page says so. An empty cell copied still empties those it is pasted on, in another tab too.
+- **In Firefox, Ctrl+C and Ctrl+V work in the grid** (Cmd on a Mac). They did nothing, and
+  said nothing, until a cell had been opened for writing once: where no text can be
+  selected, Firefox sends both to the page rather than to what holds the keyboard.
 - **Rows pasted past the last one stay in the view:** where a filter was on, or among the rows a
   link or a figure opened, they were added without what puts them there, and were gone at
   once. They take what "Add a row" gives, where nothing was pasted in those fields. The page

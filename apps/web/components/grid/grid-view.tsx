@@ -556,13 +556,12 @@ export function GridView(props: GridProps) {
     applyFill,
     seriesRoom,
     copyRange,
-    onCopy,
-    onPaste,
     dropFiles,
     newOptions,
     answerNewOptions,
   } = useRangeEdits({
     selection,
+    grid: scroller,
     rows,
     columns,
     rowCount: visibleRowIndexes.length,
@@ -912,8 +911,6 @@ export function GridView(props: GridProps) {
             onKeyDown={(event) => {
               if (!holdKey(event)) onKeyDown(event);
             }}
-            onCopy={onCopy}
-            onPaste={(event) => void onPaste(event)}
           >
             <div style={{ width: totalWidth, position: "relative" }}>
               <GridHeader
