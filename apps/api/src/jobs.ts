@@ -166,18 +166,22 @@ function fileGiven(
 /**
  * The job that was given a staged file. A file is one job's: asked for again,
  * because its answer was lost on the way, it is that job, under way or
- * ended, and its rows come in once. One its author cancelled gives it back.
+ * ended, and its rows come in once. One its author cancelled gives it back,
+ * and so does one that failed where asking for it again is the only way to
+ * start it again (`STARTED_AGAIN`): it left nothing of what it was making.
  */
 export async function jobOfFile(
   db: Database,
   { kind, userId, fileId }: { kind: JobKind; userId: string; fileId: string },
 ): Promise<JobRow | undefined> {
+  const gaveItBack: JobStatus[] =
+    STARTED_AGAIN[kind] === "never" ? ["cancelled", "failed"] : ["cancelled"];
   return db
     .selectFrom("jobs")
     .selectAll()
     .where("userId", "=", userId)
     .where("kind", "=", kind)
-    .where("status", "!=", "cancelled")
+    .where("status", "not in", gaveItBack)
     .where(
       sqlTag<string>`input ->> ${FILE_GIVEN[kind] ?? ""}::text`,
       "=",

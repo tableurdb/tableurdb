@@ -974,18 +974,19 @@ const runImportSnapshot =
           names: await madeNamesFor(deps.db),
         },
       );
+      await dropStagedSnapshot(deps.db, deps.files, input.snapshotId);
       await catalogChanged(deps, created.baseId);
       return { result: { baseId: created.baseId, report: created.report } };
     } finally {
       await opened.close();
-      await dropStagedSnapshot(deps.db, deps.files, input.snapshotId);
     }
   };
 
 /**
  * A workbook as a new base (ADR 0078): a table for each chosen sheet,
  * its rows written as they are read. A failure, or a cancel, removes the
- * base begun; the staged file goes however the job ends.
+ * base begun and leaves the staged file to its deadline (ADR 0169), for its
+ * author to ask for it again.
  */
 const runImportWorkbook =
   (deps: RunnerDeps): JobRunner =>
@@ -993,31 +994,28 @@ const runImportWorkbook =
     const input = importWorkbookJobInputSchema.parse(job.input);
     const { userId } = await activeAuthor(deps.db, job);
     await assertMayMakeBase(deps.db, userId);
-    try {
-      const made = await importWorkbook(
-        {
-          db: deps.db,
-          files: deps.files,
-          maxRows: await importCeiling(deps.db, deps.rowsFixed),
-          names: await madeNamesFor(deps.db),
-        },
-        {
-          userId,
-          importId: input.importId,
-          name: input.name,
-          workspaceId: input.workspaceId,
-          sheets: input.sheets,
-          ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-          eventKey: `job:${job.id}`,
-          onCreated: making("base"),
-          onProgress: progress,
-        },
-      );
-      await catalogChanged(deps, made.baseId);
-      return { result: { baseId: made.baseId, report: made.report } };
-    } finally {
-      await dropStagedWorkbook(deps.db, deps.files, input.importId);
-    }
+    const made = await importWorkbook(
+      {
+        db: deps.db,
+        files: deps.files,
+        maxRows: await importCeiling(deps.db, deps.rowsFixed),
+        names: await madeNamesFor(deps.db),
+      },
+      {
+        userId,
+        importId: input.importId,
+        name: input.name,
+        workspaceId: input.workspaceId,
+        sheets: input.sheets,
+        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+        eventKey: `job:${job.id}`,
+        onCreated: making("base"),
+        onProgress: progress,
+      },
+    );
+    await dropStagedWorkbook(deps.db, deps.files, input.importId);
+    await catalogChanged(deps, made.baseId);
+    return { result: { baseId: made.baseId, report: made.report } };
   };
 
 /**
