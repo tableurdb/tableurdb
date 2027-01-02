@@ -9,19 +9,26 @@ import type {
   AutomationStep,
   AutomationTrigger,
   CellValue,
+  RowEvent,
 } from "@tableurdb/core";
 import { sql } from "kysely";
 import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
-import { askedNow, takeUpRuns } from "../automations.js";
+import {
+  askedNow,
+  type AutomationDeps,
+  handleAutomationEvent,
+  takeUpRuns,
+} from "../automations.js";
 import { withAudit } from "../data/audit-context.js";
 import { insertTable } from "../data/schema-ops.js";
 import { addJob, TASKS } from "../queue/jobs.js";
 import { queueBench } from "../queue/queue-bench.test-helpers.js";
 import { releaseStoppedWorkers } from "../queue/release.js";
+import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { createRows, loadRowScope, updateRows } from "../services/rows.js";
-import { createWebhook } from "../webhooks.js";
+import { createWebhook, handleWebhookEvent } from "../webhooks.js";
 import {
   clientSource,
   type ClientSource,
@@ -162,6 +169,17 @@ describe("what is told of a row whose table takes another key", () => {
       automationId,
       called: { rowId, key: ["id"], depth: 1 },
     });
+  /** What was put back is asked for again, as each minute does. */
+  const later = async () => {
+    await source.db
+      .updateTable("automationWaits")
+      .set({ queuedAt: null })
+      .execute();
+    await pool?.query(
+      "select graphile_worker.add_job('automation_schedules', '{}')",
+    );
+    await work();
+  };
   const takeUp = async (automation: Automation) => {
     const at = await askedNow(source.db, automation.id);
     const taken = await takeUpRuns(
@@ -226,6 +244,50 @@ describe("what is told of a row whose table takes another key", () => {
     await work();
     expect(posted).toEqual([]);
     expect(await runs(told)).toEqual([]);
+  });
+
+  it("is neither sent nor run once its table took another key as it was told", async () => {
+    await people("runs_as_told");
+    await automate([call(`told-${name()}`)]);
+    const hook = await createWebhook(source.db, key, {
+      tableId: source.tableId,
+      createdBy: source.actor,
+      kind: "http",
+      target: "https://hooks.example.org/hook",
+      events: ["update"],
+      includeValues: true,
+    });
+    await rekey();
+    const deps = {
+      db: source.db,
+      bus: recordingBus().bus,
+      key,
+      smtp: {},
+      files: {} as AutomationDeps["files"],
+      webOrigin: "https://grid.example.org",
+      log: () => undefined,
+    };
+    const event: RowEvent = {
+      tableId: source.tableId,
+      event: "update",
+      rowId: "1",
+      key: ["id"],
+      source: "web",
+    };
+    const refused = { code: "source_rows_rekeyed" };
+    await expect(handleWebhookEvent(deps, event)).rejects.toMatchObject(
+      refused,
+    );
+    await expect(handleAutomationEvent(deps, event)).rejects.toMatchObject(
+      refused,
+    );
+    const deliveries = await source.db
+      .selectFrom("deliveries")
+      .select("id")
+      .where("webhookId", "=", hook.id)
+      .execute();
+    expect(deliveries).toEqual([]);
+    expect(await jobs()).toEqual([]);
   });
 
   it("waits for the rows to follow before it tells", async () => {
@@ -341,6 +403,33 @@ describe("what is told of a row whose table takes another key", () => {
     await releaseStoppedWorkers(source.db);
     expect(await runs(called)).toEqual([
       { rowId: "2", status: "failed", error: "Process stopped" },
+    ]);
+  });
+
+  it("goes on with it later, taken up while its table has no key", async () => {
+    await people("runs_up_no_key");
+    refusing.add("N-Ana-Ana");
+    const told = await automate(
+      [call(name()), call(`{{response_id}}-${name()}`)],
+      {
+        type: "called",
+      },
+    );
+    await ask(told, "1");
+    await work();
+    refusing.clear();
+    await dropKey();
+    expect((await refresh())?.held).toBe("none");
+    await takeUp(told);
+    expect(posted).toEqual(["Ana", "N-Ana-Ana"]);
+    // Left to the next minute, as one whose table is in the trash.
+    expect(await jobs()).toEqual([]);
+    await addKey("num");
+    expect((await refresh())?.held).toBeNull();
+    await later();
+    expect(posted).toEqual(["Ana", "N-Ana-Ana", "N-Ana-Ana"]);
+    expect(await runs(told)).toEqual([
+      { rowId: "2", status: "success", error: null },
     ]);
   });
 
@@ -460,14 +549,7 @@ describe("what is told of a row whose table takes another key", () => {
       expect(posted).toEqual(stopped);
       await addKey("num");
       expect((await refresh())?.held).toBeNull();
-      await source.db
-        .updateTable("automationWaits")
-        .set({ queuedAt: null })
-        .execute();
-      await pool?.query(
-        "select graphile_worker.add_job('automation_schedules', '{}')",
-      );
-      await work();
+      await later();
       expect(posted.slice(stopped.length)).toEqual([
         "N-Bob-Bob",
         "Cleo",

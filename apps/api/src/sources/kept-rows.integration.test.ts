@@ -487,7 +487,6 @@ describe("a row added under the key of one that is gone", () => {
       [{ values: { [label ?? ""]: "First" } }],
       meta,
     );
-    await deleteRows(source.services(), scope, ["1"], meta);
     await source.client.query("insert into notes (label) values ('Another')");
     await addComment(source.db, {
       tableId,
@@ -495,6 +494,7 @@ describe("a row added under the key of one that is gone", () => {
       authorId: source.actor,
       body: "Of the other",
     });
+    await deleteRows(source.services(), scope, ["1"], meta);
     await source.client.query(
       "delete from notes; alter table notes alter id restart with 2",
     );

@@ -216,7 +216,10 @@ describe("a client's table that takes another primary key", () => {
 
   it("carries them once where a second refresh starts as the first one reads", async () => {
     await people("follow_key_second");
+    // The same ids name other rows after: nothing else tells it was done.
+    await client("update people set num = 3 where id = 3");
     await keep();
+    await say("2", "Bob is late");
     await newKey("num");
     // Nobody reads the rows for now.
     await client("begin; lock table people in access exclusive mode");
@@ -240,44 +243,60 @@ describe("a client's table that takes another primary key", () => {
     await client("commit");
     expect((await first).key?.held).toBeNull();
     expect((await second).key?.held).toBeNull();
-    expect(await kept()).toEqual(swapped);
+    expect(await kept()).toEqual({
+      ...swapped,
+      Cleo: ["3", "Call Cleo", "draft"],
+    });
     expect(await said("2")).toEqual(["Ana is away"]);
+    expect(await said("1")).toEqual(["Bob is late"]);
   });
 
-  it("lets an id that no row ever had hold nothing back", async () => {
-    await people("follow_key_unread_id");
-    await keep();
-    const { db, actor: userId, tableId } = source;
-    await withAudit(db, { userId, tableId }, async (tx) => {
-      const { id: automationId } = await tx
-        .insertInto("automations")
-        .values({
-          tableId,
-          name: "Tell",
-          trigger: JSON.stringify({ type: "button" }),
-          actions: JSON.stringify([]),
-          createdBy: userId,
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      for (const rowId of ["zzz", "99999999999", "1"]) {
-        await tx
-          .insertInto("automationRuns")
-          .values({ automationId, rowId, trigger: "manual", status: "failed" })
-          .execute();
-      }
-    });
-    await newKey("num");
-    expect((await refresh()).key?.held).toBeNull();
-    expect(await kept()).toEqual(swapped);
-    const runs = await db
-      .selectFrom("automationRuns")
-      .select("rowId")
-      .execute();
-    expect(runs.filter(({ rowId }) => (rowId ?? "").length < 3)).toEqual([
-      { rowId: "2" },
-    ]);
-  });
+  it.each([
+    ["", ["zzz", "99999999999", "1"]],
+    [", of another type since", ["zzz", "1"]],
+  ])(
+    "lets an id that no row ever had hold nothing back%s",
+    async (since, ids) => {
+      await people("follow_key_unread_id");
+      await keep();
+      const { db, actor: userId, tableId } = source;
+      await withAudit(db, { userId, tableId }, async (tx) => {
+        const { id: automationId } = await tx
+          .insertInto("automations")
+          .values({
+            tableId,
+            name: "Tell",
+            trigger: JSON.stringify({ type: "button" }),
+            actions: JSON.stringify([]),
+            createdBy: userId,
+          })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        for (const rowId of ids) {
+          await tx
+            .insertInto("automationRuns")
+            .values({
+              automationId,
+              rowId,
+              trigger: "manual",
+              status: "failed",
+            })
+            .execute();
+        }
+      });
+      if (since) await client("alter table people alter id type bigint");
+      await newKey("num");
+      expect((await refresh()).key?.held).toBeNull();
+      expect(await kept()).toEqual(swapped);
+      const runs = await db
+        .selectFrom("automationRuns")
+        .select("rowId")
+        .execute();
+      expect(runs.filter(({ rowId }) => (rowId ?? "").length < 3)).toEqual([
+        { rowId: "2" },
+      ]);
+    },
+  );
 
   describe("that an earlier version left behind", () => {
     /** The key as a version that carried nothing wrote it. */

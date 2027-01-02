@@ -6236,7 +6236,7 @@ async function takeRest(
     .select(["w.stepId", "w.place", "w.met", "w.resumeAt", "w.keptAt"])
     .select(["w.contextCiphertext", "w.contextNonce"])
     .select(["r.rowId", "r.depth", "r.trigger", "r.triggeredBy"])
-    .select("t.externalKey as key")
+    .select(["t.externalKey as key", "t.externalFormerKey as former"])
     .where("w.runId", "=", runId)
     .where("w.automationId", "=", automationId)
     .executeTakeFirst();
@@ -6249,7 +6249,7 @@ async function takeRest(
     .where("t.id", "=", automation.tableId)
     .executeTakeFirst());
   // Nor is its row found while it has yet to follow its table to another key.
-  if (inTrash || (await keyHeld(deps.db, automation.tableId))) {
+  if (inTrash || left.former) {
     await putBack(deps.db, runId);
     return null;
   }
