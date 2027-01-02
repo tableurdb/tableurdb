@@ -6,6 +6,7 @@
 import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { setTimeout } from "node:timers/promises";
 import {
   dayInZone,
   type ImportFileAction,
@@ -25,6 +26,7 @@ import {
 } from "./automations.js";
 import { mappingByHeader } from "./automation-import.js";
 import { withAudit } from "./data/audit-context.js";
+import { whileHeld } from "./data/held-lock.js";
 import { setMemberRole } from "./data/members.js";
 import { readPage } from "./data/rows.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
@@ -671,6 +673,27 @@ describe("an automation that follows a file at an address", () => {
       status: "failed",
       error: "The import before this one is not finished",
     });
+  });
+
+  it("waits for another import by key into its table, and tells who runs it by hand", async () => {
+    const automation = await follow();
+    served.file = "Ref,Name,Left\nW,Wine,2\n";
+    let waiting: ReturnType<typeof run> | undefined;
+    await whileHeld(db, `tableurdb_import:${tableId}`, async () => {
+      expect(
+        await runAutomation(deps, automation, { depth: 0, trigger: "manual" }),
+      ).toEqual({
+        status: "failed",
+        error: "The import before this one is not finished",
+      });
+      served.asked.length = 0;
+      waiting = run(automation);
+      await vi.waitFor(() => expect(served.asked).toHaveLength(1));
+      await setTimeout(500);
+      expect((await rows()).map(([ref]) => ref)).not.toContain("W");
+    });
+    expect(await waiting).toEqual({ status: "success" });
+    expect((await rows()).map(([ref]) => ref)).toContain("W");
   });
 
   it("gives those who run one by hand a few places, and each of them one", async () => {

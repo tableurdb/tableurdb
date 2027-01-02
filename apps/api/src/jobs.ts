@@ -4,12 +4,15 @@ import { abandonConversion } from "./data/conversion-job.js";
 import { listOrder, sortText } from "./data/list-order.js";
 import { removeBase, removeTable } from "./data/tables.js";
 import { readerRulesPrint } from "./data/acl.js";
+import { importKeyed } from "./data/import-request.js";
+import { keyedImportQueue } from "./data/import-turn.js";
 import {
   accountExportJobInputSchema,
   AppError,
   ERRORS,
   type Binding,
   effectiveTableRole,
+  importJobInputSchema,
   JOB_HEARTBEAT_MS,
   JOB_LEASE_MS,
   JOB_RUNS,
@@ -145,6 +148,46 @@ async function jobsAllowed(db: Database): Promise<number> {
   );
 }
 
+/** What names the file a job was given, in its input. */
+const FILE_GIVEN: Partial<Record<JobKind, string>> = {
+  import: "importId",
+  import_workbook: "importId",
+  import_snapshot: "snapshotId",
+};
+
+function fileGiven(
+  kind: JobKind,
+  input: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const id = input[FILE_GIVEN[kind] ?? ""];
+  return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * The job that was given a staged file. A file is one job's: asked for again,
+ * because its answer was lost on the way, it is that job, under way or
+ * ended, and its rows come in once. One its author cancelled gives it back.
+ */
+export async function jobOfFile(
+  db: Database,
+  { kind, userId, fileId }: { kind: JobKind; userId: string; fileId: string },
+): Promise<JobRow | undefined> {
+  return db
+    .selectFrom("jobs")
+    .selectAll()
+    .where("userId", "=", userId)
+    .where("kind", "=", kind)
+    .where("status", "!=", "cancelled")
+    .where(
+      sqlTag<string>`input ->> ${FILE_GIVEN[kind] ?? ""}::text`,
+      "=",
+      fileId,
+    )
+    .orderBy("createdAt")
+    .limit(1)
+    .executeTakeFirst();
+}
+
 /** Refuses a job past those a person may have queued or running. */
 async function countJobs(
   db: Database,
@@ -171,24 +214,20 @@ export async function assertJobCapacity(
 }
 
 /**
- * The same inside the transaction that adds the job, one at a time for a
- * person: two requests at once would both count before either has written.
+ * Adds a person's jobs one at a time: two requests at once would both count
+ * them, or look for the one that has their file, before either has written.
  */
-async function holdJobCapacity(
-  tx: Database,
-  userId: string,
-  allowed: number,
-): Promise<void> {
+async function holdJobsOf(tx: Database, userId: string): Promise<void> {
   await sqlTag`select pg_advisory_xact_lock(hashtext(${`jobs:${userId}`}))`.execute(
     tx,
   );
-  await countJobs(tx, userId, allowed);
 }
 
 /**
- * Queues a job for its author. The input is checked against the kind's
- * schema here, and the runner checks the author's rights again when it
- * starts, since they may change in between.
+ * Queues a job for its author, or answers the one that has its file already
+ * (`jobOfFile`). The input is checked against the kind's schema here, and the
+ * runner checks the author's rights again when it starts, since they may
+ * change in between.
  */
 export async function enqueueJob(
   deps: QueueDeps,
@@ -208,8 +247,12 @@ export async function enqueueJob(
     throw new AppError("invalid_job");
   }
   const allowed = await jobsAllowed(deps.db);
-  const job = await deps.db.transaction().execute(async (tx) => {
-    await holdJobCapacity(tx, input.userId, allowed);
+  const fileId = fileGiven(input.kind, parsed.data);
+  const { job, begun } = await deps.db.transaction().execute(async (tx) => {
+    await holdJobsOf(tx, input.userId);
+    const has = fileId && (await jobOfFile(tx, { ...input, fileId }));
+    if (has) return { job: has, begun: true };
+    await countJobs(tx, input.userId, allowed);
     const row = await tx
       .insertInto("jobs")
       .values({
@@ -224,9 +267,9 @@ export async function enqueueJob(
       .executeTakeFirst();
     if (!row) throw new AppError("no_row");
     await queueProductJob(tx, row);
-    return row;
+    return { job: row, begun: false };
   });
-  await publishJob(deps.bus, job, deps.log);
+  if (!begun) await publishJob(deps.bus, job, deps.log);
   return job;
 }
 
@@ -284,9 +327,11 @@ export async function queueSystemJob(
  */
 function queueProductJob(
   executor: SqlExecutor,
-  { id: jobId, userId }: { id: string; userId: string | null },
+  job: Pick<JobRow, "id" | "userId" | "kind" | "input">,
   run = 0,
 ) {
+  const { id: jobId, userId } = job;
+  const queueName = keyedInto(job);
   return addJob(
     executor,
     TASKS.productJob,
@@ -295,8 +340,21 @@ function queueProductJob(
       jobKey: run === 0 ? `job:${jobId}` : `job:${jobId}:${String(run)}`,
       jobKeyMode: "unsafe_dedupe",
       afterItsLane: userId === null,
+      ...(queueName ? { queueName } : {}),
     },
   );
+}
+
+/**
+ * The queue an import by key waits in, one at a time for its table: there,
+ * it keeps no worker from the others.
+ */
+function keyedInto(job: Pick<JobRow, "kind" | "input">): string | undefined {
+  if (job.kind !== "import") return undefined;
+  const input = importJobInputSchema.safeParse(job.input).data;
+  return input && importKeyed(input.mapping, input.upsertSource)
+    ? keyedImportQueue(input.tableId)
+    : undefined;
 }
 
 /** Starts a queued job and its lease; undefined once it was cancelled. */
@@ -1054,7 +1112,8 @@ export async function retryJob(
   }
   const allowed = await jobsAllowed(deps.db);
   const queued = await deps.db.transaction().execute(async (tx) => {
-    await holdJobCapacity(tx, userId, allowed);
+    await holdJobsOf(tx, userId);
+    await countJobs(tx, userId, allowed);
     const row = await tx
       .updateTable("jobs")
       .set(QUEUED_AGAIN)

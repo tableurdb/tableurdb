@@ -350,6 +350,43 @@ describe("an import committed", () => {
     expect(await titles(shelf)).toEqual([["Emma", "474"]]);
   });
 
+  it("is the one it began when its answer was lost and it is asked again", async () => {
+    const { id: shelf } = await owner.call().catalog.createTable({
+      baseId,
+      name: "Asked again",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        { name: "pages", label: "Pages", fieldType: "number" },
+      ],
+    });
+    const asked = {
+      importId: await staged("owner"),
+      target: { kind: "existing" as const, tableId: shelf },
+      mapping: [
+        { source: 0, column: "title" },
+        { source: 1, column: "pages" },
+      ],
+    };
+    const first = await owner.call().rows.importCommit(asked);
+    expect(await owner.call().rows.importCommit(asked)).toEqual(first);
+    await work(first.jobId);
+    // Its file went with its last line.
+    expect(await owner.call().rows.importCommit(asked)).toEqual(first);
+    expect(await titles(shelf)).toHaveLength(2);
+  });
+
+  it("makes one table of a file asked for again", async () => {
+    const asked = {
+      importId: await staged("owner"),
+      target: { kind: "new" as const, baseId, name: "Made once" },
+      mapping: [
+        { source: 0, create: { label: "Title", fieldType: "text" as const } },
+      ],
+    };
+    const first = await owner.call().rows.importCommit(asked);
+    expect(await owner.call().rows.importCommit(asked)).toEqual(first);
+  });
+
   /** A calendar of one event, staged as its preview leaves it. */
   async function stagedCalendar(): Promise<string> {
     serial += 1;

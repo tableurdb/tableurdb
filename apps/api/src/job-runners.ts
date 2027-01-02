@@ -62,6 +62,7 @@ import { assertMayCopyRows, duplicateTable } from "./data/data-ops.js";
 import type { TableRow } from "./data/engine.js";
 import { exportViewFiles } from "./data/export-files.js";
 import { importIntoTable } from "./data/import-commit.js";
+import { inTurn } from "./data/import-turn.js";
 import { type ImportCheckpoint } from "./data/import-report.js";
 import { writesOutcome } from "./sources/writes.js";
 import {
@@ -376,65 +377,71 @@ const runImport =
           readImportFileIsolated(staged.shape, path, IMPORT_BATCH, maxRows),
         guarded: carriesGuard(staged.shape.format),
       };
-      const result = await importIntoTable(deps.db, {
-        userId,
-        table,
-        source,
-        mapping: input.mapping,
-        upsertSource: input.upsertSource,
-        addOptions: input.addOptions,
-        canManage: roleGrants(
-          effectiveTableRole(bindings, table.id, table.baseId),
-          "schema.manage",
-        ),
-        reason: input.reason,
-        created: checkpoint.created ?? input.created,
-        // Not taken up while its columns are being made: one made and not
-        // yet noted would be made again.
-        onColumns: (names, done) =>
-          note(
-            {
-              ...checkpoint,
-              created: [...names],
-              resumable: done && resumable,
-            },
-            deps.db,
+      const write = () =>
+        importIntoTable(deps.db, {
+          userId,
+          table,
+          source,
+          mapping: input.mapping,
+          upsertSource: input.upsertSource,
+          addOptions: input.addOptions,
+          canManage: roleGrants(
+            effectiveTableRole(bindings, table.id, table.baseId),
+            "schema.manage",
           ),
-        onUnkeyed: () => note({ ...checkpoint, resumable: false }, deps.db),
-        ...(byLine && checkpoint.lines ? { resume: checkpoint.lines } : {}),
-        // One by key notes no line: it only makes sure that this run
-        // still has the job.
-        checkpoint: (tx, lines: ImportCheckpoint) =>
-          note(byLine ? settledAt(checkpoint, lines) : checkpoint, tx),
-        ...(byLine && table.storage === "external"
-          ? {
-              committing: ({ from, lines, writes }) =>
-                note(
-                  {
-                    ...checkpoint,
-                    writing: { from, lines, writes: [...writes] },
-                  },
-                  deps.db,
-                ),
-            }
-          : {}),
-        ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
-        ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
-        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-        people: peopleByName(people),
-        onProgress: async (done, total) => {
-          read = done;
-          await progress(done, total);
-        },
-        onWritten: (counts) => {
-          written = counts;
-        },
-        onRefused: (lines) => refused.add(lines),
-        ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
-        eventKey: `job:${job.id}`,
-        rowScope: engine,
-        bindings,
-      });
+          reason: input.reason,
+          created: checkpoint.created ?? input.created,
+          // Not taken up while its columns are being made: one made and not
+          // yet noted would be made again.
+          onColumns: (names, done) =>
+            note(
+              {
+                ...checkpoint,
+                created: [...names],
+                resumable: done && resumable,
+              },
+              deps.db,
+            ),
+          onUnkeyed: () => note({ ...checkpoint, resumable: false }, deps.db),
+          ...(byLine && checkpoint.lines ? { resume: checkpoint.lines } : {}),
+          // One by key notes no line: it only makes sure that this run
+          // still has the job.
+          checkpoint: (tx, lines: ImportCheckpoint) =>
+            note(byLine ? settledAt(checkpoint, lines) : checkpoint, tx),
+          ...(byLine && table.storage === "external"
+            ? {
+                committing: ({ from, lines, writes }) =>
+                  note(
+                    {
+                      ...checkpoint,
+                      writing: { from, lines, writes: [...writes] },
+                    },
+                    deps.db,
+                  ),
+              }
+            : {}),
+          ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
+          ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
+          ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+          people: peopleByName(people),
+          onProgress: async (done, total) => {
+            read = done;
+            await progress(done, total);
+          },
+          onWritten: (counts) => {
+            written = counts;
+          },
+          onRefused: (lines) => refused.add(lines),
+          ...(input.stripTextGuard ? { stripTextGuard: true } : {}),
+          eventKey: `job:${job.id}`,
+          rowScope: engine,
+          bindings,
+        });
+      const result = byLine
+        ? await write()
+        : await inTurn(deps.db, table.id, write, () =>
+            progress(0, staged.shape.total),
+          );
       await dropStagedImport(deps.db, deps.files, input.importId);
       if (input.created || result.createdColumns > 0) {
         await catalogChanged(deps, table.baseId);

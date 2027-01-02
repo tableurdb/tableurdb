@@ -329,6 +329,15 @@ describe("a new base made", () => {
       ]);
     });
 
+    it("makes one base of a workbook asked for again", async () => {
+      const asked = { importId: await staged(world.ownerId), sheets: [0] };
+      const first = await owner.call().catalog.importWorkbook(asked);
+      expect(await owner.call().catalog.importWorkbook(asked)).toEqual(first);
+      await madeBy(first.jobId);
+      // The workbook went once its base was made.
+      expect(await owner.call().catalog.importWorkbook(asked)).toEqual(first);
+    });
+
     it("reads the times of its sheets in the zone its importer is in", async () => {
       const importId = await staged(world.ownerId);
       const { jobId } = await owner.call().catalog.importWorkbook({
@@ -394,6 +403,13 @@ describe("a new base made", () => {
         "Power",
         "Rent",
       ]);
+    });
+
+    it("makes one base of a snapshot asked for again", async () => {
+      const asked = { snapshotId: await stagedSnapshot(world.ownerId) };
+      const first = await owner.call().catalog.importSnapshot(asked);
+      await madeBy(first.jobId);
+      expect(await owner.call().catalog.importSnapshot(asked)).toEqual(first);
     });
 
     it("makes nothing of a snapshot someone else uploaded", async () => {
