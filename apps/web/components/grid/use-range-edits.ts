@@ -167,10 +167,11 @@ export function useRangeEdits(input: {
   }
 
   /**
-   * The rows a replacement looks in: those selected, or every row of the
-   * view, a folded group's too. Its dialog says why there are none.
+   * The rows a replacement looks in: those selected as it was asked, or every
+   * row of the view, a folded group's too. Its dialog says why there are none.
    */
-  async function rowsToReplace(selected: boolean): Promise<RowsToReplace> {
+  async function rowsToReplace(selected?: Chosen): Promise<RowsToReplace> {
+    if (selected && !selection.stillHeld(selected)) return "moved";
     const range = selection.getRange();
     const { rows } = input;
     const count = selected ? selectedCount() : rows.total;
@@ -194,11 +195,12 @@ export function useRangeEdits(input: {
   /** The selected cells, when they are more than one. */
   function selectedCells() {
     const range = selection.getRange();
-    if (!range) return null;
+    const chosen = selection.held();
+    if (!range || !chosen) return null;
     const there = columnsOf(range);
     const cells = selectedCount() * there.length;
     return cells > 1 && there.some(isReplaceable)
-      ? { cells, columns: there }
+      ? { cells, columns: there, chosen }
       : null;
   }
 

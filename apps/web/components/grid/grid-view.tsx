@@ -1207,7 +1207,9 @@ export function GridView(props: GridProps) {
         <ReplaceDialog
           columns={columns}
           selected={replacing.selected}
-          read={rowsToReplace}
+          read={(selected) =>
+            rowsToReplace(selected ? replacing.selected?.chosen : undefined)
+          }
           onReplace={(updates, cells) => {
             closeReplace();
             void replaceCells(updates, cells);

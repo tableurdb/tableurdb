@@ -21851,6 +21851,10 @@ msgstr "o estado da linha"
 msgid "The rows already added from it stay as they are."
 msgstr "As linhas já adicionadas a partir dele ficam como estão."
 
+#: components/grid/replace-dialog.tsx
+msgid "The rows changed meanwhile: select the cells again."
+msgstr "As linhas mudaram entretanto: selecione novamente as células."
+
 #: components/grid/use-range-edits.ts
 msgid "The rows changed meanwhile. Nothing was filled."
 msgstr "As linhas mudaram entretanto. Nada foi preenchido."

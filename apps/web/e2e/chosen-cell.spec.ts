@@ -526,6 +526,86 @@ test("a series goes on from the rows it was asked of, or not at all", async ({
   await other.close();
 });
 
+// So is its dialog, which names the cells it was asked of.
+test("a replacement looks in the cells it was asked of, or not at all", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId, idOf } = await openRows(
+    page,
+    "Word Changer",
+    NAMES,
+    [],
+    () => ({ notes: "old" }),
+  );
+  const other = await elsewhere(page, browser, baseURL);
+  const names = cells(page, "name");
+  const notes = cells(page, "notes");
+  const dialog = page.getByRole("dialog", { name: "Find and replace" });
+  const find = dialog.getByLabel("Find", { exact: true });
+  const moved = dialog.getByText("The rows changed meanwhile");
+  const writes = dialog.getByRole("button", { name: /^Replace in/ });
+  const add = (name: string, place: Record<string, string>) =>
+    send<{ id: string }>(other, "rows.insert", {
+      tableId,
+      values: { name, notes: "old" },
+      place,
+    });
+
+  await notes.nth(1).click();
+  await notes.nth(4).click({ modifiers: ["Shift"] });
+  await page.keyboard.press("ControlOrMeta+Shift+h");
+  await expect(dialog.getByLabel("Look in")).toHaveValue("selected");
+  await expect(dialog.getByText("The 4 cells selected")).toHaveCount(1);
+  await find.fill("old");
+  await dialog.getByLabel("Replace with").fill("new");
+
+  // One comes among them: they are no longer side by side, and it says so.
+  const among = await add("Among", { after: idOf("Birch") });
+  await expect(names).toHaveCount(7);
+  await page.keyboard.press("Enter");
+  await expect(moved).toBeVisible();
+  await expect(writes).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByLabel("Look in").selectOption("every");
+  await dialog.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(writes).toHaveText("Replace in 7 cells");
+
+  // It goes, and one comes above: all four are there, one place down.
+  await send(other, "rows.deleteMany", { tableId, rowIds: [among.id] });
+  await add("First", { before: idOf("Ash") });
+  await expect(names).toHaveText(["First", ...NAMES]);
+  await dialog.getByLabel("Look in").selectOption("selected");
+  await dialog.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(writes).toHaveText("Replace in 4 cells");
+
+  // The one the keyboard was on goes: three are not the four it names.
+  await send(other, "rows.deleteMany", { tableId, rowIds: [idOf("Elm")] });
+  await expect(names).toHaveCount(6);
+  await find.fill("ol");
+  await page.keyboard.press("Enter");
+  await expect(moved).toBeVisible();
+  await expect(writes).toHaveCount(0);
+  await send(other, "rows.restore", { tableId, rowIds: [idOf("Elm")] });
+  await expect(names).toHaveCount(7);
+  await find.fill("old");
+  await page.keyboard.press("Enter");
+  await expect(writes).toHaveText("Replace in 4 cells");
+  await writes.click();
+  await expect(page.getByText("Replaced in 4 cells")).toBeVisible();
+  expect(await held(page, tableId, "notes")).toEqual({
+    First: "old",
+    Ash: "old",
+    Birch: "new",
+    Cedar: "new",
+    Dogwood: "new",
+    Elm: "new",
+    Fir: "old",
+  });
+  await other.close();
+});
+
 // The rows not read yet are known by their places alone.
 test("every cell of a long table is let go of once a row comes among them", async ({
   page,

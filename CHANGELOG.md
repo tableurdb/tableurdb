@@ -269,6 +269,9 @@ first.
 - **A fill, a copy or a replacement over rows that moved while they were being read** writes
   nothing, and says so. A fill under way when they move is given up, and so is a series asked
   for by "Continue the series…", which says so: it went on from the one cell left selected.
+- **"Find and replace" looks in the cells it was opened on:** while its words were being typed,
+  other rows could take their places, and it looked in those, still naming the cells
+  selected. Once they are no longer together, it asks for them to be selected again.
 - **A range is drawn from a link as from any cell:** the browser carried the link away instead,
   and the grid, believing the button still held, chose every cell the pointer went over
   afterwards.
