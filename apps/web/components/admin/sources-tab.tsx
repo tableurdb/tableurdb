@@ -855,6 +855,18 @@ function TableWrites(props: {
 /** A column name that usually holds a row's last change. */
 const CHANGED = /(updated|modified|changed|modif|last_update|maj|edited)/i;
 
+/** The whole number typed, brought within its bounds; null where none is. */
+function wholeWithin(
+  typed: string | null,
+  least: number,
+  most: number,
+): number | null {
+  const number = Math.round(Number(typed));
+  return typed?.trim() && Number.isFinite(number)
+    ? Math.min(most, Math.max(least, number))
+    : null;
+}
+
 /**
  * Where the table is read (ADR 0034): live in the client's database, or
  * from a copy in TableurDB refreshed every few minutes, for a DBA who
@@ -871,41 +883,28 @@ function TableSync(props: {
   const reread = useSourceReread(props.sourceId);
   const { exposure } = props;
   const sync = exposure.sync;
-  const [minutes, setMinutes] = useState(String(sync?.intervalMinutes ?? 15));
-  const [mode, setMode] = useState<"full" | "incremental">(
-    sync?.syncMode ?? "full",
-  );
-  const [changeColumn, setChangeColumn] = useState(sync?.changeColumn ?? "");
-  const [fullEvery, setFullEvery] = useState(String(sync?.fullEvery ?? 24));
+  // What is set and not saved yet, null while it is left alone: what shows
+  // is then what is saved, whoever saved it.
+  const [minutes, setMinutes] = useState<string | null>(null);
+  const [mode, setMode] = useState<"full" | "incremental" | null>(null);
+  const [changeColumn, setChangeColumn] = useState<string | null>(null);
+  const [fullEvery, setFullEvery] = useState<string | null>(null);
   const { busy, run } = useAct(reread);
-  const save = (
-    intervalMinutes: number | null,
-    next?: {
-      syncMode?: "full" | "incremental";
-      changeColumn?: string | null;
-      fullEvery?: number;
-    },
-  ) =>
+  /** Saves what changes and nothing else: the rest may be someone else's. */
+  const save = (part: {
+    intervalMinutes?: number | null;
+    syncMode?: "full" | "incremental";
+    changeColumn?: string;
+    fullEvery?: number;
+  }) =>
     run(() =>
       trpc.admin.sources.setSync.mutate({
         tableId: exposure.tableId,
-        intervalMinutes,
-        syncMode: next?.syncMode ?? mode,
-        changeColumn:
-          (next?.syncMode ?? mode) === "incremental"
-            ? (next?.changeColumn ?? changeColumn) || null
-            : null,
-        fullEvery:
-          (next?.syncMode ?? mode) === "incremental"
-            ? (next?.fullEvery ?? fullEveryWanted)
-            : undefined,
+        opened: sync ? "copy" : "live",
+        ...part,
       }),
     );
-  const wanted = Math.min(10_080, Math.max(1, Math.round(Number(minutes))));
-  const fullEveryWanted = Math.min(
-    10_080,
-    Math.max(1, Math.round(Number(fullEvery)) || 24),
-  );
+  const shownMode = mode ?? sync?.syncMode ?? "full";
   const id = `sync-${exposure.tableId}`;
   return (
     <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1 pr-3 pb-2 text-sm">
@@ -918,11 +917,7 @@ function TableSync(props: {
         disabled={busy}
         onChange={(event) =>
           void save(
-            event.target.value === "copy"
-              ? Number.isFinite(wanted)
-                ? wanted
-                : 15
-              : null,
+            event.target.value === "live" ? { intervalMinutes: null } : {},
           )
         }
       >
@@ -937,12 +932,17 @@ function TableSync(props: {
               aria-label={t`Interval in minutes`}
               className="h-8 w-20"
               inputMode="numeric"
-              value={minutes}
+              value={minutes ?? String(sync.intervalMinutes)}
               disabled={busy}
               onChange={(event) => setMinutes(event.target.value)}
-              onBlur={() => {
-                if (Number.isFinite(wanted) && wanted !== sync.intervalMinutes)
-                  void save(wanted);
+              onBlur={async () => {
+                const intervalMinutes = wholeWithin(minutes, 1, 10_080);
+                if (
+                  intervalMinutes !== null &&
+                  intervalMinutes !== sync.intervalMinutes
+                )
+                  await save({ intervalMinutes });
+                setMinutes(null);
               }}
             />
             {t`min`}
@@ -952,38 +952,38 @@ function TableSync(props: {
             <Select
               aria-label={t`Refresh mode`}
               className="h-8"
-              value={mode}
+              value={shownMode}
               disabled={busy}
-              onChange={(event) => {
+              onChange={async (event) => {
                 const next = event.target.value as "full" | "incremental";
                 setMode(next);
                 // Incremental waits for its column: saved once it is chosen.
-                if (next === "full" || changeColumn) {
-                  void save(wanted, { syncMode: next });
-                }
+                if (next === "incremental" && !sync.changeColumn) return;
+                if (next !== sync.syncMode) await save({ syncMode: next });
+                setMode(null);
               }}
             >
               <option value="full">{t`Full copy`}</option>
               <option value="incremental">{t`Incremental`}</option>
             </Select>
           </label>
-          {mode === "incremental" ? (
+          {shownMode === "incremental" ? (
             <>
               <label className="flex items-center gap-1.5">
                 {t`change column`}
                 <Select
                   aria-label={t`Change column`}
                   className="h-8 w-44 font-mono text-xs"
-                  value={changeColumn}
+                  value={changeColumn ?? sync.changeColumn ?? ""}
                   disabled={busy || props.changeColumns.length === 0}
-                  onChange={(event) => {
+                  onChange={async (event) => {
                     const next = event.target.value;
+                    if (!next) return;
                     setChangeColumn(next);
-                    if (next && next !== (sync.changeColumn ?? ""))
-                      void save(wanted, {
-                        syncMode: "incremental",
-                        changeColumn: next,
-                      });
+                    // The two are one choice: a full copy reads no column.
+                    await save({ syncMode: "incremental", changeColumn: next });
+                    setChangeColumn(null);
+                    setMode(null);
                   }}
                 >
                   <option value="">{t`Choose a column`}</option>
@@ -1000,18 +1000,14 @@ function TableSync(props: {
                   aria-label={t`Full reconcile every N refreshes`}
                   className="h-8 w-20"
                   inputMode="numeric"
-                  value={fullEvery}
+                  value={fullEvery ?? String(sync.fullEvery)}
                   disabled={busy}
                   onChange={(event) => setFullEvery(event.target.value)}
-                  onBlur={() => {
-                    if (
-                      Number.isFinite(fullEveryWanted) &&
-                      fullEveryWanted !== sync.fullEvery
-                    )
-                      void save(wanted, {
-                        syncMode: "incremental",
-                        fullEvery: fullEveryWanted,
-                      });
+                  onBlur={async () => {
+                    const wanted = wholeWithin(fullEvery, 1, 10_080);
+                    if (wanted !== null && wanted !== sync.fullEvery)
+                      await save({ fullEvery: wanted });
+                    setFullEvery(null);
                   }}
                 />
                 {t`refreshes`}
@@ -1040,9 +1036,9 @@ function TableSync(props: {
                 : t`First copy in progress: the table is read live until then`}
           </span>
           <p className="basis-full text-xs text-muted-foreground">
-            {mode === "incremental" && props.changeColumns.length === 0
+            {shownMode === "incremental" && props.changeColumns.length === 0
               ? t`No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy.`
-              : mode === "incremental"
+              : shownMode === "incremental"
                 ? t`Incremental upserts rows that moved since the last pass; a full reconcile (deletes included) runs every ${{ count: sync.fullEvery }} refreshes.`
                 : t`The table is read from its copy: it can no longer be changed in TableurDB, and its changes arrive with each refresh, deletes included.`}
           </p>
@@ -1073,33 +1069,26 @@ function TableWatch(props: {
       : watch.method === "change_tracking"
         ? "change_tracking"
         : `column:${watch.column ?? ""}`;
-  const [interval, setIntervalText] = useState(
-    String(watch?.intervalSeconds ?? 30),
-  );
+  // As typed and not saved yet; null while it is left alone.
+  const [interval, setIntervalText] = useState<string | null>(null);
   const { busy, run } = useAct(reread);
   const suggested = table.watchColumns.find((column) =>
     CHANGED.test(column.name),
   );
 
-  async function save(choice: string, seconds: number) {
-    await run(() =>
+  /** Saves what changes and nothing else: the rest may be someone else's. */
+  const save = (part: {
+    method?: "column" | "change_tracking" | null;
+    column?: string;
+    intervalSeconds?: number;
+  }) =>
+    run(() =>
       trpc.admin.sources.setWatch.mutate({
         tableId: exposure.tableId,
-        method:
-          choice === ""
-            ? null
-            : choice === "change_tracking"
-              ? "change_tracking"
-              : "column",
-        ...(choice.startsWith("column:")
-          ? { column: choice.slice("column:".length) }
-          : {}),
-        intervalSeconds: seconds,
+        ...part,
       }),
     );
-  }
 
-  const seconds = Math.min(86_400, Math.max(5, Math.round(Number(interval))));
   const time = (value: Date | string | null) =>
     value === null
       ? ""
@@ -1118,9 +1107,14 @@ function TableWatch(props: {
         id={id}
         value={current}
         disabled={busy}
-        onChange={(event) =>
-          void save(event.target.value, Number.isFinite(seconds) ? seconds : 30)
-        }
+        onChange={(event) => {
+          const choice = event.target.value;
+          void save(
+            choice.startsWith("column:")
+              ? { method: "column", column: choice.slice("column:".length) }
+              : { method: choice === "change_tracking" ? choice : null },
+          );
+        }}
       >
         <option value="">{t`Not watched`}</option>
         {table.changeTracking ? (
@@ -1142,15 +1136,17 @@ function TableWatch(props: {
               aria-label={t`Interval in seconds`}
               className="h-8 w-20"
               inputMode="numeric"
-              value={interval}
+              value={interval ?? String(watch.intervalSeconds)}
               disabled={busy}
               onChange={(event) => setIntervalText(event.target.value)}
-              onBlur={() => {
+              onBlur={async () => {
+                const intervalSeconds = wholeWithin(interval, 5, 86_400);
                 if (
-                  Number.isFinite(seconds) &&
-                  seconds !== watch.intervalSeconds
+                  intervalSeconds !== null &&
+                  intervalSeconds !== watch.intervalSeconds
                 )
-                  void save(current, seconds);
+                  await save({ intervalSeconds });
+                setIntervalText(null);
               }}
             />
             {t`s`}

@@ -13,14 +13,16 @@ import { TRPCError } from "@trpc/server";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { sql } from "kysely";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { keyRing } from "../auth/key-ring.js";
+import { withAudit } from "../data/audit-context.js";
 import type { Env } from "../env.js";
 import type { FileStore } from "../files/index.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { queueSync } from "../sources/sync.js";
 import type { SourceSettings } from "../sources/types.js";
+import { holdReading } from "../sources/watch.js";
 import { createTestDatabase } from "../test-database.js";
 import {
   browserFactory,
@@ -115,6 +117,7 @@ describe("a client database, as Administration declares it", () => {
   const manager = browser();
   const auditor = browser();
   const person = browser();
+  let managerId = "";
   let sourceId = "";
   let baseId = "";
   let orders = "";
@@ -211,7 +214,7 @@ describe("a client database, as Administration declares it", () => {
     const unprovedId = await signUpProved(unproved, db, account("second"));
     await giveInstanceRole(db, unprovedId, "administrator");
     await enrollTotp(unproved);
-    const managerId = await signUpProved(manager, db, account("manager"));
+    managerId = await signUpProved(manager, db, account("manager"));
     await giveInstanceRole(db, managerId, "source_manager");
     await enrollTotp(manager);
     const auditorId = await signUpProved(auditor, db, account("auditor"));
@@ -432,6 +435,83 @@ describe("a client database, as Administration declares it", () => {
       intervalSeconds: 60,
     });
     expect((await exposures())["public.orders"]?.[0]?.watch).toBeNull();
+  });
+
+  it("keeps what two administrators set of a table's watch and copy at once", async () => {
+    await prove();
+    const { setSync, setWatch } = callIn(admin).admin.sources;
+    const shown = async () => (await exposures())["public.orders"]?.[0];
+
+    // One changes how often while the other changes what tells.
+    await setWatch({
+      tableId: orders,
+      method: "column",
+      column: "updated_at",
+      intervalSeconds: 60,
+    });
+    await setWatch({ tableId: orders, intervalSeconds: 120 });
+    await setWatch({ tableId: orders, method: "column", column: "updated_at" });
+    expect((await shown())?.watch).toMatchObject({
+      method: "column",
+      column: "updated_at",
+      intervalSeconds: 120,
+    });
+    // Stopped meanwhile, it is not watched again by a new pace.
+    await setWatch({ tableId: orders, method: null });
+    expect(await code(setWatch({ tableId: orders, intervalSeconds: 30 }))).toBe(
+      "saved_meanwhile",
+    );
+    expect((await shown())?.watch).toBeNull();
+
+    await setSync({ tableId: orders, opened: "live" });
+    expect((await shown())?.sync).toMatchObject({
+      intervalMinutes: 15,
+      syncMode: "full",
+      fullEvery: 24,
+    });
+    const change = (part: object) =>
+      setSync({ tableId: orders, opened: "copy", ...part });
+    await change({ syncMode: "incremental", changeColumn: "updated_at" });
+    // The second waits for the first, and goes on from what it left.
+    let second: Promise<unknown> | undefined;
+    await withAudit(db, { userId: managerId, source: "web" }, async (tx) => {
+      await holdReading(tx, orders);
+      await tx
+        .updateTable("externalSyncs")
+        .set({ intervalMinutes: 45 })
+        .where("tableId", "=", orders)
+        .execute();
+      second = change({ fullEvery: 6 });
+      await vi.waitFor(async () => {
+        const { rows } = await sql`
+          select 1 from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(db);
+        expect(rows).toHaveLength(1);
+      });
+    });
+    await second;
+    // Asked for where there is one already, a copy stays as it is set.
+    await setSync({ tableId: orders, opened: "live" });
+    expect((await shown())?.sync).toMatchObject({
+      intervalMinutes: 45,
+      syncMode: "incremental",
+      changeColumn: "updated_at",
+      fullEvery: 6,
+    });
+    expect(await code(change({ changeColumn: "name" }))).toBe(
+      "source_watch_column",
+    );
+    await change({ syncMode: "full" });
+    expect((await shown())?.sync).toMatchObject({
+      intervalMinutes: 45,
+      syncMode: "full",
+      changeColumn: null,
+    });
+    // Put back live meanwhile, it is not copied again by a new pace.
+    await change({ intervalMinutes: null });
+    expect(await code(change({ intervalMinutes: 30 }))).toBe("saved_meanwhile");
+    expect((await shown())?.sync).toBeNull();
   });
 
   it("refuses a column that tells no change, a way the engine lacks, and a table that is not a client's", async () => {

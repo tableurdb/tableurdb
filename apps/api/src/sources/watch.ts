@@ -31,7 +31,7 @@ import {
   watchKind,
   type WatchColumn,
 } from "@tableurdb/core";
-import type { Database, ExternalWatchMethod } from "@tableurdb/db";
+import type { Database, ExternalWatchMethod, Tx } from "@tableurdb/db";
 import { withAudit } from "../data/audit-context.js";
 import { announceRows } from "../data/announce.js";
 import { loadEngine, sourceDialect } from "../data/engine.js";
@@ -61,11 +61,14 @@ const OWN_WRITES_MARGIN_MS = 10_000;
 
 type WatchMethod = ExternalWatchMethod;
 
+/** What is left out stays as it is set (ADR 0311). */
 type WatchInput = {
   tableId: string;
-  method: WatchMethod | null;
+  /** Null stops watching. */
+  method?: WatchMethod | null | undefined;
+  /** With the method `column`: the one that tells. */
   column?: string | undefined;
-  intervalSeconds: number;
+  intervalSeconds?: number | undefined;
 };
 
 type Change = {
@@ -136,6 +139,32 @@ export function watchColumns(
 }
 
 /**
+ * Held until the end: of two people who set how a client's table is read or
+ * watched, the second goes on from what the first left (ADR 0311).
+ */
+export async function holdReading(tx: Tx, tableId: string): Promise<void> {
+  await tx
+    .selectFrom("dataTables")
+    .select("id")
+    .where("id", "=", tableId)
+    .forNoKeyUpdate()
+    .execute();
+}
+
+/** A synced table's refreshes tell its changes (ADR 0034). */
+async function assertReadLive(
+  db: Pick<Database, "selectFrom">,
+  tableId: string,
+): Promise<void> {
+  const synced = await db
+    .selectFrom("externalSyncs")
+    .select("tableId")
+    .where("tableId", "=", tableId)
+    .executeTakeFirst();
+  if (synced) throw new AppError("external_table_synced");
+}
+
+/**
  * Sets how a client's table is watched, after reading again what its
  * source's account sees: the column must tell changes, Change Tracking
  * must be on and readable. Null stops watching.
@@ -160,14 +189,9 @@ export async function setTableWatch(
     .where("t.deletedAt", "is", null)
     .executeTakeFirst();
   if (!table?.sourceId) throw new AppError("unknown_table");
-  if (input.method !== null) {
-    // A synced table's refreshes tell its changes (ADR 0034).
-    const synced = await deps.db
-      .selectFrom("externalSyncs")
-      .select("tableId")
-      .where("tableId", "=", table.id)
-      .executeTakeFirst();
-    if (synced) throw new AppError("external_table_synced");
+  const { method } = input;
+  if (method) {
+    await assertReadLive(deps.db, table.id);
     if (!table.externalSchema || !table.externalName) {
       throw new AppError("unknown_table");
     }
@@ -178,7 +202,7 @@ export async function setTableWatch(
     if (found.primaryKey.length === 0) {
       throw new AppError("external_table_no_key");
     }
-    if (input.method === "column") {
+    if (method === "column") {
       const column = found.columns.find((item) => item.name === input.column);
       if (
         !column ||
@@ -194,34 +218,52 @@ export async function setTableWatch(
     deps.db,
     { userId: actorId, tableId: table.id, source: "web" },
     async (tx) => {
-      if (input.method === null) {
+      await holdReading(tx, table.id);
+      if (method === null) {
         await tx
           .deleteFrom("externalWatches")
           .where("tableId", "=", table.id)
           .execute();
         return;
       }
-      const settings = {
-        method: input.method,
-        columnName: input.method === "column" ? (input.column ?? null) : null,
-        intervalSeconds: input.intervalSeconds,
+      const { intervalSeconds } = input;
+      const written = {
+        ...(intervalSeconds === undefined ? {} : { intervalSeconds }),
+        updatedBy: actorId,
+        updatedAt: new Date(),
       };
-      await tx
-        .insertInto("externalWatches")
-        .values({ tableId: table.id, ...settings, updatedBy: actorId })
-        .onConflict((conflict) =>
-          conflict.column("tableId").doUpdateSet((eb) => ({
-            ...settings,
-            // Another method or column starts again from where it is now.
-            cursor: null,
-            version: eb("externalWatches.version", "+", 1),
-            errorCode: null,
-            errorAt: null,
-            updatedBy: actorId,
-            updatedAt: new Date(),
-          })),
-        )
-        .execute();
+      if (method === undefined) {
+        const held = await tx
+          .updateTable("externalWatches")
+          .set(written)
+          .where("tableId", "=", table.id)
+          .returning("tableId")
+          .executeTakeFirst();
+        // Someone else stopped it, or the table is read from a copy since.
+        if (!held) throw new AppError("saved_meanwhile");
+      } else {
+        // The source was asked since, which takes its time.
+        await assertReadLive(tx, table.id);
+        const told = {
+          method,
+          columnName: method === "column" ? (input.column ?? null) : null,
+        };
+        await tx
+          .insertInto("externalWatches")
+          .values({ tableId: table.id, ...told, ...written })
+          .onConflict((conflict) =>
+            conflict.column("tableId").doUpdateSet((eb) => ({
+              ...told,
+              ...written,
+              // Another method or column starts again from where it is now.
+              cursor: null,
+              version: eb("externalWatches.version", "+", 1),
+              errorCode: null,
+              errorAt: null,
+            })),
+          )
+          .execute();
+      }
       await queueWatch(tx, table.id, 0);
     },
   );

@@ -306,9 +306,10 @@ export const sourcesRouter = t.router({
     .input(
       z.object({
         tableId: z.uuid(),
-        method: z.enum(["column", "change_tracking"]).nullable(),
+        // Only what changes is given (ADR 0311); null stops watching.
+        method: z.enum(["column", "change_tracking"]).nullable().optional(),
         column: z.string().min(1).max(128).optional(),
-        intervalSeconds: z.int().min(5).max(86_400),
+        intervalSeconds: z.int().min(5).max(86_400).optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -322,8 +323,11 @@ export const sourcesRouter = t.router({
     .input(
       z.object({
         tableId: z.uuid(),
+        // How its page shows the table read; only what changes is given
+        // besides (ADR 0311).
+        opened: z.enum(["live", "copy"]).optional(),
         // Null reads the table live again.
-        intervalMinutes: z.int().min(1).max(10_080).nullable(),
+        intervalMinutes: z.int().min(1).max(10_080).nullable().optional(),
         syncMode: z.enum(["full", "incremental"]).optional(),
         changeColumn: z.string().min(1).max(128).nullable().optional(),
         fullEvery: z.int().min(1).max(10_080).optional(),
