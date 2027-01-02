@@ -107,6 +107,11 @@ The options of a list are the exception to choosing: saved over a colleague's, t
 colleague added and the names they gave, since an option taken out takes its values out of every
 row. The options an import finds join those the field holds by then.
 
+A circuit goes over the one its editor has just read, and over no other. Two people who each add a
+state give it the same key, since a key is made before the name is typed: under another name, the
+colleague's is another state. It goes, and its editor is asked where the rows in it go, as for any
+state taken out; what they added takes a key of its own, a step as a state does.
+
 What holds a secret is not recognised by reading it, since the page is not given the secret: a
 colleague who changed that alone would be taken for oneself. A save whose answer was lost is sent
 again before the next one. It goes through where it is exactly what is kept, its secret included,

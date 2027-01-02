@@ -6,6 +6,7 @@ import {
   loseReplies,
   makingAs,
   openBaseSettings,
+  pickFieldType,
   SAVED_MEANWHILE as SAVED,
   signUpWithTable,
 } from "./setup.ts";
@@ -58,6 +59,22 @@ const slowly = (page: Page, procedure: string) =>
     },
     { times: 1 },
   );
+
+/** The page's reads of this wait to be asked: what comes is what is then stored. */
+async function holdReads(page: Page, procedure: string) {
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname.includes(procedure),
+    async (route) => {
+      await released;
+      await route.fallback();
+    },
+  );
+  return release;
+}
 
 /** What it says when no answer came. */
 const LOST = "The server could not be reached.";
@@ -1030,49 +1047,59 @@ test("the settings of a field are not saved over a colleague's", async ({
   expect(await names()).toEqual(["Much later", "Finished"]);
 });
 
+/** A table's circuit: its page's controls, what is stored, and a save of it. */
+function circuitOf(page: Page, tableId: string) {
+  const main = page.getByRole("main");
+  type Step = { key: string; label: string; from: string; to: string };
+  return {
+    page,
+    main,
+    state: (n: number) => main.getByLabel(`Name of state ${n}`),
+    save: main.getByRole("button", { name: "Save", exact: true }),
+    stored: () =>
+      read<{
+        states: Array<{ key: string; label: string }>;
+        transitions: Array<{ key: string; label: string }>;
+      }>(page, "catalog.getCircuit", { tableId }),
+    draw: (
+      states: ReadonlyArray<readonly [string, string]>,
+      steps: readonly Step[] = [],
+    ) =>
+      makingAs(page)("catalog.saveCircuit", {
+        tableId,
+        circuit: {
+          name: "Requests",
+          states: states.map(([key, label], at) => ({
+            key,
+            label,
+            initial: at === 0,
+            writable: true,
+            writableFields: null,
+            delete: true,
+            seal: false,
+          })),
+          steps: steps.map((step) => ({
+            ...step,
+            reason: false,
+            fields: [],
+            signature: "none",
+            fourEyes: false,
+            roles: ["owner", "editor"],
+            madeRoles: [],
+          })),
+        },
+      }),
+  };
+}
+
 test("a table's circuit is not saved over a colleague's, and its page follows it until something is typed", async ({
   page,
 }) => {
   await signUpWithTable(page, "Circuit Pair");
   const { baseId, tableId } = placeOf(page);
   const made = makingAs(page);
-  type Step = { key: string; label: string; from: string; to: string };
-  const draw = (
-    states: ReadonlyArray<readonly [string, string]>,
-    steps: readonly Step[] = [],
-  ) =>
-    made("catalog.saveCircuit", {
-      tableId,
-      circuit: {
-        name: "Requests",
-        states: states.map(([key, label], at) => ({
-          key,
-          label,
-          initial: at === 0,
-          writable: true,
-          writableFields: null,
-          delete: true,
-          seal: false,
-        })),
-        steps: steps.map((step) => ({
-          ...step,
-          reason: false,
-          fields: [],
-          signature: "none",
-          fourEyes: false,
-          roles: ["owner", "editor"],
-          madeRoles: [],
-        })),
-      },
-    });
-  const names = async () =>
-    (
-      await read<{ states: Array<{ label: string }> }>(
-        page,
-        "catalog.getCircuit",
-        { tableId },
-      )
-    ).states.map(({ label }) => label);
+  const { main, state, save, draw, stored } = circuitOf(page, tableId);
+  const names = async () => (await stored()).states.map(({ label }) => label);
   const send = { key: "send", label: "Send", from: "new", to: "sent" };
   const first = [
     ["new", "New"],
@@ -1080,9 +1107,6 @@ test("a table's circuit is not saved over a colleague's, and its page follows it
   ] as const;
   await draw(first, [send]);
   await page.goto(`/b/${baseId}/t/${tableId}/circuit`);
-  const main = page.getByRole("main");
-  const state = (n: number) => main.getByLabel(`Name of state ${n}`);
-  const save = main.getByRole("button", { name: "Save", exact: true });
   await expect(state(1)).toHaveValue("New");
 
   // Nothing typed, the page shows what a colleague saves.
@@ -1141,4 +1165,211 @@ test("a table's circuit is not saved over a colleague's, and its page follows it
   await save.click();
   await expect(main.getByRole("alert")).toHaveCount(0);
   await expect.poll(names).toEqual(["Ours", "Yours"]);
+});
+
+test("a state and a step that two people add at once stay two, and what is typed meanwhile stays", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Both Adding");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  const mine = circuitOf(page, tableId);
+  await mine.draw([["new", "New"]], []);
+  const colleague = await page.context().newPage();
+  const theirs = circuitOf(colleague, tableId);
+  for (const { page: at, state } of [mine, theirs]) {
+    await at.goto(`/b/${baseId}/t/${tableId}/circuit`);
+    await expect(state(1)).toHaveValue("New");
+  }
+
+  // Each presses the same two buttons, and gives what comes a name.
+  const adds = async (
+    { main, state }: typeof mine,
+    [stateName, stepName]: [string, string],
+  ) => {
+    await main.getByRole("button", { name: "Add a state" }).click();
+    await state(2).fill(stateName);
+    await main.getByRole("button", { name: "Add a step" }).click();
+    await main.getByLabel("Name of step 1").fill(stepName);
+  };
+  await adds(mine, ["Approved", "Approve"]);
+  await adds(theirs, ["Refused", "Refuse"]);
+  const hear = await holdReads(page, "catalog.getCircuit");
+  await theirs.save.click();
+  await expect(theirs.main.getByText(/^Saved at /)).toBeVisible();
+  const [refuse] = (await theirs.stored()).transitions;
+  const { id: rowId } = await made("rows.insert", {
+    tableId,
+    values: { name: "Bolts" },
+  });
+  await made("rows.transition", {
+    tableId,
+    rowId,
+    transitionKey: refuse?.key,
+  });
+
+  // Mine over theirs: the row they refused is not approved without a word.
+  const { main, save, state } = mine;
+  await save.click();
+  await expect(main.getByRole("alert")).toHaveText(SAVED);
+  await main.getByRole("button", { name: "Save mine over it" }).click();
+  // Typed while theirs is read, it stays, and the keyboard where it is.
+  await state(2).fill("Approved by both");
+  hear();
+  const moved = main.getByLabel("Rows in “Refused” (1) move to");
+  await expect(moved).toBeVisible();
+  await expect(state(2)).toHaveValue("Approved by both");
+  await expect(state(2)).toBeFocused();
+  expect((await mine.stored()).states).toMatchObject([
+    {},
+    { label: "Refused" },
+  ]);
+  await moved.selectOption("New");
+  await save.click();
+  await expect(main.getByText(/^Saved at /)).toBeVisible();
+  const { states, transitions } = await mine.stored();
+  expect(states).toMatchObject([
+    { label: "New" },
+    { label: "Approved by both" },
+  ]);
+  // A rule that follows their step does not follow mine.
+  expect(transitions).toMatchObject([
+    { label: "Approve", fromStateKey: "new", toStateKey: states[1]?.key },
+  ]);
+  expect(transitions[0]?.key).not.toBe(refuse?.key);
+  const rows = await read<{ rows: Array<{ tableurdb_status: string }> }>(
+    page,
+    "rows.read",
+    { tableId },
+  );
+  expect(rows.rows.map((row) => row.tableurdb_status)).toEqual(["new"]);
+});
+
+test("what is typed while a colleague's circuit is read is saved with the rest", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Typed Meanwhile");
+  const { baseId, tableId } = placeOf(page);
+  const { main, save, state, draw, stored } = circuitOf(page, tableId);
+  await draw([["new", "New"]], []);
+  await page.goto(`/b/${baseId}/t/${tableId}/circuit`);
+  await expect(state(1)).toHaveValue("New");
+  const names = async () => (await stored()).states.map(({ label }) => label);
+  const over = main.getByRole("button", { name: "Save mine over it" });
+  /** Mine refused, and theirs on its way to be saved over. */
+  const conflict = async (theirs: string) => {
+    await state(1).fill("Mine");
+    const hear = await holdReads(page, "catalog.getCircuit");
+    await draw([["new", theirs]], []);
+    await save.click();
+    await expect(main.getByRole("alert")).toHaveText(SAVED);
+    await over.click();
+    return hear;
+  };
+  let hear = await conflict("Theirs");
+  await state(1).fill("Mine, and more");
+  hear();
+  await expect(main.getByText(/^Saved at /)).toBeVisible();
+  await expect(state(1)).toHaveValue("Mine, and more");
+  expect(await names()).toEqual(["Mine, and more"]);
+
+  // Theirs saved once more since it was read: asked again, not written over.
+  hear = await conflict("Theirs once");
+  await page.route(
+    "**/trpc/catalog.saveCircuit",
+    async (route) => {
+      await draw([["new", "Theirs twice"]], []);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  hear();
+  await expect.poll(names).toEqual(["Theirs twice"]);
+  await expect(over).toBeEnabled();
+  await expect(main.getByRole("alert")).toHaveText(SAVED);
+  expect(await names()).toEqual(["Theirs twice"]);
+  await main.getByRole("button", { name: "Drop mine and read theirs" }).click();
+  await expect(state(1)).toHaveValue("Theirs twice");
+
+  // Emptied meanwhile, a name is asked for, and nothing is saved.
+  hear = await conflict("Theirs again");
+  await state(1).fill("");
+  hear();
+  await expect(main.getByText("This cannot be empty.")).toBeVisible();
+  await expect(state(1)).toBeFocused();
+  expect(await names()).toEqual(["Theirs again"]);
+});
+
+test("what is typed in a field's window while it reads what is stored is not lost", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Typed In Window");
+  const { tableId } = placeOf(page);
+  const dialog = page.getByRole("dialog", { name: "Edit field" });
+  const label = dialog.getByLabel("Field name");
+  const description = dialog.getByLabel("Description");
+  const open = async (name: string) => {
+    await page.getByRole("button", { name: `${name} field menu` }).click();
+    await page.getByRole("menuitem", { name: "Edit field" }).click();
+    await expect(label).toHaveValue(name);
+  };
+  const conflict = async (theirs: string) => {
+    const held = await holdReads(page, "catalog.list");
+    await makingAs(page)("catalog.updateColumn", {
+      tableId,
+      name: "status",
+      config: { options: [{ name: theirs, color: "gray" }] },
+    });
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(SAVED);
+    await dialog.getByRole("button", { name: "Save mine over it" }).click();
+    return held;
+  };
+  await open("Status");
+  await dialog.getByLabel("Option name").first().fill("Waiting");
+  let hear = await conflict("Theirs");
+  await description.fill("Where it stands");
+  await label.fill("");
+  hear();
+  await expect(label).toHaveAttribute("aria-invalid", "true");
+  await expect(label).toBeFocused();
+  await label.fill("Stage");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const bases = await read<
+    Array<{ tables: Array<{ columns: Array<{ description: string }> }> }>
+  >(page, "catalog.list", {});
+  expect(
+    bases.flatMap(({ tables }) =>
+      tables.flatMap(({ columns }) => columns.map((one) => one.description)),
+    ),
+  ).toContain("Where it stands");
+
+  // So is what is typed while the name put back is read.
+  await open("Stage");
+  hear = await holdReads(page, "catalog.list");
+  await dialog
+    .getByRole("listitem")
+    .filter({ hasText: "Stage" })
+    .last()
+    .getByRole("button", { name: "Put this value back" })
+    .click();
+  await description.fill("Typed meanwhile");
+  hear();
+  await expect(label).toHaveValue("Status");
+  await expect(description).toHaveValue("Typed meanwhile");
+
+  // Another type taken meanwhile is the one whose conversion is looked at.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("catalog.previewConversion")) {
+      asked.push(decodeURIComponent(request.url()));
+    }
+  });
+  await pickFieldType(page, dialog, "Text");
+  hear = await conflict("Theirs again");
+  await pickFieldType(page, dialog, "Long text");
+  hear();
+  await expect(dialog).toBeHidden();
+  expect(asked.at(-1)).toContain('"fieldType":"long_text"');
 });

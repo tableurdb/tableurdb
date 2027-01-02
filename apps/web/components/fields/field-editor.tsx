@@ -33,6 +33,7 @@ import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
 import { Unheard } from "../../lib/unheard";
+import { useLatest } from "../../lib/use-latest";
 import { Earlier } from "../history/earlier";
 import { CODE_FIELD_TYPES } from "./field-appearance";
 import {
@@ -138,6 +139,7 @@ export function FieldEditor({
   });
   const editing = opened.column;
   const [draft, setDraft] = useState(opened.draft);
+  const latest = useLatest(draft);
   const [unheard] = useState(() => new Unheard<FieldDraft>());
   const set = (change: Partial<FieldDraft>) =>
     setDraft((current) => ({ ...current, ...change }));
@@ -230,18 +232,19 @@ export function FieldEditor({
    */
   async function asksFirst(
     name: string,
+    next: string,
     config: Record<string, unknown> | undefined,
     timeZone: string,
   ): Promise<boolean> {
     const result = await trpc.catalog.previewConversion.query({
       tableId: table.id,
       name,
-      fieldType: fieldType as never,
+      fieldType: next as never,
       config,
       timeZone,
     });
     if (!conversionAsksFirst(result) && !handsOnTo) return false;
-    setConversion({ ...result, fieldType });
+    setConversion({ ...result, fieldType: next });
     return true;
   }
 
@@ -280,8 +283,8 @@ export function FieldEditor({
     );
     const was = own?.changes.at(-1) ?? opened.draft;
     const now = own?.now ?? (over ? await readNow() : undefined);
-    if (!now) return { ...opened, typed: draft };
-    const typed = draftOver(draft, was, now.draft);
+    if (!now) return { ...opened, typed: latest.current };
+    const typed = draftOver(latest.current, was, now.draft);
     openOn(now, typed);
     return { ...now, typed };
   }
@@ -289,6 +292,7 @@ export function FieldEditor({
   async function send(over = false) {
     const { column, typed } = await onto(over);
     refusal.clear();
+    if (lacks(typed)) return;
     // What a conversion would do was said of the field the dialog had then.
     const said = preview !== null && column === editing;
     const converted =
@@ -308,6 +312,7 @@ export function FieldEditor({
     if (toConfirm) {
       const confirmFirst = await asksFirst(
         toConfirm.name,
+        typed.fieldType,
         toConfirm.config,
         timeZone,
       );
@@ -369,18 +374,23 @@ export function FieldEditor({
   /** An earlier version was put back from here: what was typed goes on it. */
   async function readPutBack() {
     const now = await readNow();
-    if (now) openOn(now, draftOver(draft, opened.draft, now.draft));
+    if (now) openOn(now, draftOver(latest.current, opened.draft, now.draft));
+  }
+
+  /**
+   * What the server would refuse without saying which part is said here,
+   * under that part, which takes the keyboard.
+   */
+  function lacks(held: FieldDraft): boolean {
+    const missing = draftProblems(held, isNew)[0];
+    if (!missing) return false;
+    setTried(true);
+    document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
+    return true;
   }
 
   function save() {
-    // What the server would refuse without saying which part: said here,
-    // under that part, which takes the keyboard.
-    const missing = draftProblems(draft, isNew)[0];
-    if (missing) {
-      setTried(true);
-      document.getElementById(DRAFT_SPOT_CONTROLS[missing])?.focus();
-      return;
-    }
+    if (lacks(draft)) return;
     // A formula that does not parse or type says why under it, as it is
     // typed: the keyboard goes back there.
     if (formulaBlocked) {

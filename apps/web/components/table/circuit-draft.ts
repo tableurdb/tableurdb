@@ -212,6 +212,65 @@ export function movesSent(
 }
 
 /**
+ * What the draft added, under keys that are none of theirs. Two people who
+ * each add a thing have it start on the same key: of another name, theirs is
+ * another thing, and would be taken for this one.
+ */
+function keyedApart<Item extends { key: string; label: string }>(
+  items: readonly Item[],
+  opened: ReadonlyArray<{ key: string }>,
+  theirs: ReadonlyArray<{ key: string; label: string }>,
+  fallback: string,
+): Item[] {
+  const before = new Set(opened.map(({ key }) => key));
+  const taken = new Set([...items, ...opened, ...theirs].map(({ key }) => key));
+  return items.map((item) => {
+    const met = theirs.filter(({ key }) => key === item.key);
+    const same = met.some(({ label }) => label.trim() === item.label.trim());
+    if (before.has(item.key) || met.length === 0 || same) return item;
+    const key = keyFrom(item.label, taken, fallback);
+    taken.add(key);
+    return { ...item, key };
+  });
+}
+
+type Changed = { draft: CircuitDefinition; moves: Record<string, string> };
+type Parts = Pick<CircuitDefinition, "states" | "steps">;
+
+/**
+ * What was changed on the circuit `opened`, to save over the one someone else
+ * saved since: rows are in their states, and a rule may follow their steps.
+ */
+export function overTheirs(
+  { draft, moves }: Changed,
+  opened: Parts,
+  theirs: Parts,
+): Changed {
+  const states = keyedApart(
+    draft.states,
+    opened.states,
+    theirs.states,
+    "state",
+  );
+  const now = new Map(
+    draft.states.map(({ key }, at) => [key, states[at]?.key ?? key]),
+  );
+  const named = (key: string) => now.get(key) ?? key;
+  return {
+    draft: {
+      ...draft,
+      states,
+      steps: keyedApart(draft.steps, opened.steps, theirs.steps, "step").map(
+        (step) => ({ ...step, from: named(step.from), to: named(step.to) }),
+      ),
+    },
+    moves: Object.fromEntries(
+      Object.entries(moves).map(([from, to]) => [from, named(to)]),
+    ),
+  };
+}
+
+/**
  * The circuit with a state of the one in place put back, for the rows sealed
  * in it, which no change of circuit moves. The steps that left it come with
  * it when they lead to a state still there: it is how a row gets out.

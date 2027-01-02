@@ -8,6 +8,7 @@ import {
   leaveFrom,
   makeInitial,
   movesSent,
+  overTheirs,
   removeState,
   setStateRules,
   statesToMove,
@@ -123,6 +124,56 @@ describe("a circuit's draft", () => {
     // Already there, or never in the circuit in place: nothing to put back.
     expect(keepState(kept, saved, "locked")).toBe(kept);
     expect(keepState(other, saved, "elsewhere")).toBe(other);
+  });
+
+  it("keeps apart what two people added under one key", () => {
+    const opened = addState(addState(empty, "Draft"), "Sent");
+    /** A state and a step to it, added to `opened`, then named. */
+    const adding = (state: string, step: string): CircuitDefinition => {
+      const added = addStep(addState(opened, "New state"), "New step");
+      return {
+        ...setStateRules(added, "new_state", { label: state }),
+        steps: added.steps.map((one) => ({
+          ...one,
+          label: step,
+          to: "new_state",
+        })),
+      };
+    };
+    const theirs = adding("Refused", "Refuse");
+    const mine = { draft: adding("Approved", "Approve"), moves: {} };
+    const { draft, moves } = overTheirs(
+      { ...mine, moves: { sent: "new_state" } },
+      opened,
+      theirs,
+    );
+    expect(draft.states.map(({ key, label }) => [key, label])).toEqual([
+      ["draft", "Draft"],
+      ["sent", "Sent"],
+      ["approved", "Approved"],
+    ]);
+    expect(draft.steps).toMatchObject([
+      { key: "approve", label: "Approve", from: "draft", to: "approved" },
+    ]);
+    expect(moves).toEqual({ sent: "approved" });
+    // Their state goes, and where its rows go is asked.
+    expect(
+      statesToMove(theirs.states, draft, { new_state: 1 }).map(
+        ({ label }) => label,
+      ),
+    ).toEqual(["Refused"]);
+
+    // Of one name, it is one state and one step; so is what was there before,
+    // whoever gave it another name.
+    expect(overTheirs(mine, opened, adding(" Approved", "Approve"))).toEqual(
+      mine,
+    );
+    expect(overTheirs(mine, mine.draft, theirs)).toEqual(mine);
+    // A key neither of them has, when its name makes one that is taken.
+    const taken = addState(theirs, "Approved");
+    expect(
+      overTheirs(mine, opened, taken).draft.states.map(({ key }) => key),
+    ).toEqual(["draft", "sent", "approved_2"]);
   });
 
   it("keys a name by its words from the first letter, joined once, and kept short", () => {

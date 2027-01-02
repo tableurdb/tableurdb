@@ -31,6 +31,7 @@ import {
 import { useNeeds } from "../../lib/form-needs";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { Wholes } from "../../lib/unheard";
+import { useLatest } from "../../lib/use-latest";
 import { circuitWord } from "../record/circuit-labels";
 import { Refusal, SavedMeanwhile, useAsking } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
@@ -44,6 +45,7 @@ import {
   type DraftStep,
   makeInitial,
   movesSent,
+  overTheirs,
   removeState,
   setStateRules,
   statesToMove,
@@ -201,6 +203,7 @@ function CircuitForm(props: {
   // Until something is changed here, the page follows the circuit in place.
   const [edited, setEdited] = useState<Edited | null>(null);
   const now = edited ?? asOpened(props.saved);
+  const latest = useLatest(now);
   const { opened, draft, moves } = now;
   const edit = (change: Partial<Edited>) => setEdited({ ...now, ...change });
   const setDraft = (next: CircuitDefinition) => edit({ draft: next });
@@ -284,32 +287,67 @@ function CircuitForm(props: {
     return { circuit, counts };
   }
 
-  /** Saves it, over what someone else saved meanwhile when `over` says so. */
+  /** Whether nothing lacks a name: the first that does takes the keyboard. */
+  function named({ name, states, steps }: CircuitDefinition) {
+    return needs.met(
+      [
+        { field: "circuit-name", name },
+        ...states.map((state, index) => ({
+          field: stateNameId(index),
+          name: state.label,
+        })),
+        ...steps.map((step, index) => ({
+          field: stepNameId(index),
+          name: step.label,
+        })),
+      ].map((box) => ({
+        missing: !box.name.trim(),
+        say: t`This cannot be empty.`,
+        field: box.field,
+      })),
+    );
+  }
+
+  /**
+   * Saves it, over what someone else saved meanwhile when `over` says so: what
+   * is read here, and nothing saved since.
+   */
   async function send(over = false) {
-    let going = edited;
+    let going = now;
     if (over) {
+      const pressed = document.activeElement;
       const theirs = await readNow();
-      going = { ...now, opened: theirs.circuit };
+      // With what was typed while it was read.
+      const mine = latest.current;
+      const { states, steps } = definitionOf(theirs.circuit);
+      going = {
+        ...mine,
+        ...overTheirs(mine, definitionOf(mine.opened), { states, steps }),
+        opened: theirs.circuit,
+      };
       setEdited(going);
       refusal.clear();
+      if (!named(going.draft)) return;
       // Rows may be in a state of theirs, which goes: where to is asked.
-      const to = movesSent(theirs.circuit.states, draft, moves);
-      const rows = statesToMove(theirs.circuit.states, draft, theirs.counts);
+      const to = movesSent(states, going.draft, going.moves);
+      const rows = statesToMove(states, going.draft, theirs.counts);
       if (rows.some((state) => !ownValue(to, state.key))) {
-        goTo(FIRST_MOVE);
+        // Whoever went on typing keeps the keyboard.
+        const held = document.activeElement;
+        if (held === pressed || held === document.body) goTo(FIRST_MOVE);
         return;
       }
     }
     const circuit = await wholes.save(props.tableId, {
-      opened: going?.opened ?? opened,
-      sent: draft,
+      opened: going.opened,
+      sent: going.draft,
       read: async () => (await readNow()).circuit,
       write: (on) =>
         trpc.catalog.saveCircuit.mutate({
           tableId: props.tableId,
-          circuit: draft,
-          remap: movesSent(on.states, draft, moves),
-          ...(over ? {} : { opened: definitionOf(on) }),
+          circuit: going.draft,
+          remap: movesSent(on.states, going.draft, going.moves),
+          opened: definitionOf(on),
         }),
     });
     refusal.clear();
@@ -330,24 +368,7 @@ function CircuitForm(props: {
   function save(event: SubmitEvent) {
     event.preventDefault();
     refusal.clear();
-    const named = needs.met(
-      [
-        { field: "circuit-name", name: draft.name },
-        ...draft.states.map((state, index) => ({
-          field: stateNameId(index),
-          name: state.label,
-        })),
-        ...draft.steps.map((step, index) => ({
-          field: stepNameId(index),
-          name: step.label,
-        })),
-      ].map(({ field, name }) => ({
-        missing: !name.trim(),
-        say: t`This cannot be empty.`,
-        field,
-      })),
-    );
-    if (named) void ask(send);
+    if (named(draft)) void ask(send);
   }
 
   /** Shows the circuit someone else saved, in place of what was changed. */
@@ -405,7 +426,8 @@ function CircuitForm(props: {
         ) : null}
         {draft.states.map((state, index) => (
           <div
-            key={state.key}
+            // Its place: a key may change under whoever is typing in it.
+            key={index}
             className="flex flex-wrap items-center gap-3 rounded-md border border-border px-2 py-1.5 text-sm"
           >
             <NameBox
