@@ -769,6 +769,78 @@ test("a link's cell is chosen by a click, and its link opened by the next", asyn
   expect(blocked).toEqual([]);
 });
 
+// A page that opens takes the keyboard, in the middle of a word.
+test("a link about to open gives way to what one does next", async ({
+  page,
+}) => {
+  await page
+    .context()
+    .route("https://example.org/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>there</title>" }),
+    );
+  const { tableId } = await openRows(
+    page,
+    "Quick Typist",
+    NAMES.slice(0, 4),
+    LINKED,
+    linked,
+  );
+  const opened = await watchLinks(page);
+  const sites = cells(page, "site");
+  const editor = page.getByRole("textbox", { name: "Site" });
+  const beside = await cells(page, "name").nth(3).boundingBox();
+  if (!beside) throw new Error("no cell beside");
+  /** Clicks once more the link of a cell chosen, and does something at once. */
+  const click = async (row: number, next?: () => Promise<void>) => {
+    const link = sites.nth(row).getByRole("link");
+    await link.click();
+    await expect(sites.nth(row)).toHaveAttribute("aria-selected", "true");
+    await link.click();
+    await next?.();
+    // Longer than the link waits, and begun after it.
+    await page.evaluate(() => new Promise((past) => setTimeout(past, 700)));
+    return opened();
+  };
+
+  const address = "https://example.org/new-address";
+  const type = () => page.keyboard.type(address, { delay: 30 });
+  expect(await click(0, type)).toEqual([]);
+  await expect(editor).toHaveValue(address);
+  const saved = answered(page, "rows.updateMany");
+  await page.keyboard.press("Enter");
+  await saved;
+  expect(await click(1, () => page.keyboard.press("F2"))).toEqual([]);
+  await expect(editor).toHaveValue("https://example.org/birch");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  const emptied = answered(page, "rows.updateMany");
+  expect(await click(2, () => page.keyboard.press("Delete"))).toEqual([]);
+  await emptied;
+  // Another cell opened by a double click, and the menu of this one.
+  const edit = () => page.mouse.dblclick(beside.x + 20, beside.y + 16);
+  expect(await click(3, edit)).toEqual([]);
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  const menu = async () => {
+    await page.mouse.down({ button: "right" });
+    await page.mouse.up({ button: "right" });
+  };
+  expect(await click(3, menu)).toEqual([]);
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  expect(page.context().pages()).toHaveLength(1);
+  expect(await held(page, tableId, "site")).toEqual({
+    Ash: address,
+    Birch: "https://example.org/birch",
+    Cedar: null,
+    Dogwood: "https://example.org/dogwood",
+  });
+  // With nothing done since, it opens.
+  expect(await click(1)).toEqual(["https://example.org/birch"]);
+});
+
 test("a drag begun on a link selects its cells, and ends with the button", async ({
   page,
 }) => {

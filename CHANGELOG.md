@@ -201,9 +201,9 @@ first.
 - **A click on a link chooses its cell:** an address, an e-mail or a phone number in a grid
   opened at the first click, so that its cell could not be chosen, edited or copied with the
   mouse without leaving the page. It opens from the cell already chosen, by one more click,
-  half a second after it: a double click edits the cell, and opens nothing. With Ctrl or ⌘
-  held, or by the middle button, it opens at once. Cards, a row's panel and public links open
-  theirs at once, as before.
+  half a second after it: a double click edits the cell, and opens nothing, nor does a click
+  followed at once by a key. With Ctrl or ⌘ held, or by the middle button, it opens at once.
+  Cards, a row's panel and public links open theirs at once, as before.
 - **A checkbox is ticked by one click on its box,** in a grid: it took a double click. An empty
   cell shows its box where it is pointed at, or chosen; a click beside the box chooses the
   cell. Each click is one step to undo, and the keyboard ticks as before.

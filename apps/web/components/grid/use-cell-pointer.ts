@@ -33,7 +33,15 @@ export function useCellPointer(input: {
   const dragging = useRef(false);
   /** Whether the last press was on the one cell chosen. */
   const onChosen = useRef(false);
+  /** The link about to open, unless one goes on with its cell, or types. */
   const opening = useRef<number>(undefined);
+
+  useEffect(() => {
+    // The page it opens would take the keyboard in the middle of a word.
+    const typing = () => window.clearTimeout(opening.current);
+    window.addEventListener("keydown", typing, true);
+    return () => window.removeEventListener("keydown", typing, true);
+  }, []);
 
   /** The drag is over, and not by the person: a fill writes nothing. */
   const giveUp = useCallback(() => {
@@ -62,6 +70,11 @@ export function useCellPointer(input: {
   }, [selection, applyFill, giveUp]);
 
   function onPointerDown(event: ReactPointerEvent, cell: Cell) {
+    const { active, anchor, editing } = selection.getState();
+    const onActive = active?.r === cell.r && active.c === cell.c;
+    // Two clicks are counted from press to press, however long the second one
+    // is held: the link waits no longer than this press.
+    if (onActive) window.clearTimeout(opening.current);
     if (event.button === 2) {
       if (cell.r >= 0 && !holdsCell(selection.getRange(), cell)) {
         selection.update({ anchor: null, active: cell });
@@ -69,12 +82,7 @@ export function useCellPointer(input: {
       return;
     }
     if (event.button !== 0) return;
-    const { active, anchor, editing } = selection.getState();
-    const onActive = active?.r === cell.r && active.c === cell.c;
     onChosen.current = !event.shiftKey && anchor === null && onActive;
-    // Two clicks are counted from press to press, however long the second one
-    // is held: the link waits no longer than this press.
-    if (onActive) window.clearTimeout(opening.current);
     input.scroller.current?.focus({ preventScroll: true });
     // A row kept drawn for its edit, which the view no longer holds.
     if (cell.r < 0) {
