@@ -8,7 +8,11 @@ const file = (name: string, size = 4) =>
 
 /** A cell that holds `held`, and what becomes of files added to it. */
 function cellOf(held: string[]) {
-  const said = { left: 0, refused: [] as string[], written: [] as string[][] };
+  const said = {
+    left: 0,
+    refused: [] as string[][],
+    written: [] as string[][],
+  };
   const cell = {
     held,
     said,
@@ -31,7 +35,7 @@ function cellOf(held: string[]) {
       left: (count) => {
         said.left = count;
       },
-      refused: (_, name) => said.refused.push(name),
+      refused: (files) => said.refused.push(files.map(({ name }) => name)),
       most,
     });
   return { cell, said, add };
@@ -67,7 +71,7 @@ describe("files added to a cell", () => {
     expect(said.written).toHaveLength(1);
   });
 
-  it("are refused one by one, and the others are kept", async () => {
+  it("are refused one by one, said at once, and the others are kept", async () => {
     const { cell, said, add } = cellOf([]);
     const send = cell.send;
     cell.send = (sent) =>
@@ -75,7 +79,7 @@ describe("files added to a cell", () => {
         ? Promise.reject(new FileRefused("refused"))
         : send(sent);
     await add([file("a"), file("b"), file("heavy", 50), file("c")], 10);
-    expect(said.refused).toEqual(["b", "heavy"]);
+    expect(said.refused).toEqual([["b", "heavy"]]);
     expect(said.written).toEqual([["key of a", "key of c"]]);
   });
 

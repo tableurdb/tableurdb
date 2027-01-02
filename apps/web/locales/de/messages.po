@@ -149,6 +149,14 @@ msgid "“{name}” could not be sent right now. Try again in a moment."
 msgstr "„{name}“ konnte gerade nicht gesendet werden. Versuchen Sie es gleich noch einmal."
 
 #: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files are being sent right now. Try again in a moment."
+msgstr "„{name}“ konnte nicht gesendet werden: Derzeit werden zu viele Dateien gesendet. Versuchen Sie es gleich noch einmal."
+
+#: lib/file-refusal.ts
+msgid "“{name}” could not be sent: too many files were sent in a short time. Wait a minute, then try again."
+msgstr "„{name}“ konnte nicht gesendet werden: In kurzer Zeit wurden zu viele Dateien gesendet. Warten Sie eine Minute und versuchen Sie es erneut."
+
+#: lib/file-refusal.ts
 msgid "“{name}” is too large"
 msgstr "„{name}“ ist zu groß"
 
@@ -3883,9 +3891,7 @@ msgstr "Beschreibung hinzufügen"
 msgid "Add a field"
 msgstr "Feld hinzufügen"
 
-#: components/fields/cell-editor.tsx
-#: components/record/comment-box.tsx
-#: components/views/form-files.tsx
+#: components/fields/add-files.tsx
 msgid "Add a file"
 msgstr "Datei hinzufügen"
 
@@ -23833,13 +23839,8 @@ msgid "Too many files are being read right now. Try again in a moment."
 msgstr "Gerade werden zu viele Dateien gelesen. Versuchen Sie es gleich noch einmal."
 
 #: lib/errors.ts
-#: lib/file-refusal.ts
 msgid "Too many files are being sent right now. Try again in a moment."
 msgstr "Derzeit werden zu viele Dateien gesendet. Versuchen Sie es gleich noch einmal."
-
-#: lib/file-refusal.ts
-msgid "Too many files were sent in a short time. Wait a minute, then try again."
-msgstr "In kurzer Zeit wurden zu viele Dateien gesendet. Warten Sie eine Minute und versuchen Sie es erneut."
 
 #: lib/errors.ts
 msgid "Too many jobs running: wait for one to finish"

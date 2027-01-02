@@ -180,6 +180,25 @@ test("a comment carries a picture pasted and a file chosen, and lets them go", a
     });
   await choose("notes.txt", "North is up");
   await expect(panel.getByText("notes.txt")).toBeVisible();
+  // Those refused are all named, and the keyboard stays where they were asked.
+  const add = panel.getByRole("button", { name: "Add a file" });
+  const chooser = page.waitForEvent("filechooser");
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await (
+    await chooser
+  ).setFiles(
+    ["none.txt", "nothing.txt"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(""),
+    })),
+  );
+  await expect(panel.getByRole("alert").locator("p")).toHaveText([
+    "“none.txt” was not kept. This file is empty.",
+    "“nothing.txt” was not kept. This file is empty.",
+  ]);
+  await expect(add).toBeFocused();
   await box.fill("What I see");
   expect(await accessibilityViolations(page)).toEqual([]);
   await comment.click();

@@ -10,6 +10,7 @@ import { useInOrder } from "../../lib/in-order";
 import { useLargestFile } from "../../lib/largest-file";
 import {
   filesThatFit,
+  type RefusedFile,
   sendEach,
   sendFile,
   type SentFile,
@@ -41,7 +42,8 @@ export async function addToCell(
     send: (file: File) => Promise<SentFile>;
     write: (keys: string[]) => Promise<boolean>;
     left: (count: number) => void;
-    refused: (cause: unknown, name: string) => void;
+    /** Those not kept, all at once. */
+    refused: (files: RefusedFile[]) => void;
     /** The most bytes each may weigh, when it is known. */
     most?: number | undefined;
   },
@@ -49,12 +51,13 @@ export async function addToCell(
   const { fit, left } = filesThatFit(files, how.held().length, MAX_CELL_FILES);
   if (left > 0) how.left(left);
   const added: string[] = [];
-  await sendEach(
+  const refused = await sendEach(
     fit,
     how.send,
-    { sent: ({ key }) => added.push(key), refused: how.refused },
+    ({ key }) => added.push(key),
     how.most,
   );
+  if (refused.length > 0) how.refused(refused);
   return added.length > 0 && (await how.write([...how.held(), ...added]));
 }
 
@@ -99,8 +102,22 @@ export function useCellFiles(input: {
                 other: `# files were not added: a cell holds ${MAX_CELL_FILES} at most`,
               }),
             ),
-          refused: (cause, name) =>
-            sayAndReport(cause, () => refusal(cause, name)),
+          refused: (refused) => {
+            const lines: string[] = [];
+            for (const file of refused) {
+              sayAndReport(
+                file.cause,
+                () => refusal(file),
+                (line) => lines.push(line),
+              );
+            }
+            // One notice, a file a line: of several, only the last few show.
+            // A list waits for whoever reads it.
+            toast.error(lines.join("\n"), {
+              style: { whiteSpace: "pre-line" },
+              duration: lines.length > 1 ? Number.POSITIVE_INFINITY : undefined,
+            });
+          },
           most,
         });
       return gesture((keep, undoing) =>

@@ -1,7 +1,5 @@
 import { MAX_COMMENT_FILES } from "@tableurdb/core";
-import { Button, Spinner } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import { Paperclip } from "lucide-react";
 import {
   type ComponentProps,
@@ -20,7 +18,8 @@ import {
   sendFile,
   type SentFile,
 } from "../../lib/send-file";
-import { FileToSend } from "../fields/file-to-send";
+import { AddFiles } from "../fields/add-files";
+import { FilesLeftOut, FileToSend } from "../fields/file-to-send";
 import type { FilesComing, FilesComingChange } from "./comment-files";
 import { MentionTextarea } from "./mention-input";
 
@@ -60,13 +59,10 @@ export function CommentBox({
   ComponentProps<"textarea">,
   "id" | "aria-label" | "className" | "placeholder"
 >) {
-  const { t } = useLingui();
-  const input = useRef<HTMLInputElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const refusal = useFileRefusal("cell");
   const largest = useLargestFile();
-  const { count, problem } = coming;
-  const busy = count > 0;
+  const { count, leftOut } = coming;
 
   async function add(chosen: readonly File[]) {
     if (chosen.length === 0) return;
@@ -77,27 +73,34 @@ export function CommentBox({
     );
     const over =
       left > 0
-        ? plural(left, {
-            one: `# file was not added: a comment carries ${MAX_COMMENT_FILES} at most`,
-            other: `# files were not added: a comment carries ${MAX_COMMENT_FILES} at most`,
-          })
-        : "";
-    onComing((now) => ({ count: now.count + fit.length, problem: over }));
-    await sendEach(
+        ? [
+            plural(left, {
+              one: `# file was not added: a comment carries ${MAX_COMMENT_FILES} at most`,
+              other: `# files were not added: a comment carries ${MAX_COMMENT_FILES} at most`,
+            }),
+          ]
+        : [];
+    // What was said of files still on their way stays beside what comes.
+    onComing((now) => ({
+      count: now.count + fit.length,
+      leftOut: now.count > 0 ? now.leftOut : [],
+    }));
+    const refused = await sendEach(
       fit,
       (file) => sendFile(commentFileUrl(tableId), file),
-      {
-        sent: (file) => {
-          onFiles((now) => [...now, file]);
-          onComing((now) => ({ ...now, count: now.count - 1 }));
-        },
-        refused: (cause, name) => {
-          const why = refusal(cause, name);
-          onComing((now) => ({ count: now.count - 1, problem: why }));
-        },
+      (file) => {
+        onFiles((now) => [...now, file]);
+        onComing((now) => ({ ...now, count: now.count - 1 }));
       },
       largest,
     );
+    const lines = [...over, ...refused.map(refusal)];
+    if (lines.length > 0) {
+      onComing((now) => ({
+        count: now.count - refused.length,
+        leftOut: [...now.leftOut, ...lines],
+      }));
+    }
   }
 
   const take = (event: SyntheticEvent, chosen: readonly File[]) => {
@@ -143,33 +146,15 @@ export function CommentBox({
           ))}
         </ul>
       ) : null}
-      {problem ? (
-        <p role="alert" className="text-xs text-danger">
-          {problem}
-        </p>
-      ) : null}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        className="hidden"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(event) => {
-          void add([...(event.target.files ?? [])]);
-          event.target.value = "";
-        }}
-      />
+      <FilesLeftOut lines={leftOut} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button
-          size="sm"
+        <AddFiles
+          icon={Paperclip}
           variant="ghost"
-          disabled={files.length + count >= MAX_COMMENT_FILES}
-          onClick={() => input.current?.click()}
-        >
-          {busy ? <Spinner /> : <Paperclip className="h-4 w-4" aria-hidden />}
-          {t`Add a file`}
-        </Button>
+          busy={count > 0}
+          waits={files.length + count >= MAX_COMMENT_FILES}
+          onFiles={(chosen) => void add(chosen)}
+        />
         <div className="flex gap-1">{children}</div>
       </div>
     </div>

@@ -1,15 +1,15 @@
 import { type FileKind, MAX_CELL_FILES, offeredFiles } from "@tableurdb/core";
-import { Button, Spinner } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Paperclip, Plus } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { useRef, useState } from "react";
 import { useFilesTaken } from "../../lib/file-kinds";
 import { useFileRefusal } from "../../lib/file-refusal";
 import { useFormatBytes } from "../../lib/format-bytes";
 import { useLargestFile } from "../../lib/largest-file";
 import { filesThatFit, sendEach, type SentFile } from "../../lib/send-file";
-import { FileToSend } from "../fields/file-to-send";
+import { AddFiles } from "../fields/add-files";
+import { FilesLeftOut, FileToSend } from "../fields/file-to-send";
 
 /**
  * An attachment field of a form: files are sent one by one as they are
@@ -46,8 +46,8 @@ export function FormFiles({
   onBusy: (busy: boolean) => void;
 }) {
   const { t } = useLingui();
-  const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState("");
+  const place = useRef<HTMLDivElement>(null);
+  const [leftOut, setLeftOut] = useState<readonly string[]>([]);
   const refusal = useFileRefusal("form");
   const taken = useFilesTaken(accepts);
   const largest = useLargestFile();
@@ -58,39 +58,41 @@ export function FormFiles({
     ...(largest === undefined ? [] : [`${id}-largest`]),
   ];
 
-  async function add(list: FileList) {
+  async function add(chosen: readonly File[]) {
     const { fit, left } = filesThatFit(
-      [...list],
+      chosen,
       there.length + files.length,
       MAX_CELL_FILES,
     );
     onBusy(true);
-    setProblem(
-      left > 0
-        ? plural(left, {
-            one: `# file was not added: a cell holds ${MAX_CELL_FILES} at most`,
-            other: `# files were not added: a cell holds ${MAX_CELL_FILES} at most`,
-          })
-        : "",
-    );
+    setLeftOut([]);
     let kept = [...files];
-    await sendEach(
+    const refused = await sendEach(
       fit,
       send,
-      {
-        sent: (file) => {
-          kept = [...kept, file];
-          onChange(kept);
-        },
-        refused: (cause, name) => setProblem(refusal(cause, name)),
+      (file) => {
+        kept = [...kept, file];
+        onChange(kept);
       },
       largest,
     );
+    setLeftOut([
+      ...(left > 0
+        ? [
+            plural(left, {
+              one: `# file was not added: a cell holds ${MAX_CELL_FILES} at most`,
+              other: `# files were not added: a cell holds ${MAX_CELL_FILES} at most`,
+            }),
+          ]
+        : []),
+      ...refused.map(refusal),
+    ]);
     onBusy(false);
   }
 
   return (
     <div
+      ref={place}
       id={id}
       role="group"
       aria-labelledby={labelId}
@@ -117,36 +119,25 @@ export function FormFiles({
               key={file.key}
               file={file}
               busy={busy}
-              onRemove={() =>
-                onChange(files.filter((item) => item.key !== file.key))
-              }
+              onRemove={() => {
+                onChange(files.filter((item) => item.key !== file.key));
+                // Its button goes with it: the keyboard goes back to the other.
+                place.current
+                  ?.querySelector<HTMLElement>(":scope > button")
+                  ?.focus();
+              }}
             />
           ))}
         </ul>
       ) : null}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept={offeredFiles(accepts)}
-        className="hidden"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(event) => {
-          if (event.target.files?.length) void add(event.target.files);
-          event.target.value = "";
-        }}
-      />
-      <Button
-        size="sm"
+      <AddFiles
         variant="outline"
         className="self-start"
-        disabled={busy || there.length + files.length >= MAX_CELL_FILES}
-        onClick={() => input.current?.click()}
-      >
-        {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
-        {t`Add a file`}
-      </Button>
+        accept={offeredFiles(accepts)}
+        busy={busy}
+        waits={busy || there.length + files.length >= MAX_CELL_FILES}
+        onFiles={(chosen) => void add(chosen)}
+      />
       {taken ? (
         <p id={`${id}-taken`} className="text-xs text-muted-foreground">
           {taken}
@@ -157,11 +148,7 @@ export function FormFiles({
           {t`Each file weighs ${{ size: formatBytes(largest) }} at most`}
         </p>
       )}
-      {problem ? (
-        <p role="alert" className="text-xs text-danger">
-          {problem}
-        </p>
-      ) : null}
+      <FilesLeftOut lines={leftOut} />
     </div>
   );
 }

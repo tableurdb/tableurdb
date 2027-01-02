@@ -120,26 +120,29 @@ export async function sendFile(
   return { key: meta.key, filename: meta.filename, size: meta.size };
 }
 
+/** A file that was not kept, and why. */
+export type RefusedFile = { name: string; cause: unknown };
+
 /**
- * Sends files one after the other, and tells of each as it arrives or is
- * refused: one that is not kept stops none of the others.
+ * Sends files one after the other, and tells of each as it arrives: one that
+ * is not kept stops none of the others. Returns those refused, for them to be
+ * said together: said one by one, each wrote over the one before.
  */
 export async function sendEach(
   files: readonly File[],
   send: (file: File) => Promise<SentFile>,
-  tell: {
-    sent: (file: SentFile) => void;
-    refused: (cause: unknown, name: string) => void;
-  },
+  sent: (file: SentFile) => void,
   /** The most bytes each may weigh, when it is known (`useLargestFile`). */
   most?: number,
-): Promise<void> {
+): Promise<RefusedFile[]> {
+  const refused: RefusedFile[] = [];
   for (const file of files) {
     try {
       assertWeighs(file, most);
-      tell.sent(await send(file));
+      sent(await send(file));
     } catch (cause) {
-      tell.refused(cause, file.name);
+      refused.push({ name: file.name, cause });
     }
   }
+  return refused;
 }

@@ -14,7 +14,7 @@ beforeAll(() => {
 function said(place: "cell" | "form", cause: unknown): string {
   let text = "";
   const Reader = () => {
-    text = useFileRefusal(place)(cause, "plan.bin");
+    text = useFileRefusal(place)({ name: "plan.bin", cause });
     return null;
   };
   renderToStaticMarkup(
@@ -48,6 +48,14 @@ describe("a refused file", () => {
     expect(said("form", cause)).toBe(
       "“plan.bin” could not be kept: the storage an administrator allows is full",
     );
+  });
+
+  it("is named too when the instance has too many to take", () => {
+    for (const reason of ["busy", "too_many"] as const) {
+      expect(said("cell", new FileRefused(reason))).toMatch(
+        /^“plan\.bin” could not be sent: too many files /,
+      );
+    }
   });
 
   it("gives no reason it does not know", () => {

@@ -187,9 +187,9 @@ export function RowComments({
               coming={editing.coming}
               onComing={(become) =>
                 changeEdit(comment.id, (now) => {
-                  const { count, problem } = become(now.coming);
+                  const { count, leftOut } = become(now.coming);
                   // The edit may be another one of the same comment.
-                  return { coming: { count: Math.max(0, count), problem } };
+                  return { coming: { count: Math.max(0, count), leftOut } };
                 })
               }
             >

@@ -121,28 +121,30 @@ describe("sendFile", () => {
 });
 
 describe("files sent one after the other", () => {
-  it("tells of each, and goes on after one that is refused", async () => {
+  it("tells of each, and gives those refused once all are known", async () => {
     const told: string[] = [];
     const file = (name: string) => new File(["made up"], name);
-    await sendEach(
-      [file("a.png"), file("b.exe"), file("c.png")],
+    const refused = await sendEach(
+      ["a.png", "b.exe", "c.png", "d.exe"].map(file),
       (sent) =>
-        sent.name === "b.exe"
+        sent.name.endsWith(".exe")
           ? Promise.reject(new FileRefused("refused"))
           : Promise.resolve({ key: sent.name, filename: sent.name, size: 7 }),
-      {
-        sent: (sent) => told.push(sent.key),
-        refused: (cause, name) =>
-          told.push(`${name}: ${(cause as FileRefused).reason}`),
-      },
+      (sent) => told.push(sent.key),
     );
-    expect(told).toEqual(["a.png", "b.exe: refused", "c.png"]);
+    expect(told).toEqual(["a.png", "c.png"]);
+    expect(refused).toEqual(
+      ["b.exe", "d.exe"].map((name) => ({
+        name,
+        cause: new FileRefused("refused"),
+      })),
+    );
   });
 
   it("sends none heavier than the instance takes, and one that weighs as much", async () => {
     const left: string[] = [];
-    const told: unknown[] = [];
-    await sendEach(
+    const told: string[] = [];
+    const refused = await sendEach(
       [new File(["12345"], "five"), new File(["123456"], "six")],
       (file) => {
         left.push(file.name);
@@ -152,15 +154,14 @@ describe("files sent one after the other", () => {
           size: 5,
         });
       },
-      {
-        sent: (file) => told.push(file.key),
-        refused: (cause) => told.push(cause),
-      },
+      (file) => told.push(file.key),
       5,
     );
     expect(left).toEqual(["five"]);
-    expect(told).toEqual(["five", new FileRefused("too_large", undefined, 5)]);
-    expect(told[1]).toMatchObject({ reason: "too_large", most: 5 });
+    expect(told).toEqual(["five"]);
+    expect(refused).toMatchObject([
+      { name: "six", cause: { reason: "too_large", most: 5 } },
+    ]);
   });
 });
 
