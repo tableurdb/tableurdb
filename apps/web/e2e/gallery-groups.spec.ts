@@ -589,6 +589,155 @@ test("what is folded is found again, until one signs out", async ({
   expect(await kept()).toBeNull();
 });
 
+// What one folds is kept for the next visit: a colleague's link to a row under
+// it opened the row, and its place in the view was nowhere to be seen.
+test("a row opened by its address is shown where it is, whatever one folded", async ({
+  page,
+}) => {
+  test.slow();
+  await signUpWithTable(page, "Link Follower");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "parent",
+    label: "Parent",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "start",
+    label: "Start",
+    fieldType: "date",
+  });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "part",
+    label: "Part",
+    fieldType: "single_select",
+    options: ["First", "Then"],
+  });
+  const start = new Date().toISOString().slice(0, 10);
+  const add = async (rows: object[]) => {
+    const response = await page.request.post("/trpc/rows.insertMany", {
+      data: { tableId, rows },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const made = (await response.json()) as {
+      result: { data: { ids: string[] } };
+    };
+    return made.result.data.ids;
+  };
+  const [top = ""] = await add([{ name: "Top", status: "To do", start }]);
+  const ids = await add(
+    Array.from({ length: 24 }, (_, at) => ({
+      name: `Row ${String(at + 1)}`,
+      status: "Done",
+      part: at < 4 ? "First" : "Then",
+      parent: [top],
+      start,
+    })),
+  );
+  const table = new URL(page.url()).pathname.split("/").slice(0, 5).join("/");
+  const main = page.getByRole("main");
+  const group = (name: string) =>
+    main.getByRole("button", { name: new RegExp(`^${name} \\d+$`) });
+  const branch = main.getByRole("treeitem", { name: /^Top/ });
+  const byStatus = [{ column: "status", direction: "asc" }];
+  const folds = {
+    grid: {
+      config: {
+        groupBy: [...byStatus, { column: "part", direction: "asc" }],
+      },
+      // One in the other: both are in the way.
+      fold: async () => {
+        await group("Then").click();
+        await group("Done").click();
+      },
+      folded: group("Done"),
+    },
+    gallery: {
+      config: { groupBy: byStatus },
+      fold: () => group("Done").click(),
+      folded: group("Done"),
+    },
+    timeline: {
+      config: { groupBy: byStatus },
+      fold: () => group("Done").click(),
+      folded: group("Done"),
+    },
+    list: {
+      config: {},
+      fold: () => branch.press("ArrowLeft"),
+      folded: branch,
+    },
+    kanban: {
+      config: { stackColumn: "status" },
+      fold: () =>
+        main.getByRole("button", { name: "Collapse column Done" }).click(),
+      folded: main
+        .getByRole("region", { name: "Done", exact: true })
+        .locator("[aria-expanded]:not([aria-haspopup])"),
+    },
+    "kanban of lanes": {
+      config: { stackColumn: "status", laneColumn: "part" },
+      fold: async () => {
+        await main
+          .getByRole("button", { name: "Collapse column Done" })
+          .first()
+          .click();
+        await main.getByRole("button", { name: "Collapse all" }).click();
+      },
+      folded: main
+        .locator('[data-lane="Then"]')
+        .locator("[aria-expanded]")
+        .first(),
+    },
+  };
+  for (const [name, { config, fold, folded }] of Object.entries(folds)) {
+    await test.step(name, async () => {
+      const made = await page.request.post("/trpc/catalog.createView", {
+        data: { tableId, name, viewType: name.split(" ")[0], config },
+      });
+      expect(made.ok(), await made.text()).toBe(true);
+      const { id } = (
+        (await made.json()) as { result: { data: { id: string } } }
+      ).result.data;
+      const address = `${table}/${id}`;
+      await page.goto(address);
+      await expect(folded).toHaveAttribute("aria-expanded", "true");
+      await fold();
+      await expect(folded).toHaveAttribute("aria-expanded", "false");
+
+      await page.goto(`${address}?row=${ids.at(-1) ?? ""}`);
+      const opened = main
+        .locator('[aria-current="true"]')
+        .filter({ hasText: "Row 24" })
+        .first();
+      await expect(opened).toBeInViewport();
+      const panel = page.getByRole("complementary", { name: "Row details" });
+      if (name === "grid" || name === "kanban") {
+        expect(await accessibilityViolations(page)).toEqual([]);
+      }
+
+      // Folded again under the row still open, it stays so.
+      await opened.hover();
+      await page.mouse.wheel(0, -9999);
+      await expect(folded).toHaveAttribute("aria-expanded", "true");
+      await fold();
+      await expect(folded).toHaveAttribute("aria-expanded", "false");
+      await expect(opened).toHaveCount(0);
+      await expect(panel).toBeVisible();
+
+      // It was for that visit alone: what one folded is found folded.
+      await page.goto(`${address}?row=${ids.at(-1) ?? ""}`);
+      await expect(opened).toBeInViewport();
+      await page.goto(address);
+      await expect(folded).toHaveAttribute("aria-expanded", "false");
+    });
+  }
+});
+
 // The panel that opens beside the cards takes some of their width, and each
 // line then holds fewer of them.
 test("a row opened by its address has its card brought into view in a gallery", async ({

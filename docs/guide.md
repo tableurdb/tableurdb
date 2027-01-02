@@ -278,6 +278,8 @@ another field than the primary one.
 "Group", in the bar of a grid, a gallery or a timeline, puts its rows under a
 header for each value of a field, folded and unfolded by a click. What you fold
 there, or in a list, stays folded for you on this browser until you sign out.
+A row opened by its address unfolds what holds it, a kanban's column included,
+for that visit alone.
 "+" in a header adds a row to its group, and a row dropped on the header, or
 beside a row of the group, joins it: its fields take the group's values. The
 figure chosen under a field of a grid, on its last line, is told of each group
