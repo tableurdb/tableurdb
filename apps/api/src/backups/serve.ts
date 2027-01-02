@@ -45,6 +45,13 @@ export function localSocket(address: string): string | undefined {
   return host.startsWith("/") ? host : undefined;
 }
 
+/** As the driver reads it: a `%` that encodes nothing is itself. */
+function databaseNamed(url: URL): string {
+  return decodeURIComponent(
+    url.pathname.slice(1).replace(/%(?![0-9a-f]{2})/gi, "%25"),
+  );
+}
+
 /**
  * pg_dump, told where the database is by its environment: an argument is
  * read by whoever lists the processes. Without a password, the socket
@@ -63,7 +70,7 @@ export function dumpCommand(address: string, password?: string): Command {
       PATH: process.env.PATH,
       PGHOST: socket ?? url.hostname,
       PGPORT: url.port || "5432",
-      PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
+      PGDATABASE: databaseNamed(url),
       PGUSER: BACKUP_ROLE,
       ...(password ? { PGPASSWORD: password } : {}),
       PGSSLMODE: option("sslmode"),

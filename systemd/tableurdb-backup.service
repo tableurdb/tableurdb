@@ -13,7 +13,7 @@
 Description=TableurDB, its backups
 Documentation=https://github.com/tableurdb/tableurdb/blob/main/docs/operations.md
 Wants=network-online.target
-After=network-online.target postgresql.service tableurdb.service
+After=network-online.target postgresql.service postgresql-16.service postgresql-17.service postgresql-18.service tableurdb.service
 
 [Service]
 Type=exec

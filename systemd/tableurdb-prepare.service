@@ -8,7 +8,8 @@
 [Unit]
 Description=TableurDB, its database made ready
 Documentation=https://github.com/tableurdb/tableurdb/blob/main/docs/operations.md
-After=postgresql.service
+# The last three are the names of PostgreSQL's own packages.
+After=postgresql.service postgresql-16.service postgresql-17.service postgresql-18.service
 
 [Service]
 Type=oneshot
@@ -16,7 +17,9 @@ User=tableurdb
 Group=tableurdb
 WorkingDirectory=/opt/tableurdb/apps/api
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup
+ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup --wait 300
+# A server that recovers, or is on a machine that starts later, is waited for
+# by the command itself: a Restart= would also repeat a migration refused.
 # A migration takes the time its tables ask.
 TimeoutStartSec=infinity
 UMask=0027

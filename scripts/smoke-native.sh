@@ -3,7 +3,8 @@
 # commands of the guide (docs/operations.md, "Without a container"), then
 # asks it what an operator would: that it serves, as an account that owns
 # no table and can write nowhere but in its folders; a first account, a
-# table, an image; the update, a backup and its restore.
+# table, an image; the update, a backup and its restore, with what someone
+# else added to the database.
 #
 # It makes three system accounts, a database, /opt/tableurdb, /etc/tableurdb
 # and three units, and removes none of them: for a machine made for
@@ -56,6 +57,11 @@ play() { # number, its first words, [a sed program]
   bash -euo pipefail -c "$text"
 }
 
+# PostgreSQL's own unit, by the name its packages give it.
+postgresql="$(systemctl list-units --type=service --state=active --plain --no-legend 'postgresql*' |
+  awk '$1 != "postgresql.service" { unit = $1 } END { print unit }')"
+postgresql="${postgresql:-postgresql.service}"
+
 said=""
 failed() {
   status=$?
@@ -91,8 +97,10 @@ use() { NODE_EXTRA_CA_CERTS=/var/lib/tableurdb/tls/authority.crt VERIFY_URL="$ur
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
 play 1 "groupadd --system tableurdb_files"
-play 2 "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb" \
-  "s|^git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb\$|git clone --quiet --no-hardlinks '$root' /opt/tableurdb|; /^git checkout /d"
+# As a hardened machine's root pastes it, whose new files are its own.
+umask 077
+play 2 $'(\n  set -e\n  umask 022\n  git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb' \
+  "s|^  git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb\$|  git clone --quiet --no-hardlinks '$root' /opt/tableurdb|; /^  git checkout /d"
 sed -i "s|^AUTH_ENCRYPTION_KEY=.*|AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32)|" /etc/tableurdb/env
 play 3 "systemctl daemon-reload" >/dev/null
 ready
@@ -182,8 +190,19 @@ state="$(use first "$token")"
 [[ "$(ask "select width || 'x' || height || ' ' || (thumb_key is not null) from attachments")" == "1x1 true" ]] ||
   die "The image was not read, or its thumbnail not made."
 
+# A start that comes before PostgreSQL's: waited for, and no one starts it
+# again.
+systemctl stop tableurdb tableurdb-backup
+systemctl stop "$postgresql"
+systemctl start --no-block tableurdb tableurdb-backup
+sleep 5
+[[ "$(systemctl is-active tableurdb-prepare)" == "activating" ]] ||
+  die "The start did not wait for PostgreSQL."
+systemctl start "$postgresql"
+ready
+
 # The update, at the same version: stopped, built, checked, started.
-play 4 "cd /opt/tableurdb" '/^git fetch /d; /^git checkout /d'
+play 4 $'(\n  set -e\n  umask 022\n  cd /opt/tableurdb' '/^  git fetch /d; /^  git checkout /d'
 ready
 [[ "$(use rows | sort | tr '\n' ' ')" == "Alpha Bravo " ]] || die "The rows were not kept by the update."
 
@@ -191,7 +210,7 @@ ready
 # the backup was, and was told of the backup once.
 backup="$(block 5)"
 restore="$(block 6)"
-[[ "$backup" == "# Administration"* && "$restore" == "backup=/var/lib/tableurdb-backups/"* ]] ||
+[[ "$backup" == "# Administration"* && "$restore" == "/opt/tableurdb/scripts/restore-native.sh /var/lib/tableurdb-backups/"* ]] ||
   die "The guide's backup and restore are no longer its blocks 5 and 6."
 told() { ask "select count(*) filter (where succeeded) || ' ' || count(*) from backup_runs"; }
 heard() {
@@ -216,6 +235,16 @@ kept() {
 }
 export -f use ready die ask told heard kept
 export root url state password
+# What an administrator of the database adds beside TableurDB's own.
+runuser -u postgres -- psql --quiet --dbname tableurdb --set ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE reporter;
+CREATE SCHEMA reports AUTHORIZATION reporter;
+SET ROLE reporter;
+CREATE TABLE reports.facts AS SELECT generate_series(1, 3) AS n;
+CREATE VIEW reports.total AS SELECT sum(n) AS total FROM reports.facts;
+RESET ROLE;
+CREATE EXTENSION pg_stat_statements;
+SQL
 # Administration asks; the restore reads the folder the service made.
 heard
 ask "update backup_service set asked_at = now(), asked_by = (select id from users where id <> '00000000-0000-0000-0000-000000000000' order by created_at limit 1) where asked_at is null and running_since is null"
@@ -229,9 +258,19 @@ held() { tar -tzf "/var/lib/tableurdb-backups/$name/$1.tar.gz"; }
 grep -q '[^/]$' <<<"$(held files_data)" || die "The backup holds no file."
 grep -qxF ./authority.key.enc <<<"$(held tls_data)" ||
   die "The backup lacks the authority's key."
+asked="$(ask "select now()")"
 bash -euo pipefail -c "${restore//tableurdb-YYYYMMDDTHHMMSSZ/$name}"
 ready
+# What a restore that was cut goes by (scripts/restore-switch.sh): the mark of
+# the instance restored, not the one the backup held.
+[[ "$(ask "select (value #>> '{}')::timestamptz > '$asked' from instance_settings where key = 'servedSince'")" == "t" ]] ||
+  die "TableurDB has not written that it serves what was restored."
 [[ "$(use rows | sort | tr '\n' ' ')" == "Alpha Bravo " ]] || die "The restore did not bring back what the backup held."
+[[ "$(ask "select total || ' ' || (select count(*) from pg_extension where extname = 'pg_stat_statements') from reports.total")" == "6 1" ]] ||
+  die "The restore did not bring back what someone else had added."
+if [[ "$(ask "select count(*) from pg_database where datname like 'tableurdb%'")" != "1" ]] || [[ -e /var/lib/tableurdb-restore ]]; then
+  die "The restore left something beside what it restored."
+fi
 # The account signs in anew, its password and its second factor read by
 # the restored instance.
 state="$(use sign-in)"

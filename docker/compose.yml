@@ -106,8 +106,8 @@ services:
       - service_certs:/certs
       - backup_secret:/backup-secret
 
-  # One-shot, before PostgreSQL: it stops a new cluster asked to make
-  # TableurDB's role under the superuser's name.
+  # One-shot, before PostgreSQL: it stops a new cluster asked for a role or a
+  # database under a name TableurDB could not sign in with.
   role-check:
     image: docker.io/library/postgres:18
     restart: "no"
@@ -122,17 +122,30 @@ services:
     logging: *default-logging
     environment:
       TABLEURDB_DB_USER: ${POSTGRES_USER:-}
+      POSTGRES_DB: ${POSTGRES_DB:-}
     entrypoint:
       - sh
       - -c
       - |
-        # `postgres` is the cluster's own superuser, and TableurDB would
-        # sign in as it.
-        if [ "$$TABLEURDB_DB_USER" = postgres ]; then
-          echo "POSTGRES_USER is postgres, the cluster's own superuser: TableurDB would run with every right on it." >&2
+        refuse() {
+          echo "$$1" >&2
           echo "Choose another name in docker/.env (tableurdb, for example), then start again. Nothing was created." >&2
           exit 1
-        fi
+        }
+        # Both names are written as they are in the address each service
+        # signs in at, where these end a name or stand for another character.
+        case "$$TABLEURDB_DB_USER" in
+          postgres)
+            refuse "POSTGRES_USER is postgres, the cluster's own superuser: TableurDB would run with every right on it." ;;
+          tableurdb_app | tableurdb_backup)
+            refuse "POSTGRES_USER is $$TABLEURDB_DB_USER, a role TableurDB makes for itself and which owns no table." ;;
+          *[/?#:]* | *%[0-9A-Fa-f][0-9A-Fa-f]*)
+            refuse "POSTGRES_USER holds a character the database's address cannot carry: / ? # : or a % before two of 0-9 and a-f." ;;
+        esac
+        case "$$POSTGRES_DB" in
+          *[?#]* | *%[0-9A-Fa-f][0-9A-Fa-f]*)
+            refuse "POSTGRES_DB holds a character the database's address cannot carry: ? # or a % before two of 0-9 and a-f." ;;
+        esac
 
   db:
     image: docker.io/library/postgres:18

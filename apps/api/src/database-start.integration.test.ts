@@ -11,7 +11,7 @@ import {
 import { sql } from "kysely";
 import pg from "pg";
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,7 @@ import {
   assertPrepared,
   assertSessionConnection,
   DatabaseNotPrepared,
+  markServed,
   PooledConnection,
   signsInAsOwner,
 } from "./database-start.js";
@@ -53,6 +54,30 @@ describe("what a process checks of its database at the start", () => {
   it("tells the owner from the role that owns nothing", async () => {
     expect(await signsInAsOwner(owner)).toBe(true);
     expect(await signsInAsOwner(application)).toBe(false);
+  });
+
+  it("writes down once, as the application's role, that it serves", async () => {
+    const { db, close: end } = createDb(applicationUrl, { max: 1 });
+    try {
+      await markServed(db, new Date("2026-12-31T08:00:00Z"));
+      await markServed(db, new Date("2027-01-01T08:00:00Z"));
+      const { rows } = await owner.query<{ value: string }>(
+        "select value from instance_settings where key = 'servedSince'",
+      );
+      expect(rows).toEqual([{ value: "2026-12-31T08:00:00.000Z" }]);
+    } finally {
+      await end();
+    }
+    // The restore asks for that row, and takes it out of what it restores.
+    const restore = await readFile(
+      fileURLToPath(
+        new URL("../../../scripts/restore-switch.sh", import.meta.url),
+      ),
+      "utf8",
+    );
+    expect(
+      restore.match(/instance_settings WHERE key = 'servedSince'/g),
+    ).toHaveLength(2);
   });
 
   it("takes connections that keep their session", async () => {
