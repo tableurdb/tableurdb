@@ -279,7 +279,7 @@ export function GalleryView(props: ViewProps) {
     return line?.type === "cards" ? line.places : [];
   });
   const drawnRead = drawn.every((place) => props.rowAt(place));
-  const onEnds = useEndKeys(virtualizer, drawnRead);
+  useEndKeys(virtualizer, drawnRead);
   const endInView =
     (lines.at(-1)?.index ?? 0) >= layout.count - 1 - (canAdd ? 1 : 0);
   useRowsInView(props.ensure, drawn, endInView ? readOn : undefined);
@@ -355,7 +355,6 @@ export function GalleryView(props: ViewProps) {
       <div
         ref={scrollRef}
         tabIndex={-1}
-        onKeyDown={onEnds}
         className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto p-4")}
       >
         <div

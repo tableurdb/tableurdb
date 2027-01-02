@@ -93,7 +93,7 @@ export function RowCards(
     const item = items[line.index];
     return item?.type === "row" ? [item.index] : [];
   });
-  const onEnds = useEndKeys(
+  useEndKeys(
     virtualizer,
     places.every((place) => rowAt(place)),
   );
@@ -127,7 +127,6 @@ export function RowCards(
     <div
       ref={scrollRef}
       tabIndex={-1}
-      onKeyDown={onEnds}
       className={cn(VIEW_BODY, LIST_FOCUS, "overflow-y-auto")}
       role="list"
       aria-label={t`Rows`}

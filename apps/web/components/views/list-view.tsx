@@ -179,7 +179,7 @@ export function ListView(props: ViewProps) {
         (a, b) => a - b,
       ),
   });
-  const onEnds = useEndKeys(virtualizer);
+  useEndKeys(virtualizer);
   // The title asked for is seen, under the rows added before it.
   useEffect(() => {
     if (asked !== null) virtualizer.scrollToIndex(asked, { align: "auto" });
@@ -491,11 +491,7 @@ export function ListView(props: ViewProps) {
           ) : null}
         </ViewChoices>
       </div>
-      <div
-        ref={scrollRef}
-        onKeyDown={onEnds}
-        className={cn(VIEW_BODY, "overflow-y-auto")}
-      >
+      <div ref={scrollRef} className={cn(VIEW_BODY, "overflow-y-auto")}>
         <div
           role="tree"
           aria-label={t`Rows`}

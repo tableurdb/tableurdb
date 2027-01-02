@@ -2,7 +2,7 @@ import {
   observeElementOffset,
   type Virtualizer,
 } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { atGesture } from "./gestures";
 
 type Scrolled = Virtualizer<HTMLDivElement, Element>;
@@ -42,9 +42,12 @@ export function observeDown(
 /** What keeps these keys for the text typed in it, or for its own choices. */
 const TYPED_IN = "input, textarea, select, [contenteditable]";
 
-/** Which end of the list it is made in a press of Home or End asks for. */
-export function endAsked(press: KeyboardEvent): "first" | "last" | null {
-  const { key, currentTarget } = press;
+/** Which end of this list a press of Home or End made in it asks for. */
+export function endAsked(
+  press: KeyboardEvent,
+  list: Element | null,
+): "first" | "last" | null {
+  const { key } = press;
   const target = press.target as Element;
   if (
     (key !== "Home" && key !== "End") ||
@@ -52,8 +55,8 @@ export function endAsked(press: KeyboardEvent): "first" | "last" | null {
     press.metaKey ||
     press.shiftKey ||
     // Taken already, in a menu or a panel drawn elsewhere, or by what is typed.
-    press.isDefaultPrevented() ||
-    !currentTarget.contains(target) ||
+    press.defaultPrevented ||
+    !list?.contains(target) ||
     target.closest(TYPED_IN)
   ) {
     return null;
@@ -67,10 +70,7 @@ export function endAsked(press: KeyboardEvent): "first" | "last" | null {
  * short of the last row, and Home stopped at each row that took its height on the
  * way up. `read`: whether the rows drawn are, which are then as tall as they say.
  */
-export function useEndKeys(
-  list: Scrolled,
-  read = true,
-): (press: KeyboardEvent) => void {
+export function useEndKeys(list: Scrolled, read = true): void {
   /** Going to the last row, which is not read yet, or not measured. */
   const going = useRef(false);
   useEffect(() => {
@@ -93,8 +93,8 @@ export function useEndKeys(
     going.current = false;
     list.scrollToEnd();
   });
-  return (press) => {
-    const end = endAsked(press);
+  const go = useEffectEvent((press: KeyboardEvent) => {
+    const end = endAsked(press, list.scrollElement);
     if (!end) return;
     press.preventDefault();
     if (end === "first") list.scrollToOffset(0);
@@ -105,5 +105,12 @@ export function useEndKeys(
       });
       list.scrollToEnd();
     }
-  };
+  });
+  // Heard on the page, as the browser's own scrolling comes: once whatever the
+  // list holds has had the key, and may have taken it.
+  useEffect(() => {
+    const hear = (press: KeyboardEvent) => go(press);
+    document.addEventListener("keydown", hear);
+    return () => document.removeEventListener("keydown", hear);
+  }, []);
 }

@@ -372,7 +372,7 @@ export function Stack({
     rangeExtractor: near || wanted ? defaultRangeExtractor : NO_CARDS,
   });
   const cards = virtualizer.getVirtualItems();
-  const onEnds = useEndKeys(
+  useEndKeys(
     virtualizer,
     cards.every(({ index }) => rowAt(start + index)),
   );
@@ -469,7 +469,6 @@ export function Stack({
         ref={listRef}
         data-list=""
         tabIndex={-1}
-        onKeyDown={onEnds}
         className={cn("min-h-12 flex-1 overflow-y-auto", LIST_FOCUS)}
       >
         <div

@@ -1,5 +1,4 @@
 import { Virtualizer } from "@tanstack/react-virtual";
-import type { KeyboardEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endAsked, observeDown } from "./scrolled-down";
 
@@ -85,13 +84,14 @@ describe("the keys that go to the ends of a list", () => {
     key: string,
     { inside = true, typed = false, ...more }: Record<string, unknown> = {},
   ) =>
-    endAsked({
-      key,
-      currentTarget: { contains: () => inside },
-      target: { closest: () => (typed ? {} : null) },
-      isDefaultPrevented: () => false,
-      ...more,
-    } as unknown as KeyboardEvent);
+    endAsked(
+      {
+        key,
+        target: { closest: () => (typed ? {} : null) },
+        ...more,
+      } as unknown as KeyboardEvent,
+      { contains: () => inside } as unknown as Element,
+    );
 
   it("are Home and End", () => {
     expect(asked("Home")).toBe("first");
@@ -104,7 +104,7 @@ describe("the keys that go to the ends of a list", () => {
     ["the browser's own", ["Home", { altKey: true }]],
     ["what is typed in a card", ["Home", { typed: true }]],
     ["a menu drawn elsewhere", ["End", { inside: false }]],
-    ["one taken already", ["End", { isDefaultPrevented: () => true }]],
+    ["one taken already", ["End", { defaultPrevented: true }]],
   ] as Array<[string, Parameters<typeof asked>]>)("leave %s", (_what, keys) => {
     expect(asked(...keys)).toBeNull();
   });
