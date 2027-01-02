@@ -45,7 +45,7 @@ import { insertTable, reorderTables, updateTable } from "../data/schema-ops.js";
 import {
   assertMayCopyRows,
   assertTakesCopies,
-  nameForCopy,
+  assertNameFree,
 } from "../data/data-ops.js";
 import { hiddenColumnNames } from "../data/acl.js";
 import { assertStatesHold } from "../data/rule-reads.js";
@@ -125,6 +125,9 @@ export const catalogTableProcedures = {
         if (input.withData) {
           assertMayCopyRows({ userId: user.id, bindings }, table);
         }
+        if (input.name !== undefined) {
+          await assertNameFree(ctx.db, baseId, input.name);
+        }
         const job = await enqueueJob(queueDeps(ctx), {
           kind: "duplicate_table",
           userId: user.id,
@@ -133,11 +136,8 @@ export const catalogTableProcedures = {
           input: {
             tableId: table.id,
             baseId,
-            name: await nameForCopy(ctx.db, table, {
-              baseId,
-              name: input.name,
-              names: await requestNames(ctx),
-            }),
+            name: input.name,
+            locale: (await requestNames(ctx)).locale,
             withData: input.withData,
           },
         });

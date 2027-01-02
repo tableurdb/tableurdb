@@ -178,6 +178,13 @@ describe("the bounds of a job's input", () => {
       }),
     ).toEqual({ tableId: id, name: "Copy", withData: true });
     refused(duplicateJobInputSchema)({ tableId: id, name: "Copy" });
+    // No name: the copy's own, in the language of whoever asked.
+    ok(duplicateJobInputSchema)({ tableId: id, locale: "fr", withData: false });
+    refused(duplicateJobInputSchema)({
+      tableId: id,
+      locale: "xx",
+      withData: false,
+    });
     ok(jobIdInputSchema)({ jobId: id });
     refused(jobIdInputSchema)({ jobId: "1" });
   });

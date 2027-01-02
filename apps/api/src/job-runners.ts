@@ -18,6 +18,7 @@ import {
   importAirtableJobInputSchema,
   importSnapshotJobInputSchema,
   type JobKind,
+  madeNames,
   MAX_SNAPSHOT_TABLES,
   resolveAttachmentMaxBytes,
   importWorkbookJobInputSchema,
@@ -614,6 +615,9 @@ const runDuplicate =
     const created = await duplicateTable(deps.db, userId, table, {
       files: deps.files,
       name: input.name,
+      names: input.locale
+        ? madeNames(input.locale)
+        : await madeNamesFor(deps.db),
       withData: input.withData,
       into: {
         baseId,
