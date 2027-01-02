@@ -56,6 +56,17 @@ export function keptOptionRenamed<Value>(
 /** What the options of a field were renamed, change by change. */
 export type RenamesSince = ReadonlyArray<readonly OptionRename[]>;
 
+/** What is kept for a field of options after each of these changes in turn. */
+export function keptOptionsSince<Value>(
+  value: Value,
+  since: RenamesSince,
+): Value {
+  return since.reduce<Value>(
+    (held, renames) => keptOptionRenamed(held, renames),
+    value,
+  );
+}
+
 /**
  * A value read back from before its field's options were renamed, under the
  * names they have now: a rule of rows, a view or a link that names one holds
@@ -68,11 +79,11 @@ export function readUnderNamesNow<Held>(
   since: RenamesSince,
   read: (held: Held) => CellValue | undefined,
 ): CellValue | undefined {
-  const named = <Value>(value: Value): Value =>
-    since.reduce<Value>(keptOptionRenamed, value);
   // A list names whole options once read: a text converted since may say
   // several in one. Any other field holds the names the list had last.
-  return isListType(column.fieldType) ? named(read(held)) : read(named(held));
+  return isListType(column.fieldType)
+    ? keptOptionsSince(read(held), since)
+    : read(keptOptionsSince(held, since));
 }
 
 /**
@@ -87,7 +98,7 @@ export function renamesBack(
   now: readonly string[],
 ): OptionRename[] {
   const found = names.map((to) => ({
-    from: since.reduce<string>(keptOptionRenamed, to),
+    from: keptOptionsSince(to, since),
     to,
   }));
   let back = found.filter(

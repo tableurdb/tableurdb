@@ -119,13 +119,13 @@ export function setStateRules(
 export function addStep(
   draft: CircuitDefinition,
   label: string,
-  saved: Pick<CircuitDefinition, "steps"> = { steps: [] },
+  saved?: Pick<CircuitDefinition, "steps">,
 ): CircuitDefinition {
   const [from, to] = draft.states;
   if (!from || !to) return draft;
   const key = keyFrom(
     label,
-    new Set([...draft.steps, ...saved.steps].map((step) => step.key)),
+    new Set([...draft.steps, ...(saved?.steps ?? [])].map((step) => step.key)),
     "step",
   );
   return {

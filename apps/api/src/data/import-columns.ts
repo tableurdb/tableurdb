@@ -4,7 +4,7 @@ import {
   type EngineCatalog,
   type EngineColumn,
   type ImportCommitInput,
-  keptOptionRenamed,
+  keptOptionsSince,
   type RenamesSince,
   resolveChangeReason,
   type WriteColumn,
@@ -108,7 +108,7 @@ export function namedNow(
   return Object.fromEntries(
     Object.entries(values).map(([name, value]) => [
       name,
-      (renamed.get(name) ?? []).reduce(keptOptionRenamed, value),
+      keptOptionsSince(value, renamed.get(name) ?? []),
     ]),
   );
 }

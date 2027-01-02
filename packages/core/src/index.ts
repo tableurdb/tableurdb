@@ -909,6 +909,7 @@ export {
   canKeepValue,
   type KeptValues,
   keptOptionRenamed,
+  keptOptionsSince,
   readUnderNamesNow,
   type RenamesSince,
   renamesBack,

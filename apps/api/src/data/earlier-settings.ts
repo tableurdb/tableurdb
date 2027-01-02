@@ -77,7 +77,7 @@ export class EarlierSettings {
     return this.follow(tableId, config, viewOptionsRenamed);
   }
 
-  filter(tableId: string, filter: FilterGroup): FilterGroup {
+  rowFilter(tableId: string, filter: FilterGroup): FilterGroup {
     return this.follow(tableId, filter, filterOptionsRenamed);
   }
 
@@ -93,14 +93,14 @@ export class EarlierSettings {
   ): ColumnConfig {
     const { expr, button, filter, selectFrom } = config;
     const linked = (group: FilterGroup) =>
-      linkedId === undefined ? group : this.filter(linkedId, group);
+      linkedId === undefined ? group : this.rowFilter(linkedId, group);
     return {
       ...config,
       ...(expr
         ? { expr: this.follow(tableId, expr, formulaOptionsRenamed) }
         : {}),
       ...(button?.when
-        ? { button: { ...button, when: this.filter(tableId, button.when) } }
+        ? { button: { ...button, when: this.rowFilter(tableId, button.when) } }
         : {}),
       ...(filter ? { filter: linked(filter) } : {}),
       ...(selectFrom && "filter" in selectFrom

@@ -647,7 +647,10 @@ export function engineGivingBack(engine: EngineCatalog): EngineCatalog {
   const { table } = engine;
   return {
     ...engine,
-    table: { ...table, columns: table.columns.map(givingBack) },
+    table: {
+      ...table,
+      columns: table.columns.map((column) => givingBack(column)),
+    },
   };
 }
 

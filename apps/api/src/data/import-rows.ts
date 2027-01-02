@@ -6,7 +6,7 @@ import {
   type EngineCatalog,
   type EngineColumn,
   EVENT_COLUMNS,
-  keptOptionRenamed,
+  keptOptionsSince,
   leavesEmpty,
   MAX_READ_LIMIT,
   ownValue,
@@ -85,7 +85,7 @@ function readCell(
   });
   return "refused" in reading || !column.since
     ? reading
-    : { value: column.since.reduce(keptOptionRenamed, reading.value) };
+    : { value: keptOptionsSince(reading.value, column.since) };
 }
 
 /**

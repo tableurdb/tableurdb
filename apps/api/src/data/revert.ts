@@ -788,7 +788,7 @@ async function applyRevert(
         : undefined;
       const filter =
         then && loaded.tableId
-          ? (await settings()).filter(loaded.tableId, then)
+          ? (await settings()).rowFilter(loaded.tableId, then)
           : then;
       const watchColumns = fields.includes("watchColumns")
         ? stringListOrNull(value("watchColumns"))

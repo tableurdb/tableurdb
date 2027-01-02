@@ -3,6 +3,7 @@ import type { CellColumn } from "./cell-values";
 import {
   canKeepValue,
   keptOptionRenamed,
+  keptOptionsSince,
   readUnderNamesNow,
   renamesBack,
 } from "./kept-values";
@@ -59,6 +60,21 @@ describe("keptOptionRenamed", () => {
   it("touches nothing that names no option", () => {
     expect(keptOptionRenamed(3, renames)).toBe(3);
     expect(keptOptionRenamed(null, renames)).toBe(null);
+  });
+});
+
+describe("keptOptionsSince", () => {
+  const first = [{ from: "To do", to: "Open" }];
+  const second = [{ from: "Open", to: "New" }];
+
+  it("follows each change in turn, in the order they were made", () => {
+    expect(keptOptionsSince("To do", [first, second])).toBe("New");
+    expect(keptOptionsSince("To do", [second, first])).toBe("Open");
+    expect(keptOptionsSince(["To do", "Open"], [first])).toEqual(["Open"]);
+  });
+
+  it("leaves what was kept since the last change as it is", () => {
+    expect(keptOptionsSince("To do", [])).toBe("To do");
   });
 });
 
