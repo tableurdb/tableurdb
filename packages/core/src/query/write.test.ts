@@ -16,6 +16,7 @@ import {
   buildNonNullValues,
   buildReadCells,
   buildFindLaterWrite,
+  buildFindOthersMoves,
   buildFindOthersWork,
   buildReadHeldCells,
   buildReadWrites,
@@ -35,6 +36,7 @@ import {
   buildSetLink,
   buildSetStatus,
   buildUpdate,
+  type NamedBy,
 } from "./write";
 
 const columns = [
@@ -756,6 +758,14 @@ describe("what a link is built on", () => {
   const t = { table: "t_orders", column: "client" };
   const j = { junction: "j_orders_clients" };
   const file = "att0123456789abcdefghij";
+  const link = "33333333-3333-4333-8333-333333333333";
+  const namedBy = (way: NamedBy) =>
+    buildFindOthersWork({
+      tableId: id,
+      rowIds: [id],
+      userId: id,
+      namedBy: [way],
+    });
 
   it("builds each statement over names and ids it checked, the ids bound", () => {
     const built: Array<[ParameterizedSql, string, readonly string[]]> = [
@@ -862,9 +872,38 @@ describe("what a link is built on", () => {
         [id, other, "742", "a_note"],
       ],
       [
-        buildFindOthersWork({ tableId: other, rowIds: [id], userId: file }),
+        buildFindOthersWork({
+          tableId: other,
+          rowIds: [id],
+          userId: file,
+          namedBy: [
+            { tableId: link, field: "parent", table: t.table },
+            { tableId: link, field: "friends", junction: j.junction },
+          ],
+        }),
+        j.junction,
+        [id, other, file, link, "parent", "friends"],
+      ],
+      [
+        buildFindLaterWrite({
+          tableId: other,
+          rowIds: [id],
+          change: "742",
+          note: "a_note",
+          namedBy: [{ tableId: link, field: "parent", table: t.table }],
+        }),
+        t.table,
+        [id, other, link, "parent"],
+      ],
+      [
+        buildFindOthersMoves({
+          tableId: other,
+          rowIds: [id],
+          change: "742",
+          userId: file,
+        }),
         "audit_events",
-        [id, other, file],
+        [id, other, "742", file],
       ],
       [buildCountLocked(t.table), t.table, []],
       [buildCountDuplicates(t), t.table, []],
@@ -1063,8 +1102,46 @@ describe("what a link is built on", () => {
         "invalid_limit",
       ],
       [
-        () => buildFindOthersWork({ tableId: id, rowIds: [], userId: id }),
+        () =>
+          buildFindOthersMoves({
+            tableId: id,
+            rowIds: [id],
+            change: "-1",
+            userId: id,
+          }),
+        "not_found",
+      ],
+      [
+        () =>
+          buildFindOthersMoves({
+            tableId: id,
+            rowIds: [],
+            change: "1",
+            userId: id,
+          }),
         "invalid_limit",
+      ],
+      [
+        () =>
+          buildFindOthersWork({
+            tableId: id,
+            rowIds: [],
+            userId: id,
+            namedBy: [],
+          }),
+        "invalid_limit",
+      ],
+      [
+        () => namedBy({ tableId: id, field: "a", table: hostile }),
+        "invalid_table_name",
+      ],
+      [
+        () => namedBy({ tableId: id, field: "a", junction: hostile }),
+        "invalid_table_name",
+      ],
+      [
+        () => namedBy({ tableId: id, field: hostile, table: t.table }),
+        "invalid_column_name",
       ],
       [() => buildCountLocked(hostile), "invalid_table_name"],
       [

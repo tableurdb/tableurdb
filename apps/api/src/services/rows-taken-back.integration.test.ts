@@ -1,8 +1,9 @@
 /**
  * Rows one added, or put back, taken back again: those that someone else has
- * worked on since stay, and are said to. On a migrated database.
+ * worked on since stay, and are said to; and rows one deleted, put back where
+ * they are still theirs to. On a migrated database.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
@@ -20,6 +21,7 @@ import {
   deleteRows,
   findLiveTable,
   loadRowScope,
+  putBackRows,
   replaceLinks,
   restoreRows,
   takeBackRows,
@@ -119,6 +121,20 @@ describe("rows taken back by who added them", () => {
       twoWay: true,
       inverseLabel: "Tasks",
     });
+    // Links that the rows of Tasks they lead to do not show.
+    for (const [tableId, name, kind] of [
+      [plans, "lead", "one_to_many"],
+      [plans, "seen", "many_to_many"],
+      [tasks, "parent", "one_to_many"],
+    ] as const) {
+      await addRelation(db, ada, {
+        tableId,
+        targetTableId: tasks,
+        name,
+        label: name,
+        kind,
+      });
+    }
   }, 120_000);
 
   afterAll(async () => {
@@ -191,6 +207,85 @@ describe("rows taken back by who added them", () => {
     });
   });
 
+  /** A row of a table that links rows of Tasks in a field of its own. */
+  const naming = async (
+    userId: string,
+    field: string,
+    ids: readonly string[],
+    { tableId = plans, meta = WEB } = {},
+  ) => {
+    const [id = ""] = await createRows(
+      deps(),
+      await scopeOf(userId, tableId),
+      [
+        {
+          values: { name: "Names it" },
+          links: [{ column: field, targetIds: [...ids] }],
+        },
+      ],
+      meta,
+    );
+    return id;
+  };
+
+  it("keeps one that someone's row has named since, where only that row shows it", async () => {
+    const ids = await add("Lead", "Seen", "Parent", "Asked", "Mine", "Filled");
+    const [lead = "", seen = "", parent = "", asked = ""] = ids;
+    const [, , , , mine = "", filled = ""] = ids;
+    await naming(ben, "lead", [lead]);
+    await naming(ben, "seen", [seen]);
+    await naming(ben, "parent", [parent], { tableId: tasks });
+    await naming(ada, "seen", [asked], { meta: { source: "form:one" } });
+    await naming(ada, "lead", [mine]);
+    await naming(ben, "seen", [filled], { meta: { source: "automation:one" } });
+    expect(await takeBack(ids)).toEqual({
+      ids: [mine, filled].sort(),
+      kept: [lead, seen, parent, asked].sort(),
+    });
+  });
+
+  it("counts a link for who made it, while it is there", async () => {
+    const ids = await add("Let go", "Kept on", "Joined");
+    const [letGo = "", keptOn = "", joined = ""] = ids;
+    const link = async (userId: string, row: string, seen: string[]) =>
+      updateRows(
+        deps(),
+        await scopeOf(userId, plans),
+        [
+          {
+            rowId: row,
+            values: {},
+            links: [{ column: "seen", targetIds: seen }],
+          },
+        ],
+        WEB,
+      );
+    await link(ben, await naming(ben, "seen", [letGo]), []);
+    // Ben writes the list again, which Ada had put the row in.
+    await link(ben, await naming(ada, "seen", [keptOn]), [
+      keptOn,
+      ...(await add("Another")),
+    ]);
+    // A long list's history tells only what joined it.
+    const many = await add(...Array.from({ length: 101 }, (_, n) => `${n}`));
+    await link(ben, await naming(ada, "seen", many), [...many, joined]);
+    expect(await takeBack(ids)).toEqual({
+      ids: [letGo, keptOn].sort(),
+      kept: [joined],
+    });
+  });
+
+  it("counts a link from when the row came back", async () => {
+    const ids = await add("Linked before", "Linked after");
+    const [before = "", after = ""] = ids;
+    await naming(ben, "lead", [before]);
+    await naming(ben, "seen", [before]);
+    await deleteRows(deps(), await scopeOf(ada), ids, WEB);
+    await restoreRows(deps(), await scopeOf(ada), ids, WEB);
+    await naming(ben, "lead", [after]);
+    expect(await takeBack(ids)).toEqual({ ids: [before], kept: [after] });
+  });
+
   it("takes back a row that automations filled in as it came", async () => {
     const ids = await add("Filled");
     await write(ben, ids[0] ?? "", { source: "automation:one" });
@@ -204,6 +299,28 @@ describe("rows taken back by who added them", () => {
     expect(await takeBack(ids)).toEqual({ ids: [here], kept: [] });
     recorder.published.length = 0;
     expect(await takeBack(ids)).toEqual({ ids: [], kept: [] });
+    expect(recorder.published).toEqual([]);
+  });
+
+  it("puts back what one deleted, and leaves what someone else has since", async () => {
+    const ids = await add("Mine", "Back already", "Theirs");
+    const [mine = "", already = "", theirs = ""] = ids;
+    // One the trash holds no more.
+    const purged = randomUUID();
+    const putBack = async () =>
+      putBackRows(deps(), await scopeOf(ada), [...ids, purged], WEB);
+    await deleteRows(deps(), await scopeOf(ada), ids, WEB);
+    await restoreRows(deps(), await scopeOf(ada), [already, theirs], WEB);
+    await deleteRows(deps(), await scopeOf(ben), [theirs], WEB);
+    expect(await putBack()).toEqual({
+      ids: [mine],
+      left: [theirs, purged],
+      linksNotRestored: 0,
+      valuesCleared: 0,
+    });
+    expect(await there(ids)).toEqual([mine, already]);
+    recorder.published.length = 0;
+    expect(await putBack()).toMatchObject({ ids: [], left: [theirs, purged] });
     expect(recorder.published).toEqual([]);
   });
 

@@ -155,6 +155,7 @@ import {
   deleteRows,
   loadRowScope,
   moveRows,
+  putBackRows,
   replaceLinks,
   restoreRows,
   takeBackRows,
@@ -678,9 +679,16 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId);
-        return moveRows(serviceDeps(ctx), scope, input.rowIds, input.place, {
-          source: "web",
-        });
+        let change = "";
+        const moved = await moveRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          input.place,
+          { source: "web", changed: (made) => (change = made) },
+          input.since,
+        );
+        return { ...moved, change };
       }),
     ),
   updateMany: asking({ asks: ["rows.write"], also: ["rows.read"] })
@@ -785,10 +793,17 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId, "rows.delete");
-        return restoreRows(serviceDeps(ctx), scope, input.rowIds, {
-          reason: input.reason,
-          source: "restore",
-        });
+        const meta = { reason: input.reason, source: "restore" };
+        if (input.takesBack) {
+          return putBackRows(serviceDeps(ctx), scope, input.rowIds, meta);
+        }
+        const back = await restoreRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          meta,
+        );
+        return { ...back, left: [] };
       }),
     ),
   setLinks: asking({ asks: ["rows.write"], also: ["rows.read"] })

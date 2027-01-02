@@ -155,8 +155,8 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
       .locator("[data-sonner-toast]")
       .filter({ hasText: /changed in the client's database/ });
     const vans = async () =>
-      (await outside("select van_id from rounds order by id")).rows.map(
-        ({ van_id }) => van_id,
+      (await outside("select van_id as van from rounds order by id")).rows.map(
+        ({ van }) => van,
       );
     await page.goto(`/b/${baseId ?? ""}/t/${roundsId}`);
     const van = page.locator('[role="gridcell"][data-column="van_id"]').first();

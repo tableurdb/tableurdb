@@ -18,7 +18,8 @@ is at fault, by its number in the view.
 
 An undo takes back what you did, and nothing of what someone else has done since.
 A value they have changed stays as they left it, and so does a row you added that
-they have filled in, linked or commented: the page says which.
+they have filled in, linked or commented, or one you moved that they have moved
+since: the page says which.
 
 A click chooses a cell, which stays on its row and its field while others add,
 delete or move some. An address, an e-mail or a phone number opens from the cell
@@ -1154,8 +1155,8 @@ A write answers `change`. Sent to
 `POST /api/v1/tables/{tableId}/changes/{change}/undo`, it takes that write back,
 whole or not at all: the rows it changed take their values back, those it
 created go to the trash, those it deleted come back. It is refused once someone
-has changed what the write left, and only the account that made a write may undo
-it.
+has changed what the write left, or linked another row to one it created, and
+only the account that made a write may undo it.
 
 What is said of a row is read and written there too: `GET` and `POST` on
 `…/records/{recordId}/comments`. A comment of a program is in the name of the

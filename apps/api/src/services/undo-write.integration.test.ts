@@ -256,6 +256,19 @@ describe("undoing a write of the API", () => {
         twoWay: true,
       });
     }
+    // Links that the things they lead to do not show.
+    for (const [name, kind] of [
+      ["lead", "one_to_many"],
+      ["seen", "many_to_many"],
+    ] as const) {
+      await addRelation(db, owner, {
+        tableId: teams,
+        targetTableId: things,
+        name,
+        label: name,
+        kind,
+      });
+    }
     const files = new DiskStore(
       await mkdtemp(join(tmpdir(), "tableurdb-undo-")),
     );
@@ -401,6 +414,20 @@ describe("undoing a write of the API", () => {
     // In the trash, from where it comes back.
     await restoreRows(deps, scope, [first], BY_HAND);
     expect(await read(things, first)).toMatchObject({ name: "New" });
+  });
+
+  it("keeps what a call created once another row names it, and the link with it", async () => {
+    for (const field of ["lead", "seen"]) {
+      const made = await add(things, { name: "New" });
+      const team = await add(teams, { name: "Red", [field]: made.ids });
+      expect(await code(undo(things, made.change))).toBe("revert_stale");
+      expect(named(await read(teams, team.ids[0] ?? ""), field)).toEqual(
+        made.ids,
+      );
+      // Let go since, the row is named no more.
+      await undo(teams, team.change);
+      expect(await code(undo(things, made.change))).toBe("ok");
+    }
   });
 
   it("brings back what a call deleted, links included, and not a later deletion", async () => {

@@ -1215,6 +1215,14 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rol} other {# roles}}"
 
 #: components/table/restored-links.ts
+msgid "{count, plural, one {# row did not come back: someone else has deleted it since, or it has left the trash.} other {# rows did not come back: someone else has deleted them since, or they have left the trash.}}"
+msgstr "{count, plural, one {# fila no ha vuelto: otra persona la ha eliminado desde entonces, o ya no está en la papelera.} other {# filas no han vuelto: otra persona las ha eliminado desde entonces, o ya no están en la papelera.}}"
+
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row keeps its place: someone else has moved it since.} other {# rows keep their places: someone else has moved them since.}}"
+msgstr "{count, plural, one {# fila conserva su lugar: otra persona la ha movido desde entonces.} other {# filas conservan su lugar: otra persona las ha movido desde entonces.}}"
+
+#: components/table/restored-links.ts
 msgid "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
 msgstr "{count, plural, one {# fila se queda: otra persona ha trabajado en ella desde entonces.} other {# filas se quedan: otra persona ha trabajado en ellas desde entonces.}}"
 
@@ -1597,6 +1605,7 @@ msgid "{more, plural, one {# other field} other {# other fields}}"
 msgstr "{more, plural, one {# campo más} other {# campos más}}"
 
 #: components/admin/attributes-tab.tsx
+#: components/table/use-row-writes.ts
 msgid "{more, plural, one {# other} other {# others}}"
 msgstr "{more, plural, one {# más} other {# más}}"
 

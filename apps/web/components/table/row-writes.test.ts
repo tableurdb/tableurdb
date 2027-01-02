@@ -6,11 +6,11 @@ import {
   changedLinks,
   sentLinks,
   linkedIds,
+  namedFirst,
   pastedRow,
   refusedPlace,
   redoGesture,
   rowCopies,
-  StepRows,
   touchedFields,
   typedText,
   undoGesture,
@@ -35,35 +35,29 @@ const rows = [
 ] as unknown as RowItem[];
 const rowsById = new Map(rows.map((row) => [row.id, row]));
 
-describe("StepRows", () => {
-  /** Says what was asked, and answers that the rows of `left` did not move. */
-  const asked = (left: readonly string[]) => {
-    const calls: string[] = [];
-    const say =
-      (what: string) =>
-      (rowIds: readonly string[], reason: string | undefined) => {
-        calls.push([what, ...rowIds, reason ?? "-"].join(" "));
-        return Promise.resolve(rowIds.filter((id) => !left.includes(id)));
-      };
-    return { calls, acts: { takeBack: say("take"), putBack: say("put") } };
-  };
+describe("namedFirst", () => {
+  const at = new Map(["d", "c", "b", "a"].map((id, index) => [id, index]));
+  const named = (rowIds: string[], nameOf = (id: string) => id.toUpperCase()) =>
+    namedFirst(rowIds, at, nameOf);
 
-  it("puts back the rows it took, and not the one that stayed", async () => {
-    const { calls, acts } = asked(["b"]);
-    const step = new StepRows({ there: ["a", "b", "c"] }, acts);
-    await step.takeBack("why");
-    await step.putBack();
-    await step.takeBack();
-    expect(calls).toEqual(["take a b c why", "put a c -", "take b a c -"]);
+  it("names the rows that come first in the view, and counts the others", () => {
+    expect(named(["a", "b"])).toEqual({ names: ["B", "A"], more: 0 });
+    expect(named(["a", "b", "c", "d"])).toEqual({
+      names: ["D", "C", "B"],
+      more: 1,
+    });
+    // One the view leaves out comes last.
+    expect(named(["elsewhere", "a"]).names).toEqual(["A", "ELSEWHERE"]);
   });
 
-  it("begins with rows deleted, and asks nothing where none is left", async () => {
-    const { calls, acts } = asked(["a"]);
-    const step = new StepRows({ gone: ["a"] }, acts);
-    await step.takeBack();
-    await step.putBack();
-    await step.takeBack();
-    expect(calls).toEqual(["put a -"]);
+  it("counts a row without a name, and cuts a long one", () => {
+    expect(named(["a", "b"], (id) => (id === "a" ? "" : id))).toEqual({
+      names: ["b"],
+      more: 1,
+    });
+    const [name = ""] = named(["a"], () => "word ".repeat(100)).names;
+    expect(name.length).toBeLessThanOrEqual(60);
+    expect(name).toMatch(/word …$/);
   });
 });
 

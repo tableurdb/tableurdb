@@ -1408,6 +1408,7 @@ export {
   buildReadStatuses,
   buildRenameOptions,
   buildFindLaterWrite,
+  buildFindOthersMoves,
   buildFindOthersWork,
   buildReadHeldCells,
   buildReadWrites,
@@ -1416,6 +1417,7 @@ export {
   buildSetLink,
   buildSetStatus,
   buildUpdate,
+  type NamedBy,
   type WriteColumn,
 } from "./query/write";
 

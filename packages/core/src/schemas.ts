@@ -28,7 +28,7 @@ import {
   rowSortSchema,
 } from "./query/read";
 import { parseIsoInstant } from "./query/iso-instant";
-import { MAX_BATCH_ROWS } from "./query/write";
+import { CHANGE_ID, MAX_BATCH_ROWS } from "./query/write";
 import { type Grant, INSTANCE_CALLERS, PERMISSIONS, ROLES } from "./rbac";
 import {
   MAX_VIEW_GROUPS,
@@ -534,6 +534,12 @@ export const moveRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(z.uuid()).min(1).max(MAX_BATCH_ROWS),
   place: rowPlaceSchema,
+  /**
+   * Takes back that the writer moved these rows, or moves them again: the
+   * `change` that first did. One that someone else has moved since stays, and
+   * is answered as `kept`.
+   */
+  since: z.string().regex(CHANGE_ID).optional(),
 });
 
 /**
@@ -571,6 +577,12 @@ export const restoreRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer deleted these rows: one that is there already
+   * is passed over, and one that someone else has deleted since, or that has
+   * left the trash, stays deleted and is answered as `left`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const trashInputSchema = z.object({

@@ -19,6 +19,7 @@ import {
   buildSetForeignKeys,
   type EngineRelation,
   linkChange,
+  type NamedBy,
   ownValue,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -199,6 +200,22 @@ export async function linkMapOf(
     }
   }
   return map;
+}
+
+/** How other rows name a row of the table, for what asks who linked it. */
+export function namedByRows(map: LinkMap): NamedBy[] {
+  return [
+    ...map.holders.map(({ tableId, column, physical }) => ({
+      tableId,
+      field: column,
+      table: physical,
+    })),
+    ...map.junctions.flatMap(({ side, junction, otherTableId, otherField }) =>
+      side === "right_id" && otherField !== null
+        ? [{ tableId: otherTableId, field: otherField, junction }]
+        : [],
+    ),
+  ];
 }
 
 /** Runs `write` with the row trigger filing its events under `tableId`. */

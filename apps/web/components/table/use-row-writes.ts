@@ -39,8 +39,8 @@ import {
   redoGesture,
   sentValues,
   refusedPlace,
+  namedFirst,
   touchedFields,
-  StepRows,
   typedText,
   undoGesture,
   valuesBefore,
@@ -57,7 +57,13 @@ import {
   WRITE_BATCH,
 } from "./row-writes";
 import { rowRefused, sentences } from "./refusal-notice";
-import { sayLinksLeft, sayRowsKept, sayValuesCleared } from "./restored-links";
+import {
+  sayLinksLeft,
+  sayPlacesKept,
+  sayRowsKept,
+  sayRowsLeft,
+  sayValuesCleared,
+} from "./restored-links";
 import type { CellValue } from "./table-context";
 import type { Reason } from "./use-reason";
 import { prefillFromFilter } from "./view-read";
@@ -175,18 +181,30 @@ export function useRowWrites(input: {
     (rowId: string): RowItem | undefined => latest.current().get(rowId),
     [],
   );
-  /** The titles of rows, for a notice about them. */
+  /** The first of these rows by their titles, for a notice about them. */
   const titlesOf = useCallback(
     (rowIds: readonly string[]): string | undefined => {
       const title = columns.find((column) => column.isPrimary);
       if (!title) return undefined;
-      const names = rowIds.flatMap((rowId) => {
-        const value = rowNow(rowId)?.[title.name as keyof RowItem];
-        return shownText(value, title, locale, people) || [];
-      });
-      return new Intl.ListFormat(intlLocale(locale)).format(names) || undefined;
+      const { names, more } = namedFirst(
+        rowIds,
+        rows.indexesOf(new Set(rowIds)),
+        (rowId) =>
+          shownText(
+            rowNow(rowId)?.[title.name as keyof RowItem],
+            title,
+            locale,
+            people,
+          ),
+      );
+      if (names.length === 0) return undefined;
+      return new Intl.ListFormat(intlLocale(locale)).format(
+        more === 0
+          ? names
+          : [...names, plural(more, { one: "# other", other: "# others" })],
+      );
     },
-    [columns, rowNow, locale, people],
+    [columns, rows, rowNow, locale, people],
   );
   // The saves of cells in flight: what a failed one puts back.
   const [cellSaves] = useState(() => new CellSaves());
@@ -688,34 +706,15 @@ export function useRowWrites(input: {
     [inParts, tableId, onRemoved],
   );
 
-  /** Brings rows back, and says what of them did not come. */
-  const restoreRows = useCallback(
-    async (rowIds: readonly string[], reason: string | undefined) => {
-      let links = 0;
-      let values = 0;
-      const outcome = await inParts(rowIds, async (part) => {
-        const back = await trpc.rows.restore.mutate({
-          tableId,
-          rowIds: part,
-          reason,
-        });
-        links += back.linksNotRestored;
-        values += back.valuesCleared;
-      });
-      sayLinksLeft(links);
-      sayValuesCleared(values);
-      return outcome;
-    },
-    [inParts, tableId],
-  );
-
   /**
    * Takes back rows added, or put back, as a step undone or redone, with the
    * reason it needs: one that someone else has worked on since stays, and is
-   * named. Gives those that went.
+   * named. Every row of the step is asked for each time: the server knows
+   * which are there, where an answer that was lost leaves the page unsure.
    */
   const takeBackRows = useCallback(
-    async (rowIds: readonly string[], why?: string) => {
+    async (rowIds: readonly string[], why?: string): Promise<void> => {
+      if (rowIds.length === 0) return;
       const reason = why ?? (await askForStep(everyField));
       const gone: string[] = [];
       const kept: string[] = [];
@@ -732,24 +731,38 @@ export function useRowWrites(input: {
       onRemoved(gone);
       sayRowsKept(kept.length, titlesOf(kept));
       if (outcome.refused) sayRefused(outcome);
-      return gone;
     },
     [askForStep, everyField, inParts, tableId, onRemoved, titlesOf, sayRefused],
   );
 
-  /** Brings rows back as a step undone or redone, and gives those back. */
+  /**
+   * Brings rows back as a step undone or redone, every row of it asked for as
+   * above, and says what did not come.
+   */
   const putBackRows = useCallback(
-    async (rowIds: readonly string[], why?: string) => {
+    async (rowIds: readonly string[], why?: string): Promise<void> => {
+      if (rowIds.length === 0) return;
       const reason = why ?? (await askForStep(everyField));
-      const outcome = await restoreRows(rowIds, reason);
+      let left = 0;
+      let links = 0;
+      let values = 0;
+      const outcome = await inParts(rowIds, async (part) => {
+        const back = await trpc.rows.restore.mutate({
+          tableId,
+          rowIds: part,
+          reason,
+          takesBack: true,
+        });
+        left += back.left.length;
+        links += back.linksNotRestored;
+        values += back.valuesCleared;
+      });
+      sayRowsLeft(left);
+      sayLinksLeft(links);
+      sayValuesCleared(values);
       if (outcome.refused) sayRefused(outcome);
-      return rowIds.slice(0, outcome.written);
     },
-    [askForStep, everyField, restoreRows, sayRefused],
-  );
-  const stepRows = useMemo(
-    () => ({ takeBack: takeBackRows, putBack: putBackRows }),
-    [takeBackRows, putBackRows],
+    [askForStep, everyField, inParts, tableId, sayRefused],
   );
 
   // Adds again the rows a refusal left out, from its notice.
@@ -827,16 +840,15 @@ export function useRowWrites(input: {
         const ids = await addRows(list, reason, how);
         // A client's row has no trash to come back from: no undo there.
         if (!external && ids.length > 0) {
-          const added = new StepRows({ there: ids }, stepRows);
           keep({
             label: t`Insert`,
-            undo: () => added.takeBack(),
-            redo: () => added.putBack(),
+            undo: () => takeBackRows(ids),
+            redo: () => putBackRows(ids),
           });
         }
         return ids;
       }),
-    [within, t, ask, addRows, stepRows, sayRefused, external],
+    [within, t, ask, addRows, takeBackRows, putBackRows, sayRefused, external],
   );
   useEffect(() => {
     // The gesture they were part of is over: they are one of their own.
@@ -877,15 +889,13 @@ export function useRowWrites(input: {
       const reason = await ask([...touchedFields(updates), ...fieldsIn(list)]);
       if (reason === false) return null;
       let ids: string[] = [];
-      let added: StepRows | undefined;
       const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
           ids = await addRows(list, why, { firstNumber });
-          added = new StepRows({ there: ids }, stepRows);
         },
-        undo: async (why) => added?.takeBack(why),
-        redo: async (why) => added?.putBack(why),
+        undo: (why) => takeBackRows(ids, why),
+        redo: (why) => putBackRows(ids, why),
       });
       return saved ? ids : null;
     },
@@ -897,7 +907,8 @@ export function useRowWrites(input: {
       insertRows,
       keepCells,
       addRows,
-      stepRows,
+      takeBackRows,
+      putBackRows,
       external,
     ],
   );
@@ -926,11 +937,10 @@ export function useRowWrites(input: {
             }),
           );
         } else if (deleted.length > 0) {
-          const gone = new StepRows({ gone: deleted }, stepRows);
           const step: UndoEntry = {
             label: t`Delete`,
-            undo: () => gone.putBack(),
-            redo: () => gone.takeBack(),
+            undo: () => putBackRows(deleted),
+            redo: () => takeBackRows(deleted),
           };
           toast.success(
             plural(deleted.length, {
@@ -964,7 +974,8 @@ export function useRowWrites(input: {
       ask,
       everyField,
       removeRows,
-      stepRows,
+      takeBackRows,
+      putBackRows,
       sayRefused,
       errorText,
       external,
@@ -1011,18 +1022,24 @@ export function useRowWrites(input: {
     [insertRows, asked],
   );
 
-  /** Puts rows beside another, and says beside which the first of them was. */
+  /**
+   * Puts rows beside another, and says beside which the first of them was.
+   * A step undone or redone gives the change it first made (`since`): a row
+   * that someone else has moved since stays, and is named.
+   */
   const placeRows = useCallback(
-    async (rowIds: string[], place: RowPlace): Promise<RowPlace> => {
-      const { former } = await trpc.rows.move.mutate({
+    async (rowIds: string[], place: RowPlace, since?: string) => {
+      const moved = await trpc.rows.move.mutate({
         tableId,
         rowIds,
         place,
+        since,
       });
       rows.refresh();
-      return former;
+      sayPlacesKept(moved.kept.length, titlesOf(moved.kept));
+      return moved;
     },
-    [tableId, rows],
+    [tableId, rows, titlesOf],
   );
   /**
    * Puts rows beside another, and gives what puts them back where they were,
@@ -1034,15 +1051,17 @@ export function useRowWrites(input: {
       place: RowPlace,
     ): Promise<Pick<UndoEntry, "undo" | "redo"> | undefined> => {
       try {
-        let former = await placeRows(rowIds, place);
+        const { change, ...first } = await placeRows(rowIds, place);
+        let { former } = first;
         setSavedAt(new Date());
         setSaveStatus("saved");
         return {
           undo: async () => {
-            await placeRows(rowIds, former);
+            await placeRows(rowIds, former, change);
           },
           redo: async () => {
-            former = await placeRows(rowIds, place);
+            const again = await placeRows(rowIds, place, change);
+            if (again.ids.length > 0) former = again.former;
           },
         };
       } catch (cause) {

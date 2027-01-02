@@ -38,6 +38,10 @@ async function rowsOf(page: Page, tableId: string): Promise<Row[]> {
     .result.data.rows;
 }
 
+/** The names of a table's rows as the server holds them, in their order. */
+const namesHeld = async (page: Page, tableId: string) =>
+  (await rowsOf(page, tableId)).map((row) => row.name);
+
 /** What each row links in a field, by its name: the names of its rows. */
 async function linked(
   page: Page,
@@ -90,6 +94,15 @@ async function lostAdding(page: Page, act: () => Promise<void>) {
   const back = await loseReplies(page, /^rows\.insertMany$/);
   const cut = page.waitForEvent("requestfailed");
   await act();
+  await cut;
+  await back();
+}
+
+/** Presses a button whose change is made, and its answer lost. */
+async function unheard(page: Page, procedure: RegExp, button: Locator) {
+  const back = await loseReplies(page, procedure);
+  const cut = page.waitForEvent("requestfailed");
+  await button.click();
   await cut;
   await back();
 }
@@ -182,6 +195,177 @@ test("rows taken back leave the one a colleague has written in", async ({
   await ben.context().close();
 });
 
+test("an undo that was not heard is redone, and one of rows already back brings the others", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Unheard");
+  const { tableId } = idsIn(page);
+  const ben = await colleague(page, browser);
+  const names = cells(page, "name");
+  const held = () => namesHeld(page, tableId);
+  const all = ["Ash", "Birch", "Cedar"];
+  await made(page, "rows.insert", { tableId, values: { name: "Ash" } });
+  await page.reload();
+  await expect(names).toHaveText(["Ash"]);
+
+  // Two rows pasted, then taken back: the page does not hear that they went.
+  await names.first().click();
+  const added = answered(page, "rows.insertMany");
+  await paste(page, all.join("\n"));
+  await added;
+  await expect(names).toHaveText(all);
+  await unheard(page, /^rows\.deleteMany$/, undo(page));
+  await expect(names).toHaveText(["Ash"]);
+  await redo(page).click();
+  await expect(names).toHaveText(all);
+  expect(await held()).toEqual(all);
+
+  // Two rows deleted, then put back, as little heard.
+  const [, birch] = await rowsOf(page, tableId);
+  await names.nth(1).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await names.nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete 2 rows" }).click();
+  await expect(names).toHaveText(["Ash"]);
+  await unheard(page, /^rows\.restore$/, undo(page));
+  await expect(names).toHaveText(all);
+  await redo(page).click();
+  await expect(names).toHaveText(["Ash"]);
+  expect(await held()).toEqual(["Ash"]);
+
+  // One of them is there already, by someone else: the other comes back too.
+  await made(ben, "rows.restore", { tableId, rowIds: [birch?.id] });
+  await expect(names).toHaveText(["Ash", "Birch"]);
+  await undo(page).click();
+  await expect(names).toHaveText(all);
+  // One they have deleted since stays so, and the page says it.
+  await undo(page).click();
+  await expect(names).toHaveText(["Ash", "Birch"]);
+  await made(ben, "rows.deleteMany", { tableId, rowIds: [birch?.id] });
+  await expect(names).toHaveText(["Ash"]);
+  await redo(page).click();
+  await expect(names).toHaveText(["Ash", "Cedar"]);
+  await expect(
+    notices(page).filter({
+      hasText:
+        "1 row did not come back: someone else has deleted it since, or it has left the trash.",
+    }),
+  ).toBeVisible();
+  await ben.context().close();
+});
+
+test("of many rows that stay, a notice names the first and counts the others", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Counter");
+  const { tableId } = idsIn(page);
+  const ben = await colleague(page, browser);
+  await made(page, "rows.insert", { tableId, values: { name: "Ash" } });
+  await page.reload();
+  await expect(cells(page, "name")).toHaveText(["Ash"]);
+  await cells(page, "name").first().click();
+  const added = page.waitForResponse(/rows\.insertMany/);
+  const many = Array.from({ length: 150 }, (_, at) => `Yard ${String(at + 1)}`);
+  await paste(page, ["Ash", ...many].join("\n"));
+  const answer = (await (await added).json()) as {
+    result: { data: { ids: string[] } };
+  };
+  await made(ben, "rows.updateMany", {
+    tableId,
+    updates: answer.result.data.ids.map((rowId) => ({
+      rowId,
+      values: { notes: "Checked" },
+    })),
+  });
+  await expect(cells(page, "notes").nth(1)).toHaveText("Checked");
+  await undo(page).click();
+  const kept = notices(page).filter({
+    hasText: "150 rows stay: someone else has worked on them since.",
+  });
+  await expect(kept).toContainText("Yard 1, Yard 2, Yard 3 and 147 others");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(kept).toBeInViewport({ ratio: 1 });
+  await ben.context().close();
+});
+
+test("rows moved by hand stay where a colleague has moved them since", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Mover");
+  const { baseId, tableId } = idsIn(page);
+  const ben = await colleague(page, browser);
+  const [a = "", b = "", , d = ""] = await made(page, "rows.insertMany", {
+    tableId,
+    rows: ["A", "B", "C", "D"].map((name) => ({ name, status: "To do" })),
+  });
+  await page.reload();
+  const names = cells(page, "name");
+  const places = notices(page).filter({
+    hasText: "1 row keeps its place: someone else has moved it since.",
+  });
+  const theirs = (rowId: string, place: object) =>
+    makingAs(ben)("rows.move", { tableId, rowIds: [rowId], place });
+
+  // One's own moves are undone one after the other, however many.
+  const move = async (at: number, way: "up" | "down", now: string[]) => {
+    await names.nth(at).click({ button: "right" });
+    await page.getByRole("menuitem", { name: `Move the row ${way}` }).click();
+    await expect(names).toHaveText(now);
+  };
+  await move(0, "down", ["B", "A", "C", "D"]);
+  await move(1, "down", ["B", "C", "A", "D"]);
+  await move(2, "down", ["B", "C", "D", "A"]);
+  await move(3, "up", ["B", "C", "A", "D"]);
+  for (const now of [
+    ["B", "C", "D", "A"],
+    ["B", "C", "A", "D"],
+    ["B", "A", "C", "D"],
+    ["A", "B", "C", "D"],
+  ]) {
+    await undo(page).click();
+    await expect(names).toHaveText(now);
+  }
+  await redo(page).click();
+  await expect(names).toHaveText(["B", "A", "C", "D"]);
+  await expect(places).toHaveCount(0);
+  await theirs(a, { after: d });
+  await expect(names).toHaveText(["B", "C", "D", "A"]);
+  await undo(page).click();
+  await expect(places).toContainText("A");
+  expect(await namesHeld(page, tableId)).toEqual(["B", "C", "D", "A"]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A card at the end of its column, which someone puts higher.
+  const [board] = await made(page, "catalog.createView", {
+    tableId,
+    name: "Board",
+    viewType: "kanban",
+    config: { stackColumn: "status" },
+  });
+  await page.goto(`/b/${baseId}/t/${tableId}/${board}`);
+  const cards = () =>
+    page
+      .getByRole("region", { name: "To do", exact: true })
+      .getByRole("group")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  await expect.poll(cards).toEqual(["B", "C", "D", "A"]);
+  await page.getByRole("button", { name: "Actions for B" }).focus();
+  await page.keyboard.press("Enter");
+  const lowered = answered(page, "rows.move");
+  await page.getByRole("menuitem", { name: "Move to the bottom" }).click();
+  await lowered;
+  await expect.poll(cards).toEqual(["C", "D", "A", "B"]);
+  await theirs(b, { before: d });
+  await expect.poll(cards).toEqual(["C", "B", "D", "A"]);
+  await undo(page).click();
+  await expect(places).toContainText("B");
+  expect(await namesHeld(page, tableId)).toEqual(["C", "B", "D", "A"]);
+  await ben.context().close();
+});
+
 /** Two tables, one linking rows of the other in two fields. */
 async function openLinked(page: Page, person: string) {
   await signUpWithTable(page, person);
@@ -260,6 +444,55 @@ test("a link taken back leaves the ones a colleague has made since", async ({
   await expect(cells(page, "client").first()).toContainText("Barn");
   expect(await held("client")).toEqual(["Barn"]);
   expect(yard).not.toBe(barn);
+  await ben.context().close();
+});
+
+test("a row added stays, once a colleague has put others under it", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Nester");
+  const { baseId, tableId } = idsIn(page);
+  const ben = await colleague(page, browser);
+  await made(page, "catalog.addRelation", {
+    tableId,
+    name: "parent",
+    label: "Parent",
+    kind: "one_to_many",
+    targetTableId: tableId,
+  });
+  const [plan] = await made(page, "catalog.createView", {
+    tableId,
+    name: "Plan",
+    viewType: "list",
+    config: {},
+  });
+  await page.goto(`/b/${baseId}/t/${tableId}/${plan}`);
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  const title = page.getByRole("textbox", { name: "Name" });
+  await title.fill("Phase 1");
+  const added = answered(page, "rows.insertMany");
+  await title.press("Enter");
+  await added;
+  await page.keyboard.press("Escape");
+  const [phase] = await rowsOf(page, tableId);
+  await made(ben, "rows.insertMany", {
+    tableId,
+    rows: ["Dig", "Pour"].map((name) => ({ name, parent: [phase?.id] })),
+  });
+  const lines = page.getByRole("tree", { name: "Rows" }).getByRole("treeitem");
+  await expect(lines).toHaveCount(3);
+  await undo(page).click();
+  await expect(
+    notices(page).filter({
+      hasText: "1 row stays: someone else has worked on it since.",
+    }),
+  ).toContainText("Phase 1");
+  expect(await linked(page, tableId, "parent")).toEqual({
+    "Phase 1": [],
+    Dig: ["Phase 1"],
+    Pour: ["Phase 1"],
+  });
   await ben.context().close();
 });
 
@@ -375,7 +608,7 @@ test("a change sent again once its answer was lost is undone to what it replaced
   await sent;
   await undo(page).click();
   await expect(name).toHaveText("Before");
-  expect((await rowsOf(page, tableId))[0]?.name).toBe("Before");
+  await expect.poll(() => namesHeld(page, tableId)).toEqual(["Before"]);
   await redo(page).click();
   await expect(name).toHaveText("After");
 });

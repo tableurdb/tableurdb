@@ -320,6 +320,20 @@ describe("moveRowsInputSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("takes the change a move is taken back from, by its number", () => {
+    const takes = (since: unknown) =>
+      moveRowsInputSchema.safeParse({
+        tableId,
+        rowIds: [row],
+        place: { after: other },
+        since,
+      }).success;
+    expect(takes("742")).toBe(true);
+    for (const since of ["0", "first", 742, "1".repeat(20)]) {
+      expect(takes(since)).toBe(false);
+    }
+  });
 });
 
 describe("the filter of a read", () => {

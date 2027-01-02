@@ -1,5 +1,6 @@
 import {
   cellValueSchema,
+  cutBetween,
   MAX_LINKS_WRITTEN,
   ownValue,
   sameAsSeen,
@@ -105,42 +106,27 @@ export async function redoGesture(
   if (stood || !along?.carries) await along?.redo?.(reason);
 }
 
-/** What a step does with rows, and the ones it did it with. */
-type OnRows = (
-  rowIds: readonly string[],
-  reason: string | undefined,
-) => Promise<readonly string[]>;
+/** How many rows a notice names, and how much of each name. */
+const NAMED_ROWS = 3;
+const NAME_SHOWN = 60;
 
 /**
- * Rows a step added (`there`), or deleted (`gone`), undone and redone as
- * often as one likes: a row that stayed the one time is none that comes back
- * the next, and is asked for again after.
+ * The names a notice gives of the rows it is about, those that come first in
+ * the view (`at`), and how many others there are, which the page may not have
+ * read.
  */
-export class StepRows {
-  private there: readonly string[];
-  private gone: readonly string[];
-
-  constructor(
-    rows: { there: readonly string[] } | { gone: readonly string[] },
-    private readonly acts: { takeBack: OnRows; putBack: OnRows },
-  ) {
-    this.there = "there" in rows ? rows.there : [];
-    this.gone = "gone" in rows ? rows.gone : [];
-  }
-
-  readonly takeBack = async (reason?: string): Promise<void> => {
-    if (this.there.length === 0) return;
-    const taken = new Set(await this.acts.takeBack(this.there, reason));
-    this.there = this.there.filter((id) => !taken.has(id));
-    this.gone = [...this.gone, ...taken];
-  };
-
-  readonly putBack = async (reason?: string): Promise<void> => {
-    if (this.gone.length === 0) return;
-    const back = new Set(await this.acts.putBack(this.gone, reason));
-    this.gone = this.gone.filter((id) => !back.has(id));
-    this.there = [...this.there, ...back];
-  };
+export function namedFirst(
+  rowIds: readonly string[],
+  at: ReadonlyMap<string, number>,
+  nameOf: (rowId: string) => string,
+): { names: string[]; more: number } {
+  const place = (id: string) => at.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const names = [...rowIds]
+    .sort((a, b) => place(a) - place(b))
+    .flatMap((id) => nameOf(id) || [])
+    .slice(0, NAMED_ROWS)
+    .map((name) => cutBetween(name, NAME_SHOWN));
+  return { names, more: rowIds.length - names.length };
 }
 
 /** Each value as its field's type writes it. */
