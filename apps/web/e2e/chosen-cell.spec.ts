@@ -284,6 +284,62 @@ test("an edit whose row leaves the view ends on no other row", async ({
   await other.close();
 });
 
+// Changed, they stay in sight until the view is read anew, and are then gone:
+// taken back, they are of it again.
+test("an undo brings back the rows a change had taken out of the view", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { tableId } = await openRows(
+    page,
+    "Filter Undoer",
+    NAMES,
+    [{ name: "team", label: "Team", fieldType: "text" }],
+    () => ({ team: "todo" }),
+  );
+  const filter = {
+    conjunction: "and",
+    conditions: [{ column: "team", op: "is", value: "todo" }],
+  };
+  const names = cells(page, "name");
+  const other = await elsewhere(page, browser, baseURL);
+  const grouped = { groupBy: [{ column: "status", direction: "asc" }] };
+  for (const [config, added] of [
+    [{ filter }, "Yew"],
+    [{ filter, ...grouped }, "Zelkova"],
+  ] as const) {
+    await send(page, "catalog.updateView", {
+      viewId: page.url().split("/").at(-1),
+      config,
+    });
+    await page.reload();
+    const shown = added === "Yew" ? NAMES : [...NAMES, "Yew"];
+    await expect(names).toHaveText(shown);
+    await cells(page, "team").nth(1).click();
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(chosen(page)).toHaveCount(2);
+    const emptied = answered(page, "rows.updateMany");
+    await page.keyboard.press("Delete");
+    await emptied;
+    await send(other, "rows.insert", {
+      tableId,
+      values: { name: added, team: "todo" },
+    });
+    const left = shown.filter((name) => name !== "Birch" && name !== "Cedar");
+    await expect(names).toHaveText([...left, added]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(names).toHaveText([...shown, added]);
+    // And are the ones chosen still.
+    await expect(chosen(page)).toHaveCount(2);
+    await expect(cells(page, "team").nth(1)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  }
+  await other.close();
+});
+
 // A cell that went with its row may be far from what is shown.
 test("what is typed in a cell chosen out of sight is all written there", async ({
   page,

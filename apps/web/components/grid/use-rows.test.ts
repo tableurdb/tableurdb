@@ -507,12 +507,36 @@ describe("rows store", () => {
       mine.close();
       vi.useRealTimers();
       const grid = await placed();
+      grid.stand({ by: ["score"], how: "stays" });
       get.mockResolvedValueOnce({ rows: [row(5)] });
       grid.refetchIdsSoon(["r1", "elsewhere"]);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(read).toHaveBeenCalledTimes(3);
       expect(get).toHaveBeenCalledTimes(2);
       grid.close();
+    });
+
+    it("has a row it has lost come back once an undo puts it back, in any view", async () => {
+      for (const how of ["stays", "counted", "goes", "placed"] as const) {
+        const store = await placed();
+        store.stand({ by: ["score"], how });
+        // Changed here, it stays in sight until the pages are read anew.
+        read.mockResolvedValue({ ...answer, rows: [], total: 0 });
+        store.patchLocal("r1", { score: 4 });
+        await store.readAgain();
+        expect(store.rowAt(0)).toBeUndefined();
+        read.mockClear();
+        read.mockResolvedValue(answer);
+        store.patchLocal("r1", { score: null });
+        await store.readEdited(["r1"]);
+        expect(store.rowAt(0), how).toMatchObject({ id: "r1" });
+        expect(read, how).toHaveBeenCalledTimes(1);
+        // Nothing chooses the rows, nor orders them: nothing is read for it.
+        store.stand({ by: [], how });
+        await store.readEdited(["elsewhere"]);
+        expect(read, how).toHaveBeenCalledTimes(1);
+        store.close();
+      }
     });
   });
 

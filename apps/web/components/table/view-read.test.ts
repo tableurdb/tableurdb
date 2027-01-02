@@ -256,11 +256,10 @@ describe("standingOf", () => {
       by: ["days", "done", "rank"],
       how: "goes",
     });
-    const stays = { by: [], how: "stays", across };
-    expect(standing("grid", "pages", { across })).toEqual(stays);
-    expect(standing("list", "onePage", { across })).toEqual(stays);
-    expect(standing("grid", "pages", { across, among: true })).toEqual(stays);
     for (const [view, layout, rest] of [
+      ["grid", "pages", {}],
+      ["grid", "pages", { among: true }],
+      ["list", "onePage", {}],
       ["grid", "grouped", {}],
       ["grid", "grouped", { among: true }],
       ["calendar", "onePage", { scope }],
@@ -335,11 +334,19 @@ describe("standingOf", () => {
     expect(standing("gallery", "pages", { among: true }).by).toBe("any");
   });
 
-  it("is nothing for the lines of a grid without groups, nor for a list", () => {
-    const stays = { by: [], how: "stays" };
+  it("leaves the lines of a grid without groups, and those of a list, where they are", () => {
+    const stays = { by: ["done", "rank"], how: "stays" };
     expect(standing("grid", "pages")).toEqual(stays);
-    expect(standing("grid", "pages", { among: true })).toEqual(stays);
     expect(standing("list", "onePage", { narrow: true })).toEqual(stays);
+    expect(standing("grid", "pages", { among: true })).toEqual({
+      by: "any",
+      how: "stays",
+    });
+    // Nothing chooses its rows, nor orders them: none comes in, nor goes.
+    expect(standing("grid", "pages", { config: {} })).toEqual({
+      by: [],
+      how: "stays",
+    });
   });
 });
 

@@ -170,10 +170,11 @@ function rowsFollow(input: {
 
 /**
  * What a change of a row may move in a view, and what is then read again
- * (`Standing`): a calendar's dates and a map's places, what a grid's groups
- * are made by and its filter asks, and the order too where rows follow their
- * change (`rowsFollow`). What other rows say of the one changed is read again
- * everywhere: with the rest where they follow, each in its place elsewhere.
+ * (`Standing`): a calendar's dates and a map's places, what a filter asks and
+ * groups are made by, and the order too but for a grid's groups, whose counts
+ * it does not change. What other rows say of the one changed is read again
+ * everywhere: with the rest where they follow (`rowsFollow`), each in its place
+ * elsewhere.
  */
 export function standingOf(input: {
   viewType: string;
@@ -199,7 +200,6 @@ export function standingOf(input: {
       : layout === "grouped"
         ? "counted"
         : "stays";
-  if (how === "stays") return { by: [], how, across };
   if (how === "placed") {
     return { by: fieldsWithin(input.columns, placed), how, across };
   }
@@ -211,9 +211,8 @@ export function standingOf(input: {
     ...placed,
     ...(filter && !filtersDisabled ? filterColumnNames(filter) : []),
     ...grouped.map(({ column }) => column),
-    ...(how === "goes"
-      ? [...(sort ?? []).map(({ column }) => column), ...across]
-      : []),
+    ...(how === "counted" ? [] : (sort ?? []).map(({ column }) => column)),
+    ...(how === "goes" ? across : []),
   ];
   return { by: fieldsWithin(input.columns, named), how, ...told };
 }
