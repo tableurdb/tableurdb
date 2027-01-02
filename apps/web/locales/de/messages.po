@@ -9168,8 +9168,7 @@ msgid "Export account data"
 msgstr "Kontodaten exportieren"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Als CSV exportieren"
 
@@ -9204,6 +9203,10 @@ msgstr "Ansicht nach Excel exportieren"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Ansicht als JSON exportieren"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Den Rest exportieren"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -21090,6 +21093,10 @@ msgstr "Die Zahlen wurden neu gelesen."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "Die Datei unter dieser Adresse ist zu groß für den Import (256 MB, 64 MB für Excel, 20 MB für JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "Die Datei endet nach {count} Ereignissen, mit dem vom {date}: Sie ist nicht das ganze Protokoll."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "Die Datei wird von selbst neu gelesen. Eine über ihren Schlüssel gefundene Zeile wird aktualisiert, eine andere hinzugefügt."
@@ -21412,6 +21419,10 @@ msgstr "Die letzten Zeichen."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "Der letzte Fehler ist eine kurze Begründung, nie ein Geheimnis. „Test senden“ pingt einen Heartbeat einmal an, ohne auf seinen Zeitplan zu warten."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "Die letzte Datei enthält den Rest: Das ganze Protokoll ist exportiert."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."

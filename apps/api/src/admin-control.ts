@@ -64,6 +64,53 @@ function csv(rows: readonly (readonly string[])[]): string {
   return CSV_BOM + rows.map((row) => row.map(csvField).join(",")).join("\r\n");
 }
 
+/**
+ * The line that ends a file shorter than what was asked of its trail, under
+ * the columns of the others: without it, the file reads as whole.
+ */
+function cutLine(
+  events: readonly { occurredAt: string }[],
+  columns: readonly string[],
+  told: string,
+): string[] {
+  const said: Record<string, string> = {
+    occurredAt: events.at(-1)?.occurredAt ?? "",
+    action: "cut",
+    [told]: `This file ends after ${String(events.length)} events: the trail goes on.`,
+  };
+  return columns.map((column) => said[column] ?? "");
+}
+
+const AUDIT_COLUMNS = [
+  "occurredAt",
+  "action",
+  "catalogTable",
+  "userId",
+  "userName",
+  "baseName",
+  "tableId",
+  "tableName",
+  "recordId",
+  "source",
+  "reason",
+  "fields",
+  "exported",
+  "purged",
+  "opened",
+] as const;
+
+const SIGN_IN_COLUMNS = [
+  "occurredAt",
+  "action",
+  "method",
+  "detail",
+  "userId",
+  "userName",
+  "actorId",
+  "actorName",
+  "ip",
+] as const;
+
 export function auditEventsCsv(
   events: readonly {
     occurredAt: string;
@@ -88,25 +135,10 @@ export function auditEventsCsv(
     purged: { events: number; before: string } | null;
     opened: { until: string } | null;
   }[],
+  cut = false,
 ): string {
   return csv([
-    [
-      "occurredAt",
-      "action",
-      "catalogTable",
-      "userId",
-      "userName",
-      "baseName",
-      "tableId",
-      "tableName",
-      "recordId",
-      "source",
-      "reason",
-      "fields",
-      "exported",
-      "purged",
-      "opened",
-    ],
+    AUDIT_COLUMNS,
     ...events.map((event) => [
       event.occurredAt,
       event.action,
@@ -135,6 +167,7 @@ export function auditEventsCsv(
         : "",
       event.opened ? `read until ${event.opened.until}` : "",
     ]),
+    ...(cut ? [cutLine(events, AUDIT_COLUMNS, "reason")] : []),
   ]);
 }
 
@@ -204,19 +237,12 @@ export async function instanceAuthAudit(
   };
 }
 
-export function authEventsCsv(events: readonly AuthEventRow[]): string {
+export function authEventsCsv(
+  events: readonly AuthEventRow[],
+  cut = false,
+): string {
   return csv([
-    [
-      "occurredAt",
-      "action",
-      "method",
-      "detail",
-      "userId",
-      "userName",
-      "actorId",
-      "actorName",
-      "ip",
-    ],
+    SIGN_IN_COLUMNS,
     ...events.map((event) => [
       event.occurredAt,
       event.action,
@@ -228,6 +254,7 @@ export function authEventsCsv(events: readonly AuthEventRow[]): string {
       event.actorName ?? "",
       event.ip ?? "",
     ]),
+    ...(cut ? [cutLine(events, SIGN_IN_COLUMNS, "detail")] : []),
   ]);
 }
 

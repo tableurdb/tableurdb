@@ -9168,8 +9168,7 @@ msgid "Export account data"
 msgstr "Export account data"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Export as CSV"
 
@@ -9204,6 +9203,10 @@ msgstr "Export view to Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Export view to JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Export what follows"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -21090,6 +21093,10 @@ msgstr "The figures were read again."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "The file ends after {count} events, at that of {date}: it is not the whole trail."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "The file is read again on its own. A row found by its key is updated, another is added."
@@ -21412,6 +21419,10 @@ msgstr "The last characters."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "The last file holds what was left: the whole trail is exported."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."

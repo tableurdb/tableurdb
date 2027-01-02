@@ -9168,8 +9168,7 @@ msgid "Export account data"
 msgstr "Exportar los datos de la cuenta"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Exportar como CSV"
 
@@ -9204,6 +9203,10 @@ msgstr "Exportar la vista a Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Exportar la vista a JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Exportar lo que sigue"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -21090,6 +21093,10 @@ msgstr "Se han vuelto a leer las cifras."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "El archivo de esta dirección es demasiado grande para importarlo (256 MB, 64 MB para Excel, 20 MB para JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "El archivo termina tras {count} eventos, en el del {date}: no es todo el registro."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "El archivo se vuelve a leer solo. Una fila encontrada por su clave se actualiza, otra se añade."
@@ -21412,6 +21419,10 @@ msgstr "Los últimos caracteres."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "El último error es un motivo breve, nunca un secreto. «Enviar una prueba» hace ping a un latido una vez, sin esperar a su programación."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "El último archivo contiene lo que quedaba: todo el registro está exportado."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."

@@ -1,5 +1,5 @@
 import { journeysDatabaseUrl } from "./database-url";
-import { expect, test, type Page } from "./journey";
+import { expect, test, type Download, type Page } from "./journey";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import {
@@ -1626,6 +1626,45 @@ test("an auditor reads every page of Administration and changes nothing", async 
         .getByRole("row", { name: new RegExp(`Auditor ${stamp}`) })
         .filter({ hasText: "Auditor role given until a day" }),
     ).toContainText("Audit Admin");
+
+    // More events than a file holds, of an instant no date parts: the page
+    // and the file say where it ends, and the same button goes on.
+    await control.query(
+      `insert into auth_events (action, detail, occurred_at)
+       select 'login_failure', $1, '2001-02-03T04:05:06Z'
+         from generate_series(1, 10003)`,
+      [`long-${stamp}`],
+    );
+    const span = new URL(auditor.url());
+    span.searchParams.set("from", "2001-02-03T00:00:00.000Z");
+    span.searchParams.set("to", "2001-02-04T00:00:00.000Z");
+    await auditor.goto(span.href);
+    const main = auditor.getByRole("main");
+    const ofTrail = main.getByRole("status").filter({ hasText: /whole trail/ });
+    const saved: Download[] = [];
+    auditor.on("download", (file) => saved.push(file));
+    // Pressed twice before it answers, it saves one file.
+    await auditor.getByRole("button", { name: "Export as CSV" }).dblclick();
+    const goOn = main.getByRole("button", { name: "Export what follows" });
+    await expect(goOn).toBeFocused();
+    await expect(ofTrail).toContainText("The file ends after 10,000 events");
+    await expect(ofTrail).toContainText("it is not the whole trail");
+    expect(saved).toHaveLength(1);
+    const cut = (await downloadedText(saved[0] as Download)).split("\r\n");
+    expect(cut).toHaveLength(10_002);
+    expect(cut.at(-1)).toContain("the trail goes on");
+    await fitsAPhone(auditor);
+    await goOn.focus();
+    await auditor.keyboard.press("Enter");
+    await expect(ofTrail).toHaveText(
+      "The last file holds what was left: the whole trail is exported.",
+    );
+    await expect(
+      main.getByRole("button", { name: "Export as CSV" }),
+    ).toBeFocused();
+    expect(
+      (await downloadedText(saved[1] as Download)).split("\r\n"),
+    ).toHaveLength(4);
 
     // Asked past the page, the server answers the same: no.
     const refused = await auditor.evaluate(async () => {

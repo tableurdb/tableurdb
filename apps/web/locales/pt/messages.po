@@ -9168,8 +9168,7 @@ msgid "Export account data"
 msgstr "Exportar os dados da conta"
 
 #: components/admin/rights-at.tsx
-#: components/admin/sign-in-trail.tsx
-#: components/admin/trails.tsx
+#: components/admin/trail-export.tsx
 msgid "Export as CSV"
 msgstr "Exportar em CSV"
 
@@ -9204,6 +9203,10 @@ msgstr "Exportar a vista para Excel"
 #: components/table/view-toolbar.tsx
 msgid "Export view to JSON"
 msgstr "Exportar a vista em JSON"
+
+#: components/admin/trail-export.tsx
+msgid "Export what follows"
+msgstr "Exportar o que se segue"
 
 #: components/admin/access-report.tsx
 msgid "Export who has access"
@@ -21090,6 +21093,10 @@ msgstr "Os números foram lidos de novo."
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
 msgstr "O ficheiro neste endereço é demasiado grande para importar (256 MB, 64 MB para Excel, 20 MB para JSON)."
 
+#: components/admin/trail-export.tsx
+msgid "The file ends after {count} events, at that of {date}: it is not the whole trail."
+msgstr "O ficheiro termina após {count} eventos, no de {date}: não é todo o registo."
+
 #: components/table/follow-address.tsx
 msgid "The file is read again on its own. A row found by its key is updated, another is added."
 msgstr "O ficheiro é lido de novo automaticamente. Uma linha encontrada pela sua chave é atualizada, outra é adicionada."
@@ -21412,6 +21419,10 @@ msgstr "Os últimos caracteres."
 #: components/admin/notifications-tab.tsx
 msgid "The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule."
 msgstr "O último erro é um motivo curto, nunca um segredo. Enviar um teste contacta um sinal de vida uma vez, sem esperar pelo seu agendamento."
+
+#: components/admin/trail-export.tsx
+msgid "The last file holds what was left: the whole trail is exported."
+msgstr "O último ficheiro contém o que restava: todo o registo está exportado."
 
 #: components/dashboards/widget-form.tsx
 msgid "The last row is the one where this field is greatest and, of several, the one added last. A row where either field is empty is passed over."
