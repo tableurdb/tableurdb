@@ -569,6 +569,19 @@ describe("a private key no key given opens", () => {
     expect(state.authority?.fingerprint).toBeTruthy();
   });
 
+  it("leaves what it sets aside to be read by the group that backs it up", async () => {
+    const options = await settings();
+    await loadTls(options, quiet);
+    const before = process.umask(0o077);
+    try {
+      const { folder } = await resetTlsFolder(options.TLS_DIR);
+      const made = await stat(join(options.TLS_DIR, folder ?? ""));
+      expect((made.mode & 0o777).toString(8)).toBe("750");
+    } finally {
+      process.umask(before);
+    }
+  });
+
   it("has nothing to set aside in a folder that does not exist", async () => {
     const options = await settings();
     expect(await resetTlsFolder(options.TLS_DIR)).toEqual({

@@ -23,6 +23,7 @@
  * `keys rotate` need DATABASE_URL and the encryption keys.
  */
 import { parseArgs } from "node:util";
+import type pg from "pg";
 import {
   createDb,
   DatabaseFromBefore,
@@ -77,7 +78,7 @@ import {
   verifyTrail,
 } from "./integrations/trail-verify.js";
 import {
-  assertSessionConnection,
+  awaitSessionConnection,
   NoDatabaseConnection,
   migrateStore,
   PooledConnection,
@@ -100,12 +101,13 @@ export const USAGE = `Usage:
       Reads the settings as a start of this version does, and exits 1 with
       the one it refuses. It reaches nothing and changes nothing: an
       update's first step, before the migrations.
-  tableurdb database prepare [--role <name>] [--backup-role <name>]
+  tableurdb database prepare [--role <name>] [--backup-role <name>] [--wait <seconds>]
       With the address of the role that owns the tables: runs the
       migrations, and gives <name> (tableurdb_app) what the application
       needs and no table of its own. With --backup-role, for an install
       without a container, also gives the role the backup service signs in
-      as what it writes.
+      as what it writes. With --wait, a PostgreSQL that is not up yet is
+      waited for that long; nothing it has refused is asked again.
   tableurdb database indexes
       With that same address: builds the indexes file fields, the change
       trail and sorted views of large tables lack, beside the writes. A
@@ -340,20 +342,54 @@ function databaseUrl(): string {
   return url;
 }
 
+/**
+ * One process at a time, as the migrations are: each machine of an instance
+ * prepares the database at its start, and two that give the same rights at
+ * once undo each other's.
+ */
+async function grantRoles(
+  pool: pg.Pool,
+  role: string,
+  backupRole: string | undefined,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query(
+      "select pg_advisory_lock(hashtext('tableurdb.role_rights'))",
+    );
+    await grantRuntimeRole(client, role);
+    if (backupRole !== undefined) {
+      await grantBackupServiceRole(client, backupRole);
+    }
+  } finally {
+    // Closed, which lets the lock go, rather than given back to the pool.
+    client.release(true);
+  }
+}
+
 async function databasePrepare(args: string[]): Promise<number> {
   const { values } = parseArgs({
     args,
     options: {
       role: { type: "string", default: "tableurdb_app" },
       "backup-role": { type: "string" },
+      wait: { type: "string", default: "0" },
     },
     strict: true,
   });
+  const wait = strictInteger(values.wait);
+  if (wait === undefined || wait < 0 || wait > 3_600) {
+    throw new UsageError("--wait must be an integer between 0 and 3600");
+  }
   const url = databaseUrl();
   const { db, pool, close } = createDb(url, { max: 2 });
   try {
     try {
-      await assertSessionConnection(pool);
+      await awaitSessionConnection(pool, wait * 1_000, (code) => {
+        process.stderr.write(
+          `PostgreSQL does not answer yet (${code}): waiting up to ${values.wait} seconds for it.\n`,
+        );
+      });
       await migrateStore(pool, url, {
         error: (_meta, text) => process.stderr.write(`${text}\n`),
         warn: (_meta, text) => process.stderr.write(`${text}\n`),
@@ -378,11 +414,7 @@ async function databasePrepare(args: string[]): Promise<number> {
       }
       return 1;
     }
-    await grantRuntimeRole(pool, values.role);
-    const backupRole = values["backup-role"];
-    if (backupRole !== undefined) {
-      await grantBackupServiceRole(pool, backupRole);
-    }
+    await grantRoles(pool, values.role, values["backup-role"]);
     process.stdout.write(`The database is ready for ${values.role}.\n`);
     return 0;
   } finally {

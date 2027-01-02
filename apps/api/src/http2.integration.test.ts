@@ -4,11 +4,18 @@
  * the files of the app go out compressed, a token reaches the REST API
  * and MCP, a socket still opens over HTTP/1.1, a request cut on its way
  * leaves nothing, a client that leaves is no fault of the server, and the
- * server closes with a connection open.
+ * server closes with a connection open, in order.
  */
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import {
   type ClientHttp2Session,
   connect as connectHttp2,
@@ -22,6 +29,7 @@ import { connect as connectTls } from "node:tls";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import type { Database } from "@tableurdb/db";
 import type { FastifyInstance } from "fastify";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE } from "./auth/session.js";
 import { createApiToken } from "./auth/tokens.js";
@@ -63,6 +71,7 @@ describe("the instance's port over HTTP/2", () => {
   let app: FastifyInstance;
   let webRoot = "";
   let storage = "";
+  let certificates = "";
   let port = 0;
   let cookie = "";
   let token = "";
@@ -82,8 +91,10 @@ describe("the instance's port over HTTP/2", () => {
       AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       PUBLIC_URL: "https://grid.example.org",
       STORAGE_PATH: await mkdtemp(join(tmpdir(), "tableurdb-http2-files-")),
+      TLS_DIR: await mkdtemp(join(tmpdir(), "tableurdb-http2-tls-")),
     });
     storage = env.STORAGE_PATH;
+    certificates = env.TLS_DIR;
     webRoot = await mkdtemp(join(tmpdir(), "tableurdb-http2-"));
     await mkdir(join(webRoot, "assets"));
     await writeFile(
@@ -103,7 +114,7 @@ describe("the instance's port over HTTP/2", () => {
       webRoot,
       waits: { receivedMs: RECEIVED_MS },
       tls: {
-        mode: "local",
+        mode: "operator",
         key: issued.key,
         cert: issued.cert + authority.cert,
         server: {
@@ -161,6 +172,7 @@ describe("the instance's port over HTTP/2", () => {
     await closeDatabase?.();
     await rm(webRoot, { recursive: true, force: true });
     await rm(storage, { recursive: true, force: true });
+    await rm(certificates, { recursive: true, force: true });
   });
 
   /** One request on the page's connection, answered whole. */
@@ -193,6 +205,12 @@ describe("the instance's port over HTTP/2", () => {
   const json = (answer: Answer) =>
     JSON.parse(answer.body.toString()) as unknown;
   const page = () => `https://localhost:${String(port)}`;
+
+  it("keeps the certificate it serves for the health probe to trust", async () => {
+    expect(await readFile(join(certificates, "served.crt"), "utf8")).toBe(
+      issued.cert + authority.cert,
+    );
+  });
 
   it("reads and writes with a session, from the app's page at the address it was opened by", async () => {
     expect(session.alpnProtocol).toBe("h2");
@@ -649,7 +667,7 @@ describe("the instance's port over HTTP/2", () => {
     expect(count("error") - before.errors).toBe(0);
   });
 
-  it("closes with a connection still open", async () => {
+  it("closes with a connection still open, its queue told before the last request ends", async () => {
     const other = connectHttp2(`https://localhost:${String(port)}`, {
       ca: authority.cert,
     });
@@ -657,7 +675,41 @@ describe("the instance's port over HTTP/2", () => {
     expect((await ask("/health", { on: other })).status).toBe(200);
     const closed = once(other, "close");
     const done = once(session, "close");
-    await app.close();
+    // A file on its way as the server is told to close.
+    const boundary = "----tableurdb-http2";
+    const arrives = once(app.server, "request");
+    const file = session.request({
+      ":method": "POST",
+      ":path": `/api/attachments?tableId=${tableId}`,
+      cookie,
+      origin: page(),
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    });
+    const answered = once(file, "response") as Promise<[Answer["headers"]]>;
+    file.write(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="last.txt"\r\nContent-Type: text/plain\r\n\r\nSent as it `,
+    );
+    await arrives;
+    const workers = async () =>
+      (
+        await sql<{ count: string }>`
+          select count(*) from pg_stat_activity
+           where datname = current_database() and application_name = 'tableurdb-worker'
+        `.execute(db)
+      ).rows[0]?.count;
+    expect(await workers()).not.toBe("0");
+    const closing = app.close();
+    await vi.waitFor(
+      async () => {
+        expect(await workers()).toBe("0");
+      },
+      { timeout: 5_000 },
+    );
+    file.end(`closed\r\n--${boundary}--\r\n`);
+    const [headers] = await answered;
+    expect(headers[":status"]).toBe(200);
+    file.resume();
+    await closing;
     await Promise.all([closed, done]);
     expect(other.closed && session.closed).toBe(true);
   });

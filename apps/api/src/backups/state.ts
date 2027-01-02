@@ -99,6 +99,19 @@ export async function beginBackup(db: Database, at: Date): Promise<void> {
     .execute();
 }
 
+/** The backup that had begun when the service was last heard, and for whom. */
+export async function underWay(
+  db: Database,
+): Promise<{ startedAt: Date; askedBy: string | null } | null> {
+  const row = await db
+    .selectFrom("backupService")
+    .select(["runningSince", "askedBy"])
+    .executeTakeFirst();
+  return row?.runningSince
+    ? { startedAt: row.runningSince, askedBy: row.askedBy }
+    : null;
+}
+
 /** When the last backup the service made was started; null when none was. */
 async function lastStarted(db: Database): Promise<Date | null> {
   const row = await db

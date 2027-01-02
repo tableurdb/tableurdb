@@ -90,7 +90,12 @@ import { AUTOMATION_RUN_ASKS, taskGroups } from "./queue/tasks.js";
 import { startQueue } from "./queue/worker.js";
 import { setSourcePools, SourcePools } from "./sources/pools.js";
 import type { SourceSettings } from "./sources/types.js";
-import { refreshTls, TLS_CHECK_MS, type TlsState } from "./tls/authority.js";
+import {
+  keepServed,
+  refreshTls,
+  TLS_CHECK_MS,
+  type TlsState,
+} from "./tls/authority.js";
 import { serializeError } from "./logged-error.js";
 import { createListener, serveCertificate } from "./tls/listener.js";
 import { proxyInClear } from "./tls/plain-proxy.js";
@@ -307,8 +312,16 @@ export async function createApp(deps: {
     }),
     log: app.log.child({ component: "queue" }),
   });
+  // Told as the stop begins, not once the last answer has left: a job under
+  // way goes back on the queue meanwhile, and no other is taken.
+  let stopped: Promise<void> | undefined;
+  app.addHook("preClose", (done) => {
+    stopped = queue.stop();
+    stopped.catch(() => undefined);
+    done();
+  });
   app.addHook("onClose", async () => {
-    await queue.stop();
+    await stopped;
   });
   await registerCompression(app);
   // One wait for all that is asked of PostgreSQL ahead of a request.
@@ -493,6 +506,11 @@ export async function createApp(deps: {
   );
 
   if (tls) {
+    const keep = (served: TlsState) =>
+      keepServed(deps.env.TLS_DIR, served).catch((error: unknown) => {
+        app.log.warn({ err: error }, "TLS: the certificate served not kept");
+      });
+    await keep(tls);
     const timer = setInterval(() => {
       if (!tls) return;
       void refreshTls(deps.env, tls, (message) => app.log.warn(message))
@@ -500,6 +518,7 @@ export async function createApp(deps: {
           if (next === tls) return;
           tls = next;
           if (secure) serveCertificate(secure, next);
+          void keep(next);
           app.log.info(
             {
               fingerprint: next.server.fingerprint,

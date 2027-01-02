@@ -21,6 +21,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import type { SecureVersion, Server } from "node:tls";
 import { getHeapStatistics } from "node:v8";
+import { closeInOrder } from "./orderly-close.js";
 import {
   servePlainProxy,
   type PlainConnections,
@@ -168,14 +169,20 @@ export function stopReceptionClock(request: object): void {
  * `IDLE_CONNECTION_MS` is closed once its requests have ended. An answer
  * that waits to leave refuses no other (`HELD_MEGABYTES`). A request
  * is received whole within `REQUEST_RECEIVED_MS` over either protocol,
- * unless its handler stops that clock (`stopReceptionClock`).
+ * unless its handler stops that clock (`stopReceptionClock`). Its closing
+ * waits for nobody who no longer answers (`closeInOrder`).
  *
  * `proxy`, when there is one, is served in clear as well.
  */
 export function createListener(
   certificate: { key: string; cert: string },
   handler: (request: Http2ServerRequest, response: Http2ServerResponse) => void,
-  waits: { idleMs?: number; receivedMs?: number } = {},
+  waits: {
+    idleMs?: number;
+    receivedMs?: number;
+    goodbyeMs?: number;
+    underWayMs?: number;
+  } = {},
   proxy?: PlainProxy,
 ): Http2SecureServer {
   const idleMs = waits.idleMs ?? IDLE_CONNECTION_MS;
@@ -213,6 +220,7 @@ export function createListener(
         redirectToHttps,
       ),
   );
+  closeInOrder(server, waits);
   return server;
 }
 

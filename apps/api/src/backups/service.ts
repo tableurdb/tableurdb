@@ -28,6 +28,7 @@ import {
   readBackupSettings,
   reportIn,
   stillThere,
+  underWay,
   type EndedBackup,
   type ServiceFindings,
 } from "./state.js";
@@ -116,17 +117,21 @@ export class BackupService {
       () => false,
     );
     if (!readable) return;
-    await clearPartial(folder, stack, (startedAt) =>
-      endBackup(db, {
-        name: backupName(stack, startedAt),
+    const cut = await underWay(db);
+    await clearPartial(folder, stack, (startedAt) => {
+      const name = backupName(stack, startedAt);
+      const askedBy =
+        cut && backupName(stack, cut.startedAt) === name ? cut.askedBy : null;
+      return endBackup(db, {
+        name,
         startedAt,
-        origin: "schedule",
-        askedBy: null,
+        origin: askedBy === null ? "schedule" : "person",
+        askedBy,
         bytes: null,
         encrypted: false,
         failure: "interrupted",
-      }),
-    );
+      });
+    });
   }
 
   private async writeDown(): Promise<void> {

@@ -1,12 +1,14 @@
-import { createPrivateKey, X509Certificate } from "node:crypto";
+import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { keyRing } from "./auth/key-ring.js";
 import { healthAuthorities, probeHealth, publicHost } from "./health-probe.js";
+import { keepServed, loadTls, refreshTls } from "./tls/authority.js";
 import { issueAuthority, issueServer } from "./tls/certificate.js";
 
 /** An authority for `names`, and a server certificate it signs for them. */
@@ -125,6 +127,58 @@ describe("probeHealth", () => {
       }),
     ).toBe(1);
     expect(said).toEqual(["/health answered 503"]);
+  });
+});
+
+describe("an operator's certificate that is renewed", () => {
+  it("vouches for the one served while the pair in its files is refused", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "tableurdb-health-"));
+    const host = "grid.example.org";
+    const env = {
+      PUBLIC_URL: `https://${host}`,
+      TLS_DIR: join(dir, "tls"),
+      TLS_CERT_FILE: join(dir, "cert.pem"),
+      TLS_KEY_FILE: join(dir, "key.pem"),
+    };
+    const settings = {
+      ...env,
+      AUTH_ENCRYPTION_KEY: keyRing(randomBytes(32)),
+      TLS_NAMES: [],
+    };
+    const quiet = () => undefined;
+    /** What the files hold from now on, whenever they were last read. */
+    const put = async (cert: string, key: string, minute: number) => {
+      await writeFile(env.TLS_CERT_FILE, cert);
+      await writeFile(env.TLS_KEY_FILE, key);
+      const at = new Date(Date.UTC(2027, 0, 1, 8, minute));
+      await utimes(env.TLS_CERT_FILE, at, at);
+      await utimes(env.TLS_KEY_FILE, at, at);
+    };
+    const healthy = async (port: number) =>
+      probeHealth({ port, host, ca: await healthAuthorities(env) });
+    try {
+      // Each of an authority of its own, which the file leaves out.
+      const [first, second] = [certificates([host]), certificates([host])];
+      await put(first.server.cert, first.server.key, 0);
+      const served = await loadTls(settings, quiet);
+      await keepServed(env.TLS_DIR, served);
+      const port = await serve(served, "");
+      expect(await healthy(port)).toBe(0);
+      // The new certificate beside the key of the one before.
+      await put(second.server.cert, first.server.key, 1);
+      await expect(refreshTls(settings, served, quiet)).rejects.toThrow(
+        "TLS_KEY_FILE is not the key of TLS_CERT_FILE",
+      );
+      expect(await healthy(port)).toBe(0);
+      // Its own key put there, the new one is served, and vouched for.
+      await put(second.server.cert, second.server.key, 2);
+      const renewed = await refreshTls(settings, served, quiet);
+      await keepServed(env.TLS_DIR, renewed);
+      expect(await healthy(await serve(renewed, ""))).toBe(0);
+      expect(await healthy(port)).toBe(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

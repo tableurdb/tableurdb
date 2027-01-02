@@ -8,11 +8,13 @@
  * - `server.crt`: the certificate served, renewed a month before it ends
  *   or when the names change;
  * - `*.key.enc`: their private keys, encrypted with AUTH_ENCRYPTION_KEY, so
- *   a copy of the volume alone gives neither away.
+ *   a copy of the volume alone gives neither away;
+ * - `served.crt`: the operator's, once it is the one served.
  */
 import type { KeyRing } from "../auth/key-ring.js";
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import {
+  chmod,
   chown,
   constants,
   link,
@@ -616,6 +618,18 @@ export async function refreshTls(
   return ends - Date.now() > RENEW_BEFORE_MS ? current : loadTls(settings, log);
 }
 
+/**
+ * Keeps the operator's certificate beside the instance's own once it is the
+ * one served. The file it came from may hold, by now, one that was refused
+ * for a key that is not its own: `tableurdb health` would know that one
+ * alone, and call an instance that goes on serving unhealthy.
+ */
+export async function keepServed(dir: string, served: TlsState): Promise<void> {
+  if (served.mode !== "operator") return;
+  await mkdir(dir, { recursive: true, mode: 0o750 });
+  await writeAtomic(join(dir, "served.crt"), served.cert, 0o644);
+}
+
 const INSTANCE_FILE =
   /^(?:authority|internal-authority|server)\.(?:crt|json|key\.enc|key\.id)$/;
 
@@ -637,7 +651,10 @@ export async function resetTlsFolder(
   const moved = present.filter((name) => INSTANCE_FILE.test(name));
   if (moved.length === 0) return { moved, folder: null };
   const folder = `replaced-${new Date().toISOString().replace(/[-:.]/g, "")}`;
-  await mkdir(join(dir, folder), { mode: 0o700 });
+  await mkdir(join(dir, folder));
+  // Whatever the umask: without a container, the account that makes the
+  // backups reads this folder through its group, as it does the one it is in.
+  await chmod(join(dir, folder), 0o750);
   for (const name of moved) {
     await rename(join(dir, name), join(dir, folder, name));
   }

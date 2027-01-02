@@ -18,6 +18,7 @@ import {
   assertPrepared,
   assertSessionConnection,
   DatabaseNotPrepared,
+  markServed,
   migrateStore,
   NoDatabaseConnection,
   PooledConnection,
@@ -263,6 +264,7 @@ if (files.driver === "s3") {
     app.log.warn({ err: error }, "object storage bucket check failed");
   });
 }
+await markServed(db, new Date());
 await app.listen({
   port: env.PORT,
   host: "0.0.0.0",

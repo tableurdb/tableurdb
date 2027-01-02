@@ -54,7 +54,7 @@ cp "$root"/docker/{compose.ca.yml,compose.extensions.yml,compose.proxy.yml,compo
   "$install/docker/"
 # The scripts an operator runs, and those these read.
 cp "$root"/scripts/{backup,restore,install,compose}.sh \
-  "$root"/scripts/{env-file,secret-files,database-dump}.sh "$install/scripts/"
+  "$root"/scripts/{env-file,secret-files,database-dump,restore-switch}.sh "$install/scripts/"
 cp "$root/LICENSE" "$install/"
 
 find "$install" -type d -exec chmod 755 {} +

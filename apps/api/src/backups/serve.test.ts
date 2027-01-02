@@ -37,6 +37,14 @@ describe("the backup service's environment", () => {
     expect(dumpCommand("postgres://u@db/grid", "x").env?.PGPORT).toBe("5432");
   });
 
+  it.each(["50%", "a%b", "a/b:c", "Grille é"])(
+    "dumps the database %s, named as the stack writes it in the address",
+    (name) => {
+      const address = `postgres://tableurdb_app@db:5432/${name}?sslmode=verify-full`;
+      expect(dumpCommand(address, "x").env?.PGDATABASE).toBe(name);
+    },
+  );
+
   it("dumps through a local socket without a password, as the backup role", () => {
     const address =
       "postgres://tableurdb_backup@/tableurdb?host=/var/run/postgresql";

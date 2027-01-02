@@ -1585,6 +1585,7 @@ command tableurdb settings check
 command tableurdb database prepare
 command tableurdb database prepare [--role <name>]
 command tableurdb database prepare [--backup-role <name>]
+command tableurdb database prepare [--wait <seconds>]
 command tableurdb database indexes
 command tableurdb trail verify
 command tableurdb tls services
@@ -1730,3 +1731,4 @@ script restore.sh reads POSTGRES_DB
 script restore.sh reads RESTORE_START_SECONDS
 script restore.sh reads BACKUP_AGE_IDENTITY
 script restore.sh reads POSTGRES_PASSWORD
+script restore-native.sh reads RESTORE_START_SECONDS

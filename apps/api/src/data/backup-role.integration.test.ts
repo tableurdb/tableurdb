@@ -112,6 +112,34 @@ describe("the role the backup service signs in as", () => {
     }
   });
 
+  it("is given its writes by every machine that prepares the database at once", async () => {
+    vi.stubEnv("DATABASE_URL", url);
+    const said = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const prepare = [
+      ...["database", "prepare"],
+      ...["--role", RUNTIME_ROLE, "--backup-role", ROLE],
+    ];
+    try {
+      for (let round = 0; round < 3; round += 1) {
+        // As on a database just restored, whose policies are to be made.
+        await owner.query(
+          `do $$ declare t text; begin
+             for t in select c.relname from pg_policy p join pg_class c on c.oid = p.polrelid
+                       where p.polname = 'tableurdb_runtime' loop
+               execute format('drop policy tableurdb_runtime on graphile_worker.%I', t);
+             end loop; end $$`,
+        );
+        const ended = await Promise.all(
+          Array.from({ length: 3 }, () => main(prepare)),
+        );
+        expect(ended).toEqual([0, 0, 0]);
+      }
+    } finally {
+      said.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("leaves a database whose dump role is not there", async () => {
     await expect(
       grantBackupServiceRole(owner, "tableurdb_backup_absent"),

@@ -160,6 +160,29 @@ first.
   some named the month and some left the zeros out. An instant gives its seconds.
 - The guide says where a modified build gives the address of its own source,
   `apps/web/lib/source-address.ts`: it named a setting, `SOURCE_URL`, that nothing read.
+- **Without a container, a backup is restored by a script of the release,**
+  `scripts/restore-native.sh <backup folder>`, in place of the guide's block of commands,
+  which dropped the database first: use it from this version on. The instance serves while
+  the backup is restored beside what it holds, its migrations run and the key in place tried
+  on it, so the disk needs room for both, which is looked at first. A backup that is refused
+  there changes nothing and stops nothing. On a new machine, nothing needs to be started
+  before it.
+- **A restore typed again after one that was cut does not replace what people wrote in
+  between.** When TableurDB has served what the earlier one gave, `scripts/restore.sh`
+  finishes that one, restores nothing itself and ends on a code of its own, 5: run it once
+  more to put the backup in place of it all. When TableurDB has served it and is not
+  healthy, both copies are kept and nothing changes, until it is, or until
+  `--replace-served` says that the backup takes their place. If a command of yours runs the
+  script again when it fails, have it stop on 5. The same holds without a container.
+- **Without a container, the services wait for PostgreSQL,** five minutes at most
+  (`tableurdb database prepare --wait`, for the address of the tables' owner), when its
+  machine answers nothing too. Install the three units again with the update, as the guide's
+  block does.
+- **The names of a new stack are checked before it starts.** `POSTGRES_USER` may hold no
+  `/`, `?`, `#` or `:`, nor be `tableurdb_app` or `tableurdb_backup`; `POSTGRES_DB` may hold
+  no `?` or `#`; neither may hold a `%` before two of 0-9 and a-f. None of them ever
+  started: each failed on a message about a connection. An instance that runs has nothing to
+  do.
 
 ### Fixed
 
@@ -252,6 +275,52 @@ first.
   database before its certificates were made. It left a cluster half made, which no later
   start could finish, and the restore failed until the volumes were removed and the stack
   started once empty.
+- **A restore that TableurDB has served is never undone.** Cut, or told to stop, once the
+  application had started on the restored data, `scripts/restore.sh` or the run after it put
+  back what was there before, and dropped what people had written since. It is now finished.
+  One that was cut before anyone could use it is undone, whole, by the next run, which says
+  so, even when that run is then refused.
+- **Two restores of one instance do not run at once:** one typed again while the one before
+  it, its session lost, still put things back met it half way. The second now says so and
+  stops (on Linux, where `flock` is).
+- **A restore that could not remove its own copy says so,** and names the database that
+  takes the room, in place of "Nothing was changed".
+- **A session left open on the database does not undo a restore that succeeded.** The one
+  that was replaced is closed to every session until it is removed.
+- **A restore that was killed leaves nothing in the way of the next one:** the container
+  that checked the key kept a volume, and every later restore failed on it until it was
+  removed by hand.
+- **`scripts/restore.sh` ends on the codes its head gives:** 3 is for the key alone. A
+  statement that PostgreSQL refused ended on 3 too. A signal ends it on 129, 130 or 143.
+- **A stop ends in order while pages are open.** One open page kept `docker compose stop`,
+  an update or a restart waiting for twenty seconds, then the process was forced out: its
+  jobs waited two minutes before they went on. Each page is told to connect again, what is
+  under way has ten seconds to end, a long download or a stream of events is cut after that,
+  and jobs go back on the queue at once.
+- **A backup someone asked for is listed as asked for** when its service was cut dead while
+  it made it. It was listed as scheduled, without who had asked.
+- **A certificate refused at its renewal no longer makes a serving instance unhealthy.**
+  With a certificate of a company's own authority and a key that is not its own beside it,
+  the instance went on serving the one before, and its container was said unhealthy: a
+  supervisor that restarts such a container took it down.
+- **Without a container, an instance comes back by itself when PostgreSQL is late:** still
+  recovering after a power cut, or on a machine that starts after. It stayed down until
+  someone started it. The units know PostgreSQL's own packages by their names
+  (`postgresql-16.service`, `-17`, `-18`).
+- **Two machines that prepare the same database at once both start.** One of them failed on
+  `tuple concurrently updated`, and its instance stayed down.
+- **Without a container, a backup comes back with what others added to the database:** a
+  view or a schema of another role, an extension. The restore failed on them, the database
+  in service already dropped.
+- **Without a container, backups go on after `tableurdb tls reset`:** the folder that keeps
+  the certificates replaced could not be read by the service that makes them. On an instance
+  that was reset before this version: `chmod 750 /var/lib/tableurdb/tls/replaced-*`.
+- **Without a container, the guide's commands that install and update stop at the first
+  failure.** An update whose build lacked memory went on, and served the version before's
+  pages over the new one's database. The guide says the memory a build takes, some 1.5 GiB,
+  and the files are readable by the services whatever root's umask.
+- **The backup service starts on a database whose name holds a `%`,** such as `50%`. It
+  started again without end.
 - **An instance without an account opens on the page that makes the first,** where the
   install token goes. It opened on "Sign in", where nobody could, and said nothing of it.
 - **Page Down goes on through cards in Firefox and Safari:** once the card the keyboard was in
