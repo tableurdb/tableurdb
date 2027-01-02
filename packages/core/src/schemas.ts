@@ -986,7 +986,7 @@ export function mustBeAnswered(column: AskedField): boolean {
  * it holds until that field is changed.
  */
 export function assertRequiredValues(
-  columns: readonly (AskedField & { label: string })[],
+  columns: readonly (AskedField & { label: string | undefined })[],
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   mode: "insert" | "update",
 ): void {

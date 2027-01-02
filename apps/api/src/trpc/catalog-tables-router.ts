@@ -15,12 +15,14 @@ import {
   saveCircuitInputSchema,
   reorderTablesInputSchema,
   updateTableInputSchema,
+  roleGrants,
 } from "@tableurdb/core";
 import {
   circuitCounts,
   listCircuitTemplates,
   saveTableCircuit,
   loadTableCircuit,
+  withoutFields,
 } from "../data/status-circuits.js";
 import { tellStepsGone } from "../automations.js";
 import { logFault } from "../http.js";
@@ -45,6 +47,7 @@ import {
   assertTakesCopies,
   nameForCopy,
 } from "../data/data-ops.js";
+import { hiddenColumnNames } from "../data/acl.js";
 import { assertStatesHold } from "../data/rule-reads.js";
 import { trashTable } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
@@ -249,8 +252,19 @@ export const catalogTableProcedures = {
     .input(getTableCircuitInputSchema)
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        await guardTable(ctx, input.tableId, "rows.read");
-        return loadTableCircuit(ctx.db, input.tableId);
+        const { user, bindings, table, role } = await guardTable(
+          ctx,
+          input.tableId,
+          "rows.read",
+        );
+        const circuit = await loadTableCircuit(ctx.db, table.id);
+        // Whoever may save it is given it whole: what its editor was not
+        // told of would be lost there.
+        if (roleGrants(role, "schema.manage")) return circuit;
+        return withoutFields(
+          circuit,
+          await hiddenColumnNames(ctx.db, { userId: user.id, bindings }, table),
+        );
       }),
     ),
   listCircuitTemplates: asking({ exception: "ownBases" })
