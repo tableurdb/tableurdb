@@ -94,7 +94,7 @@ export function CommentBox({
       },
       largest,
     );
-    const lines = [...over, ...refused.map(refusal)];
+    const lines = [...over, ...refused.map((file) => refusal(file))];
     if (lines.length > 0) {
       onComing((now) => ({
         count: now.count - refused.length,

@@ -85,7 +85,7 @@ export function FormFiles({
             }),
           ]
         : []),
-      ...refused.map(refusal),
+      ...refused.map((file) => refusal(file)),
     ]);
     onBusy(false);
   }
