@@ -20,13 +20,7 @@ import {
   vi,
 } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
-import {
-  askedNow,
-  runAutomation,
-  runQueuedAutomation,
-  takeUpRuns,
-  tryAutomation,
-} from "../automations.js";
+import { runAutomation, tryAutomation } from "../automations.js";
 import { withAudit } from "../data/audit-context.js";
 import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
 import { queueBench } from "../queue/queue-bench.test-helpers.js";
