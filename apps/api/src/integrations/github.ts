@@ -231,17 +231,18 @@ export async function saveGithub(
   } = {},
 ): Promise<PublicGithub> {
   const existing = await loadGithubRow(db);
-  const held = existing && configOf(existing, env);
-  const clientSecret = input.clientSecret ?? held?.clientSecret;
+  const held = () => existing && configOf(existing, env);
+  const clientSecret = input.clientSecret ?? held()?.clientSecret;
   if (clientSecret === undefined) throw new AppError("github_client_unknown");
-  assertOpenedAt(
-    existing,
-    input.opened,
-    held?.clientId === input.clientId &&
-      held.clientSecret === clientSecret &&
-      held.organization?.login.toLowerCase() ===
-        input.organization?.toLowerCase(),
-  );
+  await assertOpenedAt(existing, input.opened, () => {
+    const now = held();
+    return (
+      now?.clientId === input.clientId &&
+      now.clientSecret === clientSecret &&
+      now.organization?.login.toLowerCase() ===
+        input.organization?.toLowerCase()
+    );
+  });
   const organization = await proveGithub(
     { ...input, clientSecret },
     options.fetch,

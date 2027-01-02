@@ -123,6 +123,21 @@ describe("the SIEM webhook's address", () => {
     expect(siem.received).toHaveLength(1);
   });
 
+  it("takes a secret typed anew where a lost key no longer opens the one held", async () => {
+    const siem = await collector();
+    const onPublic = reach("203.0.113.10", siem.port, siem.ca);
+    await saveSiem(db, key, admin, input(siem.url), { reach: onPublic });
+    const before = (await loadSiemRow(db))?.updatedAt.toISOString();
+    const other = keyRing(randomBytes(32), "test");
+    const anew = { ...input(siem.url), opened: before };
+    await saveSiem(db, other, admin, anew, { reach: onPublic });
+    expect(await postToSiem(db, other, EVENT, onPublic)).toBe(true);
+    // Saved since by another, its secret unreadable here: not one's own.
+    await expect(
+      saveSiem(db, key, admin, anew, { reach: onPublic }),
+    ).rejects.toMatchObject({ code: "saved_meanwhile" });
+  });
+
   it("refuses the machine itself and plain HTTP, private networks allowed or not", async () => {
     const siem = await collector();
     await allowPrivate(true);

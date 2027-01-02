@@ -55,16 +55,26 @@ type Saved = { updatedAt: Date } | null | undefined;
  * The same, of what holds a secret its editor is not shown: it names when
  * what it was opened on was saved.
  */
-export function assertOpenedAt(
+export async function assertOpenedAt(
   held: Saved,
   opened: string | null | undefined,
-  /** Whether what is held is already what is asked. */
-  already: boolean,
-): void {
-  if (opened === undefined || already) return;
-  if ((held?.updatedAt.toISOString() ?? null) !== opened) {
-    throw new AppError("saved_meanwhile");
+  /**
+   * Whether what is held is already what is asked. Asked only of what was
+   * saved since: it reads the secret held, which a key that was lost no longer
+   * opens, and typing that secret anew is how one mends it.
+   */
+  already: () => boolean | Promise<boolean>,
+): Promise<void> {
+  if (opened === undefined) return;
+  if ((held?.updatedAt.toISOString() ?? null) === opened) return;
+  try {
+    if (await already()) return;
+  } catch (error) {
+    const unreadable =
+      error instanceof AppError && error.code === "sealed_unreadable";
+    if (!unreadable) throw error;
   }
+  throw new AppError("saved_meanwhile");
 }
 
 /** What was worked out from `read` is not written once it was saved again. */
