@@ -2,7 +2,13 @@ import { MAX_LINKS_WRITTEN, peopleByName, rowHidden } from "@tableurdb/core";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useRef, useState, type ClipboardEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { toast } from "sonner";
 import { readingIn, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
@@ -73,6 +79,7 @@ async function readInSteps(
  */
 export function useRangeEdits(input: {
   selection: GridSelection;
+  grid: RefObject<HTMLElement | null>;
   /** The view's rows, those of folded groups included. */
   rows: RowsState;
   columns: readonly CatalogColumn[];
@@ -328,9 +335,10 @@ export function useRangeEdits(input: {
     }
   }
 
-  function onCopy(event: ClipboardEvent<HTMLDivElement>) {
+  function onCopy(event: ClipboardEvent) {
     const range = selection.getRange();
-    if (selection.getState().editing || !range) return;
+    const clipboard = event.clipboardData;
+    if (selection.getState().editing || !range || !clipboard) return;
     event.preventDefault();
     const read = selectedRows();
     if (read.length < selectedCount()) {
@@ -338,8 +346,8 @@ export function useRangeEdits(input: {
       return;
     }
     const { text, html } = toCopy(read, range);
-    event.clipboardData.setData("text/plain", text);
-    if (html !== undefined) event.clipboardData.setData("text/html", html);
+    clipboard.setData("text/plain", text);
+    if (html !== undefined) clipboard.setData("text/html", html);
     sayCopied(read.length, range);
   }
 
@@ -403,18 +411,19 @@ export function useRangeEdits(input: {
     void giveFiles(cell, files);
   }
 
-  async function onPaste(event: ClipboardEvent<HTMLDivElement>) {
+  async function onPaste(event: ClipboardEvent) {
     const held = selection.getState();
     const { active, editing } = held;
     const range = selection.getRange();
-    if (editing || !active || !canEdit) return;
+    const clipboard = event.clipboardData;
+    if (editing || !active || !canEdit || !clipboard) return;
     event.preventDefault();
-    const files = filesPasted(event.clipboardData);
+    const files = filesPasted(clipboard);
     if (files.length > 0) {
       await giveFiles(active, files);
       return;
     }
-    const pasted = textPasted(event.clipboardData);
+    const pasted = textPasted(clipboard);
     if (pasted === null) {
       toast.info(t`Nothing was pasted: what was copied holds no text`);
       return;
@@ -550,6 +559,30 @@ export function useRangeEdits(input: {
     );
   }
 
+  const copied = useEffectEvent(onCopy);
+  const pasted = useEffectEvent(onPaste);
+  const { grid } = input;
+  // Heard on the page: where no text can be selected, Firefox sends both to
+  // its body, whatever holds the keyboard.
+  useEffect(() => {
+    const ofGrid = ({ target }: ClipboardEvent) =>
+      grid.current?.contains(
+        target === document.body ? document.activeElement : (target as Node),
+      );
+    const copy = (event: ClipboardEvent) => {
+      if (ofGrid(event)) copied(event);
+    };
+    const paste = (event: ClipboardEvent) => {
+      if (ofGrid(event)) void pasted(event);
+    };
+    document.addEventListener("copy", copy);
+    document.addEventListener("paste", paste);
+    return () => {
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("paste", paste);
+    };
+  }, [grid]);
+
   return {
     selectedRows,
     selectedCount,
@@ -562,8 +595,6 @@ export function useRangeEdits(input: {
     applyFill,
     seriesRoom,
     copyRange,
-    onCopy,
-    onPaste,
     dropFiles,
     newOptions: asked?.newOptions ?? null,
     answerNewOptions: (answer: NewOptionsAnswer) => {

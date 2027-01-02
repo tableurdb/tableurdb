@@ -146,7 +146,6 @@ async function drop(
 
 test("a picture pasted over cells leaves them as they are", async ({
   page,
-  browserName,
 }) => {
   await signUpWithTable(page, "Paula Picture");
   const tableId = tableOf(page);
@@ -173,9 +172,15 @@ test("a picture pasted over cells leaves them as they are", async ({
   expect(await accessibilityViolations(page)).toEqual([]);
   expect((await held(page, "name")).slice(0, 2)).toEqual(["Alpha", "Bravo"]);
 
-  // An empty cell copied empties the one it is pasted on, as it did. Firefox
-  // gives no clipboard to a page that no one is in front of.
-  if (browserName === "firefox") return;
+  // By the keys alone, a text goes where it is pasted.
+  await cell(page, 0, "name").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByText("1 cell copied")).toBeVisible();
+  await cell(page, 2, "notes").click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await held(page, "notes"))[2]).toBe("Alpha");
+
+  // An empty cell copied empties the one it is pasted on, as it did.
   await cell(page, 2, "name").click();
   await page.keyboard.press("ControlOrMeta+c");
   await cell(page, 1, "name").click();
