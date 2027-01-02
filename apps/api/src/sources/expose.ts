@@ -18,6 +18,7 @@ import {
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import { shownByKey } from "../data/acl.js";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
 import { changeFields, lockColumnPositions } from "../data/column-lock.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
@@ -810,6 +811,8 @@ type RefreshResult = {
     now: string[];
     /** Why the rows do not go by it, where something is kept for them. */
     held: KeyHeld | null;
+    /** Its fields that a rule hides, shown now as the key of their row. */
+    shown: string[];
   } | null;
 };
 
@@ -1164,7 +1167,8 @@ async function refreshOne(
       );
   if (followed && (followed.held !== null || followed.moved)) {
     const { former, held } = followed;
-    result.key = { former: [...former], now: client.primaryKey, held };
+    const now = client.primaryKey;
+    result.key = { former: [...former], now, held, shown: [] };
   }
   // The tables whose links end here, and what their foreign keys name now.
   const linking = await linksTo(deps.db, table.id);
@@ -1352,6 +1356,10 @@ async function refreshOne(
         result.removed.push(field.label);
       }
       await electPrimary(tx, table.id, client, links);
+      if (result.key) {
+        const { former } = result.key;
+        result.key.shown = await shownByKey(tx, table.id, former);
+      }
     },
   );
   // A copy lacks a field that was just added, or holds a changed one in

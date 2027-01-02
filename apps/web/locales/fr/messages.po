@@ -3429,6 +3429,10 @@ msgstr "Une table qui vit dans une source externe n’est pas dupliquée. Ajoute
 msgid "A table this page reads is no longer in the client's database, or the source's account may no longer read it"
 msgstr "Une table lue par cette page n’est plus dans la base du client, ou le compte de la source n’a plus le droit de la lire"
 
+#: components/admin/refresh-fields.tsx
+msgid "A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: {shown}."
+msgstr "La clé d’une table est montrée à quiconque lit la table, et ces champs, qu’une règle masque, en font désormais partie : {shown}."
+
 #: components/admin/limits-tab.tsx
 msgid "A table's opening, written once"
 msgstr "Ouverture d’une table, écrite une fois"
@@ -16603,6 +16607,10 @@ msgid "Read-only: this table has another primary key than {key}, and what Tableu
 msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et ce que TableurDB garde pour ses lignes ne l’a pas encore suivie. Actualisez ses champs."
 
 #: components/table/key-held-text.ts
+msgid "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
+msgstr "Lecture seule : cette table a une autre clé primaire, et rien ne dit plus par laquelle TableurDB gardait ce qu’il garde pour ses lignes. Pour y écrire de nouveau, supprimez-la ici, ses lignes restant dans sa base de données, puis exposez-la de nouveau : ce qui était gardé pour elles est perdu."
+
+#: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
 msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, qu’elle n’a plus. Remettez cette colonne avec ses valeurs dans sa base de données, puis actualisez ses champs."
 
@@ -23542,6 +23550,10 @@ msgstr "Cette table vit dans la base du client : l’état de chaque ligne est 
 #: components/fields/field-editor.tsx
 msgid "This table was created in the external source. The field is a column of that table, and the values you type are written there."
 msgstr "Cette table a été créée dans la source externe. Le champ est une colonne de cette table, et les valeurs saisies y sont écrites."
+
+#: lib/errors.ts
+msgid "This table was given another primary key in its database since you read this row, and nothing was changed: reload the page, then make your change again"
+msgstr "Cette table a reçu une autre clé primaire dans sa base de données depuis que vous avez lu cette ligne, et rien n’a été modifié : rechargez la page, puis refaites votre modification"
 
 #: components/fields/field-settings.tsx
 msgid "This text does not follow the field’s own rules."

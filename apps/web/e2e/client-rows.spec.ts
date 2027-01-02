@@ -351,7 +351,24 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await expect(page.getByRole("list", { name: "Rows" })).toContainText("Bob");
     expect(await accessibilityViolations(page)).toEqual([]);
 
-    // Found under their new key, the rows keep what was kept for them.
+    // Found under their new key, the rows keep what was kept for them. A
+    // group reads the table without its new fields: the key among them is
+    // shown to it all the same, and the refresh says so.
+    await control.query(
+      `with who as (
+         select id, set_config('tableurdb.user_id', id::text, true) as said
+           from users where email = $1
+       ), made as (
+         insert into groups (display_name)
+         select $2 from who where said is not null returning id
+       )
+       insert into attributions (group_id, role, scope, scope_id, field_access)
+       select made.id, 'viewer', 'table', c.table_id,
+              jsonb_build_object(c.name, 'read')
+         from made, data_columns c
+        where c.table_id = $3 and c.physical_name = 'id'`,
+      [email, `Readers ${stamp}`, tableId],
+    );
     await outside(`
       alter table orders add column code int;
       update orders set code = 5 - id;
@@ -362,6 +379,9 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await page.keyboard.press("Enter");
     await expect(
       page.getByText(/rows followed to their new key, code/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/which a rule hides, are now in it: code\.$/),
     ).toBeVisible();
     await expect(note).toHaveCount(0);
     await page.setViewportSize({ width: 1280, height: 720 });

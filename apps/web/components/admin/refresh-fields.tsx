@@ -38,6 +38,7 @@ export function RefreshFields(props: {
       });
       const unlinked = linksOf(result.unlinked);
       const key = result.key?.now.join(", ") ?? "";
+      const shown = result.key?.shown.join(", ") ?? "";
       const parts = [
         result.added.length > 0
           ? plural(result.added.length, {
@@ -67,15 +68,17 @@ export function RefreshFields(props: {
           ? t`rows followed to their new key, ${key}`
           : null,
       ].filter((part): part is string => part !== null);
-      if (result.key?.held) {
+      const warning = result.key?.held
+        ? keyHeld({ why: result.key.held, former: result.key.former })
+        : shown !== ""
+          ? t`A table's key is shown to whoever reads the table, and these fields, which a rule hides, are now in it: ${shown}.`
+          : null;
+      if (warning !== null) {
         // It says what to do, and the links that went: time to read both.
-        toast.warning(
-          keyHeld({ why: result.key.held, former: result.key.former }),
-          {
-            description: parts.length > 0 ? parts.join(" · ") : undefined,
-            duration: 20_000,
-          },
-        );
+        toast.warning(warning, {
+          description: parts.length > 0 ? parts.join(" · ") : undefined,
+          duration: 20_000,
+        });
       } else {
         toast.success(
           parts.length > 0 ? parts.join(" · ") : t`The fields were up to date`,

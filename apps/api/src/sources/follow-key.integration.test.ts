@@ -9,12 +9,13 @@ import { sql } from "kysely";
 import pg from "pg";
 import { afterEach, describe, expect, inject, it } from "vitest";
 import { sqlArray } from "../auth/delegated.js";
+import { setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
 import { addComment, listComments } from "../data/comments.js";
 import { loadEngine } from "../data/engine.js";
 import { followRow } from "../data/row-followers.js";
 import { readPage } from "../data/rows.js";
-import { addColumn } from "../data/schema-ops.js";
+import { addColumn, insertBase } from "../data/schema-ops.js";
 import { createShare } from "../data/sharing.js";
 import { commentOnRow } from "../services/row-comments.js";
 import { proposeRowChange } from "../services/row-proposals.js";
@@ -155,7 +156,12 @@ describe("a client's table that takes another primary key", () => {
     await keep();
     await newKey("num");
     const result = await refresh();
-    expect(result.key).toEqual({ former: ["id"], now: ["num"], held: null });
+    expect(result.key).toEqual({
+      former: ["id"],
+      now: ["num"],
+      held: null,
+      shown: [],
+    });
     expect(await held()).toEqual({
       externalKey: ["num"],
       externalFormerKey: null,
@@ -320,6 +326,7 @@ describe("a client's table that takes another primary key", () => {
         former: [],
         now: ["id"],
         held: "unknown",
+        shown: [],
       });
       expect(await held()).toEqual({
         externalKey: [],
@@ -559,6 +566,89 @@ describe("a client's table that takes another primary key", () => {
     await locking;
     expect((await back).key?.held).toBeNull();
     expect((await kept()).Cleo).toEqual(["3", "Call Cleo", "locked"]);
+  });
+
+  it("names the fields a rule hides that its key shows", async () => {
+    await people("follow_key_hidden");
+    const { db, actor, tableId } = source;
+    const { id: userId } = await db
+      .insertInto("users")
+      .values({ email: "reader@example.com", displayName: "Reader" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await withAudit(db, { userId: actor, tableId }, (tx) =>
+      tx
+        .insertInto("attributions")
+        .values({ userId, role: "viewer", scope: "table", scopeId: tableId })
+        .execute(),
+    );
+    const rule = (...hidden: string[]) =>
+      setTableAcl(db, actor, {
+        tableId,
+        userId,
+        rowFilter: null,
+        columns: ["id", "num", "name", "badge"].map((name) => ({
+          column: field(name),
+          access: hidden.includes(name) ? ("hide" as const) : ("read" as const),
+        })),
+      });
+    await client("alter table people add column badge int unique");
+    await client("update people set badge = id * 10");
+    await refresh();
+    await rule("name");
+    await newKey("num");
+    expect((await refresh()).key?.shown).toEqual([]);
+    const { externalKey } = await held();
+    expect(externalKey).toEqual(["num"]);
+    await rule("badge", "name");
+    await newKey("badge, num");
+    expect((await refresh()).key?.shown).toEqual(["badge"]);
+  });
+
+  it("leaves nothing of a row that is gone in a base that goes by its key yet", async () => {
+    await people("follow_key_two_bases");
+    const other = await insertBase(source.db, source.actor, { name: "Other" });
+    const {
+      tableIds: [there = ""],
+    } = await exposeTables(source.deps, source.actor, {
+      sourceId: source.sourceId,
+      baseId: other.id,
+      tables: [{ schema: "public", name: "people" }],
+    });
+    const status = async (rowId: string) => {
+      const { engine } = await scopeOf(there);
+      const { rows } = await readPage(
+        source.db,
+        engine,
+        { rowIds: [rowId], limit: 1, timeZone: "UTC" },
+        { total: false },
+      );
+      await attachExternalStatuses(source.db, engine, rows);
+      return rows.map((row) => row.tableurdb_status);
+    };
+    for (const rowId of ["1", "2"]) {
+      const scope = { ...(await scopeOf(there)), role: "owner" as const };
+      await changeStatus(source.services(), scope, rowId, "submitted", meta);
+    }
+    await newKey("num");
+    await refresh();
+    await client("delete from people where id = 1");
+    await createRows(
+      source.services(),
+      await scopeOf(),
+      [
+        {
+          values: {
+            [field("id")]: 1,
+            [field("num")]: 50,
+            [field("name")]: "Zoe",
+          },
+        },
+      ],
+      meta,
+    );
+    expect(await status("1")).toEqual(["draft"]);
+    expect(await status("2")).toEqual(["submitted"]);
   });
 
   it("sets aside what names a row that is gone", async () => {
