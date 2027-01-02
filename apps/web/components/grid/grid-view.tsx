@@ -735,7 +735,7 @@ export function GridView(props: GridProps) {
   const presenceByCell = useMemo(() => {
     const map = new Map<string, Presence>();
     for (const peer of props.presence) {
-      if (peer.rowId && peer.column)
+      if (typeof peer.rowId === "string" && peer.column)
         map.set(`${peer.rowId}:${peer.column}`, peer);
     }
     return map;

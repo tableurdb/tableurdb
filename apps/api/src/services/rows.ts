@@ -1042,7 +1042,9 @@ async function assertKeyTargetsUnsealed(
     }),
   );
   if (written.length === 0) return;
-  const ids = written.flatMap((item) => (item.rowId ? [item.rowId] : []));
+  const ids = written.flatMap((item) =>
+    item.rowId === undefined ? [] : [item.rowId],
+  );
   const held = new Map(
     ids.length === 0
       ? []
@@ -1596,7 +1598,7 @@ async function matchesShown(
   const seen = new Set(shown.map((id) => id.toLowerCase()));
   eachRecord(matches, ({ rowId, first }, index) => {
     if (first !== index) throw new AppError("duplicate_values", keys.label);
-    if (rowId && !seen.has(rowId.toLowerCase())) {
+    if (rowId !== null && !seen.has(rowId.toLowerCase())) {
       throw new AppError("value_duplicate", keys.label);
     }
   });
@@ -1629,8 +1631,8 @@ function partedByKey(
   const found: Part<RowUpdate> = { rows: [], places: [] };
   const missing: Part<RowInput> = { rows: [], places: [] };
   for (const [place, row] of given.entries()) {
-    const rowId = keys.matches[place]?.rowId;
-    if (rowId) {
+    const rowId = keys.matches[place]?.rowId ?? null;
+    if (rowId !== null) {
       // The row holds its key already: writing it again changes nothing.
       const { [keys.column.name]: _, ...values } = row.values;
       found.rows.push({ ...row, values, rowId });

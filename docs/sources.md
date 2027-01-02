@@ -521,6 +521,12 @@ changed.
   MariaDB index a foreign key by themselves; PostgreSQL, SQL Server and Oracle
   do not. Without an index on it, finding the rows that point to a row reads
   the whole table.
+- **A row's identifier is its key written as text**, in an address, the API
+  and a webhook. It may be empty, or hold a tab or a line break. Bytes
+  (`BINARY(16)`, `RAW`, `bytea`) are written in hexadecimal, as the field shows
+  them; on MySQL, MariaDB and SQL Server, those that spell a text are that
+  text. A row whose identifier is longer than 1,000 characters is read, and
+  neither changed nor commented on (`invalid_row_id`).
 - **A sort by a number, a date, or a date and time is served by the column's
   own index, both ways, when the column is `NOT NULL`** (ADR 0258), on
   PostgreSQL, MySQL, MariaDB and SQL Server: there are no empty cells to put

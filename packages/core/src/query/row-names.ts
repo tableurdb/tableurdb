@@ -7,7 +7,8 @@
  */
 import { AppError } from "../errors";
 import { cutAt } from "../plain-text";
-import { dialectOf, type DialectName } from "./dialect";
+import { dialectOf, isMysqlBytes, type DialectName } from "./dialect";
+import { isSqlServerBytes } from "./dialect-sqlserver";
 import type { EngineTable } from "./engine";
 import { keyParam, keyValues } from "./external-write";
 import type { SqlParams } from "./params";
@@ -74,6 +75,11 @@ function holds(
       (dialect !== "oracle" || value.length <= Number(precision ?? 0))
     );
   }
+  // Bytes, as an id writes them (`mysqlKeyValue`).
+  if ((dialect === "mysql" || dialect === "mariadb") && isMysqlBytes(type)) {
+    return ASCII.test(value);
+  }
+  if (dialect === "sqlserver" && isSqlServerBytes(type)) return true;
   if (!WHOLE.test(value)) return false;
   if (DECIMALS.has(name)) {
     return (
@@ -147,7 +153,9 @@ export function rowsNamedSql(
   if (!keys || keys.length === 0 || row.key.length === 0) return named;
   const types = (table.external?.key ?? []).map((name) => keyType(table, name));
   const value = (values: readonly string[], index: number) =>
-    keyParam(d.name, types[index], bind(values[index], types[index]));
+    keyParam(d.name, types[index], values[index], {
+      bind: (item) => bind(item, types[index]),
+    });
   const [only] = row.key;
   const found =
     row.key.length === 1
@@ -178,5 +186,5 @@ export function keyHeldSql(
   if (ids.length === 0 || !ids.every((id) => holds(dialect, type, id))) {
     return null;
   }
-  return `${sql} in (${ids.map((id) => keyParam(dialect, type, params.bind(id))).join(", ")})`;
+  return `${sql} in (${ids.map((id) => keyParam(dialect, type, id, params)).join(", ")})`;
 }

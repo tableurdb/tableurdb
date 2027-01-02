@@ -171,9 +171,9 @@ describe("a request its caller got wrong", () => {
     expect(
       await refusal(call("PATCH", "/tables/not-a-uuid/records", { body: {} })),
     ).toEqual([400, "invalid_input"]);
-    // A control character, and more than an id holds.
+    // The character no key's text has, and more than an id holds.
     expect(
-      await refusal(call("GET", `/tables/${tableId}/records/a%07b`)),
+      await refusal(call("GET", `/tables/${tableId}/records/a%00b`)),
     ).toEqual([400, "invalid_record_id"]);
     expect(
       await refusal(

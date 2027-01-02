@@ -7,6 +7,7 @@
 import {
   ceilingOf,
   rowEventSchema,
+  rowIdSchema,
   type RowEvent,
   zonedInstantSchema,
 } from "@tableurdb/core";
@@ -227,7 +228,7 @@ export async function addJobs(
 
 /** A run another automation asked for: about which row, and how deep. */
 export const calledSchema = z.object({
-  rowId: z.string().min(1).max(1_000),
+  rowId: rowIdSchema,
   depth: z.int().min(0),
   triggeredBy: z.uuid().optional(),
 });

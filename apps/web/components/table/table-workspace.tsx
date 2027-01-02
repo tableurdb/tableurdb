@@ -373,11 +373,12 @@ function OpenTable({
   };
   // A notice or a mail names the row and its tab in the address: asked
   // once for each address, as a mark of the grid asks.
-  const addressAsks = rowId && rowTab ? `${rowTab} ${rowId}` : null;
+  const addressAsks =
+    rowId !== undefined && rowTab ? `${rowTab} ${rowId}` : null;
   const [addressAsked, setAddressAsked] = useState<string | null>(null);
   if (addressAsks !== addressAsked) {
     setAddressAsked(addressAsks);
-    if (rowId && rowTab) setPanelAsk({ rowId, tab: rowTab });
+    if (rowId !== undefined && rowTab) setPanelAsk({ rowId, tab: rowTab });
   }
   const rowsById =
     record.row && !loadedById.has(record.row.id)

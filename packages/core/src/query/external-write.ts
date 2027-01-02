@@ -15,9 +15,9 @@ import { AppError } from "../errors";
 import { MAX_TABLE_FIELDS } from "../limits";
 import { isTimeZone } from "../field-config";
 import { currentZone } from "../time-zones";
-import { dialectOf, type DialectName } from "./dialect";
+import { dialectOf, mysqlKeyValue, type DialectName } from "./dialect";
 import { FIELD_SQL, sideColumnType, type SideFieldType } from "./field-sql";
-import { windowsZone } from "./dialect-sqlserver";
+import { isSqlServerBytes, windowsZone } from "./dialect-sqlserver";
 import type { EngineColumn, EngineTable, PhysicalColumn } from "./engine";
 import { parseIsoInstant } from "./iso-instant";
 import { quoteExternalIdent, SqlParams, type ParameterizedSql } from "./params";
@@ -111,7 +111,7 @@ function jsonScalars(text: string): Array<{ name?: string; value: Scalar }> {
  */
 export function keyValues(table: EngineTable, id: string): string[] {
   const { key, dialect } = external(table);
-  if (id.length === 0 || id.length > 1_000) {
+  if (id.length > 1_000) {
     throw new AppError("invalid_row_id");
   }
   if (key.length === 1) return [id];
@@ -148,27 +148,47 @@ function baseType(type: string): string {
 }
 
 /**
- * A bound key value compared with its column. PostgreSQL and MySQL read
- * the text in the column's type; SQL Server would convert a text column to
- * the parameter's Unicode instead, so the parameter takes the column's type.
+ * A key value, bound in `params`, as its column is compared with it.
+ * PostgreSQL reads the text in the column's type, and so do MySQL and
+ * MariaDB but for bytes (`mysqlKeyValue`); SQL Server would convert a text
+ * column to the parameter's Unicode instead, so the parameter takes the
+ * column's type, unless it is the hexadecimal `keyId` gives of its bytes.
  * Oracle writes a date in a key of several columns as JSON does, with a
  * `T` where its session's format has a space: it is read either way.
  */
 export function keyParam(
   dialect: DialectName,
   type: string | undefined,
-  placeholder: string,
+  value: string | undefined,
+  params: Pick<SqlParams, "bind">,
 ): string {
+  if (dialect === "mysql" || dialect === "mariadb") {
+    return mysqlKeyValue(type, value, (item) => params.bind(item));
+  }
+  // Oracle gives the type of bytes without the length a cast to it asks for.
+  if (dialect === "oracle" && type !== undefined && baseType(type) === "raw") {
+    return /^(?:[0-9A-F]{2})+$/.test(value ?? "")
+      ? `hextoraw(${params.bind(value)})`
+      : "null";
+  }
+  const placeholder = params.bind(value);
+  if (
+    dialect === "sqlserver" &&
+    isSqlServerBytes(type) &&
+    /^0x(?:[0-9A-F]{2})*$/.test(value ?? "")
+  ) {
+    return `convert(varbinary(8000), ${placeholder}, 1)`;
+  }
   const sqlType =
     dialect === "sqlserver" || dialect === "oracle"
       ? declared(type)
       : undefined;
   if (!sqlType) return placeholder;
-  const value =
+  const read =
     dialect === "oracle" && /^(?:date|timestamp)\b/i.test(sqlType)
       ? `replace(${placeholder}, 'T', ' ')`
       : placeholder;
-  return `cast(${value} as ${sqlType})`;
+  return `cast(${read} as ${sqlType})`;
 }
 
 /** `"k" = $1 and …`: the row a key names. */
@@ -182,7 +202,7 @@ function keyMatch(
   return key
     .map(
       (name, index) =>
-        `${alias}${quoteExternalIdent(name)} = ${keyParam(dialect, keyType(table, name), params.bind(values[index]))}`,
+        `${alias}${quoteExternalIdent(name)} = ${keyParam(dialect, keyType(table, name), values[index], params)}`,
     )
     .join(" and ");
 }
@@ -212,7 +232,7 @@ export function rowsMatch(
   if (key.length === 1 && single !== undefined) {
     const type = keyType(table, single);
     return `${quoteExternalIdent(single)} in (${ids
-      .map((id) => keyParam(dialect, type, params.bind(id)))
+      .map((id) => keyParam(dialect, type, id, params))
       .join(", ")})`;
   }
   return ids
@@ -254,7 +274,7 @@ export function keyAfter(
   return `(${keysAfter(
     key.map((_, index) => at(index)),
     key.map((name, index) =>
-      keyParam(dialect, keyType(table, name), params.bind(values[index])),
+      keyParam(dialect, keyType(table, name), values[index], params),
     ),
   )})`;
 }
@@ -460,7 +480,7 @@ function writeValue(
     case "link":
       // A link writes the client's own foreign key: the target's key.
       if (typeof value !== "string") throw new AppError("invalid_relation");
-      return keyParam(dialect, physical.type, params.bind(value));
+      return keyParam(dialect, physical.type, value, params);
   }
 }
 
@@ -784,7 +804,7 @@ export function buildSideUpsert(
     const name = key[index] ?? "";
     return {
       name: quoteExternalIdent(name),
-      sql: keyParam(dialect, keyType(table, name), params.bind(value)),
+      sql: keyParam(dialect, keyType(table, name), value, params),
     };
   });
   const set = assignments(dialect, values, params);
@@ -896,11 +916,7 @@ export function buildSideEnsure(
       const where = keyMatch(table, values, params);
       const row = values
         .map((value, index) =>
-          keyParam(
-            dialect,
-            keyType(table, key[index] ?? ""),
-            params.bind(value),
-          ),
+          keyParam(dialect, keyType(table, key[index] ?? ""), value, params),
         )
         .join(", ");
       return `insert into ${sideSql(table)} (${names}) select ${row} from dual where not exists (select 1 from ${sideSql(table)} where ${where});`;
@@ -915,11 +931,7 @@ export function buildSideEnsure(
     (id) =>
       `(${keyValues(table, id)
         .map((value, index) =>
-          keyParam(
-            dialect,
-            keyType(table, key[index] ?? ""),
-            params.bind(value),
-          ),
+          keyParam(dialect, keyType(table, key[index] ?? ""), value, params),
         )
         .join(", ")})`,
   );

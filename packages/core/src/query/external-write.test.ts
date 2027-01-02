@@ -15,6 +15,7 @@ import {
   sameCell,
   type StoredColumn,
 } from "./external-write";
+import { SqlParams } from "./params";
 
 function column(
   name: string,
@@ -112,7 +113,9 @@ describe("keyValues", () => {
       ).toBe("invalid_row_id");
     }
     const one = table("postgres", ["id"], [id]);
-    expect(refusal(() => keyValues(one, ""))).toBe("invalid_row_id");
+    expect(keyValues(one, "")).toEqual([""]);
+    expect(keyValues(one, "A\t1\r\n")).toEqual(["A\t1\r\n"]);
+    expect(refusal(() => keyValues(pg, ""))).toBe("invalid_row_id");
     expect(refusal(() => keyValues(one, "1".repeat(1_001)))).toBe(
       "invalid_row_id",
     );
@@ -146,7 +149,49 @@ describe("keyValues", () => {
 
 describe("a key compared in its column's declared type", () => {
   const cast = (type: string, dialect: DialectName = "sqlserver") =>
-    keyParam(dialect, type, "$1");
+    keyParam(dialect, type, "1", new SqlParams());
+
+  it("compares bytes with what their row's id writes of them", () => {
+    const bound = (dialect: DialectName, type: string, value: string) => {
+      const params = new SqlParams();
+      const text = keyParam(dialect, type, value, params);
+      return [text, params.values];
+    };
+    for (const dialect of ["mysql", "mariadb"] as const) {
+      for (const type of ["binary(16)", "VARBINARY(20)", "tinyblob"]) {
+        expect(bound(dialect, type, "0x0A0D")).toEqual(["unhex($1)", ["0A0D"]]);
+        expect(bound(dialect, type, "0x")).toEqual(["unhex($1)", [""]]);
+        // What is no hexadecimal of theirs is the text that the bytes spell.
+        for (const text of ["AB", "0x0a0d", "0x0A0", "0xZZ", ""]) {
+          expect(bound(dialect, type, text)).toEqual(["$1", [text]]);
+        }
+      }
+      expect(bound(dialect, "varchar(20)", "0x0A0D")).toEqual([
+        "$1",
+        ["0x0A0D"],
+      ]);
+      expect(bound(dialect, "bit(8)", "5")).toEqual([
+        "cast($1 as unsigned)",
+        ["5"],
+      ]);
+      // A text that is no number would be read as 0.
+      expect(bound(dialect, "bit(8)", "five")).toEqual(["null", []]);
+    }
+    expect(bound("sqlserver", "binary(16)", "0x0A0D")).toEqual([
+      "convert(varbinary(8000), $1, 1)",
+      ["0x0A0D"],
+    ]);
+    expect(bound("sqlserver", "varbinary(20)", "0xZZ")).toEqual([
+      "cast($1 as varbinary(20))",
+      ["0xZZ"],
+    ]);
+    expect(bound("sqlserver", "varchar(20)", "0x0A0D")).toEqual([
+      "cast($1 as varchar(20))",
+      ["0x0A0D"],
+    ]);
+    expect(bound("oracle", "raw", "0A0D")).toEqual(["hextoraw($1)", ["0A0D"]]);
+    expect(bound("oracle", "raw", "no bytes")).toEqual(["null", []]);
+  });
 
   it("casts to a type it reads as a type alone", () => {
     for (const type of [

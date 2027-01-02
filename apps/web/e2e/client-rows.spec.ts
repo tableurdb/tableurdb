@@ -62,8 +62,9 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
   const outside = async (statement: string) => {
     const erp = new pg.Client({ connectionString: erpUrl.toString() });
     await erp.connect();
-    await erp.query(statement);
+    const answer = await erp.query<{ label: string }>(statement);
     await erp.end();
+    return answer;
   };
   try {
     await control.query(`create role ${account} login password '${password}'`);
@@ -83,7 +84,9 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
         primary key (order_id, box)
       );
       insert into parcels values (1, 'A&1', 'Pencils'), (1, 'B#2', 'Rulers');
-      grant select, insert, update on orders, parcels to ${account};
+      create table codes (code varchar(20) primary key, label varchar(40));
+      insert into codes values ('', 'No code'), ('B' || chr(13), 'From a file');
+      grant select, insert, update on orders, parcels, codes to ${account};
     `);
 
     // An administrator declares the source and shows the table in a base.
@@ -116,18 +119,22 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
         tables: [
           { schema: "public", name: "orders" },
           { schema: "public", name: "parcels" },
+          { schema: "public", name: "codes" },
         ],
       }),
     ) as { tableIds: string[] };
     const tableId = exposed.tableIds[0] ?? "";
-    ok(
-      await call(page, "admin.sources.setWrites", {
-        tableId,
-        update: true,
-        insert: false,
-        delete: false,
-      }),
-    );
+    const codesId = exposed.tableIds[2] ?? "";
+    for (const written of [tableId, codesId]) {
+      ok(
+        await call(page, "admin.sources.setWrites", {
+          tableId: written,
+          update: true,
+          insert: false,
+          delete: false,
+        }),
+      );
+    }
 
     // A link to a row whose key is two columns, as a message carries it.
     const parcel = encodeURIComponent('[1, "B#2"]');
@@ -137,6 +144,33 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await expect(
       page.getByRole("complementary", { name: "Row details" }),
     ).toContainText("Rulers");
+
+    // A row whose key is an empty text opens as the others do, from the grid
+    // and from its address, and is written in.
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}`);
+    for (const [was, now] of [
+      ["No code", "None yet"],
+      ["From a file", "Typed"],
+    ] as const) {
+      await page.getByRole("gridcell", { name: `label: ${was}` }).click();
+      await page.keyboard.type(now);
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("gridcell", { name: `label: ${now}` }),
+      ).toBeVisible();
+    }
+    await expect
+      .poll(async () =>
+        (await outside("select label from codes order by code")).rows.map(
+          (row) => row.label,
+        ),
+      )
+      .toEqual(["None yet", "Typed"]);
+    await page.goto(`/b/${baseId ?? ""}/t/${codesId}?row=`);
+    await expect(
+      page.getByRole("complementary", { name: "Row details" }),
+    ).toContainText("None yet");
+    expect(await accessibilityViolations(page)).toEqual([]);
 
     // Statuses (ADR 0033): submitted, then locked from the row's panel.
     await page.goto(`/b/${baseId ?? ""}/t/${tableId}?row=1`);

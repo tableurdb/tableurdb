@@ -3635,7 +3635,7 @@ async function openRun(
       title: rowTitle(readEngine, row),
       meets: found.meets,
     };
-  } else if (request.rowId && !request.deleted) {
+  } else if (request.rowId !== undefined && !request.deleted) {
     row = await rowNow(deps.db, readEngine, request.rowId, {
       timeZone,
       me: creatorId,
@@ -6055,7 +6055,7 @@ export async function runQueuedAutomation(
   const rowId = called?.rowId ?? event?.rowId;
   const triggeredBy = called?.triggeredBy ?? event?.actorId;
   const context = {
-    ...(rowId ? { rowId } : {}),
+    ...(rowId === undefined ? {} : { rowId }),
     depth: called?.depth ?? event?.depth ?? 0,
     trigger: parsed?.trigger.type ?? "row",
     ...(triggeredBy ? { triggeredBy } : {}),
@@ -6644,7 +6644,7 @@ async function wakeMet(
     const condition = awaited.get(stepId);
     const by = some[0]?.by;
     const rowIds = [
-      ...new Set(some.flatMap(({ rowId }) => (rowId ? [rowId] : []))),
+      ...new Set(some.flatMap(({ rowId }) => (rowId === null ? [] : [rowId]))),
     ];
     if (!condition || !by || rowIds.length === 0) continue;
     try {

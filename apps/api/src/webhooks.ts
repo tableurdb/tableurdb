@@ -686,7 +686,7 @@ async function payloadFor(
     if (event.event === "delete" && engine.access?.rowFilter(event.tableId)) {
       return null;
     }
-    if (event.rowId && ROW_EVENTS.has(event.event)) {
+    if (event.rowId !== undefined && ROW_EVENTS.has(event.event)) {
       const page = await readPage(
         deps.db,
         engine,

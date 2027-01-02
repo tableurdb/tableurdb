@@ -187,7 +187,7 @@ export function ViewTabs(props: {
                 viewId: view.id,
               }}
               search={{
-                ...(props.rowId ? { row: props.rowId } : {}),
+                ...(props.rowId === undefined ? {} : { row: props.rowId }),
                 ...props.linked,
               }}
               className="flex items-center gap-1.5 py-2"

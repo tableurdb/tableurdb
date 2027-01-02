@@ -1,6 +1,6 @@
 import { ceilingOf } from "./limits";
 import { z } from "zod";
-import { WEBHOOK_EVENTS } from "./schemas";
+import { rowIdSchema, WEBHOOK_EVENTS } from "./schemas";
 
 /** Automations may write rows that trigger automations, this deep at most. */
 export const MAX_EVENT_DEPTH = ceilingOf("automation.event_depth");
@@ -13,7 +13,7 @@ export const rowEventSchema = z.object({
   tableId: z.uuid(),
   event: z.enum(WEBHOOK_EVENTS),
   /** A uuid, or a client table's key as text. */
-  rowId: z.string().min(1).max(1_000).optional(),
+  rowId: rowIdSchema.optional(),
   columns: z.array(z.string().max(63)).max(500).optional(),
   source: z.string().max(100).optional(),
   actorId: z.uuid().optional(),

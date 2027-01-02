@@ -61,6 +61,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { loadEngine } from "../data/engine.js";
 import {
+  readByIds,
   aggregateByGroup,
   aggregateRows,
   attachSignatures,
@@ -5371,6 +5372,375 @@ describe("conformance of formulas across engines", () => {
         Ana: ["1", "Seen", "submitted"],
         Bob: ["2", null, "draft"],
       });
+    },
+    180_000,
+  );
+
+  it.each([
+    ["postgres", "bytea", (hex: string) => `decode('${hex}', 'hex')`],
+    ["mysql", "binary(16)", (hex: string) => `x'${hex}'`],
+    ["mariadb", "binary(16)", (hex: string) => `x'${hex}'`],
+    ["sqlserver", "binary(16)", (hex: string) => `0x${hex}`],
+    ["oracle", "raw(16)", (hex: string) => `hextoraw('${hex}')`],
+  ] as const)(
+    "writes and links the rows of a table keyed by bytes, on %s",
+    async (engine, type, bytes) => {
+      const mine = engine === "mysql" || engine === "mariadb";
+      const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+      const text = engine === "oracle" ? "varchar2(20)" : "varchar(20)";
+      const reader = {
+        postgres: "conformance_reader",
+        mysql: "'reader'@'%'",
+        mariadb: "'reader'@'%'",
+        sqlserver: "reader",
+        oracle: "reader",
+      }[engine];
+      const on = mine ? "erp." : "";
+      // The bytes of an identifier, which make no text; some that hold what
+      // ends a text, and some that spell one.
+      const [ada, bob, cy] = [
+        "9F3CC0004AE64B0D8E5DDC00FFFE10A9",
+        "00000000000000000000000000000A0D",
+        "4142434445464748494A4B4C4D4E4F50",
+      ].map(bytes);
+      const made = await exposedTable(
+        engine,
+        "keyed_bytes",
+        [
+          `create table ${q("keyed_bytes")} (${q("id")} ${type} not null primary key, ${q("name")} ${text})`,
+          ...[
+            [ada, "Ada"],
+            [bob, "Bob"],
+            [cy, "Cy"],
+          ].map(
+            ([id, name]) =>
+              `insert into ${q("keyed_bytes")} values (${id ?? ""}, '${name ?? ""}')`,
+          ),
+          `grant select, update on ${on}${q("keyed_bytes")} to ${reader}`,
+        ],
+        true,
+      );
+      const page = async (read: EngineCatalog) =>
+        (
+          await readPage(
+            db,
+            read,
+            { limit: 10, timeZone: "UTC" },
+            { total: false },
+          )
+        ).rows;
+      const name = made.field("name");
+      const idOf = Object.fromEntries(
+        (await made.rows()).map((row) => [String(row[name]), row.id]),
+      );
+      expect(new Set(Object.values(idOf)).size, engine).toBe(3);
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const scope = await made.scope();
+      await updateRows(
+        services,
+        scope,
+        ["Ada", "Bob", "Cy"].map((one) => ({
+          rowId: idOf[one] ?? "",
+          values: { [name]: `${one}!` },
+        })),
+        { source: "web" },
+      );
+      for (const one of ["Ada", "Bob", "Cy"]) {
+        const [row] = await readByIds(
+          db,
+          made.catalog,
+          [idOf[one] ?? ""],
+          "UTC",
+        );
+        expect(row, engine).toMatchObject({
+          id: idOf[one],
+          [name]: `${one}!`,
+        });
+      }
+      // A key of several columns, one of them bytes, that links to it.
+      const links = await exposedTable(
+        engine,
+        "keyed_links",
+        [
+          `create table ${q("keyed_links")} (${q("id")} ${type} not null, ${q("nth")} ${engine === "oracle" ? "number(5)" : "int"} not null, ${q("name")} ${text}, constraint ${q("keyed_links_key")} primary key (${q("id")}, ${q("nth")}), constraint ${q("keyed_links_to")} foreign key (${q("id")}) references ${q("keyed_bytes")} (${q("id")}))`,
+          `insert into ${q("keyed_links")} values (${ada ?? ""}, 1, 'a')`,
+          `insert into ${q("keyed_links")} values (${bob ?? ""}, 2, 'b')`,
+          `grant select, update on ${on}${q("keyed_links")} to ${reader}`,
+        ],
+        true,
+      );
+      const label = links.field("name");
+      const person = links.field("id");
+      const before = await page(links.catalog);
+      await updateRows(
+        services,
+        await links.scope(),
+        before.map((row) => ({
+          rowId: row.id,
+          values: { [label]: `${String(row[label])}!` },
+        })),
+        { source: "web" },
+      );
+      expect(
+        (await page(links.catalog)).map((row) => [
+          row[label],
+          (row[person] as Array<{ id: string }> | null)?.map(({ id }) => id),
+        ]),
+        engine,
+      ).toEqual(
+        expect.arrayContaining([
+          ["a!", [idOf.Ada]],
+          ["b!", [idOf.Bob]],
+        ]),
+      );
+    },
+    180_000,
+  );
+
+  it.each(["mysql", "mariadb", "sqlserver"] as const)(
+    "names a row by the text its key's bytes spell, by them where they spell none, and by its key's bits, on %s",
+    async (engine) => {
+      const deps = { db, key, settings };
+      const { sourceId = "" } = declared.get(engine) ?? {};
+      await updateSource(deps, actorId, {
+        id: sourceId,
+        sideSchema: "tableurdb_side",
+      });
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const named = async (
+        table: string,
+        type: string,
+        keys: Record<string, string>,
+      ) => {
+        const made = await exposedTable(
+          engine,
+          table,
+          [
+            `create table ${table} (id ${type} primary key, name varchar(20))`,
+            `insert into ${table} values ${Object.entries(keys)
+              .map(([name, value]) => `(${value}, '${name}')`)
+              .join(", ")}`,
+            `grant select, update on ${engine === "sqlserver" ? `${table} to reader` : `erp.${table} to 'reader'@'%'`}`,
+          ],
+          true,
+        );
+        const mark = await addColumn(db, actorId, made.tableId, {
+          label: "Mark",
+          fieldType: "text",
+        });
+        const { engine: read } = await loadEngine(db, made.tableId, () => true);
+        const name = made.field("name");
+        const ids = async (from: EngineCatalog) => {
+          const { rows } = await readPage(
+            db,
+            from,
+            { limit: 20, timeZone: "UTC" },
+            { total: false },
+          );
+          return Object.fromEntries(
+            rows.map((row): [string, unknown[]] => [
+              String(row[name]),
+              [row.id, row[mark.name]],
+            ]),
+          );
+        };
+        // Each row is found by its id, and what is kept beside it too.
+        await updateRows(
+          services,
+          await loadRowScope(
+            db,
+            {
+              userId: actorId,
+              bindings: [{ role: "owner", scope: "base", scopeId: baseId }],
+            },
+            await db
+              .selectFrom("dataTables")
+              .selectAll()
+              .where("id", "=", made.tableId)
+              .executeTakeFirstOrThrow(),
+          ),
+          Object.entries(await ids(read)).map(([one, [id]]) => ({
+            rowId: String(id),
+            values: { [mark.name]: `of ${one}` },
+          })),
+          { source: "web" },
+        );
+        const found = await ids(read);
+        // A copy holds them all, by the same ids.
+        await setTableSync(db, actorId, {
+          tableId: made.tableId,
+          intervalMinutes: 15,
+        });
+        await runSync(
+          {
+            db,
+            bus: recordingBus().bus,
+            log: (error) => {
+              throw error;
+            },
+          },
+          made.tableId,
+        );
+        const copy = await loadEngine(db, made.tableId, () => true);
+        expect(copy.engine.table.external?.synced, table).toBe(true);
+        expect(await ids(copy.engine), table).toEqual(found);
+        return found;
+      };
+      // SQL Server spells a text in two bytes a character.
+      const spelt =
+        engine === "sqlserver"
+          ? {
+              plain: ["cast(N'AB' as varbinary(20))", "AB"],
+              lower: ["cast(N'0xab' as varbinary(20))", "0x3000780061006200"],
+              odd: ["0xab", "0xAB"],
+              ended: ["0x41000d00", "0x41000D00"],
+              half: ["0x00d8", "0x00D8"],
+              zero: ["0x0000", "0x0000"],
+            }
+          : {
+              plain: ["'AB'", "AB"],
+              accented: ["'é'", "é"],
+              lower: ["'0xab'", "0xab"],
+              // What another row's bytes are written as.
+              upper: ["'0xAB'", "0x30784142"],
+              raw: ["x'ab'", "0xAB"],
+              ended: ["x'410d'", "0x410D"],
+              zero: ["x'00'", "0x00"],
+            };
+      const half = (index: 0 | 1) =>
+        Object.fromEntries(
+          Object.entries(spelt).map(([name, pair]) => [
+            name,
+            pair[index] ?? "",
+          ]),
+        );
+      expect(
+        await named("keyed_text", "varbinary(20)", half(0)),
+        engine,
+      ).toEqual(
+        Object.fromEntries(
+          Object.entries(half(1)).map(([name, id]) => [
+            name,
+            [id, `of ${name}`],
+          ]),
+        ),
+      );
+      if (engine === "sqlserver") return;
+      expect(
+        await named("keyed_bits", "bit(64)", {
+          five: "b'101'",
+          most: `b'${"1".repeat(63)}'`,
+        }),
+        engine,
+      ).toEqual({
+        five: ["5", "of five"],
+        most: ["9223372036854775807", "of most"],
+      });
+    },
+    180_000,
+  );
+
+  it.each([
+    ["postgres", "chr"],
+    ["mysql", "char"],
+    ["mariadb", "char"],
+    ["sqlserver", "char"],
+    ["oracle", "chr"],
+  ] as const)(
+    "writes, copies and deletes the rows whose key is empty or holds a line break or a tab, on %s",
+    async (engine, char) => {
+      const oracle = engine === "oracle";
+      const q = (name: string) => (oracle ? `"${name}"` : name);
+      const text = (length: number) =>
+        `${oracle ? "varchar2" : "varchar"}(${String(length)})`;
+      const mine = engine === "mysql" || engine === "mariadb";
+      const reader = {
+        postgres: "conformance_reader",
+        mysql: "'reader'@'%'",
+        mariadb: "'reader'@'%'",
+        sqlserver: "reader",
+        oracle: "reader",
+      }[engine];
+      const after = (code: number) =>
+        mine || engine === "sqlserver"
+          ? `concat('B', ${char}(${String(code)}))`
+          : `'B' || ${char}(${String(code)})`;
+      // Oracle holds no empty text: it is a null there, and no key's.
+      const ids = [...(oracle ? [] : [""]), "A", "B\r", "B\t"];
+      const made = await exposedTable(engine, "keyed_unseen", [
+        `create table ${q("keyed_unseen")} (${q("id")} ${text(20)} not null primary key, ${q("name")} ${text(20)})`,
+        ...[...(oracle ? [] : ["''"]), "'A'", after(13), after(9)].map(
+          (id) => `insert into ${q("keyed_unseen")} values (${id}, 'before')`,
+        ),
+        `grant select, insert, update, delete on ${mine ? "erp." : ""}${q("keyed_unseen")} to ${reader}`,
+      ]);
+      await setTableWrites({ db, key, settings }, actorId, {
+        tableId: made.tableId,
+        update: true,
+        insert: false,
+        delete: true,
+      });
+      const name = made.field("name");
+      const read = async (from: EngineCatalog) =>
+        (
+          await readPage(
+            db,
+            from,
+            { limit: 10, timeZone: "UTC" },
+            { total: false },
+          )
+        ).rows
+          .map((row) => [row.id, row[name]])
+          .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
+      const sorted = [...ids].sort();
+      const services = { db, bus: recordingBus().bus, log: () => undefined };
+      const scope = async () =>
+        loadRowScope(
+          db,
+          {
+            userId: actorId,
+            bindings: [{ role: "owner", scope: "base", scopeId: baseId }],
+          },
+          await db
+            .selectFrom("dataTables")
+            .selectAll()
+            .where("id", "=", made.tableId)
+            .executeTakeFirstOrThrow(),
+        );
+      await updateRows(
+        services,
+        await scope(),
+        ids.map((rowId) => ({ rowId, values: { [name]: "after" } })),
+        { source: "web" },
+      );
+      expect(await read(made.catalog), engine).toEqual(
+        sorted.map((id) => [id, "after"]),
+      );
+      await setTableSync(db, actorId, {
+        tableId: made.tableId,
+        intervalMinutes: 15,
+      });
+      await runSync(
+        {
+          db,
+          bus: recordingBus().bus,
+          log: (error) => {
+            throw error;
+          },
+        },
+        made.tableId,
+      );
+      const copy = (await loadEngine(db, made.tableId, () => true)).engine;
+      expect(copy.table.external?.synced, engine).toBe(true);
+      expect(await read(copy), engine).toEqual(
+        sorted.map((id) => [id, "after"]),
+      );
+      await setTableSync(db, actorId, {
+        tableId: made.tableId,
+        intervalMinutes: null,
+      });
+      await deleteRows(services, await scope(), ids, { source: "web" });
+      expect(await read(made.catalog), engine).toEqual([]);
     },
     180_000,
   );

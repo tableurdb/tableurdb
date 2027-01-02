@@ -57,6 +57,8 @@ describe("the consumers of a row event", () => {
         everyone,
       ),
     ).toEqual([TASKS.webhooksEvent, TASKS.automationsEvent]);
+    // A client's key may be an empty text: that is a row.
+    expect(consumerTasks({ ...event, rowId: "" }, everyone)).toHaveLength(3);
     // Nobody is put on a row that is deleted.
     expect(consumerTasks({ ...event, event: "delete" }, everyone)).toEqual([
       TASKS.webhooksEvent,

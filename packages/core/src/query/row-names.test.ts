@@ -51,6 +51,19 @@ describe("the rows of a client's table that ids name", () => {
     );
   });
 
+  it("asks bytes by the hexadecimal an id gives of them", () => {
+    expect(named(keyed("mysql", "binary(2)"), ["0x9F3C"])).toEqual({
+      sql: `(r."k0" in (unhex($2)) and q."id" in ($1))`,
+      values: ["0x9F3C", "9F3C"],
+    });
+    expect(named(keyed("sqlserver", "binary(2)"), ["0x9F3C"])).toEqual({
+      sql: `(r."k0" in (convert(varbinary(8000), $1, 1)) and q."id" in ($1))`,
+      values: ["0x9F3C"],
+    });
+    // A text of theirs that no character set may take is asked as an id.
+    expect(byKey(keyed("mariadb", "varbinary(9)"), ["é"])).toBe(false);
+  });
+
   it("binds each value once where an engine counts its parameters", () => {
     const { sql, values } = named(keyed("sqlserver", "varchar(9)"), ["a", "b"]);
     expect(sql).toBe(

@@ -138,7 +138,8 @@ export function useRecordPanel(input: {
     keep(recordId);
   }, [keep, recordId]);
   const apart = rows.apart?.rowId === recordId ? rows.apart : undefined;
-  const row = recordId ? (rowsById.get(recordId) ?? apart?.row) : undefined;
+  const row =
+    recordId !== null ? (rowsById.get(recordId) ?? apart?.row) : undefined;
   // The row beside, or its place alone where the view has not read it: the
   // rows read have gaps, and the next of them may be far below.
   const beside = (step: -1 | 1): string | number | undefined => {
@@ -160,7 +161,7 @@ export function useRecordPanel(input: {
     void rows.waitFor(to, to).then(() => {
       const next = rows.rowAt(to)?.id;
       // Not over another row, or a panel, the person closed meanwhile.
-      if (next && now.current.rowId === recordId) show(next);
+      if (next !== undefined && now.current.rowId === recordId) show(next);
     });
   };
   // What is being written on a row stays that row's, found again when the
@@ -199,11 +200,12 @@ export function useRecordPanel(input: {
   // A link or a notification may name a row the view has not read: the
   // panel says when that read fails, or finds none, and when the row it
   // showed is there no more.
-  const lacks = recordId && !row ? (apart?.lacks ?? "reading") : undefined;
+  const lacks =
+    recordId !== null && !row ? (apart?.lacks ?? "reading") : undefined;
   // A comment begun on a row that is gone is given back in the panel: the
   // page is not held for it. It is there still if the row comes back.
   useEffect(() => {
-    if (recordId && lacks === "gone")
+    if (recordId !== null && lacks === "gone")
       unsentWords.keepComment(recordId, NO_COMMENT);
   }, [recordId, lacks]);
   return {

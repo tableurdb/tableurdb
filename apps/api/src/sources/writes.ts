@@ -1110,7 +1110,7 @@ export async function insertExternalRows(
       }
       for (const [index, { side }] of statements.entries()) {
         const id = ids[index];
-        if (!id || side.length === 0) continue;
+        if (id === undefined || side.length === 0) continue;
         await change(buildSideUpsert(table, id, side));
       }
       await assertRowsStayInRule(run, context.engine, ids, fields);
@@ -1147,7 +1147,8 @@ export async function insertExternalRows(
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
     const rowId = result.ids[index];
-    if (!statement || !rowId || statement.controlPlane.length === 0) continue;
+    if (!statement || rowId === undefined) continue;
+    if (statement.controlPlane.length === 0) continue;
     const bag: Record<string, unknown> = {};
     for (const item of statement.controlPlane) bag[item.column.id] = item.value;
     await upsertEnrichmentValues(db, {
@@ -1479,7 +1480,7 @@ export async function settleExternalWrites(
       return outcome(
         write,
         rowId,
-        rowId ? rows.get(rowId) : undefined,
+        rowId === null ? undefined : rows.get(rowId),
         later.filter((next) => next.rowId === rowId),
       ).map((step) => ({ writeId: write.id, ...step }));
     });
@@ -1684,7 +1685,7 @@ async function deletedRows(
   if (rowIds) query = query.where("w.rowId", "in", [...rowIds]);
   const rows = await query.execute();
   return rows.flatMap(({ rowId, ...row }) =>
-    rowId ? [{ ...row, rowId }] : [],
+    rowId === null ? [] : [{ ...row, rowId }],
   );
 }
 

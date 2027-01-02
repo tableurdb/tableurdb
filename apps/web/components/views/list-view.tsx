@@ -218,7 +218,7 @@ export function ListView(props: ViewProps) {
     // Gone to another line meanwhile, the keyboard stays there.
     if (rowId !== moving.current) moving.current = undefined;
     if (rowId !== active.rowId || index !== active.at) {
-      setActive({ ...(rowId ? { rowId } : {}), at: index });
+      setActive({ ...(rowId === undefined ? {} : { rowId }), at: index });
     }
   };
   const addButton = useRef<HTMLButtonElement>(null);
