@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useBlocker } from "@tanstack/react-router";
 import { useRef } from "react";
+import { unsentLetGo } from "../../lib/unsent-changes";
 import { ConfirmDialog } from "./dialogs";
 import { leavesPage } from "./leave-guard-model";
 
@@ -35,7 +36,7 @@ export function useLeaveGuard(dirty: boolean) {
       !released.current &&
       !leaveAgreed() &&
       leavesPage(current.pathname, next.pathname),
-    enableBeforeUnload: () => dirty && !released.current,
+    enableBeforeUnload: () => dirty && !released.current && !unsentLetGo(),
     withResolver: true,
   });
   const guard =

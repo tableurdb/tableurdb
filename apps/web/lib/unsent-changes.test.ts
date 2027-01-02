@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasUnsentChanges, holdUntilSent, whileUnsent } from "./unsent-changes";
+import {
+  hasUnsentChanges,
+  holdUntilSent,
+  letUnsentGo,
+  unsentLetGo,
+  whileUnsent,
+} from "./unsent-changes";
 
 describe("changes a page left now would lose", () => {
   it("holds the page while one waits, and not once it is sent", () => {
@@ -36,5 +42,12 @@ describe("changes a page left now would lose", () => {
       whileUnsent(() => Promise.reject(new Error("refused"))),
     ).rejects.toThrow("refused");
     expect(hasUnsentChanges()).toBe(false);
+  });
+
+  it("asks nothing more once what the page holds is let go", () => {
+    holdUntilSent();
+    expect([hasUnsentChanges(), unsentLetGo()]).toEqual([true, false]);
+    letUnsentGo();
+    expect([hasUnsentChanges(), unsentLetGo()]).toEqual([false, true]);
   });
 });

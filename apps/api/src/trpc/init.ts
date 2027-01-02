@@ -4,6 +4,7 @@ import "@fastify/cookie";
 import {
   AppError,
   holdsUnwritableText,
+  PAGE_PERSON_HEADER,
   UNATTENDED_HEADER,
   type MadeNames,
 } from "@tableurdb/core";
@@ -17,6 +18,7 @@ import {
   type FoundSession,
   SESSION_COOKIE,
   findSession,
+  pageOfAnother,
   renewSession,
   sessionCookieOptions,
 } from "../auth/session.js";
@@ -82,6 +84,13 @@ export const baseProcedure = t.procedure.use(
       const caller = request
         ? (callerHeld(ctx) ?? (await callerOf(ctx)))
         : null;
+      if (
+        caller?.session &&
+        pageOfAnother(ctx.req.headers, caller.session.user)
+      ) {
+        ctx.res.header(PAGE_PERSON_HEADER, "another");
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
       // A token's scope, asked per call: the calls of one request may
       // differ in what they are. A token that no longer works is refused
       // later, by `requireUser`, and a public procedure does not ask.

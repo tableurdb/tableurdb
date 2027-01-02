@@ -1,5 +1,5 @@
 import pg from "pg";
-import { expect, test, type Route } from "./journey";
+import { expect, test, type Page, type Route } from "./journey";
 import {
   accessibilityViolations,
   clusterUrl,
@@ -16,6 +16,17 @@ import {
   uniqueStamp,
   watchPolicy,
 } from "./setup";
+
+/** A change asked of the API with the page's session, as the app does. */
+async function send<T = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<T> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: T } }).result.data;
+}
 
 // Deleting one's own account asks what a sensitive action asks: the
 // password, and a code from the authenticator when the account has one.
@@ -718,4 +729,76 @@ test("a session is kept while its person writes, and what they wrote when it end
   await page.waitForURL(/\/login/);
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByText("Private words")).toHaveCount(0);
+});
+
+// One browser, two people: the second signs in from another tab, by their
+// organization's button, an application's, or a password.
+test("a tab left open by one person is loaded anew for the next, who signs nothing of theirs", async ({
+  page,
+  browser,
+}) => {
+  const password = "correct-horse-battery"; // NOSONAR: a made-up account of a throwaway test database
+  const stamp = uniqueStamp();
+  const nora = `e2e-next-${stamp}@example.com`;
+  const own = await browser.newPage();
+  await signUp(own, { email: nora, name: `Nora ${stamp}`, password });
+
+  await signUpWithTable(page, `Alma ${stamp}`, { base: `Shared ${stamp}` });
+  const { pathname } = new URL(page.url());
+  const [, baseId = "", tableId = ""] =
+    /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(pathname) ?? [];
+  await send(page, "catalog.createBase", { name: `Alma alone ${stamp}` });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "As it was" }],
+  });
+  const { token } = await send<{ token: string }>(page, "catalog.invite", {
+    baseId,
+    email: nora,
+    role: "editor",
+  });
+  await send(own, "auth.acceptInvitation", { token });
+  const noras = await own.context().cookies();
+  await own.context().close();
+
+  await page.goto(pathname);
+  const almas = await page.context().cookies();
+  const hers = page.getByRole("link", { name: `Alma alone ${stamp}` });
+  await expect(hers).toBeVisible();
+  const cell = page.getByRole("gridcell", { name: "As it was" });
+  const type = async (text: string) => {
+    await cell.dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+  };
+  // A cell half written holds its page; a row Nora adds reaches it all the
+  // same, and what is then asked would be answered to Nora.
+  await type("Typed by Alma");
+  await page.context().addCookies(noras);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Added by Nora" }],
+  });
+  await expect(
+    page.getByRole("button", { name: `Nora ${stamp}` }),
+  ).toBeVisible();
+  // What Nora may read too is read anew, as it is kept.
+  await expect(cell).toBeVisible();
+  await expect(
+    page.getByRole("gridcell", { name: "Added by Nora" }),
+  ).toBeVisible();
+  await expect(hers).toHaveCount(0);
+  await expect(page.getByText("Typed by Alma")).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Nor is what one sends signed by the other.
+  await type("Typed by Nora");
+  await page.context().addCookies(almas);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: `Alma ${stamp}` }),
+  ).toBeVisible();
+  await expect(hers).toBeVisible();
+  await expect(cell).toBeVisible();
+  await expect(page.getByText("Typed by Nora")).toHaveCount(0);
 });

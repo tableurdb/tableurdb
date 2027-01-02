@@ -6,6 +6,7 @@
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import cookie from "@fastify/cookie";
+import { PAGE_PERSON_HEADER } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import Fastify from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -264,7 +265,8 @@ describe("acting as another person", () => {
       expect(page.rows[0]).not.toHaveProperty("salary");
     });
 
-    it("holds to them on the REST API, by a session's cookie", async () => {
+    /** The instance's plain HTTP routes, as the server registers them. */
+    async function httpRoutes() {
       const app = Fastify();
       await app.register(cookie);
       registerActingRequests(app, db);
@@ -276,6 +278,68 @@ describe("acting as another person", () => {
         notify: () => Promise.resolve(),
       });
       await app.ready();
+      return app;
+    }
+
+    it("answers nothing to a page drawn for someone else, and writes nothing it sends", async () => {
+      const ofAdmin = { [PAGE_PERSON_HEADER]: adminId };
+      const ofMember = { [PAGE_PERSON_HEADER]: memberId };
+      const ended = (run: Promise<unknown>) =>
+        run.then(
+          () => "answered",
+          (cause: unknown) => (cause as { code?: string }).code,
+        );
+      const read = (page: Record<string, string>) =>
+        ended(admin.call(page).rows.read({ tableId }));
+      const held = async () =>
+        (await admin.call().rows.read({ tableId })).rows.length;
+      expect([await read(ofAdmin), await read(ofMember)]).toEqual([
+        "answered",
+        "UNAUTHORIZED",
+      ]);
+      // The whole instance's rights are somebody else's now: the page the
+      // administrator left in another tab is not the person's.
+      const before = await held();
+      await act();
+      const late = admin.call(ofAdmin);
+      expect([
+        await read(ofAdmin),
+        await ended(late.rows.insert({ tableId, values: { who: "mine" } })),
+        await ended(late.session.current()),
+        await ended(late.auth.logout()),
+        await read(ofMember),
+      ]).toEqual([
+        "UNAUTHORIZED",
+        "UNAUTHORIZED",
+        "UNAUTHORIZED",
+        "UNAUTHORIZED",
+        "answered",
+      ]);
+      const app = await httpRoutes();
+      try {
+        const asked = (headers: Record<string, string>) =>
+          app.inject({
+            method: "GET",
+            url: `/api/v1/tables/${tableId}/records`,
+            cookies: { [SESSION_COOKIE]: admin.jar[SESSION_COOKIE] ?? "" },
+            headers,
+          });
+        const refused = await asked(ofAdmin);
+        expect(refused.statusCode).toBe(401);
+        expect(refused.headers[PAGE_PERSON_HEADER]).toBe("another");
+        expect(refused.body).not.toContain("mine");
+        const served = await asked(ofMember);
+        expect(served.statusCode).toBe(200);
+        expect(served.headers[PAGE_PERSON_HEADER]).toBeUndefined();
+      } finally {
+        await app.close();
+      }
+      await admin.call().admin.stopActing();
+      expect(await held()).toBe(before);
+    });
+
+    it("holds to them on the REST API, by a session's cookie", async () => {
+      const app = await httpRoutes();
       try {
         await act();
         const answer = await app.inject({

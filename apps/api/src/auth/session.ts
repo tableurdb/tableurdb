@@ -5,6 +5,8 @@ import { sql } from "kysely";
 import {
   AppError,
   type InstanceRole,
+  PAGE_PERSON_HEADER,
+  personOfSession,
   sessionWindows,
   ceilingOf,
 } from "@tableurdb/core";
@@ -103,6 +105,15 @@ export type SessionUser = {
     until: string;
   } | null;
 };
+
+/** Whether a call comes from a page drawn for someone else than its session. */
+export function pageOfAnother(
+  headers: Record<string, string | string[] | undefined>,
+  user: SessionUser,
+): boolean {
+  const page = headers[PAGE_PERSON_HEADER];
+  return page !== undefined && page !== personOfSession(user);
+}
 
 export function isSessionToken(token: string | undefined): token is string {
   return typeof token === "string" && SESSION_TOKEN.test(token);
