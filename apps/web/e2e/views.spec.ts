@@ -11,6 +11,7 @@ import {
 import {
   accessibilityViolations,
   allSent,
+  holdReplies,
   readIn,
   refuseUntilPressed,
   signUp,
@@ -104,21 +105,6 @@ async function carry(
   await page.mouse.move(start.x + 40, start.y + 24, { steps: 4 });
   await page.mouse.move(end.x + at.x, end.y + at.y, { steps: 12 });
   await page.mouse.up();
-}
-
-/** Keeps the readings of rows from leaving until what it gives is called. */
-async function holdReads(page: Page): Promise<() => Promise<void>> {
-  let letGo = () => {};
-  const held = new Promise<void>((done) => (letGo = done));
-  await page.route(/\/trpc\/[^?]*rows\.read/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  return () => {
-    letGo();
-    // One the page has given up meanwhile has nowhere to go.
-    return page.unrouteAll({ behavior: "ignoreErrors" });
-  };
 }
 
 // A kanban stacked by the row's state (ADR 0133): its stacks are the
@@ -993,7 +979,7 @@ test.describe("the place kept in a view", () => {
     await page.goBack();
     await isThere();
     // Left before its rows have come, it takes nothing of the first one's place.
-    const letGo = await holdReads(page);
+    const letGo = await holdReplies(page, /^rows\.read$/);
     await page.getByRole("link", { name: "Another grid" }).click();
     await expect(grid).toHaveCount(0);
     await page.goBack();
@@ -1241,7 +1227,7 @@ test.describe("the place kept in a view", () => {
     await tab("Hours");
     await expect.poll(evening).toBe(hours);
     // So too through a view left before its rows have come.
-    const letGo = await holdReads(page);
+    const letGo = await holdReplies(page, /^rows\.read$/);
     await tab("Agenda");
     await expect(on("March 2027")).toBeVisible();
     await tab("Hours");

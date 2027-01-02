@@ -255,7 +255,13 @@ type PromptProps = {
   submitLabel?: string;
   /** Throws what it could not do; answers `false` once it said why itself. */
   onSubmit: (value: string) => unknown;
+  /** What to show between the field and the buttons. */
   children?: ReactNode;
+  /**
+   * What to show under the buttons: a list that comes once it is read moves
+   * none of them from under the pointer there.
+   */
+  under?: ReactNode;
   /** An empty value is submitted too: it clears what was there. */
   optional?: boolean;
   /** Several lines of text. */
@@ -334,6 +340,7 @@ function PromptForm(props: PromptProps) {
           {props.submitLabel ?? t`Save`}
         </Button>
       </DialogFooter>
+      {props.under}
     </form>
   );
 }

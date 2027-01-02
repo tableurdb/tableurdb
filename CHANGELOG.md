@@ -457,6 +457,10 @@ first.
 - **A timeline and a calendar are found again where they were left,** as a grid is: on the
   same days and the same lines or hours, by their tab, by the browser's "Back" or after a
   reload, which opened them on today. On a calendar too, "Today" brings today in sight.
+- **"Save" stays under the pointer as a dialog's history comes:** in the settings of a field, and
+  where a base, a folder, a table, a view or a dashboard is renamed, the list of earlier
+  versions came above the buttons and pushed them down. A click made as it came saved nothing.
+  The list is now under them.
 - **Passing by a view does not lose one's place in another:** left before its rows had come, it
   took one back to the top of a grid, or to a calendar's first hours.
 - **A row that ends at midnight does not take the day that begins there** on a month and a

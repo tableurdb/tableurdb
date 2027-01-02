@@ -5,6 +5,7 @@ import pg from "pg";
 import {
   accessibilityViolations,
   readIn,
+  holdReplies,
   loseReplies,
   signUpWithTable,
   watchPolicy,
@@ -1797,4 +1798,47 @@ test("the keyboard stays in the cell one goes to from a notice", async ({
   await notices.getByRole("button", { name: "Close the notice" }).click();
   await expect(notices).toHaveCount(0);
   await expect(search).toBeFocused();
+});
+
+// What a dialog edits has a history, which comes after the dialog: drawn above
+// its buttons, it took "Save" from under a button already pressed, and the
+// click reached nothing.
+test("a dialog's button stays under the pointer as its history comes", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Quick Hand");
+  /** Presses "Save", has the history come, and lets the button go. */
+  const saveAsItComes = async (
+    dialog: Locator,
+    answer: () => Promise<void>,
+  ) => {
+    await dialog.getByRole("button", { name: "Save", exact: true }).hover();
+    await page.mouse.down();
+    await answer();
+    await expect(dialog.getByRole("region", { name: "Earlier" })).toBeVisible();
+    await page.mouse.up();
+    await expect(dialog).toBeHidden();
+  };
+
+  const field = await holdReplies(page, /^catalog\.earlier$/);
+  await page.getByRole("button", { name: "Name field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  const settings = page.getByRole("dialog", { name: "Edit field" });
+  await settings.getByLabel("Field name").fill("Title");
+  await saveAsItComes(settings, field);
+  await expect(
+    page.getByRole("button", { name: "Title field menu" }),
+  ).toBeVisible();
+
+  const base = await holdReplies(page, /^catalog\.earlier$/);
+  await page
+    .getByRole("button", { name: "Actions for Lab", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename base" });
+  await rename.getByLabel("Base name").fill("Workshop");
+  await saveAsItComes(rename, base);
+  await expect(
+    page.getByRole("button", { name: "Actions for Workshop", exact: true }),
+  ).toBeVisible();
 });
