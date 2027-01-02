@@ -17,7 +17,7 @@ export function argumentsOf(
     "ran() { kill $$; }",
     command,
   ].join("\n");
-  const told = execFileSync("sh", ["-eu", "-c", script], {
+  const told = execFileSync("/bin/sh", ["-eu", "-c", script], {
     env: { PATH: process.env.PATH, ...variables },
     encoding: "utf8",
   });

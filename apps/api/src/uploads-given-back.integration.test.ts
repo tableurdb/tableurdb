@@ -94,6 +94,7 @@ const WIDE = `${HEAD}${[0, 1, 2, 3, 4].map(cells).join("\r\n")}\r\n--${BOUNDARY}
 const MOST = 256 * 1024;
 /** Time for what runs in a process of its own, on a machine kept busy. */
 const SOON = { timeout: 30_000 };
+const NOTHING = { places: 0, folders: [] };
 
 describe("what a file holds", () => {
   const authority = issueAuthority({
@@ -274,10 +275,7 @@ describe("what a file holds", () => {
       marks.some((mark) => name.startsWith(mark)),
     );
   };
-  const nothingHeld = async () => {
-    await expect.poll(places, SOON).toBe(0);
-    await expect.poll(folders, SOON).toEqual([]);
-  };
+  const held = async () => ({ places: places(), folders: await folders() });
 
   /** An answer's status and body; the body is left unread on a deaf line. */
   const answered = async (stream: ClientHttp2Stream, read = true) => {
@@ -340,7 +338,7 @@ describe("what a file holds", () => {
         });
         sent.end("{}");
         expect(await status).toBe(415);
-        await nothingHeld();
+        await expect.poll(held, SOON).toEqual(NOTHING);
       },
     );
 
@@ -363,7 +361,7 @@ describe("what a file holds", () => {
         await asked;
         sent.destroy();
         await expect.poll(() => taken.places.length, SOON).toBe(1);
-        await nothingHeld();
+        await expect.poll(held, SOON).toEqual(NOTHING);
       },
     );
 
@@ -374,25 +372,25 @@ describe("what a file holds", () => {
       stream.write(`--${BOUNDARY}\r\n`);
       await expect.poll(folders, SOON).toHaveLength(1);
       stream.close(constants.NGHTTP2_CANCEL);
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     });
 
     it("gives all back once cut midway", async () => {
       const { stream } = await begun();
       stream.close(constants.NGHTTP2_CANCEL);
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     });
 
     it("gives all back once its connection drops", async () => {
       const { session } = await begun();
       session.destroy();
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     });
 
     it("gives all back once it falls silent", async () => {
       taken.idleMs = 400;
       await begun();
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     });
 
     it("gives all back once it comes too slowly to bring a file", async () => {
@@ -400,7 +398,7 @@ describe("what a file holds", () => {
       const { stream } = await begun();
       const drip = setInterval(() => stream.write("x"), 50);
       try {
-        await nothingHeld();
+        await expect.poll(held, SOON).toEqual(NOTHING);
       } finally {
         clearInterval(drip);
       }
@@ -417,7 +415,7 @@ describe("what a file holds", () => {
       stream.end(WIDE);
       const { status } = await answered(stream, false);
       expect([200, 400]).toContain(status);
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
       expect(stream.closed).toBe(false);
     });
   });
@@ -434,7 +432,7 @@ describe("what a file holds", () => {
         sent.write(HEAD);
         sent.write(Buffer.alloc(MOST + 1));
         await expect.poll(() => taken.places.length, SOON).toBe(1);
-        await nothingHeld();
+        await expect.poll(held, SOON).toEqual(NOTHING);
         // More than a line holds unread: it is read, and left.
         await new Promise((resolve) => {
           sent.write(Buffer.alloc(8 * 1024 * 1024), resolve);
@@ -511,7 +509,7 @@ describe("what a file holds", () => {
     stream.end(WIDE);
     await expect.poll(folders, SOON).toHaveLength(1);
     await leave(session, stream);
-    await nothingHeld();
+    await expect.poll(held, SOON).toEqual(NOTHING);
   });
 
   it.each(["/api/import/link", "/api/import/workbook/link"])(
@@ -532,7 +530,7 @@ describe("what a file holds", () => {
       await expect.poll(folders, SOON).toHaveLength(1);
       await leave(session, stream);
       arrive();
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     },
   );
 
@@ -560,7 +558,7 @@ describe("what a file holds", () => {
       stream.end(body);
       await expect.poll(folders, SOON).toHaveLength(1);
       await leave(session, stream);
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
     });
 
     it("gives its folder back while its answer is left unread", async () => {
@@ -570,7 +568,7 @@ describe("what a file holds", () => {
       });
       stream.end(body);
       expect((await answered(stream, false)).status).toBe(200);
-      await nothingHeld();
+      await expect.poll(held, SOON).toEqual(NOTHING);
       expect(stream.closed).toBe(false);
     });
   });
@@ -585,7 +583,7 @@ describe("what a file holds", () => {
     expect((await answered(stream, false)).status).toBe(200);
     expect(await folders()).toHaveLength(1);
     stream.close(constants.NGHTTP2_CANCEL);
-    await nothingHeld();
+    await expect.poll(held, SOON).toEqual(NOTHING);
   });
 
   it("answers the file after them all", async () => {
