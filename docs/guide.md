@@ -400,7 +400,8 @@ reaches. It holds everywhere that person reads: the grid, an export, and
 the API. "Today", in a rule on rows, is the day it is where the instance is,
 whatever the time zone of whoever reads. A shared view that filters, sorts or groups by a
 field hidden from someone reads it as empty for them, and says above its rows that they, or
-their order, may not be those others see. Someone whose role is on one table alone can also be kept to some
+their order, may not be those others see; so does one that places its rows by such a field,
+a board or a calendar. Someone whose role is on one table alone can also be kept to some
 of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members. What they set on

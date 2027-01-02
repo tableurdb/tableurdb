@@ -154,7 +154,12 @@ export function ViewWidget(props: {
       aria-busy={read.isPlaceholderData || undefined}
     >
       <HiddenReadingNote
-        reading={read.data?.hiddenReading}
+        // Its rows are a plain list here, wherever the view places them.
+        reading={
+          read.data?.hiddenReading === "place"
+            ? undefined
+            : read.data?.hiddenReading
+        }
         className="shrink-0 text-xs text-muted-foreground"
       />
       {rows.length === 0 ? (

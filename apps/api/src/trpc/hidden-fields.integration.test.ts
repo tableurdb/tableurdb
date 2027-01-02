@@ -4,14 +4,17 @@
  * field's own settings, and a public link.
  */
 import { randomBytes } from "node:crypto";
+import type { ViewConfig, ViewType } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { requestActor } from "../auth/access.js";
 import { keyRing } from "../auth/key-ring.js";
 import { createApiToken } from "../auth/tokens.js";
 import { withAudit } from "../data/audit-context.js";
+import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { createBaseShare, createShare } from "../data/sharing.js";
+import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import type { Env } from "../env.js";
 import { listTables } from "../public-api/operations.js";
 import type { PublicApiDeps } from "../public-api/types.js";
@@ -390,6 +393,99 @@ describe("a field hidden from its reader", () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it("tells its reader of a view that places its rows by it", async () => {
+    const deals = await insertTable(db, owner, {
+      baseId,
+      name: "Deals",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        ...["stage", "status"].map((name) => ({
+          name,
+          label: name,
+          fieldType: "single_select" as const,
+          config: { options: [{ name: "Open", color: "blue" as const }] },
+        })),
+        { name: "signed", label: "Signed", fieldType: "date" },
+        { name: "due", label: "Due", fieldType: "date" },
+        { name: "site", label: "Site", fieldType: "place" },
+      ],
+    });
+    await addRelation(db, owner, {
+      tableId: deals.id,
+      name: "under",
+      label: "Under",
+      kind: "one_to_many",
+      targetTableId: deals.id,
+    });
+    await giveOnTableOnly(db, owner, deals.id, member, "editor");
+    const person = (await signedInBrowser(browser, db, owner)).call();
+    await person.catalog.setTableAcl({
+      tableId: deals.id,
+      userId: member,
+      rowFilter: null,
+      columns: [
+        ...["title", "status", "due"].map((column) => ({
+          column,
+          access: "write" as const,
+        })),
+        ...["stage", "signed", "site", "under"].map((column) => ({
+          column,
+          access: "hide" as const,
+        })),
+      ],
+    });
+    const reading = async (
+      token: string,
+      viewType: ViewType,
+      config: ViewConfig = {},
+      own = false,
+    ) => {
+      const { id } = await as(ownerToken).catalog.createView({
+        tableId: deals.id,
+        name: "Placed",
+        viewType,
+        config,
+      });
+      const { hiddenReading } = await as(token).rows.read({
+        tableId: deals.id,
+        viewId: id,
+        ...(own ? { ignoreViewFilter: true } : {}),
+      });
+      await as(ownerToken).catalog.deleteView({ viewId: id });
+      return hiddenReading;
+    };
+    const byStage = { stackColumn: "stage" };
+    for (const [viewType, config] of [
+      ["kanban", byStage],
+      ["kanban", { stackColumn: "status", laneColumn: "stage" }],
+      ["calendar", { startColumn: "signed" }],
+      ["timeline", { startColumn: "due", endColumn: "signed" }],
+      // By the first of the table that can, where its settings name none.
+      ["kanban", {}],
+      ["calendar", {}],
+      ["map", {}],
+      ["list", {}],
+    ] as const) {
+      const said = `${viewType} ${JSON.stringify(config)}`;
+      expect(await reading(memberToken, viewType, config), said).toBe("place");
+      expect(await reading(ownerToken, viewType, config), said).toBeUndefined();
+    }
+    // Their own filter or order leaves the rows where the view places them.
+    expect(await reading(memberToken, "kanban", byStage, true)).toBe("place");
+    const sort = [{ column: "stage", direction: "asc" as const }];
+    expect([
+      await reading(memberToken, "kanban", { ...byStage, sort }),
+      await reading(memberToken, "kanban", { stackColumn: "status" }),
+      await reading(memberToken, "calendar", { startColumn: "due" }),
+      await reading(memberToken, "list", { parentColumn: "" }),
+      // A board's columns are not its groups, which it does not draw.
+      await reading(memberToken, "kanban", {
+        stackColumn: "status",
+        groupBy: sort,
+      }),
+    ]).toEqual(["order", undefined, undefined, undefined, undefined]);
   });
 
   it("leaves the field out of a dashboard's widgets", async () => {

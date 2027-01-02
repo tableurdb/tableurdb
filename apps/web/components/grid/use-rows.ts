@@ -137,7 +137,7 @@ type Snapshot = {
    * What the view settles by a field hidden from who reads it, which reads as
    * empty to them: the rows it keeps, or their order and groups.
    */
-  hiddenReading: "filter" | "order" | undefined;
+  hiddenReading: "filter" | "order" | "place" | undefined;
   /** The row kept (`keep`), while no page holds it. */
   apart: RowApart | null;
 };

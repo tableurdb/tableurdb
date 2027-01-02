@@ -20,7 +20,7 @@ type Definition = Pick<EngineColumn, "config" | "relation">;
 type Reading = "whole" | "shown";
 
 /** Whether nothing at all is kept from the reader, in any table reached. */
-function readsAll(engine: EngineCatalog): boolean {
+export function readsAll(engine: EngineCatalog): boolean {
   return !engine.access && [...engine.tables.keys()].every(engine.readable);
 }
 

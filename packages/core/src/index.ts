@@ -340,8 +340,15 @@ export {
   canStackBy,
   linksOneRow,
   laneField,
+  linksAbove,
   stackField,
 } from "./field-roles";
+export {
+  parentField,
+  placeFields,
+  placingFields,
+  type MapPlaces,
+} from "./placing-fields";
 export { MCP_TOOLS } from "./mcp-tools";
 
 export {
@@ -1121,6 +1128,7 @@ export {
   fieldsSeenWhole,
   fieldsKept,
   fieldsShown,
+  readsAll,
 } from "./query/seen-whole";
 
 export {

@@ -23422,6 +23422,10 @@ msgid "This view is not yours to change: the sort, the filters and the fields yo
 msgstr "Sie können diese Ansicht nicht ändern: Sortierung, Filter und Felder, die Sie hier wählen, sehen nur Sie, bis Sie die Tabelle verlassen."
 
 #: components/table/hidden-reading.tsx
+msgid "This view places its rows by a field hidden from you: they may not be where others see them."
+msgstr "Diese Ansicht ordnet ihre Zeilen nach einem Feld an, das für Sie ausgeblendet ist: Sie stehen möglicherweise nicht dort, wo andere sie sehen."
+
+#: components/table/hidden-reading.tsx
 msgid "This view sorts or groups by a field hidden from you, which reads as empty: the order here may not be the one others see."
 msgstr "Diese Ansicht sortiert oder gruppiert nach einem Feld, das für Sie ausgeblendet ist und als leer gelesen wird: Die Reihenfolge hier ist möglicherweise nicht die, die andere sehen."
 

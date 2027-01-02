@@ -1,3 +1,4 @@
+import { linksAbove, parentField } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -27,14 +28,7 @@ import { useTable } from "../table/table-context";
 import { useKeyboardLeft } from "./keyboard-left";
 import { ListLineView, nameAt } from "./list-line";
 import { useOpenRowInView } from "./open-row";
-import {
-  LIST_CEILING,
-  listLines,
-  parentColumn,
-  parentColumns,
-  placeInList,
-  withAdded,
-} from "./list-lines";
+import { LIST_CEILING, listLines, placeInList, withAdded } from "./list-lines";
 import {
   type ListPlace,
   type ListWay,
@@ -75,8 +69,8 @@ export function ListView(props: ViewProps) {
   const titleName = props.config.titleColumn;
   const title = useRowTitle(titleName);
   const titleFormat = useTitleFormat(titleName);
-  const parents = parentColumns(props.allColumns, table.table.id);
-  const parent = parentColumn(props.config, parents);
+  const parents = linksAbove(props.allColumns, table.table.id);
+  const parent = parentField(props.config, parents);
   // What a row is under shows by where it is drawn.
   const exclude = parent ? [parent] : [];
   const fields = cardColumns(props.config, props.columns, exclude);

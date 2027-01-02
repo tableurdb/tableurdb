@@ -2796,10 +2796,17 @@ test("a view that reads a field hidden from its reader says so", async ({
     label: "Region",
     fieldType: "text",
   });
+  await made("catalog.addColumn", {
+    tableId,
+    name: "stage",
+    label: "Stage",
+    fieldType: "single_select",
+    config: { options: [{ name: "Draft", color: "blue" }] },
+  });
   await made("rows.insertMany", {
     tableId,
     rows: [
-      { name: "Alpha", region: "North" },
+      { name: "Alpha", region: "North", stage: "Draft" },
       { name: "Beta", region: "South" },
     ],
   });
@@ -2824,6 +2831,12 @@ test("a view that reads a field hidden from its reader says so", async ({
   for (const view of views) {
     await made("catalog.createView", { tableId, viewType: "grid", ...view });
   }
+  await made("catalog.createView", {
+    tableId,
+    name: "By stage",
+    viewType: "kanban",
+    config: { stackColumn: "stage" },
+  });
   const theirs = await browser.newContext({
     extraHTTPHeaders: { "x-forwarded-for": "198.51.100.196" },
   });
@@ -2849,7 +2862,7 @@ test("a view that reads a field hidden from its reader says so", async ({
     tableId,
     userId,
     rowFilter: null,
-    columns: [{ column: "name", access: "write" }],
+    columns: ["name", "status"].map((column) => ({ column, access: "write" })),
   });
 
   const filters = reader.getByText(
@@ -2880,14 +2893,24 @@ test("a view that reads a field hidden from its reader says so", async ({
   await open("By region");
   await expect(row("Beta")).toBeVisible();
   await expect(orders).toBeVisible();
+  // Their board is drawn by another field, which looked like the view's own.
+  const places = reader.getByText(
+    "This view places its rows by a field hidden from you",
+  );
+  await open("By stage");
+  await expect(reader.getByText("Alpha")).toBeVisible();
+  await expect(places).toBeVisible();
   // A view that reads only what they see says nothing, nor does any to its
   // maker.
   await open("By name");
   await expect(row("Beta")).toBeVisible();
-  await expect(filters.or(orders)).toHaveCount(0);
+  await expect(filters.or(orders).or(places)).toHaveCount(0);
   await page.goto(page.url());
   await page.getByRole("link", { name: "North", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "Alpha" })).toBeVisible();
+  await expect(page.getByText("hidden from you")).toHaveCount(0);
+  await page.getByRole("link", { name: "By stage", exact: true }).click();
+  await expect(page.getByText("Draft")).toBeVisible();
   await expect(page.getByText("hidden from you")).toHaveCount(0);
   await theirs.close();
 });

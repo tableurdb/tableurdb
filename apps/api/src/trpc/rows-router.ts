@@ -345,8 +345,12 @@ async function readSpec(
       kept = limitedToView(engine, view.id)
         ? viewScope(engine, { id: view.id, config }, me)
         : { filter: viewFilter(config) };
-      hiddenReading = readsHidden(engine, { id: view.id, config });
     }
+    hiddenReading = readsHidden(
+      engine,
+      { id: view.id, viewType: view.viewType, config },
+      input.ignoreViewFilter === true,
+    );
   }
   const groupBy =
     typeof input.groupBy === "string"
