@@ -580,7 +580,7 @@ msgstr "{0, plural, one {# ligne} other {# lignes}}"
 #. placeholder {0}: result.unlinked.length
 #: components/admin/refresh-fields.tsx
 msgid "{0, plural, one {# link made a plain field: {unlinked}} other {# links made plain fields: {unlinked}}}"
-msgstr "{0, plural, one {# lien devenu un champ simple : {unlinked}} other {# liens devenus des champs simples : {unlinked}}}"
+msgstr "{0, plural, one {# lien devenu un champ simple : {unlinked}} other {# liens devenus des champs simples : {unlinked}}}"
 
 #. placeholder {0}: long.count
 #: components/record/row-history.tsx
@@ -4189,7 +4189,7 @@ msgstr "Ajouter le webhook"
 
 #: components/record/row-history.tsx
 msgid "added the row under the key of one that was gone: what was kept for that one ends here"
-msgstr "a ajouté la ligne sous la clé d’une autre, disparue : ce qui était gardé pour celle-là s’arrête ici"
+msgstr "a ajouté la ligne sous la clé d’une autre, disparue : ce qui était gardé pour celle-là s’arrête ici"
 
 #: components/admin/identity-tab.tsx
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
@@ -16600,11 +16600,11 @@ msgstr "Lien en lecture seule"
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key than {key}, and the source's account could not make the table that keeps the fields TableurDB adds again for it. Let the account create tables in the source's side schema, then refresh its fields."
-msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et le compte de la source n’a pas pu recréer pour elle la table qui garde les champs ajoutés par TableurDB. Autorisez ce compte à créer des tables dans le schéma latéral de la source, puis actualisez ses champs."
+msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et le compte de la source n’a pas pu recréer pour elle la table qui garde les champs ajoutés par TableurDB. Autorisez ce compte à créer des tables dans le schéma latéral de la source, puis actualisez ses champs."
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key than {key}, and what TableurDB keeps for its rows has yet to follow it. Refresh its fields."
-msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et ce que TableurDB garde pour ses lignes ne l’a pas encore suivie. Actualisez ses champs."
+msgstr "Lecture seule : cette table a une autre clé primaire que {key}, et ce que TableurDB garde pour ses lignes ne l’a pas encore suivie. Actualisez ses champs."
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key, and nothing says any more which one TableurDB kept things for its rows by. To write in it again, delete it here, where its rows stay in its database, and expose it again: what was kept for them is lost."
@@ -16612,19 +16612,19 @@ msgstr "Lecture seule : cette table a une autre clé primaire, et rien ne dit p
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which it no longer has. Put that column back with its values in its database, then refresh its fields."
-msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, qu’elle n’a plus. Remettez cette colonne avec ses valeurs dans sa base de données, puis actualisez ses champs."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, qu’elle n’a plus. Remettez cette colonne avec ses valeurs dans sa base de données, puis actualisez ses champs."
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, which several rows now share. Make it different on each row again in its database, then refresh its fields."
-msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, que plusieurs lignes partagent désormais. Rendez-la de nouveau différente sur chaque ligne dans sa base de données, puis actualisez ses champs."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, que plusieurs lignes partagent désormais. Rendez-la de nouveau différente sur chaque ligne dans sa base de données, puis actualisez ses champs."
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has another primary key, and what TableurDB keeps for its rows goes by {key}, whose type changed: some rows are no longer found by it. Give it its former type back in its database, then refresh its fields."
-msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, dont le type a changé : certaines lignes ne se retrouvent plus par elle. Rendez-lui son ancien type dans sa base de données, puis actualisez ses champs."
+msgstr "Lecture seule : cette table a une autre clé primaire, et ce que TableurDB garde pour ses lignes va par {key}, dont le type a changé : certaines lignes ne se retrouvent plus par elle. Rendez-lui son ancien type dans sa base de données, puis actualisez ses champs."
 
 #: components/table/key-held-text.ts
 msgid "Read-only: this table has no primary key any more, and what TableurDB keeps for its rows goes by {key}. Give it a primary key again in its database, then refresh its fields."
-msgstr "Lecture seule : cette table n’a plus de clé primaire, et ce que TableurDB garde pour ses lignes va par {key}. Redonnez-lui une clé primaire dans sa base de données, puis actualisez ses champs."
+msgstr "Lecture seule : cette table n’a plus de clé primaire, et ce que TableurDB garde pour ses lignes va par {key}. Redonnez-lui une clé primaire dans sa base de données, puis actualisez ses champs."
 
 #: components/settings/role-label.ts
 msgid "Reader"
@@ -21002,7 +21002,7 @@ msgstr "La base du client ne donne pas la clé de la nouvelle ligne : renseigne
 
 #: lib/errors.ts
 msgid "The client's database gives this row another key as it is saved, and what TableurDB keeps for the row is kept under the one it has: nothing was changed"
-msgstr "La base du client donne une autre clé à cette ligne quand elle est enregistrée, et ce que TableurDB garde pour la ligne l’est sous celle qu’elle a : rien n’a changé"
+msgstr "La base du client donne une autre clé à cette ligne quand elle est enregistrée, et ce que TableurDB garde pour la ligne l’est sous celle qu’elle a : rien n’a changé"
 
 #: components/views/form-trial.tsx
 msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
