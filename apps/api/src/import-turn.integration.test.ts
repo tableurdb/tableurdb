@@ -7,8 +7,10 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Database, JobRow } from "@tableurdb/db";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createDb, type Database, type JobRow } from "@tableurdb/db";
 import { sql } from "kysely";
+import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { whileHeld } from "./data/held-lock.js";
 import { stageImport } from "./data/import-staging.js";
@@ -26,6 +28,8 @@ describe("imports into one table", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let files: DiskStore;
+  let owned: pg.Pool;
+  let url = "";
   let folder = "";
   let owner = "";
   let baseId = "";
@@ -116,6 +120,8 @@ describe("imports into one table", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("import_turn");
     db = created.db;
+    owned = created.owner.pool;
+    url = created.url;
     close = created.close;
     folder = await mkdtemp(join(tmpdir(), "import-turn-"));
     files = new DiskStore(await mkdtemp(join(tmpdir(), "import-turn-store-")));
@@ -188,6 +194,42 @@ describe("imports into one table", () => {
       expect((await ended(waiting.id)).status).toBe("cancelled");
     });
     expect(await titlesIn(physical)).toEqual([]);
+  });
+
+  it("says what it wrote once the session that held its turn has ended", async () => {
+    const { id } = await shelf();
+    const key = `tableurdb_import:${id}`;
+    const held = await whileHeld(db, key, async (conn) => {
+      const { rows } = await sql<{ pid: number }>`
+        select pg_backend_pid() as pid`.execute(conn);
+      await owned.query("select pg_terminate_backend($1)", [rows[0]?.pid]);
+      // The turn went with it.
+      await expect
+        .poll(() => whileHeld(db, key, () => Promise.resolve("next")))
+        .toEqual({ result: "next" });
+      return "written";
+    });
+    expect(held).toEqual({ result: "written" });
+  });
+
+  it("keeps its turn on a server that ends the sessions left idle", async () => {
+    const { id } = await shelf();
+    const key = `tableurdb_import:${id}`;
+    const role = new URL(url).username;
+    const named = `alter role ${role} in database "${new URL(url).pathname.slice(1)}"`;
+    await owned.query(`${named} set idle_session_timeout = 200`);
+    const later = createDb(url);
+    try {
+      await whileHeld(later.db, key, async () => {
+        await sleep(1_000);
+        expect(
+          await whileHeld(db, key, () => Promise.resolve("next")),
+        ).toBeUndefined();
+      });
+    } finally {
+      await owned.query(`${named} reset idle_session_timeout`);
+      await later.close();
+    }
   });
 
   describe("asked again with the same file", () => {

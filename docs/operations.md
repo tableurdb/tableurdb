@@ -1462,9 +1462,10 @@ and `docker compose up -d`.
   `ALTER DATABASE … SET`) change nothing TableurDB reads or writes: each
   connection sets its own zone (UTC), date style (ISO), string escapes
   (`standard_conforming_strings`), isolation (read committed), search
-  path (`public`) and `jit = off` before its first statement. A schema of
-  the role's name, as PostgreSQL advises for a role's own objects, takes
-  none of TableurDB's.
+  path (`public`), `jit = off` and no limit on staying idle
+  (`idle_session_timeout = 0`: some wait on purpose, to hold a lock or to
+  listen) before its first statement. A schema of the role's name, as
+  PostgreSQL advises for a role's own objects, takes none of TableurDB's.
 - Account owns the DB; creates tables + `graphile_worker` / `tableurdb_sync`. Alone
   it signs the app in as table owner (warned in log/Health).
 - Up to 25 connections a process by default: `DATABASE_POOL_MAX` (4–64, default 10) for what people ask, 13 for the queue, one to listen, one for its lock.

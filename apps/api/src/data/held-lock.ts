@@ -1,11 +1,12 @@
-import type { Database } from "@tableurdb/db";
+import { type Database, DatabaseUnreachable } from "@tableurdb/db";
 import { sql } from "kysely";
 
 /**
  * Does `work` while one session of the database holds the lock named `key`,
  * and answers what it did; nothing, at once, where another holds it. The lock
  * keeps a connection of the pool for as long as the work lasts, which `work`
- * is given, and goes with it when the process stops.
+ * is given, and goes with it when the process stops, or when the database
+ * ends that session: what the work did by then is answered all the same.
  */
 export async function whileHeld<Result>(
   db: Database,
@@ -20,7 +21,12 @@ export async function whileHeld<Result>(
     try {
       return { result: await work(conn) };
     } finally {
-      await sql`select pg_advisory_unlock(hashtext(${key}))`.execute(conn);
+      await sql`select pg_advisory_unlock(hashtext(${key}))`
+        .execute(conn)
+        .catch((error: unknown) => {
+          // The lock went with the session.
+          if (!(error instanceof DatabaseUnreachable)) throw error;
+        });
     }
   });
 }
