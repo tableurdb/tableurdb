@@ -700,7 +700,7 @@ export function AuthPage({
             <p role="status" className={notice("text-xs")}>
               {t`The instance is under maintenance: only administrators can sign in for now.`}
               {instance.data.banner ? (
-                <span className="mt-1 block whitespace-pre-line">
+                <span className="mt-1 block wrap-anywhere whitespace-pre-line">
                   {instance.data.banner}
                 </span>
               ) : null}

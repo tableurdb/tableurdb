@@ -78,7 +78,8 @@ export function Avatar({
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
+    // By character: an emoji, or a rare ideograph, is two code units.
+    .map((part) => Array.from(part)[0]?.toUpperCase() ?? "")
     .join("");
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

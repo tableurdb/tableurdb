@@ -842,7 +842,8 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     // Adding a person with a role on a base (ROADMAP #67, ADR 0057): the
     // base is found by name among the instance's, the first link is
     // mailed, and the person lands in the base once their password is set.
-    const baseName = `Field ${stamp}`;
+    // Longer than the dialog that gives it: cut there, never past its edge.
+    const baseName = `Field and workshop reports of the northern region ${stamp}`;
     // A base's name is on the change trail: a write to it names its
     // author, here its owner, for the transaction that makes it.
     await control.query("begin");
@@ -863,6 +864,21 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await adding.getByRole("button", { name: "Add bases" }).click();
     await adding.getByLabel("Find a base").fill(baseName);
     await adding.getByRole("option", { name: baseName }).click();
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await adding.evaluate(
+          (dialog) =>
+            [dialog, ...dialog.querySelectorAll("*")].filter(
+              (part) =>
+                /auto|scroll/.test(getComputedStyle(part).overflowX) &&
+                part.scrollWidth > part.clientWidth + 1,
+            ).length,
+        ),
+        `scrolled sideways at ${String(width)}`,
+      ).toBe(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     await adding.getByRole("button", { name: "Done" }).click();
     await adding
       .getByLabel(`Role on ${baseName}`, { exact: true })

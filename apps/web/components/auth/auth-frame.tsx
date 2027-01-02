@@ -133,7 +133,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           </span>
         </div>
         {message ? (
-          <p className="mt-3 max-w-sm text-sm whitespace-pre-line text-muted-foreground">
+          <p className="mt-3 max-w-sm text-sm wrap-anywhere whitespace-pre-line text-muted-foreground">
             {message}
           </p>
         ) : null}
