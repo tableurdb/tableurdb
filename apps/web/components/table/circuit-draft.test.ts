@@ -7,6 +7,7 @@ import {
   keyFrom,
   leaveFrom,
   makeInitial,
+  movesSent,
   removeState,
   setStateRules,
   statesToMove,
@@ -64,6 +65,24 @@ describe("a circuit's draft", () => {
         { draft: 3, submitted: 2 },
       ),
     ).toEqual([{ key: "submitted", label: "Submitted", rows: 2 }]);
+  });
+
+  it("moves the rows of a state that goes, to one that stays", () => {
+    const draft = addState(addState(empty, "Draft"), "Approved");
+    const saved = [{ key: "draft" }, { key: "submitted" }, { key: "locked" }];
+    expect(
+      movesSent(saved, draft, { submitted: "draft", locked: "approved" }),
+    ).toEqual({ submitted: "draft", locked: "approved" });
+    // Not to one that went since, nor from one that is back, or that the
+    // circuit in place never had.
+    expect(
+      movesSent(saved, draft, {
+        draft: "approved",
+        submitted: "reviewed",
+        reviewed: "draft",
+        locked: "",
+      }),
+    ).toEqual({});
   });
 
   it("puts back a state whose rows are sealed, with the ways out of it", () => {

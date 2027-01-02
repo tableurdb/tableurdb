@@ -184,6 +184,30 @@ export function definitionOf(
   };
 }
 
+/**
+ * A circuit to compare with another (`sameDocument`): a step's roles come in
+ * no order of their own, and the spaces around a name are not kept.
+ */
+export function circuitToCompare(
+  circuit: ReturnType<typeof definitionOf>,
+): ReturnType<typeof definitionOf> {
+  const sorted = <T extends string>(names: readonly T[]) =>
+    [...names].sort((a, b) => a.localeCompare(b));
+  return {
+    name: circuit.name.trim(),
+    states: circuit.states.map((state) => ({
+      ...state,
+      label: state.label.trim(),
+    })),
+    steps: circuit.steps.map((step) => ({
+      ...step,
+      label: step.label.trim(),
+      roles: sorted(step.roles),
+      madeRoles: sorted(step.madeRoles),
+    })),
+  };
+}
+
 export function transitionsFrom(
   circuit: StatusCircuit,
   fromKey: string,

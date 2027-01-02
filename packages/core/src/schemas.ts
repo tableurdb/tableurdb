@@ -781,6 +781,8 @@ export const saveCircuitInputSchema = z.object({
   circuit: circuitDefinitionSchema,
   /** Where the rows of each state that goes are moved: its key to a kept one. */
   remap: z.record(circuitKeySchema, circuitKeySchema).optional(),
+  /** The one its editor was opened on: refused when it is another (ADR 0311). */
+  opened: circuitDefinitionSchema.optional(),
 });
 
 /**

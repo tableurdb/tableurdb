@@ -194,6 +194,24 @@ export function statesToMove<S extends { key: string }>(
 }
 
 /**
+ * Where the rows of each state that goes are moved, as it was chosen: to a
+ * state the draft still has.
+ */
+export function movesSent(
+  saved: ReadonlyArray<{ key: string }>,
+  draft: CircuitDefinition,
+  moves: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const kept = new Set(draft.states.map((state) => state.key));
+  return Object.fromEntries(
+    saved.flatMap(({ key }) => {
+      const to = ownValue(moves, key);
+      return !kept.has(key) && to && kept.has(to) ? [[key, to]] : [];
+    }),
+  );
+}
+
+/**
  * The circuit with a state of the one in place put back, for the rows sealed
  * in it, which no change of circuit moves. The steps that left it come with
  * it when they lead to a state still there: it is how a row gets out.

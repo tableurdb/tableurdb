@@ -741,6 +741,7 @@ export {
   takesTransition,
   stepBetween,
   hasStep,
+  circuitToCompare,
   definitionOf,
   initialState,
   stateAllows,

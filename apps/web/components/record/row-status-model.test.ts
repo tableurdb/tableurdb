@@ -11,6 +11,7 @@ import {
   rowLets,
   statusSealed,
   statusShown,
+  stepTaken,
 } from "./row-status-model";
 
 /** A state as the circuit's tests need it: sealed or not. */
@@ -218,5 +219,34 @@ describe("what a row's state lets the screens offer", () => {
     expect(
       rowLets({ tableurdb_status: "submitted" }, [], { fields: ["amount"] }),
     ).toBe(true);
+  });
+});
+
+describe("stepTaken", () => {
+  const circuit = {
+    transitions: [
+      move("submit", ["draft", "submitted"], []),
+      move("sign", ["locked", "signed"], []),
+      move("shelve", ["draft", "shelved"], []),
+      move("refuse", ["submitted", "draft"], []),
+      move("give_up", ["submitted", "draft"], []),
+    ],
+  } as unknown as StatusCircuit;
+  const key = (action: string, from?: string, to?: string) =>
+    stepTaken(circuit, { action, from, to })?.key;
+
+  it("knows a step by its states, and by its key where the trail keeps it", () => {
+    expect(key("sign", "locked", "signed")).toBe("sign");
+    expect(key("transition", "draft", "shelved")).toBe("shelve");
+    // A client's row, whose trail keeps no state.
+    expect(key("submit")).toBe("submit");
+  });
+
+  it("names none that it cannot tell, or that the circuit no longer has", () => {
+    expect(key("transition", "submitted", "draft")).toBeUndefined();
+    expect(key("transition")).toBeUndefined();
+    expect(key("lock", "submitted", "locked")).toBeUndefined();
+    expect(key("sign", "submitted", "signed")).toBeUndefined();
+    expect(stepTaken(undefined, { action: "sign" })).toBeUndefined();
   });
 });

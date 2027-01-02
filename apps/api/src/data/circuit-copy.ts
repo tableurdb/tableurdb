@@ -9,9 +9,11 @@ import {
   AppError,
   buildCopiedStatus,
   type CircuitDefinition,
+  circuitToCompare,
   copiedState,
   definitionOf,
   openedCircuit,
+  sameDocument,
 } from "@tableurdb/core";
 import type { Database, Tx } from "@tableurdb/db";
 import { sql } from "kysely";
@@ -71,22 +73,13 @@ export async function circuitToCopy(
   const shipped = (await listCircuitTemplates(db)).find(
     (template) => template.key === "compliance",
   );
-  const asNew = shipped && written(definitionOf(shipped)) === written(own);
+  const asNew =
+    shipped &&
+    sameDocument(
+      circuitToCompare(definitionOf(shipped)),
+      circuitToCompare(own),
+    );
   return { circuit: own, given: asNew ? undefined : own };
-}
-
-/** A circuit to compare: a step's roles come in no order of their own. */
-function written(circuit: CircuitDefinition): string {
-  const sorted = <T extends string>(names: readonly T[]) =>
-    [...names].sort((a, b) => a.localeCompare(b));
-  return JSON.stringify({
-    ...circuit,
-    steps: circuit.steps.map((step) => ({
-      ...step,
-      roles: sorted(step.roles),
-      madeRoles: sorted(step.madeRoles),
-    })),
-  });
 }
 
 async function save(

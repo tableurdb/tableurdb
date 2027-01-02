@@ -13417,12 +13417,20 @@ msgid "moved the row from {from} to {to}"
 msgstr "moved the row from {from} to {to}"
 
 #: components/record/row-history.tsx
+msgid "moved the row from {from} to {to}: {step}"
+msgstr "moved the row from {from} to {to}: {step}"
+
+#: components/record/row-history.tsx
 msgid "moved the row to another state"
 msgstr "moved the row to another state"
 
 #: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "moved the row to another state when the table's circuit changed"
+
+#: components/record/row-history.tsx
+msgid "moved the row to another state: {step}"
+msgstr "moved the row to another state: {step}"
 
 #: components/views/use-card-moves.ts
 msgid "Moved to {name}"

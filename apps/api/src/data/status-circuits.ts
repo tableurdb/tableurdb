@@ -2,6 +2,8 @@ import {
   AppError,
   assertCircuitEdit,
   type CircuitDefinition,
+  circuitToCompare,
+  definitionOf,
   stateAllows,
   type StatusCircuit,
   type StatusState,
@@ -11,6 +13,7 @@ import {
 import { type Database, type Tx } from "@tableurdb/db";
 import { sql } from "kysely";
 import { withAudit } from "./audit-context.js";
+import { assertAsOpened } from "./over-others.js";
 
 type Db = Database | Tx;
 
@@ -312,6 +315,8 @@ export async function saveTableCircuit(
     tableId: string;
     circuit: CircuitDefinition;
     remap?: Record<string, string>;
+    /** The one it takes the place of: another is refused (ADR 0311). */
+    opened?: CircuitDefinition;
     physicalName: string;
     storage: "native" | "external";
     /** A client's table names its rows by a key, or has no states (ADR 0137). */
@@ -325,7 +330,19 @@ export async function saveTableCircuit(
     db,
     { userId: input.userId, tableId: input.tableId, source: CIRCUIT_SOURCE },
     async (tx) => {
+      // One save at a time: the next one reads what this one leaves.
+      await tx
+        .selectFrom("dataTables")
+        .select("id")
+        .where("id", "=", input.tableId)
+        .forUpdate()
+        .execute();
       const current = await loadTableCircuit(tx, input.tableId);
+      assertAsOpened(
+        circuitToCompare(definitionOf(current)),
+        input.opened && circuitToCompare(input.opened),
+        circuitToCompare(input.circuit),
+      );
       const remainingKeys = input.circuit.states.map((state) => state.key);
       const initial = input.circuit.states.find((state) => state.initial)?.key;
       if (!initial) throw new AppError("invalid_status");

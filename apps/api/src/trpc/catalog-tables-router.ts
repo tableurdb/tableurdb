@@ -360,6 +360,7 @@ export const catalogTableProcedures = {
           tableId: table.id,
           circuit: input.circuit,
           remap: input.remap,
+          opened: input.opened,
           physicalName: table.physicalName,
           storage,
           keyed: (table.externalKey ?? []).length > 0,

@@ -39,11 +39,13 @@ export function useFirstSteps(
   const { t, i18n } = useLingui();
   const table = useTable();
   const circuit = useTableCircuit(table.table.id).data;
+  const submit = circuitWord(i18n, "transition", { key: "submit" });
   return firstSteps(row ?? {}, table.role, circuit).map((step) => ({
     key: step.key,
-    // In a menu, "Submit" alone says too little.
+    // In a menu, "Submit" alone says too little; a name of the owner's own
+    // is said as it is.
     label:
-      step.key === "submit"
+      step.key === "submit" && circuitWord(i18n, "transition", step) === submit
         ? t`Submit the row for review`
         : circuitWord(i18n, "transition", step),
     take: () => {

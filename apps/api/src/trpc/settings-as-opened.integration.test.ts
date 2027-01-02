@@ -2,7 +2,11 @@
  * A setting saved from a page opened earlier (ADR 0311), through the real
  * router on a migrated database: it never undoes what someone else set since.
  */
-import { parseColumnConfig } from "@tableurdb/core";
+import {
+  type CircuitDefinition,
+  definitionOf,
+  parseColumnConfig,
+} from "@tableurdb/core";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withAudit } from "../data/audit-context.js";
@@ -425,6 +429,75 @@ describe("the settings of a field", () => {
         world.viewer.call().catalog.updateColumn(change as never),
       ),
     ).toBe("ok");
+  });
+});
+
+describe("the circuit of a table", () => {
+  let tableId = "";
+  const now = async () =>
+    definitionOf(await call().catalog.getCircuit({ tableId }));
+  const named = (
+    circuit: CircuitDefinition,
+    key: string,
+    label: string,
+  ): CircuitDefinition => ({
+    ...circuit,
+    states: circuit.states.map((state) =>
+      state.key === key ? { ...state, label } : state,
+    ),
+  });
+  const save = (circuit: CircuitDefinition, opened?: CircuitDefinition) =>
+    errorCode(
+      call().catalog.saveCircuit({
+        tableId,
+        circuit,
+        ...(opened ? { opened } : {}),
+      }),
+    );
+
+  beforeAll(async () => {
+    tableId = (
+      await call().catalog.createTable({
+        baseId: world.baseId,
+        name: "Acts",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      })
+    ).id;
+  });
+
+  it("is saved over no other than the one its page was opened on", async () => {
+    const opened = await now();
+    const theirs = named(opened, "submitted", "Received");
+    expect(await save(theirs, opened)).toBe("ok");
+    const mine = named(opened, "draft", "Prepared");
+    expect(await save(mine, opened)).toBe("saved_meanwhile");
+    expect(await now()).toEqual(theirs);
+    // Sent again, its answer lost, its steps' roles in another order.
+    const again = {
+      ...theirs,
+      steps: theirs.steps.map((step) => ({
+        ...step,
+        roles: [...step.roles].reverse(),
+      })),
+    };
+    expect(await save(again, opened)).toBe("ok");
+    // Opened on theirs, or naming nothing.
+    const both = named(await now(), "draft", "Prepared");
+    expect(await save(both, await now())).toBe("ok");
+    expect(await now()).toEqual(both);
+    expect(await save(opened)).toBe("ok");
+  });
+
+  it("is saved by one of two who ask at once", async () => {
+    const opened = await now();
+    const sent = await Promise.all([
+      save(named(opened, "draft", "One"), opened),
+      save(named(opened, "draft", "Two"), opened),
+    ]);
+    expect([...sent].sort()).toEqual(["ok", "saved_meanwhile"]);
+    expect((await now()).states[0]?.label).toBe(
+      sent[0] === "ok" ? "One" : "Two",
+    );
   });
 });
 

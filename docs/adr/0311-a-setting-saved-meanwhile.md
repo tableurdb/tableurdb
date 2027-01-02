@@ -98,6 +98,7 @@ together:
 | The mail relay, each identity provider, each collector, a client database | when it was last saved: a secret kept goes with the address it was typed for, and with no other |
 | A channel of the instance's notices                                       | what the page was given of it: its deliveries touch it too                                      |
 | The type and the settings of a field, its options among them              | what the page was given of them                                                                 |
+| The status circuit of a table                                             | the states and the steps as the page was given them                                             |
 
 In both, an editor is opened on what it showed when the first of it was typed: a list read again
 under it, which a colleague changed since, is not what its author had on screen.

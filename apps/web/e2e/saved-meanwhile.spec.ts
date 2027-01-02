@@ -1029,3 +1029,116 @@ test("the settings of a field are not saved over a colleague's", async ({
   await expect(dialog).toBeHidden();
   expect(await names()).toEqual(["Much later", "Finished"]);
 });
+
+test("a table's circuit is not saved over a colleague's, and its page follows it until something is typed", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Circuit Pair");
+  const { baseId, tableId } = placeOf(page);
+  const made = makingAs(page);
+  type Step = { key: string; label: string; from: string; to: string };
+  const draw = (
+    states: ReadonlyArray<readonly [string, string]>,
+    steps: readonly Step[] = [],
+  ) =>
+    made("catalog.saveCircuit", {
+      tableId,
+      circuit: {
+        name: "Requests",
+        states: states.map(([key, label], at) => ({
+          key,
+          label,
+          initial: at === 0,
+          writable: true,
+          writableFields: null,
+          delete: true,
+          seal: false,
+        })),
+        steps: steps.map((step) => ({
+          ...step,
+          reason: false,
+          fields: [],
+          signature: "none",
+          fourEyes: false,
+          roles: ["owner", "editor"],
+          madeRoles: [],
+        })),
+      },
+    });
+  const names = async () =>
+    (
+      await read<{ states: Array<{ label: string }> }>(
+        page,
+        "catalog.getCircuit",
+        { tableId },
+      )
+    ).states.map(({ label }) => label);
+  const send = { key: "send", label: "Send", from: "new", to: "sent" };
+  const first = [
+    ["new", "New"],
+    ["sent", "Sent"],
+  ] as const;
+  await draw(first, [send]);
+  await page.goto(`/b/${baseId}/t/${tableId}/circuit`);
+  const main = page.getByRole("main");
+  const state = (n: number) => main.getByLabel(`Name of state ${n}`);
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  await expect(state(1)).toHaveValue("New");
+
+  // Nothing typed, the page shows what a colleague saves.
+  await draw([first[0], ["sent", "With them"]], [send]);
+  await expect(state(2)).toHaveValue("With them");
+
+  // Typed on, it stays; refused, what was typed stays, and the keyboard.
+  await state(1).fill("Mine");
+  await draw([first[0], ["sent", "Theirs"], ["kept", "Kept"]], [send]);
+  await slowly(page, "catalog.saveCircuit");
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByRole("alert")).toHaveText(SAVED);
+  await expect(save).toBeFocused();
+  await expect(state(1)).toHaveValue("Mine");
+  await expect(state(2)).toHaveValue("With them");
+  expect(await names()).toEqual(["New", "Theirs", "Kept"]);
+  await fitsAPhone(page);
+  await main.getByRole("button", { name: "Drop mine and read theirs" }).click();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(state(1)).toHaveValue("New");
+  await expect(state(3)).toHaveValue("Kept");
+
+  // Mine over theirs, whose new state has a row: where it goes is asked.
+  await state(1).fill("Mine");
+  await draw(
+    [first[0], ["sent", "Theirs"], ["kept", "Kept"], ["late", "Late"]],
+    [send, { key: "wait", label: "Wait", from: "new", to: "late" }],
+  );
+  const { id: rowId } = await made("rows.insert", {
+    tableId,
+    values: { name: "Bolts" },
+  });
+  await made("rows.transition", { tableId, rowId, transitionKey: "wait" });
+  await save.click();
+  await main.getByRole("button", { name: "Save mine over it" }).press("Enter");
+  const moved = main.getByLabel("Rows in “Late” (1) move to");
+  await expect(moved).toBeFocused();
+  await expect(save).toBeDisabled();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await moved.selectOption("Kept");
+  await save.click();
+  await expect(main.getByText(/^Saved at /)).toBeVisible();
+  expect(await names()).toEqual(["Mine", "Theirs", "Kept"]);
+
+  // Saved without its answer, it is one's own: the next goes over it.
+  const back = await loseReplies(page, /^catalog\.saveCircuit$/);
+  await state(1).fill("Ours");
+  await main.getByRole("button", { name: "Remove the state Kept" }).click();
+  await main.getByLabel("Rows in “Kept” (1) move to").selectOption("Ours");
+  await save.click();
+  await expect(main.getByRole("alert")).toContainText(LOST);
+  await back();
+  expect(await names()).toEqual(["Ours", "Theirs"]);
+  await state(2).fill("Yours");
+  await save.click();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect.poll(names).toEqual(["Ours", "Yours"]);
+});

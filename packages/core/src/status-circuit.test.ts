@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "./errors.js";
 import { assertCircuitDefinition } from "./schemas.js";
+import { sameDocument } from "./canonical-json.js";
 import {
   assertCircuitEdit,
+  circuitToCompare,
   definitionOf,
   assertProved,
   findAllowedTransition,
@@ -69,6 +71,23 @@ describe("status circuit", () => {
     expect(hasStep(compliance, "submit")).toBe(true);
     expect(hasStep(compliance, "submitted")).toBe(false);
     expect(hasStep({ ...compliance, transitions: [] }, "submit")).toBe(false);
+  });
+
+  it("is the same whatever the order of a step's roles, and nothing else", () => {
+    const own = definitionOf(compliance);
+    const same = (other: typeof own) =>
+      sameDocument(circuitToCompare(own), circuitToCompare(other));
+    const first = (change: Partial<(typeof own)["steps"][number]>) => ({
+      ...own,
+      steps: own.steps.map((step, at) =>
+        at === 0 ? { ...step, ...change } : step,
+      ),
+    });
+    expect(same({ ...own, name: " Compliance " })).toBe(true);
+    expect(same(first({ roles: ["owner", "editor"] }))).toBe(true);
+    expect(same(first({ roles: ["owner"] }))).toBe(false);
+    expect(same(first({ label: "Send" }))).toBe(false);
+    expect(same({ ...own, steps: [...own.steps].reverse() })).toBe(false);
   });
 
   it("names the compliance transition for each former setStatus target", () => {

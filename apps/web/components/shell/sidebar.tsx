@@ -117,12 +117,15 @@ export function useInvalidateCatalog() {
   const queryClient = useQueryClient();
   const api = useTRPC();
   return async () => {
-    // A workspace's page and the navigation list the same bases under it.
+    // A workspace's page and the navigation list the same bases under it. An
+    // open row, a board's cards and a circuit's page read a table's circuit.
     await Promise.all(
       [
         api.catalog.list.queryKey(),
         api.catalog.workspaces.queryKey(),
         api.catalog.workspace.pathKey(),
+        api.catalog.getCircuit.pathKey(),
+        api.catalog.circuitCounts.pathKey(),
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
   };
