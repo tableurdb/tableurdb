@@ -11,6 +11,7 @@ import {
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState, type SubmitEvent } from "react";
+import { Additions } from "../../lib/additions";
 import { useSession } from "../../lib/session";
 import type { CatalogColumn } from "../../lib/types";
 import {
@@ -19,7 +20,7 @@ import {
   newRowDefaults,
   newRowFields,
 } from "./new-row-fields";
-import type { SayRefusal } from "./row-writes";
+import type { HowAdded } from "./row-writes";
 import { useTableLinks } from "./table-links";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
@@ -42,9 +43,10 @@ export function NewRowDialog(props: {
   /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
+  /** `additions` names what it adds, sent again from the dialog too. */
   onCreate: (
     values: Record<string, unknown>,
-    refused: SayRefusal,
+    how: Pick<HowAdded, "refused" | "additions">,
   ) => Promise<string | undefined>;
 }) {
   const { t } = useLingui();
@@ -79,6 +81,7 @@ export function NewRowDialog(props: {
   });
   const links = useTableLinks();
   const [busy, setBusy] = useState(false);
+  const [additions] = useState(() => new Additions());
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -90,9 +93,10 @@ export function NewRowDialog(props: {
     });
     setBusy(true);
     try {
-      const id = await props.onCreate(out, (cause) =>
-        answers.refusedIn(asked, cause),
-      );
+      const id = await props.onCreate(out, {
+        refused: (cause) => answers.refusedIn(asked, cause),
+        additions,
+      });
       if (id) {
         // The row appears in the grid: that is the confirmation.
         answers.clear();

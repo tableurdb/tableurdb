@@ -4,7 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Additions } from "../../lib/additions";
+import { Additions, maybeMade } from "../../lib/additions";
 import { useCopy } from "../../lib/clipboard";
 import { whileUndoing } from "../../lib/drag";
 import { refusedAs, unreached, useErrorText } from "../../lib/errors";
@@ -36,6 +36,7 @@ import {
   type LinkChange,
   sentLinks,
   rowCopies,
+  redoGesture,
   sentValues,
   refusedPlace,
   touchedFields,
@@ -43,6 +44,7 @@ import {
   typedText,
   undoGesture,
   valuesBefore,
+  valuesLeft,
   valuesReplaced,
   valuesSeen,
   writeInParts,
@@ -61,6 +63,9 @@ import type { Reason } from "./use-reason";
 import { prefillFromFilter } from "./view-read";
 import { sayAndReport } from "../../lib/act";
 import type { People } from "../../lib/people";
+
+/** Rows added where a paste counts them: the number the view gives the first. */
+type HowInserted = HowAdded & { firstNumber?: number | undefined };
 
 /**
  * Every change a table's page makes to its rows: cells and links written,
@@ -185,7 +190,6 @@ export function useRowWrites(input: {
   );
   // The saves of cells in flight: what a failed one puts back.
   const [cellSaves] = useState(() => new CellSaves());
-  const [additions] = useState(() => new Additions());
   // A row's saves reach the server in the order they were made.
   const [rowsInOrder] = useState(() => new RowsInOrder());
   // When the last write reached the database: the toolbar says so, once
@@ -299,17 +303,16 @@ export function useRowWrites(input: {
             void resend.current(
               // The page shows nothing of a row it has not read: what
               // was seen of it is said again.
-              lost.map((update, index) =>
-                rowNow(update.rowId)
-                  ? update
-                  : {
-                      ...update,
-                      seen: previous[written + index]?.values as Record<
-                        string,
-                        CellValue
-                      >,
-                    },
-              ),
+              lost.map((update, index) => {
+                const held = previous[written + index]?.values;
+                return {
+                  ...update,
+                  replaced: update.replaced ?? held,
+                  ...(rowNow(update.rowId)
+                    ? {}
+                    : { seen: held as Record<string, CellValue> }),
+                };
+              }),
               reason,
               how.carries,
             )
@@ -359,7 +362,7 @@ export function useRowWrites(input: {
    * left in those cells: the write is refused if someone changed them
    * since, as any change to a value that moved is, and left out where the
    * person did meanwhile. `why` is the reason already given for the whole
-   * step, if it was asked.
+   * step, if it was asked. Says whether every cell was written back.
    */
   const replayCells = useCallback(
     async (
@@ -367,18 +370,19 @@ export function useRowWrites(input: {
       left: CellUpdate[],
       why?: string,
       carries?: boolean,
-    ) => {
+    ): Promise<boolean> => {
       const still = cellSaves.besides(given, left);
-      if (still.updates.length === 0) return;
+      if (still.updates.length === 0) return false;
       const updates = writeValues(still.updates, columns);
       const reason = why ?? (await askForStep(touchedFields(updates)));
-      await saveCells(
+      const written = await saveCells(
         updates,
         valuesBefore(updates, rowsNow()),
         reason,
-        valuesSeen(updates, still.left, columns),
+        valuesLeft(still.left, columns),
         { carries, undoes: true },
       );
+      return written === updates.length;
     },
     [columns, askForStep, saveCells, rowsNow, cellSaves],
   );
@@ -399,12 +403,12 @@ export function useRowWrites(input: {
     ): Promise<boolean> =>
       within(part, async (keep) => {
         const shown = valuesBefore(updates, rowsNow(), given);
-        const previous = valuesReplaced(shown, given);
+        const previous = valuesReplaced(shown, given, columns);
         const rows = await saveCells(
           updates,
           shown,
           reason,
-          valuesSeen(given, previous, columns),
+          valuesSeen(given, shown, columns),
           { resendable: true, carries: along?.carries },
         );
         const whole = rows === updates.length;
@@ -427,8 +431,9 @@ export function useRowWrites(input: {
           },
           redo: async () => {
             const given = await why();
-            await replayCells(after, before, given, along?.carries);
-            await along?.redo?.(given);
+            const values = () =>
+              replayCells(after, before, given, along?.carries);
+            await redoGesture(values, along, given);
           },
         };
         if (rows > 0) keep(step);
@@ -549,13 +554,25 @@ export function useRowWrites(input: {
     [tableId, rowNow, saveCells],
   );
 
-  /** A change of links undone or redone, with the reason it needs. */
+  /**
+   * A change of links undone or redone, with the reason it needs: among
+   * several, the rows it let go and those it took, and the others stay. The one
+   * row of a link to one is put back only over the row the step left there.
+   */
   const replayLinks = useCallback(
     async (cell: LinkCell, change: LinkChange) => {
-      const reason = await askForStep([cell.column.name]);
+      const { rowId, column } = cell;
+      if (linksOneRow(column)) {
+        const holding = (links: readonly LinkValue[]) => [
+          { rowId, values: { [column.name]: [...links] } },
+        ];
+        await replayCells(holding(change.add), holding(change.remove));
+        return;
+      }
+      const reason = await askForStep([column.name]);
       await saveLinks(cell, change, reason);
     },
-    [askForStep, saveLinks],
+    [askForStep, saveLinks, replayCells],
   );
 
   /** A change of links kept as one step, sent again as one of its own. */
@@ -612,7 +629,7 @@ export function useRowWrites(input: {
   /**
    * Says why rows were refused, and how many went before them. `numberOf`
    * gives the number of the one a refusal names, where it has one; `again`
-   * sends them anew, offered when the server could not be reached.
+   * sends them anew, offered where the server did not say what became of them.
    */
   const sayRefused = useCallback(
     (
@@ -622,7 +639,7 @@ export function useRowWrites(input: {
     ) => {
       const { written, cause } = outcome;
       const action =
-        again && unreached(cause)
+        again && maybeMade(cause)
           ? {
               label: t`Try again`,
               onClick: () => {
@@ -735,27 +752,38 @@ export function useRowWrites(input: {
     [takeBackRows, putBackRows],
   );
 
-  /** Writes rows added, with their reason, and gives the ids of those added. */
+  // Adds again the rows a refusal left out, from its notice.
+  const reinsert = useRef<
+    (list: Array<Record<string, CellValue>>, how: HowInserted) => void
+  >(() => undefined);
+
+  /**
+   * Writes rows added, with their reason, and gives the ids of those added.
+   * Where the server did not say whether the others are, its notice adds them
+   * again under the names they had: a step of its own.
+   */
   const addRows = useCallback(
     async (
       list: Array<Record<string, CellValue>>,
       reason: string | undefined,
-      /** The number the view gives the first of them, when it does. */
-      firstNumber?: number,
-      how: HowAdded = {},
+      how: HowInserted,
     ): Promise<string[]> => {
-      const { place, again, refused } = how;
+      const { place, firstNumber } = how;
+      const additions = how.additions ?? new Additions();
       const ids: string[] = [];
-      const outcome = await inParts(list, async (part) => {
+      // Beside a row, the next ones follow those just added.
+      const beside = (): RowPlace | undefined => {
         const last = ids.at(-1);
+        return place && last !== undefined ? { after: last } : place;
+      };
+      const outcome = await inParts(list, async (part) => {
         const created = await additions.add(part, (attempt) =>
           trpc.rows.insertMany.mutate({
             tableId,
             rows: part,
             reason,
             timeZone: getLocalTimeZone(),
-            // Beside a row, the next ones follow those just added.
-            place: place && last !== undefined ? { after: last } : place,
+            place: beside(),
             attempt,
           }),
         );
@@ -764,31 +792,39 @@ export function useRowWrites(input: {
       if (!outcome.refused) {
         setSavedAt(new Date());
         setSaveStatus("saved");
-      } else if (!refused?.(outcome.cause)) {
+      } else if (!how.refused?.(outcome.cause)) {
+        const { written } = outcome;
+        const again = () =>
+          reinsert.current(list.slice(written), {
+            place: beside(),
+            firstNumber: firstNumber && firstNumber + written,
+            additions,
+          });
         sayRefused(
           outcome,
           (at) => (firstNumber === undefined ? undefined : firstNumber + at),
-          again,
+          how.again === false ? undefined : (how.again ?? again),
         );
       }
       return ids;
     },
-    [tableId, inParts, sayRefused, additions],
+    [tableId, inParts, sayRefused],
   );
 
   /** Adds rows as one step to undo, and gives the ids of those added. */
   const insertRows = useCallback(
     (
       list: Array<Record<string, CellValue>>,
-      how: HowAdded & { firstNumber?: number } = {},
+      how: HowInserted = {},
     ): Promise<string[]> =>
       within(how.keep, async (keep) => {
         const reason = await ask(fieldsIn(list)).catch((cause: unknown) => {
-          sayRefused({ written: 0, cause }, undefined, how.again);
+          const again = how.again ?? (() => reinsert.current(list, how));
+          sayRefused({ written: 0, cause }, undefined, again || undefined);
           return false as const;
         });
         if (reason === false) return [];
-        const ids = await addRows(list, reason, how.firstNumber, how);
+        const ids = await addRows(list, reason, how);
         // A client's row has no trash to come back from: no undo there.
         if (!external && ids.length > 0) {
           const added = new StepRows({ there: ids }, stepRows);
@@ -802,6 +838,11 @@ export function useRowWrites(input: {
       }),
     [within, t, ask, addRows, stepRows, sayRefused, external],
   );
+  useEffect(() => {
+    // The gesture they were part of is over: they are one of their own.
+    reinsert.current = (list, how) =>
+      void insertRows(list, { ...how, keep: undefined });
+  }, [insertRows]);
 
   // What a row added takes to be one of those the page shows.
   const { filter, linked } = input;
@@ -840,7 +881,7 @@ export function useRowWrites(input: {
       const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
-          ids = await addRows(list, why, firstNumber);
+          ids = await addRows(list, why, { firstNumber });
           added = new StepRows({ there: ids }, stepRows);
         },
         undo: async (why) => added?.takeBack(why),

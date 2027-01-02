@@ -11,6 +11,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { Additions } from "../../lib/additions";
 import { toast } from "sonner";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -342,6 +343,8 @@ function OpenTable({
   const loaded = rows.loadedRows();
   const loadedById = new Map(loaded.map((row) => [row.id, row]));
   const [order, setOrder] = useState<DrawnOrder | null>(null);
+  // A form keeps its answers until they are taken: sent again, they are the same.
+  const [ofForm] = useState(() => new Additions());
   // Told again with each drawing of the view: the same one changes nothing.
   const tellOrder = useCallback(
     (next: DrawnOrder | null) =>
@@ -687,11 +690,13 @@ function OpenTable({
     onPatch: (patch: ViewPatch) => void patchView(patch),
     // A card or a day added opens the new row with what it already knows.
     onCreate: newRow.addOne,
-    onAnswer: (values, refused) => addRow(values, { refused }),
+    onAnswer: (values, refused) =>
+      addRow(values, { refused, again: false, additions: ofForm }),
     coming: newRow.coming,
     ...(external === null
       ? {
-          onAddFilled: (values, keep) => addRow(values, { keep }),
+          onAddFilled: (values, how) =>
+            addRow(values, { ...how, again: false }),
           needed,
         }
       : {}),
@@ -1113,8 +1118,8 @@ function OpenTable({
             ...newRow.filling,
           }}
           onClose={newRow.stopFilling}
-          onCreate={(values, refused) =>
-            addRow(values, { place: newRow.place, refused })
+          onCreate={(values, how) =>
+            addRow(values, { place: newRow.place, again: false, ...how })
           }
         />
       ) : null}

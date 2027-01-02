@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button, cn, Input } from "@tableurdb/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Additions } from "../../lib/additions";
 import { useGiveBack } from "../../lib/give-back";
 import { useInOrder } from "../../lib/in-order";
 import { useTable } from "../table/table-context";
@@ -20,6 +21,8 @@ export type ComingRow = {
 export type AddTitle = (
   title: string,
   named: NamedRow,
+  /** What names it, which its title keeps once given back. */
+  additions: Additions,
   under?: string,
 ) => Promise<string | undefined>;
 
@@ -35,12 +38,12 @@ export function useComingRows(readsEnd: (() => Promise<void>) | undefined): {
   const { gesture } = useTable();
   const inOrder = useInOrder();
   const typed = useRef(0);
-  const addTitle: AddTitle = async (title, named, under) => {
+  const addTitle: AddTitle = async (title, named, additions, under) => {
     typed.current += 1;
     const key = typed.current;
     setComing((rows) => [...rows, { key, title, under }]);
     const rowId = await gesture((keep) =>
-      inOrder(() => named.add(title, keep)),
+      inOrder(() => named.add(title, { keep, additions })),
     );
     if (rowId !== undefined) {
       setComing((rows) =>
@@ -108,7 +111,7 @@ export function TitleForm({
   label: string;
   /** The row the ones added go under, in a list that nests its rows. */
   under?: string | undefined;
-  add: (title: string) => Promise<string | undefined>;
+  add: (title: string, additions: Additions) => Promise<string | undefined>;
   /** Opens a row. */
   onOpen: (rowId: string) => void;
   /** Adds a row that holds nothing yet, and opens it. */
@@ -121,6 +124,9 @@ export function TitleForm({
 }) {
   const { t } = useLingui();
   const [title, setTitle] = useState("");
+  // A title given back may be a row already there: it is the same one sent
+  // again, until the field is emptied for another.
+  const [additions, setAdditions] = useState(() => new Additions());
   const [said, setSaid] = useState("");
   const typed = title.trim();
   const afterPress = useAfterPress();
@@ -153,7 +159,7 @@ export function TitleForm({
 
   async function addIt(): Promise<string | undefined> {
     write("");
-    const rowId = await add(typed);
+    const rowId = await add(typed, additions);
     if (rowId !== undefined) {
       setSaid(t`${{ name: typed }} added`);
       return rowId;
@@ -216,7 +222,11 @@ export function TitleForm({
         aria-label={label}
         placeholder={label}
         value={title}
-        onChange={(event) => write(event.target.value)}
+        onChange={(event) => {
+          const text = event.target.value;
+          if (text === "") setAdditions(new Additions());
+          write(text);
+        }}
       />
       <div className="flex shrink-0 gap-1">
         <Button type="submit" size="xs" disabled={typed === ""}>

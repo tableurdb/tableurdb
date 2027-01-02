@@ -546,8 +546,10 @@ export function Stack({
       {onAdd ? (
         <NewCard
           named={named}
-          add={(text) =>
-            named ? addTitle(text, named) : Promise.resolve(undefined)
+          add={(text, additions) =>
+            named
+              ? addTitle(text, named, additions)
+              : Promise.resolve(undefined)
           }
           onOpen={table.openRecord}
           onOpenEmpty={onAdd}

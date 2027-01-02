@@ -8,12 +8,14 @@ import {
   linkedIds,
   pastedRow,
   refusedPlace,
+  redoGesture,
   rowCopies,
   StepRows,
   touchedFields,
   typedText,
   undoGesture,
   valuesBefore,
+  valuesLeft,
   valuesReplaced,
   valuesSeen,
   writeInParts,
@@ -188,7 +190,7 @@ describe("valuesReplaced", () => {
       { rowId: "r2", values: { name: "Zed" } },
     ];
     const shown = valuesBefore(given, rowsById);
-    expect(valuesReplaced(shown, given)).toEqual([
+    expect(valuesReplaced(shown, given, columns)).toEqual([
       { rowId: "r1", values: { name: "Al", tags: ["a"] } },
       { rowId: "r2", values: { name: "Bravo" } },
     ]);
@@ -198,8 +200,28 @@ describe("valuesReplaced", () => {
     const given = [
       { rowId: "r1", values: { name: "Zed" }, seen: { total: 4 } },
     ];
-    expect(valuesReplaced(valuesBefore(given, rowsById), given)).toEqual([
-      { rowId: "r1", values: { name: "Alpha" } },
+    expect(
+      valuesReplaced(valuesBefore(given, rowsById), given, columns),
+    ).toEqual([{ rowId: "r1", values: { name: "Alpha" } }]);
+  });
+
+  it("is what a first sending replaced, where the page shows the change", () => {
+    const sent = (name: string): CellUpdate[] => [
+      {
+        rowId: "r1",
+        values: { name, tags: ["a"] },
+        replaced: { name: "Al", tags: [] },
+      },
+    ];
+    const over = (given: CellUpdate[]) =>
+      valuesReplaced(valuesBefore(given, rowsById), given, columns);
+    // The server had taken it, whose answer was lost.
+    expect(over(sent("Alpha"))).toEqual([
+      { rowId: "r1", values: { name: "Al", tags: [] } },
+    ]);
+    // It had not, or someone has written over it since.
+    expect(over(sent("Zed"))).toEqual([
+      { rowId: "r1", values: { name: "Alpha", tags: [] } },
     ]);
   });
 });
@@ -230,6 +252,9 @@ describe("valuesSeen", () => {
     expect(seen({ seen: { client: null } })).toEqual([{ client: [] }]);
     // What the page holds of a link may be a part of it.
     expect(seen({})).toEqual([{}]);
+    // What a step left in a cell is the whole of it.
+    const left = [{ rowId: "r1", values: { client: acme, name: "Al" } }];
+    expect(valuesLeft(left, typed)).toEqual([{ client: ["a1"], name: "Al" }]);
   });
 
   it("takes what the page held, as each field writes it", () => {
@@ -431,40 +456,54 @@ describe("a choice in a link's list", () => {
   });
 });
 
-describe("undoGesture", () => {
-  const gesture = (kind: "adds" | "carries", refused = false) => {
+describe("a gesture undone and redone", () => {
+  const along = (kind: "adds" | "carries", refused = false) => {
     const done: string[] = [];
-    const undone = undoGesture(
-      () => {
+    const rows = () => {
+      if (refused) return Promise.reject(new Error("no_row"));
+      done.push("rows");
+      return Promise.resolve();
+    };
+    return {
+      done,
+      values: (stood: boolean) => () => {
         done.push("values");
-        return Promise.resolve();
+        return Promise.resolve(stood);
       },
-      {
-        [kind]: true,
-        undo: () => {
-          if (refused) return Promise.reject(new Error("no_row"));
-          done.push("rows");
-          return Promise.resolve();
-        },
-      },
-      undefined,
-    );
-    return { done, undone };
+      gesture: { [kind]: true, undo: rows, redo: rows },
+    };
   };
 
   it("takes away the rows a paste added before it puts values back", async () => {
-    const { done, undone } = gesture("adds");
-    await undone;
+    const { done, values, gesture } = along("adds");
+    await undoGesture(values(true), gesture, undefined);
     expect(done).toEqual(["rows", "values"]);
   });
 
   it("puts back a carried row's values, even where its former place is gone", async () => {
-    const placed = gesture("carries");
-    await placed.undone;
+    const placed = along("carries");
+    await undoGesture(placed.values(true), placed.gesture, undefined);
     expect(placed.done).toEqual(["values", "rows"]);
-    const { done, undone } = gesture("carries", true);
-    await expect(undone).rejects.toThrow("no_row");
+    const { done, values, gesture } = along("carries", true);
+    await expect(undoGesture(values(true), gesture, undefined)).rejects.toThrow(
+      "no_row",
+    );
     expect(done).toEqual(["values"]);
+  });
+
+  it("leaves a carried row in its place, once its values are someone else's", async () => {
+    const { done, values, gesture } = along("carries");
+    await undoGesture(values(false), gesture, undefined);
+    await redoGesture(values(false), gesture, undefined);
+    expect(done).toEqual(["values", "values"]);
+    await redoGesture(values(true), gesture, undefined);
+    expect(done).toEqual(["values", "values", "values", "rows"]);
+  });
+
+  it("puts back the rows a paste added, whatever its cells hold", async () => {
+    const { done, values, gesture } = along("adds");
+    await redoGesture(values(false), gesture, undefined);
+    expect(done).toEqual(["values", "rows"]);
   });
 });
 

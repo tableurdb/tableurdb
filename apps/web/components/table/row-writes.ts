@@ -1,4 +1,10 @@
-import { cellValueSchema, MAX_LINKS_WRITTEN, ownValue } from "@tableurdb/core";
+import {
+  cellValueSchema,
+  MAX_LINKS_WRITTEN,
+  ownValue,
+  sameAsSeen,
+} from "@tableurdb/core";
+import type { Additions } from "../../lib/additions";
 import { reasonOf } from "../../lib/errors";
 import { isLinkArray, type LinkValue, toWriteValue } from "../../lib/format";
 import type { RowPlace } from "../../lib/row-place";
@@ -25,6 +31,11 @@ export type CellUpdate = {
    * was read again (ADR 0103).
    */
   seen?: Record<string, CellValue>;
+  /**
+   * What the cells held when this change was first sent, its answer lost: the
+   * server may have taken it then, and the page shows it by now.
+   */
+  replaced?: Record<string, HeldValue> | undefined;
 };
 
 /** What a gesture does besides changing cells: one step, and one reason. */
@@ -53,25 +64,45 @@ export type SayRefusal = (cause: unknown) => boolean;
 export type HowAdded = {
   place?: RowPlace | undefined;
   keep?: Keep | undefined;
-  /** Asks for them again, from the notice of a refusal. */
-  again?: (() => void) | undefined;
+  /**
+   * Asks for them again, from the notice of a refusal: without it, they are as
+   * they were asked for. False where what was typed is given back instead, to be
+   * sent again from there.
+   */
+  again?: (() => void) | false | undefined;
+  /** What names them, which asked for again they keep. */
+  additions?: Additions | undefined;
   refused?: SayRefusal | undefined;
 };
 
 /**
- * Undoes a gesture, `values` putting back what its cells held. The rows it
- * added go first: one may hold a value put back, which its field gives to one
- * row alone. A row it carried takes its values back first: they are, even
- * where the row it stood beside is gone.
+ * Undoes a gesture, `values` putting back what its cells held, which says
+ * whether it did. The rows it added go first: one may hold a value put back,
+ * which its field gives to one row alone. A row it carried takes its values
+ * back first: they are, even where the row it stood beside is gone, and a row
+ * that someone else has carried on since stays where they put it.
  */
 export async function undoGesture(
-  values: () => Promise<void>,
+  values: () => Promise<boolean>,
   along: Pick<Along, "undo" | "carries"> | undefined,
   reason: string | undefined,
 ): Promise<void> {
-  if (!along?.carries) await along?.undo?.(reason);
+  if (along?.carries) {
+    if (await values()) await along.undo?.(reason);
+    return;
+  }
+  await along?.undo?.(reason);
   await values();
-  if (along?.carries) await along.undo?.(reason);
+}
+
+/** Does a gesture again: its cells, then its rows, but for one left in place. */
+export async function redoGesture(
+  values: () => Promise<boolean>,
+  along: Pick<Along, "redo" | "carries"> | undefined,
+  reason: string | undefined,
+): Promise<void> {
+  const stood = await values();
+  if (stood || !along?.carries) await along?.redo?.(reason);
 }
 
 /** What a step does with rows, and the ones it did it with. */
@@ -234,21 +265,29 @@ export function valuesBefore(
 /**
  * What undoing a change writes back: what the page showed (`valuesBefore`),
  * but where `given` says what was seen. A change that the server took had that
- * under it, whatever the page went on showing.
+ * under it, whatever the page went on showing. Sent again where the page shows
+ * it already, a change had under it what its first sending replaced.
  */
 export function valuesReplaced(
   shown: readonly CellUpdate[],
   given: readonly CellUpdate[],
+  columns: readonly CatalogColumn[],
 ): CellUpdate[] {
+  const types = new Map(
+    columns.map((column) => [column.name, column.fieldType]),
+  );
   return shown.map(({ rowId, values }, index) => {
-    const seen = given[index]?.seen ?? {};
+    const { seen = {}, replaced = {}, values: sent = {} } = given[index] ?? {};
     return {
       rowId,
       values: Object.fromEntries(
-        Object.entries(values).map(([key, value]) => [
-          key,
-          Object.hasOwn(seen, key) ? (seen[key] ?? null) : value,
-        ]),
+        Object.entries(values).map(([key, value]) => {
+          if (Object.hasOwn(seen, key)) return [key, seen[key] ?? null];
+          const taken =
+            Object.hasOwn(replaced, key) &&
+            sameAsSeen(types.get(key) ?? "text", value, sent[key]);
+          return [key, taken ? (replaced[key] ?? null) : value];
+        }),
       ),
     };
   });
@@ -287,6 +326,25 @@ export function valuesSeen(
       }),
     );
   });
+}
+
+/**
+ * What a step left in the cells it is now taken back from, as the server is
+ * told it, the rows of a link included: it wrote each cell whole.
+ */
+export function valuesLeft(
+  left: readonly CellUpdate[],
+  columns: readonly CatalogColumn[],
+): Array<Record<string, CellValue>> {
+  return valuesSeen(
+    left.map(({ rowId, values }) => ({
+      rowId,
+      values,
+      seen: values as Record<string, CellValue>,
+    })),
+    [],
+    columns,
+  );
 }
 
 /** A value a page holds, as its field takes it back. */

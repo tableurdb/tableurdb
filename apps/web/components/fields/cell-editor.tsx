@@ -1212,7 +1212,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
           )}
           initial={filling.values}
           onClose={() => setFilling(undefined)}
-          onCreate={async (values, refused) => {
+          onCreate={async (values, { refused }) => {
             const held = sentValues(values as Record<string, HeldValue>);
             const item = await addLinked({ ...filling, values: held }, refused);
             if (!item) return undefined;

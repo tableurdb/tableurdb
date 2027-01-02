@@ -523,7 +523,9 @@ export function ListView(props: ViewProps) {
                         className="max-w-2xl max-md:flex-col md:items-center"
                         label={named.label}
                         under={adding.under}
-                        add={(text) => addTitle(text, named, adding.under)}
+                        add={(text, additions) =>
+                          addTitle(text, named, additions, adding.under)
+                        }
                         onOpen={table.openRecord}
                         onOpenEmpty={() => addEmpty(lines[above]?.row)}
                         findPlace={async (rowId) =>
