@@ -177,14 +177,17 @@ export async function resolveComment(
   },
 ): Promise<void> {
   const thread = await db
-    .selectFrom("comments")
-    .select(["parentId", "deletedAt", "tableId", "rowId"])
-    .where("id", "=", input.commentId)
+    .selectFrom("comments as c")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .select(["c.parentId", "c.deletedAt", "c.tableId", "c.rowId"])
+    .select("t.externalKey as key")
+    .where("c.id", "=", input.commentId)
     .executeTakeFirst();
   if (!thread || thread.parentId !== null || thread.deletedAt !== null) {
     throw new AppError("invalid_comment");
   }
   const { tableId, rowId } = thread;
+  const key = thread.key ?? undefined;
   await db.transaction().execute(async (tx) => {
     const changed = await tx
       .updateTable("comments")
@@ -204,6 +207,7 @@ export async function resolveComment(
         source: input.source ?? "web",
         tableId,
         rowId,
+        key,
         actorId: input.userId,
         comment: { id: input.commentId },
       });
@@ -218,7 +222,7 @@ export async function resolveComment(
  */
 async function tellComment(
   tx: SqlExecutor,
-  event: Pick<RowEvent, "tableId" | "rowId" | "actorId" | "comment"> & {
+  event: Pick<RowEvent, "tableId" | "rowId" | "key" | "actorId" | "comment"> & {
     event: "comment" | "comment_resolved";
     source: CommentSource;
   },
@@ -361,6 +365,7 @@ export async function addComment(
       source: input.source ?? "web",
       tableId: input.tableId,
       rowId: input.rowId,
+      key: input.key,
       actorId: input.authorId,
       comment: { id: inserted.id },
     });

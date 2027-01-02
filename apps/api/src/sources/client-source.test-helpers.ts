@@ -22,6 +22,8 @@ import { createSource, type SourceDeps } from "./sources.js";
 
 export type ClientSource = {
   db: Database;
+  /** Where that database is, for a queue of its own. */
+  url: string;
   actor: string;
   /** The base the table is exposed in, and the source it is read from. */
   baseId: string;
@@ -157,6 +159,7 @@ export async function clientSource(options: {
   if (!client) throw new Error("no client database");
   return {
     db,
+    url: control.url,
     actor,
     baseId: base.id,
     sourceId: source.id,

@@ -14,6 +14,11 @@ export const rowEventSchema = z.object({
   event: z.enum(WEBHOOK_EVENTS),
   /** A uuid, or a client table's key as text. */
   rowId: rowIdSchema.optional(),
+  /**
+   * The key that a client's row was named by: its table may take another
+   * before the event is told. Never told itself.
+   */
+  key: z.array(z.string()).readonly().optional(),
   columns: z.array(z.string().max(63)).max(500).optional(),
   source: z.string().max(100).optional(),
   actorId: z.uuid().optional(),

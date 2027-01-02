@@ -17,6 +17,7 @@ import {
 } from "../data/restore-schedules.js";
 import { runSortIndexes, sortIndexesWaiting } from "../data/sort-indexes.js";
 import {
+  AppError,
   automationTriggerSchema,
   type RowEvent,
   rowIdSchema,
@@ -108,6 +109,7 @@ import {
   accountWelcomePayloadSchema,
   deliverWelcome,
 } from "../accounts-bulk.js";
+import { eventNow } from "../sources/row-key.js";
 import { settleExternalWrites } from "../sources/writes.js";
 import { checkSeals, type SealDeps } from "../sources/statuses.js";
 import { ensureWatches, queueWatch, runWatch } from "../sources/watch.js";
@@ -466,7 +468,13 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
   const consumer =
     (handle: (event: RowEvent) => Promise<void>): Task =>
     async (payload) => {
-      await handle(eventPayloadSchema.parse(payload).event);
+      const { event } = eventPayloadSchema.parse(payload);
+      const now = await eventNow(deps.db, event);
+      if (now) await handle(now);
+      else {
+        const gone = new AppError("source_rows_rekeyed");
+        deps.log(gone, "row event not told: its table took another key");
+      }
     };
 
   const events: TaskList = {

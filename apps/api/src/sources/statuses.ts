@@ -53,8 +53,8 @@ import { chunks } from "../chunks.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
 import { HISTORY_PAGE } from "../trail-cursor.js";
 import { addJob, TASKS, type SqlExecutor } from "../queue/jobs.js";
-import { REKEYED, REPLACED, replacedSince } from "./kept-rows.js";
-import { holdKey, keyStands } from "./row-key.js";
+import { replacedSince } from "./kept-rows.js";
+import { holdKey, keyStands, REKEYED, REPLACED } from "./row-key.js";
 import { sealFingerprintShown } from "./seal-fingerprint.js";
 import type { NotificationInput } from "../notifications.js";
 
@@ -461,6 +461,7 @@ async function queueStatusEvent(
     tableId: input.table.id,
     event: "status",
     rowId: input.rowId,
+    key: input.table.externalKey ?? undefined,
     columns: ["tableurdb_status"],
     actorId: input.userId,
     source: input.source.slice(0, 100),

@@ -524,13 +524,18 @@ function unique(changes: readonly Change[]): Change[] {
 }
 
 /** Row events for webhooks and automations: one per row, or a count past the limit. */
-function eventsOf(tableId: string, changes: readonly Change[]): RowEvent[] {
+function eventsOf(
+  tableId: string,
+  key: string[] | null,
+  changes: readonly Change[],
+): RowEvent[] {
   const at = new Date().toISOString();
   if (changes.length <= EVENT_LIMIT) {
     return changes.map((change) => ({
       tableId,
       event: change.op,
       rowId: change.id,
+      key: key ?? undefined,
       source: "external",
       at,
     }));
@@ -576,6 +581,7 @@ export async function runWatch(
       "w.version",
       "w.checkedAt",
       "t.sourceId",
+      "t.externalKey as key",
       "t.deletedAt",
       "b.deletedAt as baseDeletedAt",
     ])
@@ -664,7 +670,7 @@ export async function runWatch(
       .executeTakeFirst();
     // Another check of this table counted first, or the settings changed.
     if (moved.numUpdatedRows === 0n) return false;
-    for (const event of eventsOf(tableId, changes)) {
+    for (const event of eventsOf(tableId, watch.key, changes)) {
       await addJob(tx, TASKS.rowEvents, { event });
     }
     return true;

@@ -257,6 +257,14 @@ import {
   TAKEN_UP,
 } from "./run-place.js";
 import { RunSeats } from "./run-seats.js";
+import {
+  calledAfter,
+  calledBy,
+  calledNow,
+  holdKey,
+  keyHeld,
+  nameHolds,
+} from "./sources/row-key.js";
 import { assertKeyKept } from "./sources/writes.js";
 import { acquireLock, isLocked, releaseLock } from "./realtime/locks.js";
 import {
@@ -2655,6 +2663,8 @@ type RunnableAutomation = Pick<
 /** What a run is asked to do, and where it came from. */
 type RunRequest = {
   rowId?: string;
+  /** The key that `rowId`, a client's row, was read by. */
+  key?: readonly string[] | undefined;
   depth: number;
   trigger: string;
   triggeredBy?: string;
@@ -2728,8 +2738,17 @@ type RunEnd = {
     until: boolean;
   };
   /** Where one that failed may be taken up again, and with what. */
-  rest?: { place: RunPlace; context: WaitContext; keptAt?: Date | undefined };
+  rest?: {
+    place: RunPlace;
+    context: WaitContext;
+    keptAt?: Date | undefined;
+    /** The table whose rows its loop has left, by the key they were read by. */
+    loop?: LoopTable | undefined;
+  };
 };
+
+/** A table that a loop reads, and the key of a client's one. */
+type LoopTable = { tableId: string; key: readonly string[] | undefined };
 
 /** What the steps of one row of a loop gave those after them. */
 const givenSchema = z.object({
@@ -2760,7 +2779,11 @@ type WaitContext = z.infer<typeof waitContextSchema>;
 /** Where a run is inside a branch or a loop, and what the rows left had been given. */
 type Inside = Pick<RunPlace, "branch" | "rows" | "noneDone"> &
   Partial<Pick<RunPlace, "failed">> &
-  Pick<WaitContext, "inRows">;
+  Pick<WaitContext, "inRows"> & {
+    /** Of a loop's rows: their table; or, as they were kept, since when. */
+    loop?: LoopTable;
+    keptAt?: Date | undefined;
+  };
 
 /** What every action of one run reads and writes with. */
 type Run = {
@@ -3025,7 +3048,7 @@ async function executeRun(
   try {
     opened = await openRun(deps, automation, request);
     if ("run" in opened && !request.trial && !request.resumed) {
-      begun = await noteBegun(deps.db, automation.id, request);
+      begun = await noteBegun(deps.db, automation.id, opened.run.request);
     }
   } catch (error) {
     // Whoever tries it, or has just started it, is told on the spot.
@@ -3042,7 +3065,8 @@ async function executeRun(
     const { status, error } = end;
     if (!request.trial) {
       const wentOn = request.resumed !== undefined && "run" in opened;
-      await logRun(deps, automation, request, {
+      const asked = "run" in opened ? opened.run.request : request;
+      await logRun(deps, automation, asked, {
         ...end,
         startedAt,
         steps,
@@ -3232,21 +3256,34 @@ async function logRun(
     begun: string | undefined;
   },
 ): Promise<void> {
-  const { status, wait, rest, startedAt } = end;
+  const { startedAt } = end;
   const { error, steps } = storable({ error: end.error, steps: end.steps });
   const reached = lastDone(steps);
-  const told = {
-    status,
-    error: error ?? null,
-    finishedAt: wait ? null : new Date(),
-    // One that went on and did nothing more is as it was noted before.
-    ...(request.resumed && status === "failed" && !reached
-      ? {}
-      : { notedAt: sql<Date>`clock_timestamp()` }),
-  };
   const kept = await deps.db.transaction().execute(async (tx) => {
-    // First: whoever asks what is left waits for this line, or it is noted
-    // after they asked (`askedNow`).
+    // Its table may have taken another key since it read its row.
+    const called = async (rowId: string | null | undefined) =>
+      rowId == null
+        ? null
+        : calledNow(tx, automation.tableId, request.key, rowId);
+    const rowId = await called(request.rowId);
+    // Gone meanwhile: nothing is left to do for it.
+    const gone = request.rowId !== undefined && rowId === null;
+    const { wait, rest } = gone ? {} : end;
+    const ended =
+      gone && end.wait
+        ? { status: "skipped" as const, error: NO_ROW }
+        : { status: end.status, error: error ?? null };
+    const { status } = ended;
+    const told = {
+      ...ended,
+      finishedAt: wait ? null : new Date(),
+      // One that went on and did nothing more is as it was noted before.
+      ...(request.resumed && status === "failed" && !reached
+        ? {}
+        : { notedAt: sql<Date>`clock_timestamp()` }),
+    };
+    // Before the rest: whoever asks what is left waits for this line, or it is
+    // noted after they asked (`askedNow`).
     await tx
       .updateTable("automations")
       .set({ lastRunAt: new Date(), lastRunStatus: status })
@@ -3284,7 +3321,7 @@ async function logRun(
           .values({
             ...told,
             automationId: automation.id,
-            rowId: request.rowId ?? null,
+            rowId,
             trigger: request.trigger,
             steps,
             reached: reached && numbered(reached),
@@ -3300,27 +3337,27 @@ async function logRun(
     }
     // Deleted while the rest of it ran: its history went with it.
     if (!wait || !logged) return null;
+    const waiting = { runId: logged.id, rowId: await called(wait.rowId) };
     await tx
       .insertInto("automationWaits")
       .values({
-        runId: logged.id,
+        ...waiting,
         automationId: automation.id,
         stepId: wait.stepId,
         resumeAt: wait.resumeAt,
-        rowId: wait.rowId,
         ...sealContext(deps, wait.context),
       })
       .execute();
-    return logged.id;
+    return waiting;
   });
+  const { wait, status } = end;
   if (wait?.until && kept) {
     // Its row may have changed between the reading of the condition and now:
     // that change found no run that waited.
     await wakeMet(deps, automation, [
       {
-        runId: kept,
+        ...kept,
         stepId: wait.stepId,
-        rowId: wait.rowId,
         by: wait.context.by,
       },
     ]);
@@ -3509,6 +3546,23 @@ async function rowNow(
 }
 
 /**
+ * What a run is asked, its row called as the table it reads calls it: another
+ * key may have named it since. Null where nothing says which row it is now.
+ */
+async function asCalledBy(
+  db: Database,
+  { engine }: RowScope,
+  request: RunRequest,
+): Promise<RunRequest | null> {
+  const key = engine.table.external?.key;
+  const { rowId } = request;
+  if (rowId === undefined || !key) return request;
+  const row = { rowId, key: request.key };
+  const now = await calledBy(db, engine.table.id, key, row);
+  return now === null ? null : { ...request, rowId: now, key };
+}
+
+/**
  * Whether the run may start, and what with: actions that still parse, a
  * depth under the limit, a place in the automation's pace, an author who
  * may still write its table and export what it takes out, and its row.
@@ -3614,6 +3668,8 @@ async function openRun(
     refused: endsWithoutRow(request),
     error: NO_ROW,
   } as const;
+  const named = await asCalledBy(deps.db, own, request);
+  if (!named) return noRow;
   const timeZone = await zoneOf(deps.db, parsed.trigger);
   let row: RowRecord | null = null;
   let tried: TriedRow | undefined;
@@ -3635,8 +3691,8 @@ async function openRun(
       title: rowTitle(readEngine, row),
       meets: found.meets,
     };
-  } else if (request.rowId !== undefined && !request.deleted) {
-    row = await rowNow(deps.db, readEngine, request.rowId, {
+  } else if (named.rowId !== undefined && !request.deleted) {
+    row = await rowNow(deps.db, readEngine, named.rowId, {
       timeZone,
       me: creatorId,
     });
@@ -3687,7 +3743,7 @@ async function openRun(
     : request.deleted
       ? await deletedRow(deps.db, readEngine, request.deleted)
       : {};
-  const rowId = tried?.id ?? request.rowId ?? "";
+  const rowId = tried?.id ?? named.rowId ?? "";
   // Whoever the row names is named in a text, their role gone or not.
   await addNamesOf(deps.db, people, readEngine, [row ?? before]);
   const now = new Date();
@@ -3743,11 +3799,15 @@ async function openRun(
     run: {
       deps,
       automation,
-      request,
+      request: named,
       actions: parsed.actions,
       from,
       goesOnIn: resumed?.place
-        ? { ...resumed.place, inRows: resumed.kept.inRows }
+        ? {
+            ...resumed.place,
+            inRows: resumed.kept.inRows,
+            keptAt: resumed.keptAt,
+          }
         : null,
       inside: null,
       creatorId,
@@ -3899,13 +3959,15 @@ function restOf(
   /** What the run had been given by then. */
   had: Given,
 ): Pick<RunEnd, "rest"> {
-  const { inRows, ...inside } = run.inside ?? {};
+  const { inRows, loop, keptAt, ...inside } = run.inside ?? {};
   const place = placeIn(run.actions, { failed: 1, ...inside, at });
   if (!place) return {};
   return {
     rest: {
       place,
       context: { ...contextOf(run, had), ...(inRows ? { inRows } : {}) },
+      loop,
+      keptAt,
     },
   };
 }
@@ -3973,10 +4035,12 @@ async function keepRest(
   tx: AuditTx,
   automationId: string,
   runId: string,
-  { place, context, keptAt }: NonNullable<RunEnd["rest"]>,
+  { place, context, keptAt, loop }: NonNullable<RunEnd["rest"]>,
 ): Promise<void> {
   // Without a ring, nothing is sealed, and nothing is kept.
   if (!deps.key || JSON.stringify(context).length > MAX_REST_CHARS) return;
+  // Nor of rows whose table took another key while the loop was at them.
+  if (loop?.key && !(await nameHolds(tx, loop.tableId, loop.key))) return;
   await tx
     .insertInto("automationRests")
     .values({
@@ -4224,20 +4288,36 @@ async function loopRows(
       leftOut: 0,
     };
   }
-  const { rows: left, inRows = {} } = from;
-  const found = new Map<string, RowRecord>();
+  const { inRows = {} } = from;
+  const key = reading.table.external?.key;
+  // Its rows are found again once they have followed it to another key.
+  if (key?.length === 0) throw new AppError("external_table_no_key");
+  const called =
+    key && from.keptAt
+      ? await calledAfter(
+          run.deps.db,
+          action.tableId,
+          from.rows.map(({ id }) => id),
+          from.keptAt,
+        )
+      : null;
+  const left = from.rows.map((row) => ({
+    ...row,
+    now: called ? called.get(row.id) : row.id,
+  }));
+  const found = new Map<string | undefined, RowRecord>();
   for (const begun of [true, false]) {
-    const rowIds = left
-      .filter((row) => (row.begun ?? false) === begun)
-      .map(({ id }) => id);
+    const rowIds = left.flatMap((row) =>
+      row.now !== undefined && (row.begun ?? false) === begun ? [row.now] : [],
+    );
     if (rowIds.length === 0) continue;
     for (const row of await read({ rowIds }, !begun)) found.set(row.id, row);
   }
-  const missing = left.filter(({ id }) => !found.has(id));
+  const missing = left.filter(({ now }) => !found.has(now));
   const gone = missing.filter(({ begun }) => begun);
   return {
-    rows: left.flatMap(({ id, ...at }) => {
-      const row = found.get(id);
+    rows: left.flatMap(({ id, now, ...at }) => {
+      const row = found.get(now);
       return row ? [{ row, ...at, ...ownValue(inRows, id) }] : [];
     }),
     gone,
@@ -4303,6 +4383,7 @@ async function runForEach(
     { scope, reading },
     todo.map(({ row }) => row),
   );
+  const loop = { tableId: action.tableId, key: reading.table.external?.key };
   /** The rows left undone, each at the action that failed, and what it had been given. */
   const left: LoopRow[] = [];
   let noneDone = !from?.rows || from.noneDone === true;
@@ -4357,13 +4438,14 @@ async function runForEach(
     run.inside = insideLoop([...failing, ...todo.slice(place + 1)], {
       failed: failing.length,
       noneDone,
+      loop,
     });
     return error;
   }
   // As a file whose every line is refused: what is wrong is no row's.
   if (left.length === 0 || !noneDone) return null;
   run.ends = true;
-  run.inside = insideLoop(left, { failed: left.length, noneDone });
+  run.inside = insideLoop(left, { failed: left.length, noneDone, loop });
   return stepError(new AppError("every_row_failed"));
 }
 
@@ -4373,7 +4455,13 @@ function insideLoop(
   {
     failed,
     noneDone,
-  }: { /** How many of them. */ failed: number; noneDone: boolean },
+    loop,
+  }: {
+    /** How many of them. */
+    failed: number;
+    noneDone: boolean;
+    loop: LoopTable;
+  },
 ): Inside {
   const held = left.flatMap(({ row, given = {}, cut }) =>
     cut || Object.keys(given).length > 0
@@ -4382,6 +4470,7 @@ function insideLoop(
   );
   return {
     failed,
+    loop,
     ...(noneDone ? { noneDone } : {}),
     rows: left.map(({ row, step, nth, begun }) => ({
       id: row.id,
@@ -4837,6 +4926,7 @@ async function callAutomationStep(
       automationId: called.id,
       called: {
         rowId: frame.row.id,
+        key: frame.reading.table.external?.key,
         depth: run.request.depth + 1,
         ...(triggeredBy ? { triggeredBy } : {}),
       },
@@ -5973,7 +6063,7 @@ export async function handleAutomationEvent(
   event: RowEvent,
 ): Promise<void> {
   const rowId = event.rowId;
-  if (!rowId) {
+  if (rowId === undefined) {
     await lookAtFiguresSoon(deps.db, event.tableId);
     return lookSoon(deps.db, event.tableId);
   }
@@ -6000,6 +6090,7 @@ export async function handleAutomationEvent(
     ),
   );
   await deps.db.transaction().execute(async (tx) => {
+    await holdKey(tx, event.tableId, event.key);
     const fired = await matchAutomations(
       deps,
       tx,
@@ -6052,10 +6143,10 @@ export async function runQueuedAutomation(
   ) {
     return;
   }
-  const rowId = called?.rowId ?? event?.rowId;
+  const { rowId, key } = called ?? event ?? {};
   const triggeredBy = called?.triggeredBy ?? event?.actorId;
   const context = {
-    ...(rowId === undefined ? {} : { rowId }),
+    ...(rowId === undefined ? {} : { rowId, key }),
     depth: called?.depth ?? event?.depth ?? 0,
     trigger: parsed?.trigger.type ?? "row",
     ...(triggeredBy ? { triggeredBy } : {}),
@@ -6140,9 +6231,12 @@ async function takeRest(
   const left = await deps.db
     .selectFrom("automationWaits as w")
     .innerJoin("automationRuns as r", "r.id", "w.runId")
+    .innerJoin("automations as a", "a.id", "w.automationId")
+    .innerJoin("dataTables as t", "t.id", "a.tableId")
     .select(["w.stepId", "w.place", "w.met", "w.resumeAt", "w.keptAt"])
     .select(["w.contextCiphertext", "w.contextNonce"])
     .select(["r.rowId", "r.depth", "r.trigger", "r.triggeredBy"])
+    .select("t.externalKey as key")
     .where("w.runId", "=", runId)
     .where("w.automationId", "=", automationId)
     .executeTakeFirst();
@@ -6154,7 +6248,8 @@ async function takeRest(
   const inTrash = !(await liveTables(deps.db)
     .where("t.id", "=", automation.tableId)
     .executeTakeFirst());
-  if (inTrash) {
+  // Nor is its row found while it has yet to follow its table to another key.
+  if (inTrash || (await keyHeld(deps.db, automation.tableId))) {
     await putBack(deps.db, runId);
     return null;
   }
@@ -6163,9 +6258,9 @@ async function takeRest(
     left,
   );
   const place = left.place === null ? null : runPlaceSchema.parse(left.place);
-  const { rowId, depth, trigger, triggeredBy } = left;
+  const { rowId, key, depth, trigger, triggeredBy } = left;
   const request = {
-    ...(rowId === null ? {} : { rowId }),
+    ...(rowId === null ? {} : { rowId, key: key ?? undefined }),
     depth,
     trigger,
     ...(triggeredBy === null ? {} : { triggeredBy }),
@@ -7010,7 +7105,10 @@ async function takePlace(
     await dropRun(deps, automation, context, at, pace);
     return null;
   }
-  const started = await startRun(deps.db, automation.id, pace, at);
+  // While its table's rows have yet to follow it to another key, none is
+  // found: it waits for them.
+  const held = await keyHeld(deps.db, automation.tableId);
+  const started = !held && (await startRun(deps.db, automation.id, pace, at));
   if (started) return started;
   // This minute went to runs that came late to theirs: the next one.
   await addJob(deps.db, runTask(automation.actions), again, {

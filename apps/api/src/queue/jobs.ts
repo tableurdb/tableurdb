@@ -229,6 +229,7 @@ export async function addJobs(
 /** A run another automation asked for: about which row, and how deep. */
 export const calledSchema = z.object({
   rowId: rowIdSchema,
+  key: rowEventSchema.shape.key,
   depth: z.int().min(0),
   triggeredBy: z.uuid().optional(),
 });

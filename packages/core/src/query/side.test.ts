@@ -243,6 +243,12 @@ describe("side tables", () => {
       text: `select ("id")::text as "former", ("num")::text as "row_id" from "erp"."customers" where "id" in ($1, $2)`,
       values: ["1", "2"],
     });
+    // By the text of their ids, one that the key's type cannot hold fails
+    // on no engine.
+    expect(buildFormerKeys(before, now, ["1", "x"], true)).toEqual({
+      text: `select ("id")::text as "former", ("num")::text as "row_id" from "erp"."customers" where ("id")::text = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
+      values: [`["1","x"]`],
+    });
     expect(buildSideCopy(before, now, ["tableurdb_status"])).toEqual({
       text: `insert into "tableurdb_side"."tableurdb_t_1_2" ("num", "tableurdb_status") select t."num", s."tableurdb_status" from "tableurdb_side"."tableurdb_t_1" s join "erp"."customers" t on t."id" = s."id"`,
       values: [],

@@ -23,6 +23,7 @@ import {
   buildExternalDelete,
   buildExternalInsert,
   buildExternalLock,
+  buildFormerKeys,
   buildExternalUpdate,
   buildInsertedId,
   buildReadRows,
@@ -78,7 +79,7 @@ import {
   type WriteBody,
 } from "./pools.js";
 import { watchForWrites } from "./watch.js";
-import { beginAnew } from "./kept-rows.js";
+import { beginAnew, type Arriving } from "./kept-rows.js";
 import { holdKey, keyStands } from "./row-key.js";
 import { assertWritable, forgetStatuses } from "./statuses.js";
 import { changedColumns } from "../queue/row-events.js";
@@ -483,6 +484,7 @@ async function recordApplied(
 ): Promise<void> {
   if (applied.length === 0) return;
   const at = new Date().toISOString();
+  const key = context.engine.table.external?.key;
   await db.transaction().execute(async (tx) => {
     await recordSteps(
       tx,
@@ -511,6 +513,7 @@ async function recordApplied(
       tableId: context.table.id,
       event: item.intent.action,
       rowId: item.rowId,
+      key,
       ...(item.columns ? { columns: item.columns.slice(0, 500) } : {}),
       actorId: context.userId,
       source: context.source.slice(0, 100),
@@ -1041,13 +1044,110 @@ function withKept(
   );
 }
 
+/**
+ * The same client's table as other bases show it, with what these rows are
+ * called there: by another key, where one has yet to follow the client's.
+ */
+async function shownElsewhere(
+  db: Database,
+  run: Run,
+  table: EngineTable,
+  rowIds: readonly string[],
+): Promise<Array<{ table: EngineTable; called: ReadonlyMap<string, string> }>> {
+  const { external } = table;
+  if (!external) return [];
+  const others = await db
+    .selectFrom("dataTables as o")
+    .innerJoin("dataTables as t", (join) =>
+      join
+        .onRef("t.sourceId", "=", "o.sourceId")
+        .onRef("t.externalSchema", "=", "o.externalSchema")
+        .onRef("t.externalName", "=", "o.externalName"),
+    )
+    .innerJoin("sources as s", "s.id", "o.sourceId")
+    .select(["o.id", "o.externalKey", "o.externalFormerKey", "o.externalSide"])
+    .select("s.sideSchema")
+    .where("t.id", "=", table.id)
+    .where("o.id", "<>", table.id)
+    .execute();
+  const known = new Set(table.columns.map((column) => column.physical?.name));
+  const shown = [];
+  for (const other of others) {
+    const key =
+      other.externalFormerKey?.map(({ name }) => name) ??
+      other.externalKey ??
+      [];
+    // Nothing is kept there, or under a column that is there no more.
+    if (key.length === 0 || key.some((name) => !known.has(name))) continue;
+    const { side: _own, ...relation } = external;
+    const there: EngineTable = {
+      ...table,
+      id: other.id,
+      external: {
+        ...relation,
+        key,
+        ...(other.externalSide && other.sideSchema
+          ? { side: { schema: other.sideSchema, name: other.externalSide } }
+          : {}),
+      },
+    };
+    const called = new Map<string, string>();
+    if (JSON.stringify(key) === JSON.stringify(external.key)) {
+      for (const id of rowIds) called.set(id, id);
+    } else {
+      for (const chunk of chunks(rowIds, CHUNK)) {
+        for (const row of await run(buildFormerKeys(table, there, chunk))) {
+          called.set(String(row.former), String(row.row_id));
+        }
+      }
+    }
+    shown.push({ table: there, called });
+  }
+  return shown;
+}
+
+/**
+ * Has rows just added start with nothing that was kept under their keys,
+ * wherever their client's table is shown. A row put back under its own takes
+ * up what was kept for it until it was deleted, and no more.
+ */
+async function startAnew(
+  db: Database,
+  context: ExternalWriteContext,
+  { run, change }: { run: Run; change: Change },
+  table: EngineTable,
+  rows: readonly Arriving[],
+): Promise<void> {
+  const { userId, source } = context;
+  await beginAnew(db, { userId, tableId: table.id, source, rows });
+  const ids = rows.map(({ rowId }) => rowId);
+  for (const shown of await shownElsewhere(db, run, table, ids)) {
+    const there = rows.flatMap(({ rowId, since }) => {
+      const id = shown.called.get(rowId);
+      return id === undefined ? [] : [{ rowId: id, since }];
+    });
+    const added = there.flatMap(({ rowId, since }) => (since ? [] : [rowId]));
+    if (shown.table.external?.side) {
+      for (const chunk of chunks(added, CHUNK)) {
+        await change(buildSideDelete(shown.table, chunk));
+      }
+    }
+    await beginAnew(db, {
+      userId,
+      tableId: shown.table.id,
+      source,
+      rows: there,
+    });
+  }
+}
+
 /** Adds rows; returns their ids, as the client's keys name them. */
 export async function insertExternalRows(
   db: Database,
   context: ExternalWriteContext,
   rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
   /** Per row, the delete it puts back from the trash. */
-  restores?: readonly string[],
+  restores?: readonly DeletedRow[],
 ): Promise<string[]> {
   const sourceId = assertEnabled(context, "insert");
   if (rows.length === 0) return [];
@@ -1080,7 +1180,7 @@ export async function insertExternalRows(
     action: "insert",
     oldValue: null,
     newValue: { ...statement.values },
-    ...(restores?.[index] ? { restores: restores[index] } : {}),
+    ...(restores?.[index] ? { restores: restores[index].id } : {}),
   }));
   const intents: Intent[] = [];
   const result = await written(
@@ -1137,15 +1237,18 @@ export async function insertExternalRows(
         read,
       );
       // Before the client's database keeps the row: stopped in between, no
-      // row is left with what was another's. One put back takes up its own.
-      if (!restores) {
-        await beginAnew(db, {
-          userId: context.userId,
-          tableId: context.table.id,
-          source: context.source,
-          rowIds: ids,
-        });
-      }
+      // row is left with what was another's.
+      await startAnew(
+        db,
+        context,
+        { run, change },
+        table,
+        ids.map((rowId, index) => {
+          const deleted = restores?.[index];
+          const own = deleted?.rowId === rowId;
+          return { rowId, since: own ? deleted.requestedAt : undefined };
+        }),
+      );
       await context.committing?.(
         planned.map((intent) => intent.id),
         ids,
@@ -1786,6 +1889,6 @@ export async function restoreExternalRows(
     db,
     { ...context, engine: engineGivingBack(context.engine) },
     rows,
-    deleted.map((row) => row.id),
+    deleted,
   );
 }

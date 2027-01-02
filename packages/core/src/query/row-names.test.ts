@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineTable, ExternalRelation } from "./engine";
 import { SqlParams } from "./params";
-import { keyHeldSql, rowsNamedSql } from "./row-names";
+import { keyHeldSql, neverHeld, rowsNamedSql } from "./row-names";
 
 type Dialect = ExternalRelation["dialect"];
 
@@ -160,6 +160,33 @@ describe("the rows of a client's table that ids name", () => {
       false,
     );
     expect(named(table, []).sql).not.toContain(`r."k0"`);
+  });
+});
+
+describe("a text asked for as a row's name", () => {
+  it.each([
+    ["integer", "abc"],
+    ["bigint unsigned", "1.5"],
+    ["int", ""],
+    ["numeric(10,2)", "12,5"],
+    ["uuid", "7"],
+    ["uniqueidentifier", "a0eebc99"],
+  ])("names no row whose key is a %s: %j", (type, value) => {
+    expect(neverHeld(type, value)).toBe(true);
+  });
+
+  it.each([
+    ["integer", "-7"],
+    // Longer than the type holds now: the column may have been a wider one.
+    ["smallint", "70000"],
+    ["numeric(10,2)", "12.50"],
+    ["numeric", "NaN"],
+    ["uuid", "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11"],
+    ["text", ""],
+    ["date", "yesterday"],
+    [null, "abc"],
+  ])("may name one whose key is a %s: %j", (type, value) => {
+    expect(neverHeld(type, value)).toBe(false);
   });
 });
 

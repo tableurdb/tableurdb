@@ -5,6 +5,7 @@
 import type { Database } from "@tableurdb/db";
 import { sql, type RawBuilder } from "kysely";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
+import { REKEYED, REPLACED } from "./row-key.js";
 
 /** How a line that names a row says which table the row is of. */
 type Within = "table" | "automations" | "views" | "webhooks";
@@ -75,8 +76,25 @@ function linesOf(tableId: string, within: Within): RawBuilder<unknown> {
   }
 }
 
-/** What the trail says of a key that another row took. */
-export const REPLACED = "replaced";
+/**
+ * The rows of a table that a run which failed in a loop over them has left:
+ * it is found by its automation, of the same base.
+ */
+const leftInLoops = (tableId: string) => sql`(
+  select row_left ->> 'id' as row_id, kept.kept_at
+    from (select automation_id, place, kept_at from automation_rests
+          union all
+          select automation_id, place, kept_at from automation_waits
+           where place is not null) kept
+    join automations a on a.id = kept.automation_id
+   cross join lateral jsonb_array_elements(
+           case jsonb_typeof(kept.place -> 'rows')
+             when 'array' then kept.place -> 'rows' else '[]' end) row_left
+   where a.actions -> (kept.place ->> 'at')::integer ->> 'tableId' = ${tableId}
+     and a.table_id in (
+       select beside.id from data_tables own
+         join data_tables beside on beside.base_id = own.base_id
+        where own.id = ${tableId}))`;
 
 /** Whether the row that `signature`, a signature, names gave its key to another. */
 export const replacedSince = (signature: string) => sql<boolean>`exists (
@@ -87,66 +105,82 @@ export const replacedSince = (signature: string) => sql<boolean>`exists (
      and e.at >= ${sql.ref(`${signature}.signed_at`)})`;
 
 /**
+ * A row that takes a key. One put back takes up its own: what was kept under
+ * that key until it was deleted, `since` when it was another's.
+ */
+export type Arriving = { rowId: string; since?: Date | undefined };
+
+type Anew = {
+  userId: string;
+  tableId: string;
+  source: string;
+  rows: readonly Arriving[];
+};
+
+/**
  * Has rows just added to a client's table start with nothing of those that
  * had their keys: no status nor seal, no value of a field kept here, no
  * comment, no proposal, nobody following, no link that completes them, no run
- * waiting on them. The trail says so, and what was said of the former row is
- * kept under that entry, where its history reads it.
+ * waiting on them. The trail says so, which a run that had them left in a loop
+ * reads, and what was said of the former row is kept under that entry, where
+ * its history reads it.
  */
-export async function beginAnew(
-  db: Database,
-  input: {
-    userId: string;
-    tableId: string;
-    source: string;
-    rowIds: readonly string[];
-  },
-): Promise<void> {
-  if (input.rowIds.length === 0) return;
+export async function beginAnew(db: Database, input: Anew): Promise<void> {
+  if (input.rows.length === 0) return;
   const { userId, tableId, source } = input;
   await withAudit(db, { userId, tableId, source }, (tx) => endRows(tx, input));
 }
 
 /** The same, in a transaction of its caller's. */
-async function endRows(
-  tx: AuditTx,
-  input: {
-    userId: string;
-    tableId: string;
-    source: string;
-    rowIds: readonly string[];
-  },
-): Promise<void> {
-  const { userId, tableId, source } = input;
-  const ids = sql<string[]>`${[...new Set(input.rowIds)]}::text[]`;
-  const own = (column: string) =>
-    sql`table_id = ${tableId} and ${sql.ref(column)} = any(${ids})`;
+async function endRows(tx: AuditTx, input: Anew): Promise<void> {
+  const { userId, tableId, source, rows } = input;
+  const ids = sql<
+    string[]
+  >`${[...new Set(rows.map(({ rowId }) => rowId))]}::text[]`;
+  const back = rows.filter(({ since }) => since !== undefined);
+  const added = sql<
+    string[]
+  >`${rows.flatMap(({ rowId, since }) => (since ? [] : [rowId]))}::text[]`;
+  /** What was kept for the row before, and not for one put back as it was. */
+  const before = (column: string, at: string) =>
+    sql`${sql.ref(column)} = any(${ids}) and not exists (
+      select from back where back.row_id = ${sql.ref(column)}
+         and ${sql.ref(at)} <= back.since)`;
+  const own = sql`table_id = ${tableId}`;
   const automations = sql`(select id from automations where table_id = ${tableId})`;
   const views = sql`(select id from views where table_id = ${tableId})`;
   await sql`
-    with statuses as (
-      delete from external_statuses where ${own("row_id")}
+    with back as (
+      select * from unnest(
+        ${back.map(({ rowId }) => rowId)}::text[],
+        ${back.map(({ since }) => since?.toISOString())}::timestamptz[]
+      ) as back(row_id, since)
+    ), statuses as (
+      delete from external_statuses
+       where ${own} and ${before("row_id", "updated_at")}
       returning row_id, status
     ), kept as (
-      delete from external_enrichment_values where ${own("row_id")}
+      delete from external_enrichment_values
+       where ${own} and ${before("row_id", "updated_at")}
       returning row_id
     ), followed as (
-      delete from row_followers where ${own("row_id")}
+      delete from row_followers
+       where ${own} and ${before("row_id", "created_at")}
     ), matched as (
       delete from automation_matches
-       where row_id = any(${ids}) and automation_id in ${automations}
+       where row_id = any(${added}) and automation_id in ${automations}
     ), answered as (
       delete from form_answers
-       where row_id = any(${ids}) and view_id in ${views}
+       where ${before("row_id", "answered_at")} and view_id in ${views}
     ), let_out as (
       update delegated_accesses set revoked_at = now()
-       where record_id = any(${ids}) and revoked_at is null
+       where ${before("record_id", "created_at")} and revoked_at is null
          and view_id in ${views}
     ), waited as (
-      delete from automation_waits
-       where row_id = any(${ids}) and taken_at is null
-         and automation_id in ${automations}
-      returning run_id, place
+      delete from automation_waits w using automation_runs r
+       where r.id = w.run_id and ${before("w.row_id", "r.started_at")}
+         and w.taken_at is null and w.automation_id in ${automations}
+      returning w.run_id, w.place
     ), ended as (
       update automation_runs r
          set status = case when waited.place is null then 'skipped' else 'failed' end::automation_run_status,
@@ -155,7 +189,7 @@ async function endRows(
        where r.id = waited.run_id
     ), rested as (
       delete from automation_rests k using automation_runs r
-       where r.id = k.run_id and r.row_id = any(${ids})
+       where r.id = k.run_id and ${before("r.row_id", "r.started_at")}
          and r.automation_id in ${automations}
     ), told as (
       insert into external_status_events
@@ -168,19 +202,27 @@ async function endRows(
        where statuses.row_id is not null
           or exists (select from kept where kept.row_id = former.row_id)
           or exists (select from comments c
-                      where c.table_id = ${tableId} and c.row_id = former.row_id)
+                      where c.table_id = ${tableId} and c.row_id = former.row_id
+                        and ${before("c.row_id", "c.created_at")})
           or exists (select from row_proposals p
-                      where p.table_id = ${tableId} and p.row_id = former.row_id)
+                      where p.table_id = ${tableId} and p.row_id = former.row_id
+                        and ${before("p.row_id", "p.created_at")})
+          or exists (select from ${leftInLoops(tableId)} looped
+                      where looped.row_id = former.row_id
+                        and ${before("looped.row_id", "looped.kept_at")})
           or (select e.action from external_status_events e
                where e.table_id = ${tableId} and e.row_id = former.row_id
+                 and ${before("e.row_id", "e.at")}
                order by e.at desc, e.id desc limit 1) <> ${REPLACED}
       returning id, row_id
     ), said as (
       update comments c set row_id = told.id::text
         from told where c.table_id = ${tableId} and c.row_id = told.row_id
+                    and ${before("c.row_id", "c.created_at")}
     )
     update row_proposals p set row_id = told.id::text
       from told where p.table_id = ${tableId} and p.row_id = told.row_id
+                  and ${before("p.row_id", "p.created_at")}
   `.execute(tx);
 }
 
@@ -206,9 +248,6 @@ export function keyHeldOf(table: {
   const { externalFormerKey: former, externalKeyHeld: why } = table;
   return former && why ? { why, former: former.map(({ name }) => name) } : null;
 }
-
-/** What the trail says of a row whose table took another key: the one before. */
-export const REKEYED = "rekeyed";
 
 /** The entries that tell, in this transaction, which key each row takes. */
 const following = (tableId: string) => sql`(
@@ -244,6 +283,8 @@ export async function rowsNamed(
       select s.detail ->> 'rowId' from external_write_steps s
         join external_writes w on w.id = s.write_id
        where w.table_id = ${tableId}
+      union
+      select row_id from ${leftInLoops(tableId)} looped
     ) named
      where id is not null and not exists (
        select from external_status_events e
@@ -256,7 +297,9 @@ export async function rowsNamed(
  * Has all that names a row of a client's table follow it to the key it has
  * now: `later` by the key before, for each row that `rowsNamed` gave. What
  * was kept for one that has none ends, its row being gone, and its trail is
- * set aside under the entry that says so.
+ * set aside under the entry that says so. An entry says when it was written,
+ * not when its transaction began: what was kept while that one waited for the
+ * table came before it.
  */
 export async function followRows(
   tx: AuditTx,
@@ -272,15 +315,15 @@ export async function followRows(
 ): Promise<void> {
   const { userId, tableId, source, former, later, keys } = input;
   if (former.length === 0) return;
-  const gone = former.filter((id) => !later.has(id));
+  const gone = former.flatMap((rowId) => (later.has(rowId) ? [] : [{ rowId }]));
   if (gone.length > 0)
-    await endRows(tx, { userId, tableId, source, rowIds: gone });
+    await endRows(tx, { userId, tableId, source, rows: gone });
   const latest = former.map((id) => later.get(id) ?? null);
   await sql`
     insert into external_status_events
-      (id, user_id, table_id, row_id, action, detail, source)
-    select entry.id, ${userId}, ${tableId}, coalesce(entry.later, entry.id::text),
-           ${REKEYED},
+      (id, at, user_id, table_id, row_id, action, detail, source)
+    select entry.id, clock_timestamp(), ${userId}, ${tableId},
+           coalesce(entry.later, entry.id::text), ${REKEYED},
            jsonb_build_object('from', entry.former,
                               'key', ${JSON.stringify(keys.former)}::jsonb,
                               'now', ${JSON.stringify(keys.later)}::jsonb),

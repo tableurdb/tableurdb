@@ -56,6 +56,7 @@ import {
 } from "./outbound/deliveries.js";
 import { commentTold } from "./services/row-comments.js";
 import { findLiveTable } from "./services/rows.js";
+import { holdKey } from "./sources/row-key.js";
 import { signingSecrets } from "./webhook-secrets.js";
 import {
   goneForGood,
@@ -1008,7 +1009,10 @@ export async function handleWebhookEvent(
   }
   // The deliveries and their first attempts exist together, or not at all,
   // so a retried event never sends twice.
-  await deps.db.transaction().execute((tx) => addDeliveries(tx, deliveries));
+  await deps.db.transaction().execute(async (tx) => {
+    await holdKey(tx, event.tableId, event.key);
+    await addDeliveries(tx, deliveries);
+  });
 }
 
 /**

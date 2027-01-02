@@ -11,7 +11,7 @@ import { withAudit } from "../data/audit-context.js";
 import { addComment, countComments, listComments } from "../data/comments.js";
 import { attachSignatures, readPage } from "../data/rows.js";
 import { addRowProposal, listRowProposals } from "../data/row-proposals.js";
-import { addColumn } from "../data/schema-ops.js";
+import { addColumn, insertBase } from "../data/schema-ops.js";
 import { followRow, rowFollowers } from "../data/row-followers.js";
 import {
   changeStatus,
@@ -26,10 +26,12 @@ import {
   clientSource,
 } from "./client-source.test-helpers.js";
 import { saveTableCircuit } from "../data/status-circuits.js";
+import { exposeTables, setTableWrites } from "./expose.js";
 import { ROW_COLUMNS } from "./kept-rows.js";
 import { readClientHistory } from "./row-history.js";
 import { updateSource } from "./sources.js";
 import { attachExternalStatuses, transitionExternalRow } from "./statuses.js";
+import { settleExternalWrites } from "./writes.js";
 
 describe("a row added under the key of one that is gone", () => {
   let source: ClientSource;
@@ -362,6 +364,165 @@ describe("a row added under the key of one that is gone", () => {
     });
     expect((await comments("G")).map(({ body }) => body)).toEqual(["Kept"]);
     expect(await row("G")).toEqual({ ...blank, note: "Call back" });
+  });
+
+  it("finds nothing of another that had its key until it is put back", async () => {
+    await add("J", { [note]: "Call back" });
+    const say = (body: string) =>
+      addComment(source.db, {
+        ...place("J"),
+        authorId: source.actor,
+        body,
+      });
+    await say("Of the first");
+    await deleteRows(source.services(), source.scope, ["J"], meta);
+    await source.client.query("insert into orders values ('J', 'Another')");
+    await say("Of the other");
+    await updateRows(
+      source.services(),
+      source.scope,
+      [{ rowId: "J", values: { [note]: "Of the other" } }],
+      meta,
+    );
+    await step("J", "submitted");
+    await step("J", "locked");
+    await sign("J");
+    await gone("J");
+    await restoreRows(source.services(), source.scope, ["J"], {
+      source: "restore",
+    });
+    expect(await row("J")).toEqual({ ...blank, note: "Call back" });
+    expect((await comments("J")).map(({ body }) => body)).toEqual([
+      "Of the first",
+    ]);
+    const { events } = await readClientHistory(source.db, source.tableId, "J");
+    const ended = events.find(({ action }) => action === "replaced");
+    expect(ended?.comments.map(({ body }) => body)).toEqual(["Of the other"]);
+  });
+
+  /** One more table of the client's, or the same one, in a base. */
+  const shown = async (name: string, baseId = source.baseId) => {
+    const {
+      tableIds: [tableId = ""],
+    } = await exposeTables(source.deps, source.actor, {
+      sourceId: source.sourceId,
+      baseId,
+      tables: [{ schema: "public", name }],
+    });
+    await setTableWrites(source.deps, source.actor, {
+      tableId,
+      update: true,
+      insert: true,
+      delete: true,
+    });
+    const scope = await loadRowScope(
+      source.db,
+      {
+        userId: source.actor,
+        bindings: [{ role: "owner", scope: "base", scopeId: baseId }],
+      },
+      await source.db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow(),
+    );
+    return { tableId, scope };
+  };
+
+  it("has nothing of it in another base that shows the table", async () => {
+    const other = await insertBase(source.db, source.actor, { name: "Other" });
+    const { tableId, scope } = await shown("orders", other.id);
+    const there = async () => {
+      const { rows } = await readPage(
+        source.db,
+        scope.engine,
+        { rowIds: ["K"], limit: 1, timeZone: "UTC" },
+        { total: false },
+      );
+      await attachExternalStatuses(source.db, scope.engine, rows);
+      const [signed] = await attachSignatures(
+        source.db,
+        { id: tableId, external: true },
+        rows,
+      );
+      return {
+        status: signed?.tableurdb_status,
+        signature: signed?.tableurdb_signature?.meaning ?? null,
+      };
+    };
+    await add("K");
+    for (const next of ["submitted", "locked"] as const) {
+      const may = { ...scope, role: "owner" as const };
+      await changeStatus(source.services(), may, "K", next, meta);
+    }
+    await transitionExternalRow(source.db, {
+      userId: source.actor,
+      role: "owner",
+      table: scope.table,
+      rowId: "K",
+      transitionKey: "sign",
+      meaning: "Approved",
+      source: "web",
+      depth: 0,
+    });
+    expect(await there()).toEqual({ status: "signed", signature: "Approved" });
+    await gone("K");
+    await add("K");
+    expect(await there()).toEqual({ status: "draft", signature: null });
+  });
+
+  it("has nothing of one whose key its client gives it, put back", async () => {
+    await source.client.query(
+      `create table notes (id int generated always as identity primary key, label text);
+       grant select, insert, update, delete on notes to public`,
+    );
+    const { tableId, scope } = await shown("notes");
+    const label = scope.engine.table.columns.find(
+      (column) => column.physical?.name === "label",
+    )?.name;
+    await createRows(
+      source.services(),
+      scope,
+      [{ values: { [label ?? ""]: "First" } }],
+      meta,
+    );
+    await deleteRows(source.services(), scope, ["1"], meta);
+    await source.client.query("insert into notes (label) values ('Another')");
+    await addComment(source.db, {
+      tableId,
+      rowId: "2",
+      authorId: source.actor,
+      body: "Of the other",
+    });
+    await source.client.query(
+      "delete from notes; alter table notes alter id restart with 2",
+    );
+    const put = await restoreRows(source.services(), scope, ["1"], {
+      source: "restore",
+    });
+    expect(put.ids).toEqual(["2"]);
+    expect(await listComments(source.db, tableId, "2", [])).toEqual([]);
+  });
+
+  it("is read again to confirm it, under an empty text too", async () => {
+    await source.client.query("alter table orders alter code set default ''");
+    await createRows(
+      source.services(),
+      source.scope,
+      [{ values: { [label]: "Nameless" } }],
+      meta,
+    );
+    await settleExternalWrites(source.db, () => undefined);
+    const { rows } = await sql<{ step: string }>`
+      select s.step from external_writes w
+        join external_write_steps s on s.write_id = w.id
+       where w.new_value->>${label} = 'Nameless' order by s.at
+    `.execute(source.db);
+    expect(rows.map(({ step: taken }) => taken)).toEqual([
+      "applied",
+      "confirmed",
+    ]);
   });
 
   it("is held by no step taken on the other", async () => {
