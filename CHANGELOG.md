@@ -8,6 +8,19 @@ first.
 
 ## Unreleased
 
+## 0.44.0 - 2027-01-02
+
+**To do before upgrading from 0.43.0, in one case:** a table of a connected database that was
+given another primary key, and whose fields were refreshed since. Give it its former key back in
+its database and refresh its fields, then upgrade, give it the new key and refresh again: what is
+kept for its rows then follows them. Every other instance upgrades with nothing to do. Migrations
+0048 to 0052, quick. What answers otherwise, and what to do where it matters to you: the key of a
+connected table's row is no longer changed after the row is added; a provider's address without a
+full domain makes no account any more; an address that `ADMIN_EMAILS` lists stays with its
+account; answers to public forms count 60 a minute from one address; a row's state is written by
+its name in the message of an automation; a row put back from the trash starts no automation; the
+public link of a timeline shows its bars. Each is told below.
+
 ### Added
 
 - **An Airtable base brings its files:** the import copies what its attachment fields hold,
@@ -264,6 +277,14 @@ first.
 - **A checkbox is ticked by one click on its box,** in a grid: it took a double click. An empty
   cell shows its box where it is pointed at, or chosen; a click beside the box chooses the
   cell. Each click is one step to undo, and the keyboard ticks as before.
+- **The key of a connected table's row is given when the row is added, and is not changed
+  after,** on the screens, by the API, by an import or by an automation: TableurDB keeps the
+  row's status, its signatures, its comments and its history under it, and the client's database
+  may use it in other tables. The cell is read, and a call that gives another key is refused; the
+  same key given again is no change, so an import by key goes on as before. **What to do:** an
+  automation or a program that changed a key adds the row under the new one and deletes the
+  former, or the change is made in the client's own application. A trigger that gives a row
+  another key as it is written has the write undone (`source_key_changed`).
 
 ### Fixed
 
@@ -577,15 +598,6 @@ first.
   after a script that wrote it, or a row made that leads to it. An action that tells the values
   from before, or writes to an address that the update empties, goes before the update. When
   the row is no longer there by then, or may no longer be read, the run ends as after a wait.
-- **A run goes on with a row of a connected table whose key it changes.** What came after was
-  not done, for want of a row under the former key, and a loop could still say that it had
-  succeeded. What follows now finds the row by its new key, in a loop, from a script, and once
-  what was left of a run that failed is taken up; the run's line leads to it.
-- **A change of the key of a connected table's row is followed by what it leaves:** the values
-  that TableurDB keeps for the row and that are written with the key are found beside it, its
-  history says the change, which was left as unverified under the former key, and the watch of
-  the table no longer tells it as another program's. The public API answers with the new
-  identifier.
 - **A trial tells the values an update would have written:** the texts after it said those from
   before. What only the write works out is shown by its name, as `{{total}}`: a formula that
   reads them, a field that brings them through a link, a column that a connected database
@@ -1020,9 +1032,248 @@ first.
 - **A failed upgrade is told at once.** In 0.43.0, where the application upgrades its own
   database, the instance's channels could hear that a migration failed only once a later
   start had gone well.
+- **A connected table without a primary key any more says so above its rows,** on a phone too,
+  with what to do, and is read-only until it has another. "Refresh fields" is there for who may
+  ask it, and says to which key the rows followed.
+- **A link whose foreign key no longer names the whole primary key of its table becomes a plain
+  field,** and the report of "Refresh fields" names it: the members of that base could open none
+  of their bases any more. A table that cannot be read is listed with its fields in error, and
+  takes no other with it.
+- **A change made elsewhere is told although an edit of the same row was refused.** On a watched
+  table, webhooks, automations and sealed rows heard nothing of it when someone had tried a
+  change of that row a moment before, or had changed only what TableurDB keeps beside it. A
+  change found while a write of the row is under way is told at the next check.
+- **A table keyed by bytes is written in as any other,** with one key column or several, and is
+  copied: the rows of one whose key is a `BINARY(16)`, on MySQL, MariaDB and SQL Server, could
+  not be opened or changed, nor could their page always be read, and on Oracle a key in `RAW`
+  refused every change. Their identifier, in an address, the API and a webhook, is their
+  hexadecimal (`0x9F3C…`, without `0x` on Oracle as before), and that of a `BIT` on MySQL and
+  MariaDB the number it makes. Bytes that spell a text keep the identifier they had. **What to
+  do:** a program that kept the identifier of a row whose key holds bytes, among others on SQL
+  Server when it has several columns, reads it again; the one of before finds no row.
+- **A row whose key is empty, or holds a tab or a line break,** as a file loaded elsewhere leaves
+  one, is changed, commented on, deleted and opened by its address as the others are. It was
+  refused, and the comments of its whole page were not counted. By the API, an identifier is now
+  refused only when it holds the character U+0000 or is longer than 1,000 characters. Webhooks and
+  automations are told of a row whose key is an empty text, too.
+- **A base's restore point gives back every row it holds.** One value past a limit its field
+  was given since (a least, a largest, a length, a mask, fewer stars, an option taken off the
+  list) refused the whole base, its other tables included. It concerned every base with
+  restore points, or taken out as a file, on TableurDB's own tables; the points already made
+  are read back.
+- **What was already there comes back as it was.** A value of before a limit stays in its row,
+  and a row brought back from the trash, put back from its history or by an undo of the API
+  was refused or lost that value; so was a field's copy, which stopped halfway and left a new
+  field half filled. Such a value is now held to its field's type alone, on a table of a
+  connected database too, and a cell that was empty before its field was required goes back
+  empty. What is typed anew is held to every limit, as before. A field's copy that cannot be
+  filled leaves no field behind.
+- **An option renamed is followed in what was kept.** A row brought back from the trash, a
+  value put back from its history or by an undo, and a field's settings put back held the
+  name the option had then, which no rule of rows and no link's filter names any longer.
+  They come back under the name it has now; an option only taken off its list comes back as
+  it was. So do the settings of a view, a webhook or an automation, and a field's conditions
+  and formula, put back from their history: where two options were made one since, a
+  condition that would show more keeps no row until someone saves it. An undo in the grid is
+  asked of the row's history, and gives back a value past a limit set since.
+- **An option renamed while rows are written leaves none under its former name.** The
+  renaming waits for the writes under way, and a write checked against the former list, or
+  under a rule of rows that may name it, is refused (`field_changed`): read the field again.
+  An import goes on by itself, each line under the name its option has now, and reads its
+  author's rule again with the fields.
+- **An import that waited for its turn, or taken up again after a stop, follows the options
+  renamed since it was asked.** It wrote the rest of its lines under the former name, or
+  added that option again, and a list it had made lost what someone had renamed in it. So
+  does the import of an automation, which reads its author's rights and rule again once its
+  turn has come.
+- **Steps taken while an option is renamed no longer stop it.** On a large table the
+  renaming, or the step, could end on a server error: the step now waits for it.
+- **A long conversion gives its field a name that is still free.** A field added meanwhile
+  under the name asked left the table with two of one name: the converted one takes the next
+  ("Amount 2"). A rule of rows added meanwhile that reads the field as it was stops the
+  conversion (`row_check_in_use`).
+- **A long conversion that fails or is cancelled leaves its rows as they were.** Where it
+  renamed options too, they stayed under new names that were not on the list.
+- **A status circuit saved while someone takes a step leaves no row in a state that is
+  gone.** The save waits for the steps under way, on a connected table too, moves their rows
+  with the others, and a step asked meanwhile is checked against the circuit then in place.
+  Rows an earlier version left in such a state are put right from the circuit's page, which
+  asks where they go. Until it is saved, they take no change, and neither their table nor
+  its base is copied or has a restore point made: the refusal (`state_gone`) now names the
+  table and says so, where it asked to try again.
+- **A state added to a circuit takes no rows but its own.** Added in the same change as another was
+  removed, it could take that one's rows without a question. They are asked about, as alone.
+- **Two steps added out of one state are saved,** and a step moved to another state no longer
+  meets one of the same key there.
+- **A step asks the signature it says.** Where two steps of a circuit shared a key, the stronger
+  of their two signatures was asked of both: each row's step now asks its own.
+- **Two changes of a table's fields made at the same moment both hold.** The second waits for the
+  first and is checked against what it left: an option added while its field is renamed is kept,
+  two fields never end with one name, and a table keeps a field that names its rows. "Unique
+  values" asked twice at once is done once, where the second answered a server error, and the
+  field that names the rows is chosen once a conversion under way has ended
+  (`table_converting`). Where a table already has two fields of one name, rename one of them and
+  make a new restore point: its base is not given back from a point that holds both.
+- **A command copied from the API page runs when an option's name has an apostrophe,** as
+  "À l'étude" has. The example of a comment with a file says `<attachment key>` where the key
+  goes, in place of a variable that a shell did not fill in there.
+- **A sender who leaves before their file is looked at is let go at once:** the request
+  waited for good on a file that was not coming.
+- **A SAML provider's `emailaddress` claim is read beside a NameID that is only a login**
+  (`jdoe@corp`): the NameID alone was, for having an "@".
+- **A directory that closes an account is not refused for the address it sends with it,** one
+  somebody else has, or that is none: the account is closed and keeps its own.
+- **A directory goes on changing an account whose address a sign-up refuses,** as some have
+  from older versions, when it sends that same address: each request that carried it was
+  answered 400.
 
 ### Security
 
+- **A formatted text opens at once, whatever it holds.** A table of many columns whose lines
+  are left short is filled up to its width: one of a few thousand lines held the page of
+  whoever opened its row for minutes, then closed it. It concerned the fields shown as
+  **Formatted text**, and a public form that has one takes a text from anyone. Such a table
+  now stays as it was typed.
+- **A link of a formatted text never shows another site's address than its own.** One with an
+  impossible port, a name before the site, or signs nobody sees passed, and so did an address
+  on a link to a mailbox. It now stays as it was typed.
+- **On an Oracle database, a formula shows nothing of a field its reader does not see on that
+  row.** Where a role sees a field on some rows only, a formula that reads it with
+  `TEXT_SPLIT`, `ARRAY_UNIQUE` or `JSON_EXTRACT`, for instance, could give its value on the
+  other rows too: in its cell, by a filter or a sort, and in a figure. The other databases are
+  not concerned, nor TableurDB's own tables. Every version before this one did so.
+- **A row added to a connected table starts with nothing of a row that is gone,** when another
+  program had deleted one of the same key: it is a draft, with no signature, comment, proposal or
+  value kept beside it, no form's link opens it, and a run that waited on the former row ends, in
+  every base that shows the table. Its history says so, and still gives what was said of the
+  former one. A row put back from the trash finds what was kept for it, and nothing of one that
+  had its key since. Tables where rows are added in TableurDB and deleted elsewhere are
+  concerned. A row that another program adds under a key that was used before is still taken for
+  the former one: nothing tells them apart. Nothing to do but upgrade; where signatures count,
+  look among the rows added so before for one older than its row.
+- **What is kept for the rows of a connected table stays with each when the table is given
+  another primary key:** "Refresh fields" reads every row by both keys, and its status, its
+  signatures, its comments, its history, the fields kept beside it and the runs that wait on it
+  follow at once. A change under way ends first; one begun by the former key is refused and keeps
+  nothing (`source_rows_rekeyed`), and a webhook or an automation told just before goes on with
+  the same row, or not at all. Where the rows cannot be told by both keys, the table is
+  read-only, and says why and what to do. Tables whose primary key was changed by their
+  administrator, then refreshed, are concerned. **What to do:** nothing for a change to come. For
+  one already followed by an earlier version, give the table its former key back in its database
+  and refresh its fields **before** upgrading, then upgrade, give it the new key and refresh
+  again; giving the former key back once upgraded would carry what is on the wrong rows along with
+  them. Where rows were written since the change, compare their statuses and signatures with
+  their history instead.
+- **A link follows its foreign key, and no other column, once the table it leads to has another
+  primary key.** The same tables are concerned, and those that lead to them. **What to do:** once
+  upgraded, refresh the fields of the tables that lead to one whose key was changed: a link that
+  held another column becomes a plain field again, and is named. Look at the links written since
+  that change.
+- **"Refresh fields" names the fields that a rule hides and that a table's new primary key
+  shows:** a row is named by its key, which whoever reads the row is given. Tables whose
+  administrator puts a hidden column in their key are concerned.
+- **A rule of rows and a link's filter hold a row whose option was renamed, however the row
+  comes back or comes in,** and so does a view's or a webhook's filter put back from its
+  history. It concerned the tables where a rule of rows, or the filter of a public link,
+  names an option that was renamed. There, look for rows whose option is no longer on its
+  field's list, and give them the one it has now.
+- **A file that is sent gives back its place and its room before it is answered:** what an
+  upload, an import or a copy of a base holds while it arrives no longer waits on whoever
+  reads the answer, nor on whoever left before it was read. The places an instance keeps
+  for files, for accounts and for public forms, are free again at once. Every version
+  before this one is concerned, wherever files are taken; nothing to do but upgrade, and the
+  restart gives back what an older version still holds.
+- **Public forms leave accounts half of the places for files** (`UPLOAD_CONCURRENCY`), however
+  many links take files at once. A file that comes too slowly to be one, under 64 KiB in a
+  minute, is cut, and one that passes its limit is refused there and then: both held their
+  place for as long as their sender stayed. Instances with public forms that take files are
+  concerned; nothing to do, unless many of their visitors send files at the same moment:
+  raise `UPLOAD_CONCURRENCY`.
+- **The address a provider gives is read as a sign-up reads one** before it makes an account,
+  by OpenID Connect, SAML, SCIM and a file of people, and finds an account letter for letter:
+  capitals aside from A to Z alone, no letter stands for another. Instances that let a
+  provider make or reach accounts by their address are concerned. An account bound to its
+  provider signs in as before, and so does one that holds the very address sent.
+  **What to do** if your provider sends addresses without a full domain (`jdoe@corp`), with a
+  sign such as `&` or `/`, or with letters outside ASCII: a first sign-in with one makes no
+  account any more, and says so (`sso_address_invalid`; 400 by SCIM, as before). Have it send
+  the mailbox's address, in this order: first give that address to each account that holds
+  such a one (Administration, People; a directory that keeps the accounts does it itself),
+  then change what the provider sends. The other way round, someone a SAML provider names by
+  their address alone is given a second, empty account, and the first cannot take the address
+  any more; between the two, they wait. These are the accounts:
+
+  ```sql
+  SELECT email FROM users
+  WHERE email !~ '^[a-z0-9_''+.-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*[.])+[a-z]{2,}$'
+     OR email ~ '^[.]|[.][.]';
+  ```
+
+  Of these, one alone is refused until then: an account reached by its address alone, when
+  the provider writes it with a capital outside A to Z (`Éve@corp.example`).
+
+- **A directory's question finds an account by its user name or its address letter for
+  letter,** in the same way. Instances provisioned by SCIM are concerned; nothing to do, unless
+  the directory writes one user name now with a capital outside A to Z, now without: write it
+  one way.
+- **An address that `ADMIN_EMAILS` lists stays with its account** when the account is
+  deleted, by an administrator or by its own holder, and when a directory changes its
+  address, as it did already for the two other ways of changing one. Instances that set
+  `ADMIN_EMAILS` are concerned. **What to do** before you delete or move such an account:
+  take its address out of `ADMIN_EMAILS` and restart. Until then it is refused
+  (`address_listed`; 400 `mutability` by SCIM). The account can still be disabled, and a
+  directory that closes it is heard whatever address it sends with that: the account is
+  closed and keeps its own.
+- **The commands of a base's API page are written for a shell whole:** the names of fields
+  and options stand in them as plain text, whatever characters they hold. Whoever copies
+  commands from the page of a base that others may change is concerned.
+- **The statement of an index a client's table lacks is given only for names a line can
+  hold:** none with a line end or another control character. Whoever copies one from
+  Administration, Sources, for a database where others make tables, is concerned.
+- **A sign-in ends the session it takes the place of** through a provider, by a sign-up's
+  link or after a second step, as with a password. The session the browser had stayed in the
+  person's list until it went idle. (Two sign-ins through a provider begun side by side in two
+  tabs, or one begun from the organization's own page, still leave the other open.)
+- **Administration's list of jobs says of each what its page shows, and nothing it read, wrote or
+  refused:** its kind, where it stands, its table, whom it is for, when, and why it failed. An
+  administrator or an auditor was given the whole of its result by the server, though no page showed
+  it, and the result of an import holds values it refused. It concerned every instance where someone
+  operates it without a role on all its bases. Nothing to do but upgrade.
+- **A public link says a field's description on its form alone,** beside the question that
+  has none of its own. The links of a view, a base and a dashboard gave it with the field's
+  name, and a form's gave it too where the question has its own, though no page showed it.
+  If a description of a field on such a link holds what its visitors should not read, take
+  it that they could.
+- **What a script wrote when it failed behind a button is told only to whoever reads the
+  whole base, and to the automation's author,** as whom the script reads, since it may quote
+  any of it. Anyone else whom a rule keeps from part of a table, or who holds a role on some
+  tables only, is told that the script gave a reason that may quote data they cannot read,
+  and to ask an owner of the base. The automation's runs, which held it back from them
+  without a word, now say so too.
+- **A shared view left out of someone's list answers them as one that is not there.** A member
+  kept to some views could copy another one whose address they had seen, and read its name, its
+  description and its filter, or make links and a calendar's address of it. Every action that
+  names a view now asks first whether its caller opens it. A calendar's address made before stops
+  telling such a view, and can still be cut. An automation takes in only the forms its author
+  opens.
+- **A webhook is silent once its maker's account is erased,** as it is once the account is switched
+  off, until someone saves it again and becomes its maker. It went on calling its address for
+  every row, past its conditions and its maker's rules, with no value of a row. The table's
+  settings say on its line that its author is gone: save there those to keep.
+- **Every `tableurdb` command asks for the verified TLS a start asks for.** Given by hand
+  the address of a PostgreSQL across the network without `sslmode=verify-full`,
+  `tableurdb database prepare`, `keys status` and the others connected by it; they now
+  refuse before they connect, and so does the backup service. If such an address was ever
+  used, change the password of the role it names.
+- **What a step or a new row lacks is named only to who reads it.** A step that asks for a field
+  kept from the person who takes it, or a row added without a required one, was refused with that
+  field's name, and the circuit sent to the page listed it. The refusal names the first missing
+  field its reader sees, or says that a value is missing and nothing else, in the application and
+  through the API. Instances where a rule keeps fields from some members are concerned.
+- **A kanban's folded columns are given with the field they are values of,** and so to whoever
+  reads that field. A kanban made without choosing the field of its columns gave the name of a
+  folded one, in its settings, to members from whom a rule keeps that field. No value of a row
+  was in it. Nothing to do but upgrade.
 - **The image holds no glob nor minimatch under an advisory:** seven were published on 30 and
   31 December for what serves the application's own files and what packs a spreadsheet, four
   of them medium. TableurDB gives neither a pattern that someone else wrote; image scanners
