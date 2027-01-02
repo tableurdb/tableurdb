@@ -118,6 +118,10 @@ describe("a formula waited for", () => {
           { name: "price", label: "Price", fieldType: "number" },
           { name: "due", label: "Due", fieldType: "date" },
           { name: "code", label: "Code", fieldType: "text" },
+          { name: "num", label: "Number", fieldType: "autonumber" },
+          { name: "born", label: "Created", fieldType: "created_time" },
+          { name: "maker", label: "Created by", fieldType: "created_by" },
+          { name: "key", label: "Id", fieldType: "row_id" },
         ],
       })
     ).id;
@@ -133,6 +137,7 @@ describe("a formula waited for", () => {
       ["size", "Size", 'IF({total} > 100, "big", "small")'],
       ["late", "Late", "{due} < TODAY()"],
       ["mark", "Mark", '{code} & "!"'],
+      ["tag", "Tag", '{num} & {born} & {maker} & {key} & "-" & {ref}'],
     ] as const) {
       await catalog.addColumn({
         tableId,
@@ -289,6 +294,15 @@ describe("a formula waited for", () => {
     expect(await told(size)).toMatchObject([{ changed: ["qty", "size"] }]);
   });
 
+  it("compares one that reads the number, the date or the maker of its row", async () => {
+    const tag = await hook(ownerId, "tag");
+    await write({ qty: 9 });
+    expect(await told(tag)).toEqual([]);
+    await write({ ref: "B" });
+    expect(await told(tag)).toMatchObject([{ changed: ["ref", "tag"] }]);
+    expect(logged).toEqual([]);
+  });
+
   it("says nothing of an update that leaves its value as it was", async () => {
     const total = await hook(ownerId, "total");
     await write({ qty: 4, price: 5 });
@@ -359,7 +373,7 @@ describe("a formula waited for", () => {
     hooks.push(
       (await catalog.createWebhook({ ...asked, watchColumns: ["total"] })).id,
     );
-    await flow(["total"]);
+    await flow(["total", "tag"]);
   });
 
   it("keeps what was saved before, and its other settings are saved", async () => {

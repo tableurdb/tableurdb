@@ -464,7 +464,6 @@ function WebhookForm(props: {
   tableId: string;
   hook: Hook | null;
   columns: readonly CatalogColumn[];
-  connected: boolean;
   people: People;
   /** With the secret a new one's calls are signed with; none by email. */
   onSaved: (secret: string) => void;
@@ -655,7 +654,6 @@ function WebhookForm(props: {
       {draft.events.includes("update") ? (
         <WatchedFields
           columns={props.columns}
-          connected={props.connected}
           watched={draft.watch}
           onChange={(watch) => change({ watch })}
         />
@@ -730,8 +728,6 @@ export function WebhooksPanel(props: {
   baseId: string;
   tableId: string;
   columns: readonly CatalogColumn[];
-  /** Whether the table is a client's, read live. */
-  connected: boolean;
   people: People;
 }) {
   const { t } = useLingui();
@@ -924,7 +920,6 @@ export function WebhooksPanel(props: {
             </p>
             <UntoldNotice
               columns={props.columns}
-              connected={props.connected}
               watched={
                 hook.events.includes("update") ? (hook.watchColumns ?? []) : []
               }
@@ -993,7 +988,6 @@ export function WebhooksPanel(props: {
                 tableId={props.tableId}
                 hook={hook}
                 columns={props.columns}
-                connected={props.connected}
                 people={props.people}
                 onSaved={() => {
                   setEditing(null);
@@ -1042,7 +1036,6 @@ export function WebhooksPanel(props: {
           tableId={props.tableId}
           hook={null}
           columns={props.columns}
-          connected={props.connected}
           people={props.people}
           onSaved={(secret) => {
             setMade(secret ? { secret, hook: null } : undefined);

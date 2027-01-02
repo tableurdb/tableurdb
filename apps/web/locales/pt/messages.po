@@ -1373,12 +1373,8 @@ msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
 #: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing."
-msgstr "{fields}: não é proposto, porque uma alteração do que vem de outras linhas, da data de hoje ou da instância não inicia nada."
-
-#: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what is worked out on a client's table starts nothing."
-msgstr "{fields}: não é proposto, porque uma alteração do que é calculado na tabela de um cliente não inicia nada."
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: não é proposto, porque uma alteração que vem de outras linhas, da data de hoje ou da instância não inicia nada."
 
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
@@ -11775,12 +11771,8 @@ msgid "It stops working now, for whoever holds it. What it reaches stays as it i
 msgstr "Deixa de funcionar agora, para quem quer que o tenha. Aquilo a que dá acesso fica como está; o seu autor pode criar outro."
 
 #: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
-msgstr "Espera uma alteração de {fields}, mas uma alteração do que vem de outras linhas, da data de hoje ou da instância não inicia nada: vigie os campos a partir dos quais é calculado."
-
-#: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from."
-msgstr "Espera uma alteração de {fields}, mas uma alteração do que é calculado na tabela de um cliente não inicia nada: vigie os campos a partir dos quais é calculado."
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "Espera uma alteração de {fields}, mas uma alteração que vem de outras linhas, da data de hoje ou da instância não inicia nada: vigie os campos a partir dos quais é calculado."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -14350,10 +14342,6 @@ msgstr "Nenhuma tarefa em execução"
 msgid "No runs yet."
 msgstr "Ainda não há execuções."
 
-#: components/admin/alerts-section.tsx
-msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
-msgstr "Não foi possível estabelecer uma ligação segura à fonte {name}: as suas tabelas vigiadas não foram lidas. Verifique o seu certificado e se oferece TLS."
-
 #: components/admin/notify-channels.tsx
 msgid "No schedule"
 msgstr "Nenhum agendamento"
@@ -14361,6 +14349,10 @@ msgstr "Nenhum agendamento"
 #: components/settings/account-settings.tsx
 msgid "No second factor"
 msgstr "Nenhum segundo fator"
+
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "Não foi possível estabelecer uma ligação segura à fonte {name}: as suas tabelas vigiadas não foram lidas. Verifique o seu certificado e se oferece TLS."
 
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
@@ -21305,10 +21297,6 @@ msgstr "O grupo e a lista dos seus membros são removidos. Não é possível anu
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "O grupo sai destas bases e os seus membros perdem os papéis que ele lhes dava: {bases}. Não é possível anular esta ação."
 
-#: components/admin/alerts-section.tsx
-msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
-msgstr "O anfitrião da fonte {name} não é permitido: não foi possível ler as suas tabelas vigiadas. O operador tem de o permitir."
-
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
 msgstr "O cabeçalho contém o HMAC-SHA256 do corpo, em hexadecimal ou em base64, precedido ou não de «sha256=»."
@@ -21316,6 +21304,10 @@ msgstr "O cabeçalho contém o HMAC-SHA256 do corpo, em hexadecimal ou em base64
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "O cabeçalho contém o segredo tal como o escreve aqui, incluindo a palavra que o precede, como «Bearer» ou «Basic»."
+
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "O anfitrião da fonte {name} não é permitido: não foi possível ler as suas tabelas vigiadas. O operador tem de o permitir."
 
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
@@ -24703,10 +24695,6 @@ msgstr "Avisos"
 msgid "Watched fields"
 msgstr "Campos vigiados"
 
-#: components/admin/alerts-section.tsx
-msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
-msgstr "Não foi possível ler tabelas vigiadas da fonte {name}: a página da fonte diz o motivo de cada uma."
-
 #: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Campos vigiados (nenhum assinalado: todos)"
@@ -24714,6 +24702,10 @@ msgstr "Campos vigiados (nenhum assinalado: todos)"
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Tabela vigiada"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Não foi possível ler tabelas vigiadas da fonte {name}: a página da fonte diz o motivo de cada uma."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"

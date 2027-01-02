@@ -1373,12 +1373,8 @@ msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
 #: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing."
-msgstr "{fields}: nicht angeboten, denn eine Änderung dessen, was aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus."
-
-#: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what is worked out on a client's table starts nothing."
-msgstr "{fields}: nicht angeboten, denn eine Änderung dessen, was auf der Tabelle eines Kunden berechnet wird, löst nichts aus."
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: nicht angeboten, denn eine Änderung, die aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus."
 
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
@@ -11775,12 +11771,8 @@ msgid "It stops working now, for whoever holds it. What it reaches stays as it i
 msgstr "Der Zugriff funktioniert ab sofort nicht mehr, egal wer ihn besitzt. Was er erreicht, bleibt unverändert; sein Ersteller kann einen neuen anlegen."
 
 #: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
-msgstr "Wartet auf eine Änderung von {fields}, doch eine Änderung dessen, was aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
-
-#: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from."
-msgstr "Wartet auf eine Änderung von {fields}, doch eine Änderung dessen, was auf der Tabelle eines Kunden berechnet wird, löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "Wartet auf eine Änderung von {fields}, doch eine Änderung, die aus anderen Zeilen, vom heutigen Datum oder von der Instanz kommt, löst nichts aus: Überwachen Sie die Felder, aus denen es berechnet wird."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -14350,10 +14342,6 @@ msgstr "Keine laufenden Aufgaben"
 msgid "No runs yet."
 msgstr "Noch keine Ausführungen."
 
-#: components/admin/alerts-section.tsx
-msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
-msgstr "Mit der Quelle {name} kam keine sichere Verbindung zustande: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie ihr Zertifikat und ob sie TLS anbietet."
-
 #: components/admin/notify-channels.tsx
 msgid "No schedule"
 msgstr "Kein Zeitplan"
@@ -14361,6 +14349,10 @@ msgstr "Kein Zeitplan"
 #: components/settings/account-settings.tsx
 msgid "No second factor"
 msgstr "Kein zweiter Faktor"
+
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "Mit der Quelle {name} kam keine sichere Verbindung zustande: Ihre überwachten Tabellen konnten nicht gelesen werden. Prüfen Sie ihr Zertifikat und ob sie TLS anbietet."
 
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
@@ -21305,10 +21297,6 @@ msgstr "Die Gruppe und ihre Mitgliedschaften werden entfernt. Das kann nicht rü
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "Die Gruppe verlässt diese Basen, und ihre Mitglieder verlieren die Rollen, die sie ihnen gab: {bases}. Das kann nicht rückgängig gemacht werden."
 
-#: components/admin/alerts-section.tsx
-msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
-msgstr "Der Host der Quelle {name} ist nicht zugelassen: Ihre überwachten Tabellen konnten nicht gelesen werden. Der Betreiber muss ihn zulassen."
-
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
 msgstr "Der Header enthält den HMAC-SHA256 des Inhalts, hexadezimal oder in Base64, mit oder ohne „sha256=“ davor."
@@ -21316,6 +21304,10 @@ msgstr "Der Header enthält den HMAC-SHA256 des Inhalts, hexadezimal oder in Bas
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "Der Header enthält das Geheimnis so, wie Sie es hier eingeben, einschließlich des Wortes davor, etwa „Bearer“ oder „Basic“."
+
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "Der Host der Quelle {name} ist nicht zugelassen: Ihre überwachten Tabellen konnten nicht gelesen werden. Der Betreiber muss ihn zulassen."
 
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
@@ -24703,10 +24695,6 @@ msgstr "Warnungen"
 msgid "Watched fields"
 msgstr "Überwachte Felder"
 
-#: components/admin/alerts-section.tsx
-msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
-msgstr "Überwachte Tabellen der Quelle {name} konnten nicht gelesen werden: Die Seite der Quelle nennt für jede den Grund."
-
 #: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Überwachte Felder (nichts angekreuzt: alle)"
@@ -24714,6 +24702,10 @@ msgstr "Überwachte Felder (nichts angekreuzt: alle)"
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Überwachte Tabelle"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Überwachte Tabellen der Quelle {name} konnten nicht gelesen werden: Die Seite der Quelle nennt für jede den Grund."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"

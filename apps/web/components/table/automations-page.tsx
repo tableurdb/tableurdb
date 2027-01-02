@@ -1284,7 +1284,6 @@ function TriggerEditor(props: {
         <div className="flex flex-col gap-2 text-xs">
           <WatchedFields
             columns={table.columns}
-            connected={Boolean(table.table.external)}
             watched={trigger.columns ?? []}
             onChange={(columns) => props.onChange({ ...trigger, columns })}
           />
@@ -1575,11 +1574,7 @@ function FieldsGoneNotice(props: { automation: Automation }) {
 function UntoldFieldsNotice({ trigger }: { trigger: AutomationTrigger }) {
   const table = useTableFrame();
   return trigger.type === "row_updated" ? (
-    <UntoldNotice
-      columns={table.columns}
-      connected={Boolean(table.table.external)}
-      watched={trigger.columns ?? []}
-    />
+    <UntoldNotice columns={table.columns} watched={trigger.columns ?? []} />
   ) : null;
 }
 

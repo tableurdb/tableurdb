@@ -37,19 +37,36 @@ const fields = [
   field("moved", "last_modified_time"),
   field("state", "row_state"),
   field("made", "created_time"),
+  field("number", "autonumber"),
+  field("maker", "created_by"),
+  field("key", "row_id"),
   field("press", "button"),
+  field("code", "formula", {
+    op: "add",
+    left: col("number"),
+    right: col("qty"),
+  }),
+  field("signed", "formula", {
+    op: "call",
+    fn: "concat",
+    args: [col("made"), col("maker"), col("key"), col("price")],
+  }),
+  field("stamp", "formula", col("number")),
 ];
 
 describe("what tells that a watched field changed", () => {
   it("is the field itself, or what a formula reads in its row", () => {
-    expect(toldByFields(fields, "qty", false)).toEqual(new Set(["qty"]));
-    expect(toldByFields(fields, "client", false)).toEqual(new Set(["client"]));
-    expect(toldByFields(fields, "total", false)).toEqual(
-      new Set(["qty", "price"]),
-    );
-    expect(toldByFields(fields, "taxed", false)).toEqual(
+    expect(toldByFields(fields, "qty")).toEqual(new Set(["qty"]));
+    expect(toldByFields(fields, "client")).toEqual(new Set(["client"]));
+    expect(toldByFields(fields, "total")).toEqual(new Set(["qty", "price"]));
+    expect(toldByFields(fields, "taxed")).toEqual(
       new Set(["total", "qty", "price"]),
     );
+  });
+
+  it("passes over what a formula reads and its row never changes", () => {
+    expect(toldByFields(fields, "code")).toEqual(new Set(["qty"]));
+    expect(toldByFields(fields, "signed")).toEqual(new Set(["price"]));
   });
 
   it("is nothing for what other rows, the clock or the instance move", () => {
@@ -57,19 +74,16 @@ describe("what tells that a watched field changed", () => {
       "age",
       "of_all",
       "constant",
+      "stamp",
+      "made",
       "sum_of_lines",
       "city",
       "moved",
       "state",
       "gone",
     ]) {
-      expect(toldByFields(fields, name, false), name).toBeUndefined();
+      expect(toldByFields(fields, name), name).toBeUndefined();
     }
-  });
-
-  it("is nothing for a formula of a client's table, whose rows are not kept", () => {
-    expect(toldByFields(fields, "qty", true)).toEqual(new Set(["qty"]));
-    expect(toldByFields(fields, "total", true)).toBeUndefined();
   });
 });
 
@@ -77,7 +91,7 @@ describe("the fields a form offers to wait for", () => {
   const names = (list: readonly CheckedField[]) => list.map(({ name }) => name);
 
   it("leaves out those nothing tells, and names them but for what never changes", () => {
-    const { told, untold } = watchedFields(fields, false);
+    const { told, untold } = watchedFields(fields);
     expect(names(told)).toEqual([
       "qty",
       "price",
@@ -85,6 +99,8 @@ describe("the fields a form offers to wait for", () => {
       "lines",
       "total",
       "taxed",
+      "code",
+      "signed",
     ]);
     expect(names(untold)).toEqual([
       "age",
@@ -94,7 +110,7 @@ describe("the fields a form offers to wait for", () => {
       "city",
       "moved",
       "state",
+      "stamp",
     ]);
-    expect(names(watchedFields(fields, true).untold)).toContain("total");
   });
 });

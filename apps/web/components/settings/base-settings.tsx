@@ -431,7 +431,6 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                     baseId={baseId}
                     tableId={table.id}
                     columns={table.columns}
-                    connected={Boolean(table.external)}
                     people={people}
                   />
                 </div>

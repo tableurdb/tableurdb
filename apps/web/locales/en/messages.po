@@ -1373,12 +1373,8 @@ msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
 #: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing."
-msgstr "{fields}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing."
-
-#: components/fields/watched-fields.tsx
-msgid "{fields}: not offered, since a change of what is worked out on a client's table starts nothing."
-msgstr "{fields}: not offered, since a change of what is worked out on a client's table starts nothing."
+msgid "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
+msgstr "{fields}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing."
 
 #: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
@@ -11775,12 +11771,8 @@ msgid "It stops working now, for whoever holds it. What it reaches stays as it i
 msgstr "It stops working now, for whoever holds it. What it reaches stays as it is; its author can make a new one."
 
 #: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
-msgstr "It waits for a change of {fields}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
-
-#: components/fields/watched-fields.tsx
-msgid "It waits for a change of {fields}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from."
-msgstr "It waits for a change of {fields}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from."
+msgid "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
+msgstr "It waits for a change of {fields}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from."
 
 #: components/table/automations-page.tsx
 msgid "It was deleted, or it belongs to another table."
@@ -14350,10 +14342,6 @@ msgstr "No running tasks"
 msgid "No runs yet."
 msgstr "No runs yet."
 
-#: components/admin/alerts-section.tsx
-msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
-msgstr "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
-
 #: components/admin/notify-channels.tsx
 msgid "No schedule"
 msgstr "No schedule"
@@ -14361,6 +14349,10 @@ msgstr "No schedule"
 #: components/settings/account-settings.tsx
 msgid "No second factor"
 msgstr "No second factor"
+
+#: components/admin/alerts-section.tsx
+msgid "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
+msgstr "No secure connection could be made to the source {name}: its watched tables could not be read. Check its certificate, and that it offers TLS."
 
 #: components/admin/account-page.tsx
 #: components/admin/sessions-tab.tsx
@@ -21305,10 +21297,6 @@ msgstr "The group and its membership are removed. This cannot be undone."
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 
-#: components/admin/alerts-section.tsx
-msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
-msgstr "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
-
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
 msgstr "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
@@ -21316,6 +21304,10 @@ msgstr "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base6
 #: components/table/call-proof-editor.tsx
 msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
 msgstr "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
+
+#: components/admin/alerts-section.tsx
+msgid "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
+msgstr "The host of the source {name} is not allowed: its watched tables could not be read. The operator must allow it."
 
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
@@ -24703,10 +24695,6 @@ msgstr "Warnings"
 msgid "Watched fields"
 msgstr "Watched fields"
 
-#: components/admin/alerts-section.tsx
-msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
-msgstr "Watched tables of the source {name} could not be read: the source's page says why for each."
-
 #: components/fields/watched-fields.tsx
 msgid "Watched fields (none checked: all)"
 msgstr "Watched fields (none checked: all)"
@@ -24714,6 +24702,10 @@ msgstr "Watched fields (none checked: all)"
 #: components/admin/trails.tsx
 msgid "Watched table"
 msgstr "Watched table"
+
+#: components/admin/alerts-section.tsx
+msgid "Watched tables of the source {name} could not be read: the source's page says why for each."
+msgstr "Watched tables of the source {name} could not be read: the source's page says why for each."
 
 #: components/admin/notify-channels.tsx
 msgid "Watches"

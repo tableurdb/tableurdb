@@ -6,8 +6,6 @@ import type { CatalogColumn } from "../../lib/types";
 
 type Of = {
   columns: readonly CatalogColumn[];
-  /** Whether the table is a client's, read live. */
-  connected: boolean;
   /** The fields it waits for, by name. */
   watched: readonly string[];
 };
@@ -22,8 +20,8 @@ export function WatchedFields(
 ) {
   const { t } = useLingui();
   const why = useId();
-  const { columns, connected, watched } = props;
-  const { told, untold } = watchedFields(columns, connected);
+  const { columns, watched } = props;
+  const { told, untold } = watchedFields(columns);
   const left = untold.filter(({ name }) => !watched.includes(name));
   const offered = new Set(told.map(({ name }) => name));
   const labels = new Map(columns.map(({ name, label }) => [name, label]));
@@ -66,9 +64,7 @@ export function WatchedFields(
         ))}
       {left.length > 0 ? (
         <p id={why} className="basis-full wrap-anywhere text-muted-foreground">
-          {connected
-            ? t`${{ fields }}: not offered, since a change of what is worked out on a client's table starts nothing.`
-            : t`${{ fields }}: not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing.`}
+          {t`${{ fields }}: not offered, since a change that comes from other rows, from today's date or from the instance starts nothing.`}
         </p>
       ) : null}
     </fieldset>
@@ -76,18 +72,17 @@ export function WatchedFields(
 }
 
 /** That something saved waits for fields whose changes start nothing. */
-export function UntoldNotice({ columns, connected, watched }: Of) {
+export function UntoldNotice({ columns, watched }: Of) {
   const { t } = useLingui();
-  const fields = watchedFields(columns, connected)
-    .untold.filter(({ name }) => watched.includes(name))
+  const told = new Set(watchedFields(columns).told);
+  const fields = columns
+    .filter((one) => watched.includes(one.name) && !told.has(one))
     .map(({ label }) => label)
     .join(", ");
   if (fields === "") return null;
   return (
     <p className="text-xs wrap-anywhere text-danger">
-      {connected
-        ? t`It waits for a change of ${{ fields }}, and a change of what is worked out on a client's table starts nothing: watch the fields it is made from.`
-        : t`It waits for a change of ${{ fields }}, and a change of what comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from.`}
+      {t`It waits for a change of ${{ fields }}, and a change that comes from other rows, from today's date or from the instance starts nothing: watch the fields it is made from.`}
     </p>
   );
 }

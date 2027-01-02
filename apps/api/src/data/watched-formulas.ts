@@ -17,7 +17,7 @@ const NONE: FormulasChanged = new Map();
 
 /** The stored fields whose change tells one of this field (`toldByFields`). */
 export const tellsOf = (table: EngineTable, name: string) =>
-  toldByFields(table.columns, name, table.storage === "external");
+  toldByFields(table.columns, name);
 
 /** Refuses to wait for a field whose changes nothing tells. */
 export function assertTold(table: EngineTable, names: readonly string[]): void {
@@ -33,8 +33,9 @@ export function assertTold(table: EngineTable, names: readonly string[]): void {
  * what the row stores, and a formula is worth something else only once what
  * it reads is. Each is worked out twice from what the trail kept of the row,
  * in one statement that reads no row, and only where a field it reads was
- * written. One that cannot be worked out (a field it reads changed its type
- * meanwhile) is told as changed.
+ * written. One that cannot be worked out (a client's table, whose rows the
+ * trail does not keep; a field it reads changed its type meanwhile) is told
+ * as changed.
  */
 export async function formulasChanged(
   { db, log }: { db: Database; log: (error: unknown, message: string) => void },
@@ -42,7 +43,7 @@ export async function formulasChanged(
   watched: ReadonlyArray<readonly string[] | null | undefined>,
 ): Promise<FormulasChanged> {
   const { columns, auditId, tableId } = event;
-  if (event.event !== "update" || !columns?.length || !auditId) return NONE;
+  if (event.event !== "update" || !columns?.length) return NONE;
   const asked = new Set(watched.flatMap((names) => names ?? []));
   for (const name of columns) asked.delete(name);
   if (asked.size === 0) return NONE;
@@ -61,7 +62,7 @@ export async function formulasChanged(
     const reads = tellsOf(engine.table, name);
     if (reads && columns.some((one) => reads.has(one))) moved.set(name, reads);
   }
-  if (moved.size === 0) return NONE;
+  if (moved.size === 0 || !auditId) return moved;
   const entry = await db
     .selectFrom("auditEvents")
     .select(["oldValue", "newValue"])

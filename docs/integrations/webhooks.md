@@ -13,7 +13,9 @@ A webhook may hear the updates of some fields alone. A formula is one of them wh
 reads nothing but the fields of its own row: a change of one of those is told if the
 formula gives something else since. What other rows, today's date or the instance change
 (a lookup, a rollup, when a row was last changed) is not offered, since no update of the
-row tells of it: watch the fields it is made from.
+row tells of it: watch the fields it is made from. On a client's table, which keeps no
+former value, a change of a field the formula reads is told whatever the formula gives; one
+made in the client's own database is told whatever the field, since which one is not known.
 
 It is changed where it is listed, and keeps its secret and its log. **New
 secret**, in its form, makes another, shown once as well. The one before signs

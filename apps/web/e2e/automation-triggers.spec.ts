@@ -600,6 +600,13 @@ test("what waits for a formula starts once it is worth something else, and says 
   });
   await formula("total", "Total", "{qty} * 2");
   await formula("age", "Age", "TODAY()");
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "num",
+    label: "Number",
+    fieldType: "autonumber",
+  });
+  await formula("code", "Code", '{num} & "-" & {name}');
   const made = await send(page, "rows.insert", {
     tableId,
     values: { name: "Bolts", qty: 3 },
@@ -616,10 +623,12 @@ test("what waits for a formula starts once it is worth something else, and says 
     name: "Watched fields (none checked: all)",
   });
   const not =
-    "not offered, since a change of what comes from other rows, from today's date or from the instance starts nothing.";
+    "not offered, since a change that comes from other rows, from today's date or from the instance starts nothing.";
   await expect(watched.getByText(`Age: ${not}`)).toBeVisible();
   await expect(watched).toHaveAccessibleDescription(`Age: ${not}`);
   await expect(watched.getByLabel("Age")).toHaveCount(0);
+  // The number of a row never changes: what it is joined to may.
+  await expect(watched.getByLabel("Code")).toBeVisible();
   await watched.getByLabel("Total").focus();
   await page.keyboard.press("Space");
   await expect(watched.getByLabel("Total")).toBeChecked();
