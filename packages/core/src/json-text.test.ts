@@ -6,6 +6,7 @@ import {
   JSON_MAX_CHARS,
   JSON_MAX_DEPTH,
   jsonCellText,
+  keptByMysql,
   parseJsonDocument,
   prettyJson,
 } from "./json-text";
@@ -144,6 +145,33 @@ describe("the document a JSON field keeps", () => {
     // laid out do not count against it.
     const laidOut = `[\n${" ".repeat(JSON_MAX_CHARS)}1\n]`;
     expect(parseJsonDocument(laidOut)).toBe("[1]");
+  });
+});
+
+describe("what MySQL keeps of a document's numbers", () => {
+  it("is a 64-bit whole number, and what a double gives back", () => {
+    for (const kept of [
+      "[]",
+      '{"a": "12345678901234567.89"}',
+      "[0, -1, 1.50, 0.1, 0.000, 100.0]",
+      "[9223372036854775807, -9223372036854775808, 18446744073709551615]",
+      "[1000000000000000000000, 0.000001]",
+    ]) {
+      expect(keptByMysql(kept), kept).toBe(true);
+    }
+  });
+
+  it("is no number a double rounds", () => {
+    for (const rounded of [
+      "[12345678901234567.89]",
+      "[18446744073709551616001]",
+      "[-9223372036854775809]",
+      '{"a": {"b": [1, 0.12345678901234567890123]}}',
+      `[1${"0".repeat(400)}]`,
+      `[0.${"0".repeat(400)}1]`,
+    ]) {
+      expect(keptByMysql(rounded), rounded).toBe(false);
+    }
   });
 });
 

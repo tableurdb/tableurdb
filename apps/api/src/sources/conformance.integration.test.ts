@@ -3220,13 +3220,15 @@ describe("conformance of formulas across engines", () => {
           .where("id", "=", teamsTable.id)
           .executeTakeFirstOrThrow(),
       );
+      // Typed otherwise, it is kept in its one spelling.
       const document = '{"n": [1, 2], "adresse": {"ville": "Lyon"}}';
+      const typed = '{"n":[1,2e0],  "adresse":{"ville":"Lyon"}}';
       trace.push(
         await failure(
           updateRows(
             services,
             documented,
-            [{ rowId: "2", values: { [sheet.name]: document } }],
+            [{ rowId: "2", values: { [sheet.name]: typed } }],
             { source: "web" },
           ),
         ),
@@ -3271,6 +3273,51 @@ describe("conformance of formulas across engines", () => {
           ),
         ),
       );
+      // MySQL's JSON holds no more digits than a double: a document that has
+      // some is refused there, and kept whole by every other engine.
+      const digits = '{"n": 0.12345678901234567890}';
+      const sent = await failure(
+        updateRows(
+          services,
+          documented,
+          [{ rowId: "3", values: { [sheet.name]: digits } }],
+          { source: "web" },
+        ),
+      );
+      expect(sent, engine).toBe(
+        engine === "mysql" ? "source_value_invalid" : "ok",
+      );
+      if (engine !== "mysql") {
+        const kept = await readPage(
+          db,
+          (await loadEngine(db, teamsTable.id, () => true)).engine,
+          {
+            limit: 10,
+            timeZone: "UTC",
+            filter: {
+              conjunction: "and",
+              conditions: [
+                { column: sheet.name, op: "contains", value: "0.1" },
+              ],
+            },
+          },
+          { total: true },
+        );
+        expect(
+          kept.rows.map((row) => row[sheet.name]),
+          engine,
+        ).toEqual([digits]);
+        expect(
+          await failure(
+            updateRows(
+              services,
+              documented,
+              [{ rowId: "3", values: { [sheet.name]: null } }],
+              { source: "web" },
+            ),
+          ),
+        ).toBe(sent);
+      }
       // A lookup from the cases reads it through their link.
       const casesId = (
         await db

@@ -779,7 +779,7 @@ describe("a value written in its client column's type", () => {
   });
 
   it("reads a document out of text, as json or jsonb on PostgreSQL", () => {
-    const doc = '{"a":1}';
+    const doc = '{"a": 1}';
     expect(written("postgres", column("d", "json", "json"), doc)).toEqual({
       sql: "cast($1 as json)",
       value: doc,
@@ -799,6 +799,45 @@ describe("a value written in its client column's type", () => {
         written(dialect, column("d", "json", "json"), doc),
         dialect,
       ).toEqual({ sql: "$1", value: doc });
+    }
+  });
+
+  it("gives a document its one spelling, which a text would not", () => {
+    for (const dialect of DIALECTS) {
+      const sent = (value: string) =>
+        written(dialect, column("d", "json", "json"), value).value;
+      expect(sent(' {"b":1,   "a":[1.50e1, 1e-2]} '), dialect).toBe(
+        '{"b": 1, "a": [15.0, 0.01]}',
+      );
+      expect(
+        refusal(() => sent("12")),
+        dialect,
+      ).toEqual({ code: "invalid_cell" });
+    }
+  });
+
+  it("refuses a document whose numbers MySQL would round, and no other engine's", () => {
+    const sent = (dialect: DialectName, type: string, value: string) =>
+      refusal(() =>
+        written(
+          dialect,
+          { ...column("d", "json", type), label: "Papers" },
+          value,
+        ),
+      );
+    const long = '{"id": [12345678901234567.89]}';
+    expect(sent("mysql", "json", long)).toEqual({
+      code: "source_value_invalid",
+      detail: "Papers",
+    });
+    expect(sent("mysql", "JSON", long)?.code).toBe("source_value_invalid");
+    expect(sent("mysql", "json", "[1.50, 18446744073709551615]")).toBe(
+      undefined,
+    );
+    // Kept there as a text, or by an engine that keeps every digit.
+    expect(sent("mysql", "longtext", long)).toBeUndefined();
+    for (const dialect of DIALECTS.filter((one) => one !== "mysql")) {
+      expect(sent(dialect, "json", long), dialect).toBeUndefined();
     }
   });
 

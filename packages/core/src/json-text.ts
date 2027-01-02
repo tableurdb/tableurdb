@@ -1,4 +1,6 @@
 import { ceilingOf } from "./limits";
+import { trimEndRun } from "./plain-text";
+
 /**
  * The text of a JSON field: an object or a list, in one spelling, a space
  * after each colon and each comma and none elsewhere, which is how
@@ -160,6 +162,27 @@ export function parseJsonDocument(text: string): string | undefined {
     if (kept.length > JSON_MAX_CHARS) return undefined;
   }
   return kept;
+}
+
+/** A number of a document, without the zeros that end its decimals. */
+const unpadded = (part: string): string =>
+  part.includes(".") ? trimEndRun(trimEndRun(part, "0"), ".") : part;
+
+/**
+ * Whether MySQL's JSON type keeps each number of a document as it is: it
+ * holds a whole number in 64 bits, and any other as the nearest double.
+ */
+export function keptByMysql(document: string): boolean {
+  for (const part of parts(document)) {
+    if (!isNumber(part)) continue;
+    const whole = /^-?\d{1,20}$/.test(part) ? BigInt(part) : undefined;
+    if (whole !== undefined && whole >= -(2n ** 63n) && whole < 2n ** 64n) {
+      continue;
+    }
+    const held = writtenOut(String(Number(part)));
+    if (held === undefined || unpadded(held) !== unpadded(part)) return false;
+  }
+  return true;
 }
 
 /** True for a text a JSON field takes, however its parts are spaced. */

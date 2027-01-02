@@ -12,6 +12,7 @@
 import type { CellValue } from "../cell-values";
 import { numberToDecimal } from "../decimal";
 import { AppError } from "../errors";
+import { keptByMysql, parseJsonDocument } from "../json-text";
 import { MAX_TABLE_FIELDS } from "../limits";
 import { isTimeZone } from "../field-config";
 import { currentZone } from "../time-zones";
@@ -377,6 +378,25 @@ function decimalOf(column: StoredColumn, value: CellValue): string {
 }
 
 /**
+ * A document in its one spelling, which an engine that keeps its text would
+ * not give it, and refused where MySQL would round a number of it.
+ */
+function documentOf(
+  dialect: DialectName,
+  column: StoredColumn,
+  value: CellValue,
+): string {
+  const text = typeof value === "string" ? parseJsonDocument(value) : undefined;
+  if (text === undefined) throw new AppError("invalid_cell");
+  const doubles =
+    dialect === "mysql" && baseType(column.physical.type) === "json";
+  if (doubles && !keptByMysql(text)) {
+    throw new AppError("source_value_invalid", column.label);
+  }
+  return text;
+}
+
+/**
  * A value in its column's type, bound: the inverse of the read. `held` is
  * the column itself in an update, whose value a day keeps its time from.
  */
@@ -413,13 +433,14 @@ function writeValue(
     case "text":
       if (typeof value !== "string") throw new AppError("invalid_cell");
       return params.bind(value);
-    case "document":
-      if (typeof value !== "string") throw new AppError("invalid_cell");
+    case "document": {
+      const document = params.bind(documentOf(dialect, column, value));
       // PostgreSQL takes a bound text for text; the other engines read a
       // document out of the text they are given.
       return dialect === "postgres"
-        ? `cast(${params.bind(value)} as ${type === "json" ? "json" : "jsonb"})`
-        : params.bind(value);
+        ? `cast(${document} as ${type === "json" ? "json" : "jsonb"})`
+        : document;
+    }
     case "day": {
       if (typeof value !== "string") throw new AppError("invalid_cell");
       if (dialect !== "oracle") return params.bind(value);

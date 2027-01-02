@@ -138,6 +138,9 @@ TableurDB reads or writes.
   `LONGTEXT` in `utf8mb4_bin`, filtered and sorted by bytes. MySQL's `JSON`
   is filtered and sorted by `utf8mb4_unicode_ci`; joined to a text field by a
   formula, by that field's collation, as a list's text and `RECORD_ID()` are.
+- MySQL's `JSON` holds a number with decimals, or past 64 bits, to some 17
+  digits. A document with a number it would round is refused
+  (`source_value_invalid`); the other databases keep every digit.
 - `SQRT`, `EXP`, `LN`, `LOG` and `POWER` give 15 significant digits
   (ADR 0027).
 
