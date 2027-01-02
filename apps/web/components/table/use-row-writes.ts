@@ -13,7 +13,13 @@ import { trpc } from "../../lib/trpc";
 import type { Keep, UndoEntry } from "../../lib/undo-stack";
 import { whileUnsent } from "../../lib/unsent-changes";
 import { unsentWords } from "../../lib/unsent-words";
-import { cellDisplay, isLinkArray, type LinkValue } from "../../lib/format";
+import {
+  cellDisplay,
+  intlLocale,
+  isLinkArray,
+  type LinkValue,
+} from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
@@ -33,6 +39,7 @@ import {
   sentValues,
   refusedPlace,
   touchedFields,
+  StepRows,
   typedText,
   undoGesture,
   valuesBefore,
@@ -48,7 +55,7 @@ import {
   WRITE_BATCH,
 } from "./row-writes";
 import { rowRefused, sentences } from "./refusal-notice";
-import { sayLinksLeft, sayValuesCleared } from "./restored-links";
+import { sayLinksLeft, sayRowsKept, sayValuesCleared } from "./restored-links";
 import type { CellValue } from "./table-context";
 import type { Reason } from "./use-reason";
 import { prefillFromFilter } from "./view-read";
@@ -162,6 +169,19 @@ export function useRowWrites(input: {
   const rowNow = useCallback(
     (rowId: string): RowItem | undefined => latest.current().get(rowId),
     [],
+  );
+  /** The titles of rows, for a notice about them. */
+  const titlesOf = useCallback(
+    (rowIds: readonly string[]): string | undefined => {
+      const title = columns.find((column) => column.isPrimary);
+      if (!title) return undefined;
+      const names = rowIds.flatMap((rowId) => {
+        const value = rowNow(rowId)?.[title.name as keyof RowItem];
+        return shownText(value, title, locale, people) || [];
+      });
+      return new Intl.ListFormat(intlLocale(locale)).format(names) || undefined;
+    },
+    [columns, rowNow, locale, people],
   );
   // The saves of cells in flight: what a failed one puts back.
   const [cellSaves] = useState(() => new CellSaves());
@@ -672,24 +692,47 @@ export function useRowWrites(input: {
     [inParts, tableId],
   );
 
-  /** Deletes rows as a step undone or redone, with the reason it needs. */
-  const removeAsStep = useCallback(
+  /**
+   * Takes back rows added, or put back, as a step undone or redone, with the
+   * reason it needs: one that someone else has worked on since stays, and is
+   * named. Gives those that went.
+   */
+  const takeBackRows = useCallback(
     async (rowIds: readonly string[], why?: string) => {
       const reason = why ?? (await askForStep(everyField));
-      const outcome = await removeRows(rowIds, reason);
+      const gone: string[] = [];
+      const kept: string[] = [];
+      const outcome = await inParts(rowIds, async (part) => {
+        const done = await trpc.rows.deleteMany.mutate({
+          tableId,
+          rowIds: part,
+          reason,
+          takesBack: true,
+        });
+        gone.push(...done.ids);
+        kept.push(...done.kept);
+      });
+      onRemoved(gone);
+      sayRowsKept(kept.length, titlesOf(kept));
       if (outcome.refused) sayRefused(outcome);
+      return gone;
     },
-    [askForStep, everyField, removeRows, sayRefused],
+    [askForStep, everyField, inParts, tableId, onRemoved, titlesOf, sayRefused],
   );
 
-  /** Brings rows back as a step undone or redone, with its reason. */
-  const restoreAsStep = useCallback(
+  /** Brings rows back as a step undone or redone, and gives those back. */
+  const putBackRows = useCallback(
     async (rowIds: readonly string[], why?: string) => {
       const reason = why ?? (await askForStep(everyField));
       const outcome = await restoreRows(rowIds, reason);
       if (outcome.refused) sayRefused(outcome);
+      return rowIds.slice(0, outcome.written);
     },
     [askForStep, everyField, restoreRows, sayRefused],
+  );
+  const stepRows = useMemo(
+    () => ({ takeBack: takeBackRows, putBack: putBackRows }),
+    [takeBackRows, putBackRows],
   );
 
   /** Writes rows added, with their reason, and gives the ids of those added. */
@@ -748,24 +791,16 @@ export function useRowWrites(input: {
         const ids = await addRows(list, reason, how.firstNumber, how);
         // A client's row has no trash to come back from: no undo there.
         if (!external && ids.length > 0) {
+          const added = new StepRows({ there: ids }, stepRows);
           keep({
             label: t`Insert`,
-            undo: () => removeAsStep(ids),
-            redo: () => restoreAsStep(ids),
+            undo: () => added.takeBack(),
+            redo: () => added.putBack(),
           });
         }
         return ids;
       }),
-    [
-      within,
-      t,
-      ask,
-      addRows,
-      removeAsStep,
-      restoreAsStep,
-      sayRefused,
-      external,
-    ],
+    [within, t, ask, addRows, stepRows, sayRefused, external],
   );
 
   // What a row added takes to be one of those the page shows.
@@ -800,14 +835,16 @@ export function useRowWrites(input: {
       const updates = writeValues(given, columns);
       const reason = await ask([...touchedFields(updates), ...fieldsIn(list)]);
       if (reason === false) return null;
-      const ids: string[] = [];
+      let ids: string[] = [];
+      let added: StepRows | undefined;
       const saved = await keepCells(updates, given, reason, {
         adds: true,
         save: async (why) => {
-          ids.push(...(await addRows(list, why, firstNumber)));
+          ids = await addRows(list, why, firstNumber);
+          added = new StepRows({ there: ids }, stepRows);
         },
-        undo: (why) => removeAsStep(ids, why),
-        redo: (why) => restoreAsStep(ids, why),
+        undo: async (why) => added?.takeBack(why),
+        redo: async (why) => added?.putBack(why),
       });
       return saved ? ids : null;
     },
@@ -819,8 +856,7 @@ export function useRowWrites(input: {
       insertRows,
       keepCells,
       addRows,
-      removeAsStep,
-      restoreAsStep,
+      stepRows,
       external,
     ],
   );
@@ -849,10 +885,11 @@ export function useRowWrites(input: {
             }),
           );
         } else if (deleted.length > 0) {
+          const gone = new StepRows({ gone: deleted }, stepRows);
           const step: UndoEntry = {
             label: t`Delete`,
-            undo: () => restoreAsStep(deleted),
-            redo: () => removeAsStep(deleted),
+            undo: () => gone.putBack(),
+            redo: () => gone.takeBack(),
           };
           toast.success(
             plural(deleted.length, {
@@ -886,8 +923,7 @@ export function useRowWrites(input: {
       ask,
       everyField,
       removeRows,
-      removeAsStep,
-      restoreAsStep,
+      stepRows,
       sayRefused,
       errorText,
       external,

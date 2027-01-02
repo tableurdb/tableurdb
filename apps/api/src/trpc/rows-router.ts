@@ -157,6 +157,7 @@ import {
   moveRows,
   replaceLinks,
   restoreRows,
+  takeBackRows,
   transitionRowAs,
   updateRows,
   type RowScope,
@@ -715,11 +716,17 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const scope = await writeScope(ctx, input.tableId, "rows.delete");
-        const ids = await deleteRows(serviceDeps(ctx), scope, input.rowIds, {
-          reason: input.reason,
-          source: "web",
-        });
-        return { ids };
+        const meta = { reason: input.reason, source: "web" };
+        if (input.takesBack) {
+          return takeBackRows(serviceDeps(ctx), scope, input.rowIds, meta);
+        }
+        const ids = await deleteRows(
+          serviceDeps(ctx),
+          scope,
+          input.rowIds,
+          meta,
+        );
+        return { ids, kept: [] };
       }),
     ),
   trash: asking({ asks: ["rows.delete"], also: ["data.export"] })

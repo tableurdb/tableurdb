@@ -1214,6 +1214,10 @@ msgstr "{count, plural, one {# de los {of} valores leídos no es un número: «{
 msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rol} other {# roles}}"
 
+#: components/table/restored-links.ts
+msgid "{count, plural, one {# row stays: someone else has worked on it since.} other {# rows stay: someone else has worked on them since.}}"
+msgstr "{count, plural, one {# fila se queda: otra persona ha trabajado en ella desde entonces.} other {# filas se quedan: otra persona ha trabajado en ellas desde entonces.}}"
+
 #: components/shell/base-activity.tsx
 #: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"

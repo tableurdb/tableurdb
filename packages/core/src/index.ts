@@ -1408,6 +1408,7 @@ export {
   buildReadStatuses,
   buildRenameOptions,
   buildFindLaterWrite,
+  buildFindOthersWork,
   buildReadHeldCells,
   buildReadWrites,
   CHANGE_ID,

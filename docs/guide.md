@@ -16,6 +16,10 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+An undo takes back what you did, and nothing of what someone else has done since.
+A value they have changed stays as they left it, and so does a row you added that
+they have filled in, linked or commented: the page says which.
+
 A click chooses a cell, which stays on its row and its field while others add,
 delete or move some. An address, an e-mail or a phone number opens from the cell
 already chosen, by one more click, or at once with Ctrl (⌘ on a Mac) held. A

@@ -90,6 +90,7 @@ import {
   saveRows as saveRowRecords,
   setRowStatus,
   shownAmong,
+  takeBackRows as takeBackRowRecords,
   updateRows as updateRowRecords,
   visibleFields,
   type KeptOrder,
@@ -1812,17 +1813,21 @@ export async function moveRows(
   return moved;
 }
 
-async function assertMayDelete(
-  deps: RowServiceDeps,
-  scope: RowScope,
-  rowIds: readonly string[],
-): Promise<void> {
+function demandDelete(scope: RowScope): void {
   // Every door a token has (REST, MCP, the app's own API) deletes rows
   // through here: one that did not refuse it first is refused here.
   if (scope.noDelete) throw new AppError("token_cannot_delete");
   // Whoever acts holds the right on the table: a role that may write and
   // not delete deletes nothing, by hand or through an automation it made.
   demandOnTable(scope, "rows.delete");
+}
+
+async function assertMayDelete(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+): Promise<void> {
+  demandDelete(scope);
   await assertRecordsInScope(deps.db, scope.engine, rowIds, "rows.delete");
 }
 
@@ -1905,6 +1910,32 @@ export async function deleteRows(
   );
   await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
   return ids;
+}
+
+/**
+ * Takes back that the writer added rows, or put them back: none that someone
+ * else has worked on since, nor that has left the writer's reach. Those stay,
+ * and are answered as kept.
+ */
+export async function takeBackRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+  meta: WriteMeta,
+): Promise<{ ids: string[]; kept: string[] }> {
+  demandDelete(scope);
+  // A client's row has no trash, and nothing that added one is undone.
+  if (isExternal(scope)) throw new AppError("external_action_unavailable");
+  const { ids, kept, touchedTables } = await takeBackRowRecords(
+    deps.db,
+    writeContext(scope, resolveReason(scope, "all", meta), meta),
+    rowIds,
+    await rowsInScope(deps.db, scope.engine, rowIds, "rows.delete"),
+  );
+  if (ids.length > 0) {
+    await announceRows(deps, scope.table.id, "delete", ids, touchedTables);
+  }
+  return { ids, kept };
 }
 
 /**

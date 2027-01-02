@@ -560,6 +560,11 @@ export const deleteRowsInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
+  /**
+   * Takes back that the writer added these rows, or put them back: one that
+   * someone else has worked on since stays, and is answered as `kept`.
+   */
+  takesBack: z.boolean().optional(),
 });
 
 export const restoreRowsInputSchema = z.object({

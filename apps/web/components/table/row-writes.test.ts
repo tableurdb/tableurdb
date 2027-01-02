@@ -9,6 +9,7 @@ import {
   pastedRow,
   refusedPlace,
   rowCopies,
+  StepRows,
   touchedFields,
   typedText,
   undoGesture,
@@ -31,6 +32,38 @@ const rows = [
   { id: "r2", name: "Bravo", tags: [], total: 5 },
 ] as unknown as RowItem[];
 const rowsById = new Map(rows.map((row) => [row.id, row]));
+
+describe("StepRows", () => {
+  /** Says what was asked, and answers that the rows of `left` did not move. */
+  const asked = (left: readonly string[]) => {
+    const calls: string[] = [];
+    const say =
+      (what: string) =>
+      (rowIds: readonly string[], reason: string | undefined) => {
+        calls.push([what, ...rowIds, reason ?? "-"].join(" "));
+        return Promise.resolve(rowIds.filter((id) => !left.includes(id)));
+      };
+    return { calls, acts: { takeBack: say("take"), putBack: say("put") } };
+  };
+
+  it("puts back the rows it took, and not the one that stayed", async () => {
+    const { calls, acts } = asked(["b"]);
+    const step = new StepRows({ there: ["a", "b", "c"] }, acts);
+    await step.takeBack("why");
+    await step.putBack();
+    await step.takeBack();
+    expect(calls).toEqual(["take a b c why", "put a c -", "take b a c -"]);
+  });
+
+  it("begins with rows deleted, and asks nothing where none is left", async () => {
+    const { calls, acts } = asked(["a"]);
+    const step = new StepRows({ gone: ["a"] }, acts);
+    await step.takeBack();
+    await step.putBack();
+    await step.takeBack();
+    expect(calls).toEqual(["put a -"]);
+  });
+});
 
 describe("writeValues", () => {
   it("writes each value as its field's type does, and nothing as null", () => {

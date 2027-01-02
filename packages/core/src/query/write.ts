@@ -628,6 +628,30 @@ export function buildFindLaterWrite(input: {
 }
 
 /**
+ * Of these rows, those someone else has worked on since each came in the
+ * table, added or put back, which is work of theirs too: a write of another
+ * account on the trail, an answer a form's visitor gave, or a comment. What an automation wrote is
+ * nobody's work: it may fill in every row that is added.
+ */
+export function buildFindOthersWork(input: {
+  tableId: string;
+  rowIds: readonly string[];
+  userId: string;
+}): ParameterizedSql {
+  assertIdList(input.rowIds);
+  const params = new SqlParams();
+  const table = params.bind(input.tableId);
+  const rows = params.bindTextArray(input.rowIds);
+  const me = params.bind(input.userId);
+  const wrote = `e."table_id" = ${table}::uuid and e."record_id" = r."id" and e."write_order" >= came."place" and (e."user_id" <> ${me}::uuid or starts_with(e."source", 'form:')) and starts_with(e."source", 'automation:') is not true`;
+  const said = `c."table_id" = ${table}::uuid and c."row_id" = r."id"::text and c."author_id" <> ${me}::uuid and c."deleted_at" is null and c."created_at" > came."at"`;
+  return {
+    text: `select r."id"::text as "id" from unnest(${rows}::uuid[]) as r("id") cross join lateral (select coalesce(max(i."write_order"), 0) as "place", coalesce(max(i."occurred_at"), '-infinity') as "at" from "audit_events" i where i."table_id" = ${table}::uuid and i."record_id" = r."id" and i."action" = 'insert') came where exists (select 1 from "audit_events" e where ${wrote}) or exists (select 1 from "comments" c where ${said})`,
+    values: params.values,
+  };
+}
+
+/**
  * The rows whose file fields hold each of `keys`, a thousand a key at most:
  * each key is looked up on its own, through the fields' index.
  */

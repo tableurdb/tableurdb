@@ -74,6 +74,44 @@ export async function undoGesture(
   if (along?.carries) await along.undo?.(reason);
 }
 
+/** What a step does with rows, and the ones it did it with. */
+type OnRows = (
+  rowIds: readonly string[],
+  reason: string | undefined,
+) => Promise<readonly string[]>;
+
+/**
+ * Rows a step added (`there`), or deleted (`gone`), undone and redone as
+ * often as one likes: a row that stayed the one time is none that comes back
+ * the next, and is asked for again after.
+ */
+export class StepRows {
+  private there: readonly string[];
+  private gone: readonly string[];
+
+  constructor(
+    rows: { there: readonly string[] } | { gone: readonly string[] },
+    private readonly acts: { takeBack: OnRows; putBack: OnRows },
+  ) {
+    this.there = "there" in rows ? rows.there : [];
+    this.gone = "gone" in rows ? rows.gone : [];
+  }
+
+  readonly takeBack = async (reason?: string): Promise<void> => {
+    if (this.there.length === 0) return;
+    const taken = new Set(await this.acts.takeBack(this.there, reason));
+    this.there = this.there.filter((id) => !taken.has(id));
+    this.gone = [...this.gone, ...taken];
+  };
+
+  readonly putBack = async (reason?: string): Promise<void> => {
+    if (this.gone.length === 0) return;
+    const back = new Set(await this.acts.putBack(this.gone, reason));
+    this.gone = this.gone.filter((id) => !back.has(id));
+    this.there = [...this.there, ...back];
+  };
+}
+
 /** Each value as its field's type writes it. */
 export function writeValues(
   updates: readonly CellUpdate[],

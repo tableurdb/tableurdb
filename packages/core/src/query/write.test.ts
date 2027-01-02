@@ -16,6 +16,7 @@ import {
   buildNonNullValues,
   buildReadCells,
   buildFindLaterWrite,
+  buildFindOthersWork,
   buildReadHeldCells,
   buildReadWrites,
   buildReadCellsHeld,
@@ -860,6 +861,11 @@ describe("what a link is built on", () => {
         "audit_events",
         [id, other, "742", "a_note"],
       ],
+      [
+        buildFindOthersWork({ tableId: other, rowIds: [id], userId: file }),
+        "audit_events",
+        [id, other, file],
+      ],
       [buildCountLocked(t.table), t.table, []],
       [buildCountDuplicates(t), t.table, []],
     ];
@@ -1054,6 +1060,10 @@ describe("what a link is built on", () => {
             change: "1",
             note: "n",
           }),
+        "invalid_limit",
+      ],
+      [
+        () => buildFindOthersWork({ tableId: id, rowIds: [], userId: id }),
         "invalid_limit",
       ],
       [() => buildCountLocked(hostile), "invalid_table_name"],

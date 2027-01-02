@@ -30,6 +30,7 @@ import {
   buildMatchKeys,
   buildReadFileHolders,
   buildFindLaterWrite,
+  buildFindOthersWork,
   buildReadHeldCells,
   buildReadHolders,
   buildReadWrites,
@@ -2732,6 +2733,41 @@ export async function deleteRows(
     },
   );
   return { ids: [...rowIds], touchedTables };
+}
+
+/**
+ * Deletes rows their writer had added, or put back: those of `reached`, and
+ * that nobody else has worked on since, asked once they are locked. The
+ * others stay (`kept`); one that is gone already is in neither list.
+ */
+export async function takeBackRows(
+  db: Database,
+  context: WriteContext,
+  rowIds: readonly string[],
+  reached: readonly string[],
+): Promise<{ ids: string[]; kept: string[]; touchedTables: string[] }> {
+  const map = await linkMapOf(db, context.tableId);
+  const mayGo = new Set(reached.map((id) => id.toLowerCase()));
+  return withAudit(db, auditContext(context), async (tx) => {
+    const there = await lockRows(tx, context.physicalName, rowIds);
+    const left = [...there.keys()];
+    const theirs =
+      left.length > 0
+        ? await runRows(
+            tx,
+            buildFindOthersWork({
+              tableId: context.tableId,
+              rowIds: left,
+              userId: context.userId,
+            }),
+          )
+        : [];
+    const worked = new Set(theirs.map((row) => String(row.id)));
+    const goes = (id: string) => mayGo.has(id) && !worked.has(id);
+    const ids = left.filter(goes);
+    const touchedTables = await deleteRowsIn(tx, context, map, ids);
+    return { ids, kept: left.filter((id) => !goes(id)), touchedTables };
+  });
 }
 
 /**
