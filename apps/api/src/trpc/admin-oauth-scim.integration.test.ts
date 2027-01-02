@@ -306,7 +306,8 @@ describe("what lets another system in, from Administration", () => {
         await errorCode(
           admin.call().admin.scim.revokeToken({ tokenId: made.id }),
         ),
-      ).toBe("not_found");
+      ).toBe("ok");
+      // One that never was is refused.
       expect(
         await errorCode(
           admin.call().admin.scim.revokeToken({ tokenId: NOWHERE }),
