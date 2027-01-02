@@ -791,8 +791,15 @@ test("a tab left open by one person is loaded anew for the next, who signs nothi
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type(text);
   };
-  // A cell half written holds its page; a row Nora adds reaches it all the
-  // same, and what is then asked would be answered to Nora.
+  // A cell half written holds its page, where the browser asks before it is
+  // left; nobody here could answer for Alma.
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  // A row Nora adds reaches it all the same, and what is then asked would be
+  // answered to Nora.
   await type("Typed by Alma");
   await page.context().addCookies(noras);
   await send(page, "rows.insertMany", {
@@ -821,6 +828,7 @@ test("a tab left open by one person is loaded anew for the next, who signs nothi
   await expect(hers).toBeVisible();
   await expect(cell).toBeVisible();
   await expect(page.getByText("Typed by Nora")).toHaveCount(0);
+  expect(asked).toEqual([]);
 });
 
 // The policy asks an administrator for a second factor before anything else:
