@@ -129,12 +129,18 @@ describe("a role or a group deleted while it is given", () => {
 describe("what is asked to be taken away, and already is", () => {
   it("is done, for each kind of access", async () => {
     const token = await call().auth.createToken({ name: "Mine", days: 1 });
-    await call().auth.revokeToken({ tokenId: token.id });
-    await call().auth.revokeToken({ tokenId: token.id });
-    await call().admin.access.revoke({ id: token.id });
     const scim = await call().admin.scim.createToken({ name: "Directory" });
-    await call().admin.scim.revokeToken({ tokenId: scim.id });
-    await call().admin.scim.revokeToken({ tokenId: scim.id });
+    const mine = () => call().auth.revokeToken({ tokenId: token.id });
+    const directory = () => call().admin.scim.revokeToken({ tokenId: scim.id });
+    for (const revoke of [
+      mine,
+      mine,
+      () => call().admin.access.revoke({ id: token.id }),
+      directory,
+      directory,
+    ]) {
+      expect(await errorCode(revoke())).toBe("ok");
+    }
   });
 
   it("is refused where there never was one", async () => {
